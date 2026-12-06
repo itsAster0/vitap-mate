@@ -1,6 +1,12 @@
 product: android/app
 dependencies:
   - //design
+  - //themes/cyberpunk
+  - //themes/holiday
+  - //themes/liquidglass
+  - //themes/notebook
+  - //themes/nothing
+  - //themes/retropixel
   - //widgets
   - //features/account
   - //features/developer

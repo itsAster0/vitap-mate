@@ -13,7 +13,6 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.nums
 import vitapmate.ui.labelMediumSemiBold
-import vitapmate.ui.Corners
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -57,7 +56,7 @@ internal fun CgpaCard(history: GradeHistory, insights: Boolean = true, modifier:
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier) {
-    Column(modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f), Corners.tile).padding(horizontal = Space.md, vertical = 10.dp)) {
+    Column(modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f), AppTheme.shapes.tile).padding(horizontal = Space.md, vertical = 10.dp)) {
         Text(value.ifEmpty { "–" }, style = MaterialTheme.typography.titleLargeEmphasized.nums())
         Text(label, style = MaterialTheme.typography.labelMediumSemiBold, color = AppTheme.tones.accentTone.onSubtle)
     }

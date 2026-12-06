@@ -25,11 +25,13 @@ internal fun GradeMix(counts: List<GradeCount>, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val grow by animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec())
+    val outerDp = AppTheme.shapes.cornerRadius(15.dp)
+    val innerDp = AppTheme.shapes.cornerRadius(9.dp)
     Column(modifier.fillMaxWidth().testTag("grades.mix")) {
         Canvas(Modifier.fillMaxWidth().height(30.dp)) {
             val gap = 3.dp.toPx()
-            val outer = CornerRadius(15.dp.toPx())
-            val inner = CornerRadius(9.dp.toPx())
+            val outer = CornerRadius(outerDp.toPx())
+            val inner = CornerRadius(innerDp.toPx())
             val total = counts.sumOf { it.count }.toFloat()
             val room = (size.width - gap * (counts.size - 1)) * grow.coerceIn(0f, 1f)
             var x = 0f

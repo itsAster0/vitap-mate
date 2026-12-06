@@ -21,7 +21,6 @@ import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
-import vitapmate.ui.Corners
 
 /*
  * The story's slides, in design dp. On screen the frame is the screen's width over a scale of
@@ -281,7 +280,7 @@ internal fun Minis(y: Int, items: List<Pair<String, String>>, columns: Int = 2) 
             items.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (value, label) ->
-                        Column(Modifier.weight(1f).background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Column(Modifier.weight(1f).background(ink.panel, AppTheme.shapes.panel).padding(horizontal = 14.dp, vertical = 12.dp)) {
                             Text(value, color = ink.shape, style = type(22f, 800, -0.04f, 1.15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(label, color = ink.text, style = type(12f, 600, -0.01f, 1.3f))
                         }
@@ -319,7 +318,7 @@ internal fun MiniRow(items: List<Pair<String, String>>, modifier: Modifier = Mod
         items.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (value, label) ->
-                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 11.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, AppTheme.shapes.panel).padding(horizontal = 14.dp, vertical = 11.dp)) {
                         Text(value, color = ink.shape, style = type(22f, 800, -0.04f, 1.15f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(label, color = ink.text, style = type(12f, 600, -0.01f, 1.3f), maxLines = 3, overflow = TextOverflow.Ellipsis)
                     }
@@ -337,12 +336,13 @@ internal fun SplitBar(y: Int, h: Int, parts: List<Triple<String, Float, Pair<Col
 
 @Composable
 internal fun Split(h: Int, parts: List<Triple<String, Float, Pair<Color, Color>>>) {
-    val r = h / 2
+    val outer = AppTheme.shapes.cornerRadius((h / 2).dp)
+    val inner = AppTheme.shapes.cornerRadius(8.dp)
     Row(Modifier.fillMaxWidth().height(h.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         parts.forEachIndexed { i, (text, weight, colors) ->
             val shape = RoundedCornerShape(
-                topStart = if (i == 0) r.dp else 8.dp, bottomStart = if (i == 0) r.dp else 8.dp,
-                topEnd = if (i == parts.lastIndex) r.dp else 8.dp, bottomEnd = if (i == parts.lastIndex) r.dp else 8.dp,
+                topStart = if (i == 0) outer else inner, bottomStart = if (i == 0) outer else inner,
+                topEnd = if (i == parts.lastIndex) outer else inner, bottomEnd = if (i == parts.lastIndex) outer else inner,
             )
             Box(Modifier.weight(weight).height(h.dp).background(colors.first, shape), Alignment.Center) {
                 Text(text, color = colors.second, style = type(if (h > 46) 16f else 14f, 800, -0.02f, 1f), maxLines = 1, overflow = TextOverflow.Clip)

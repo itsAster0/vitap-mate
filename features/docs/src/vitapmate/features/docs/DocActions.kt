@@ -38,9 +38,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.showToast
 import vitapmate.data.attempt
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
-import vitapmate.ui.Radii
 import vitapmate.ui.Space
 import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
@@ -166,7 +164,7 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
 
 @Composable
 private fun Action(icon: ImageVector, label: String, tag: String, tint: Color = Color.Unspecified, fill: Color = Color.Transparent, onClick: () -> Unit) {
-    val pill = if (fill == Color.Transparent) Modifier else Modifier.padding(start = Space.md, top = Space.xs, end = Space.md).clip(RoundedCornerShape(Radii.pill))
+    val pill = if (fill == Color.Transparent) Modifier else Modifier.padding(start = Space.md, top = Space.xs, end = Space.md).clip(AppTheme.shapes.pill)
     ListItem(
         modifier = Modifier.testTag(tag).then(pill).clickable(onClick = onClick).padding(horizontal = Space.sm),
         leadingContent = { Icon(icon, null, Modifier.padding(end = 4.dp), tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else tint) },

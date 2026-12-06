@@ -41,7 +41,7 @@ internal fun LectureCard(
     ) {
         Row(Modifier.padding(start = Space.md, top = Space.md, end = Space.lg, bottom = if (lecture.materials.isEmpty()) Space.md else Space.sm), verticalAlignment = Alignment.Top) {
             Column(
-                Modifier.size(44.dp, 48.dp).background(if (next) AppTheme.colors.card else scheme.surfaceContainerHigh, MaterialTheme.shapes.large),
+                Modifier.size(44.dp, 48.dp).background(if (next) AppTheme.colors.card else scheme.surfaceContainerHigh, AppTheme.shapes.large),
                 Arrangement.Center,
                 Alignment.CenterHorizontally,
             ) {

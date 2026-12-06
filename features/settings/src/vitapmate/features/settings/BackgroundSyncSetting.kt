@@ -29,6 +29,9 @@ import vitapmate.data.Settings
 import vitapmate.data.coreFlow
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.GroupItem
 import vitapmate.ui.GroupSegment
@@ -82,7 +85,7 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
             tone = if (paused != null) AppTheme.tones.warning else null,
         )
         if (!available) {
-            FilledTonalButton({ otpSheet = true }, Modifier.align(Alignment.End).testTag("sync.set_up_otp")) { Text("Set up") }
+            Button({ otpSheet = true }, Modifier.align(Alignment.End).testTag("sync.set_up_otp"), variant = ButtonVariant.Tonal) { Text("Set up") }
         }
         details(on)
     }
@@ -122,15 +125,13 @@ fun SyncOptions() {
                     for (kind in ChangeKind.entries) {
                         val active = kind !in s.notifyOff
                         val name = kind.name.lowercase()
-                        FilterChip(
-                            active,
-                            { Settings.set(SettingChange.Notifies(kind, !active)) },
-                            { Text(name.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge) },
-                            Modifier.testTag("settings.notify.$name"),
+                        ChoiceChip(
+                            selected = active,
+                            onClick = { Settings.set(SettingChange.Notifies(kind, !active)) },
+                            label = name.replaceFirstChar { it.uppercase() },
+                            modifier = Modifier.testTag("settings.notify.$name"),
+                            icon = if (active) Lucide.Check else null,
                             enabled = on,
-                            leadingIcon = if (active) {
-                                { Icon(Lucide.Check, null, Modifier.size(16.dp)) }
-                            } else null,
                         )
                     }
                 }

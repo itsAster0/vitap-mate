@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.HistoryCourse
+import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.nums
@@ -22,7 +23,7 @@ import vitapmate.ui.tappable
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun HistoryCourseCard(course: HistoryCourse, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.large) {
+internal fun HistoryCourseCard(course: HistoryCourse, expanded: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, shape: Shape = AppTheme.shapes.large) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
     val parts = course.components.isNotEmpty()

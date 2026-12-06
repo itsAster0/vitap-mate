@@ -2,7 +2,6 @@ package vitapmate.features.coursepage
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -20,7 +19,6 @@ import vitapmate.ui.Button
 import vitapmate.ui.ButtonSize
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ProgressBar
-import vitapmate.ui.Radii
 import vitapmate.ui.Space
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.heroCookie
@@ -35,7 +33,7 @@ internal fun ClassHeader(view: CourseView, today: Int, onSwitch: (() -> Unit)?, 
     val insights = Settings.current.calculatedInsights
     val lectures = view.plan?.lectures.orEmpty()
     Column(
-        modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(tones.accentTone.subtle).heroCookie()
+        modifier.fillMaxWidth().clip(AppTheme.shapes.extraLarge).background(tones.accentTone.subtle).heroCookie()
             .testTag("coursepage.header").padding(18.dp),
     ) {
         Text(
@@ -46,7 +44,7 @@ internal fun ClassHeader(view: CourseView, today: Int, onSwitch: (() -> Unit)?, 
         Text(view.course.title, style = MaterialTheme.typography.headlineSmallEmphasized, color = scheme.onSurface)
         Spacer(Modifier.height(Space.md))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).background(AppTheme.colors.card, CircleShape), Alignment.Center) {
+            Box(Modifier.size(42.dp).background(AppTheme.colors.card, AppTheme.shapes.pill), Alignment.Center) {
                 Text(initials(section.faculty), style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
             }
             Spacer(Modifier.width(Space.md))
@@ -60,7 +58,7 @@ internal fun ClassHeader(view: CourseView, today: Int, onSwitch: (() -> Unit)?, 
         Spacer(Modifier.height(Space.md))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f, fill = false).background(AppTheme.colors.card, RoundedCornerShape(Radii.pill)).padding(horizontal = 10.dp, vertical = 4.dp),
+                Modifier.weight(1f, fill = false).background(AppTheme.colors.card, AppTheme.shapes.pill).padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Lucide.Clock, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)

@@ -18,7 +18,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Share
 import vitapmate.core.WrappedReport
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 
 internal fun semesterChip(name: String): String {
     val season = shortName(name)
@@ -53,7 +53,7 @@ internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, 
                             list.take(3).forEach { (id, name) ->
                                 Text(
                                     semesterChip(name),
-                                    Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f), Corners.tile)
+                                    Modifier.background(MaterialTheme.colorScheme.surface.copy(alpha = 0.45f), AppTheme.shapes.tile)
                                         .clickable(role = Role.Button, onClickLabel = "Switch to $name") { o.pick(id) }
                                         .testTag("wrapped.outro.semester")
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -71,8 +71,8 @@ internal fun outroSlide(r: WrappedReport) = Slide("outro", null, fixed = false, 
                         if (campus.running) {
                             HubLine("Adding your class days, ${campus.done} of ${campus.total}")
                             val part = if (campus.total > 0) campus.done.toFloat() / campus.total else 0f
-                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).background(LocalInks.current.text.copy(alpha = 0.2f), Corners.bar)) {
-                                Box(Modifier.fillMaxWidth(part.coerceIn(0.03f, 1f)).height(6.dp).background(LocalInks.current.shape, Corners.bar))
+                            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(6.dp).background(LocalInks.current.text.copy(alpha = 0.2f), AppTheme.shapes.bar)) {
+                                Box(Modifier.fillMaxWidth(part.coerceIn(0.03f, 1f)).height(6.dp).background(LocalInks.current.shape, AppTheme.shapes.bar))
                             }
                         } else HubLine("Gate and hostel times for ${count(campus.missing.size, "class day")}")
                     }
@@ -144,14 +144,14 @@ private fun Deck(r: WrappedReport, modifier: Modifier) {
                 val t = inks(tone)
                 Column(
                     Modifier.offset(xs[i].dp * k, 14.dp * k).size(92.dp * k, 160.dp * k).rotate(turn)
-                        .background(surface, RoundedCornerShape(18.dp * k)).padding(3.dp * k)
-                        .background(t.bg, RoundedCornerShape(16.dp * k)).padding(14.dp * k),
+                        .background(surface, RoundedCornerShape(AppTheme.shapes.cornerRadius(18.dp * k))).padding(3.dp * k)
+                        .background(t.bg, RoundedCornerShape(AppTheme.shapes.cornerRadius(16.dp * k))).padding(14.dp * k),
                 ) {
                     Box(Modifier.size(64.dp * k).background(t.shape, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
                         Text(value, color = t.onShape, style = type(19f * k, 800, -0.05f, 1f), maxLines = 1)
                     }
-                    Box(Modifier.padding(top = 18.dp * k).size(54.dp * k, 8.dp * k).background(t.text.copy(alpha = 0.8f), Corners.tight))
-                    Box(Modifier.padding(top = 8.dp * k).size(38.dp * k, 6.dp * k).background(t.text.copy(alpha = 0.45f), Corners.bar))
+                    Box(Modifier.padding(top = 18.dp * k).size(54.dp * k, 8.dp * k).background(t.text.copy(alpha = 0.8f), AppTheme.shapes.tight))
+                    Box(Modifier.padding(top = 8.dp * k).size(38.dp * k, 6.dp * k).background(t.text.copy(alpha = 0.45f), AppTheme.shapes.bar))
                 }
             }
         }

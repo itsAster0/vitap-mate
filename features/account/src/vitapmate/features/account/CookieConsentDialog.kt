@@ -22,6 +22,7 @@ import vitapmate.data.Consent
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.ui.AppDialog
+import vitapmate.ui.AppSwitch
 import vitapmate.ui.DialogRows
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ItemSwitch
@@ -72,7 +73,7 @@ fun CookieConsentDialog() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Don't ask again for ${request.kind.label}", Modifier.weight(1f))
-            Switch(remember, null)
+            AppSwitch(remember, null)
         }
     }
 }

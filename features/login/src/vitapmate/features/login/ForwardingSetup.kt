@@ -35,16 +35,18 @@ import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingHint
 import vitapmate.core.GmailConfirmation
 import vitapmate.core.SetupStep
-import vitapmate.ui.nums
 import vitapmate.ui.AppTheme
-import vitapmate.ui.ago
 import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.Dot
+import vitapmate.ui.IconAction
 import vitapmate.ui.Space
+import vitapmate.ui.ago
 import vitapmate.ui.heroCookie
 import vitapmate.ui.neutralTone
-import vitapmate.ui.Corners
+import vitapmate.ui.nums
+import vitapmate.ui.system.IconActionKind
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -115,9 +117,13 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
     val reopen = confirmation.link()?.takeIf { status is Forwarding.Waiting && current > 2 }
     Step(2, "Confirm it", null, null, state = state(2), trailing = reopen?.let { link ->
         {
-            IconButton({ openInChrome(context, link) }, Modifier.testTag("forwarding.confirm_again")) {
-                Icon(Lucide.ExternalLink, "Open Gmail's confirmation again", Modifier.size(18.dp))
-            }
+            IconAction(
+                Lucide.ExternalLink,
+                { openInChrome(context, link) },
+                "Open Gmail's confirmation again",
+                Modifier.testTag("forwarding.confirm_again"),
+                kind = IconActionKind.Plain,
+            )
         }
     }, extra = {
         if (confirmation != null && current == 2) Confirmation(confirmation, collegeMail)
@@ -181,19 +187,16 @@ private fun ActionRow(content: @Composable () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun CheckAndOff(onCheck: () -> Unit, onOff: () -> Unit) {
-    val tones = AppTheme.tones
     val checking = MailForwarding.busy == ForwardingOp.CHECK
     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Button(if (MailForwarding.busy != null) null else onCheck, Modifier.weight(1f).testTag("forwarding.check"), prefix = if (checking) null else Lucide.RefreshCw) {
             if (checking) LoadingIndicator(Modifier.size(20.dp))
             Text(if (checking) "Checking…" else "Check")
         }
-        androidx.compose.material3.Button(
-            onClick = onOff,
-            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).testTag("forwarding.off"),
-            enabled = MailForwarding.busy == null,
-            shapes = ButtonDefaults.shapes(),
-            colors = ButtonDefaults.buttonColors(containerColor = tones.danger.subtle, contentColor = tones.danger.onSubtle),
+        Button(
+            if (MailForwarding.busy == null) onOff else null,
+            Modifier.weight(1f).defaultMinSize(minHeight = 44.dp).testTag("forwarding.off"),
+            variant = ButtonVariant.Danger,
         ) {
             Text(if (MailForwarding.busy == ForwardingOp.TURN_OFF) "Turning off…" else "Turn off")
         }
@@ -229,11 +232,13 @@ private fun AddressCard(address: String, label: String, on: Boolean) {
                 style = MaterialTheme.typography.bodyLarge.nums().copy(fontWeight = FontWeight.SemiBold),
                 color = scheme.onSurface,
             )
-            IconButton({ copy(context, "Forwarding address", address) }, Modifier.testTag("forwarding.copy")) { Icon(Lucide.Copy, "Copy the address", tint = accent.onSubtle) }
+            IconAction({ copy(context, "Forwarding address", address) }, "Copy the address", Modifier.testTag("forwarding.copy"), kind = IconActionKind.Plain) {
+                Icon(Lucide.Copy, "Copy the address", Modifier.size(18.dp), tint = accent.onSubtle)
+            }
         }
         val tone = if (on) tones.success else neutralTone
         Row(
-            Modifier.padding(top = Space.xs).background(tone.subtle, CircleShape).padding(horizontal = Space.sm, vertical = 3.dp),
+            Modifier.padding(top = Space.xs).background(tone.subtle, AppTheme.shapes.pill).padding(horizontal = Space.sm, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.xs),
         ) {
@@ -254,7 +259,7 @@ private fun Progress(current: Int) {
                 n == current -> scheme.primary
                 else -> scheme.surfaceContainerHighest
             }
-            Box(Modifier.weight(1f).height(6.dp).background(color, CircleShape))
+            Box(Modifier.weight(1f).height(6.dp).background(color, AppTheme.shapes.pill))
         }
         Text("${current.coerceAtMost(3)} of 3", Modifier.padding(start = Space.sm), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
     }
@@ -264,7 +269,7 @@ private fun Progress(current: Int) {
 private fun AccountChip(mail: String) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.padding(top = Space.sm).background(scheme.surfaceContainerLow, CircleShape).padding(horizontal = Space.sm, vertical = 4.dp),
+        Modifier.padding(top = Space.sm).background(scheme.surfaceContainerLow, AppTheme.shapes.pill).padding(horizontal = Space.sm, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
@@ -275,9 +280,7 @@ private fun AccountChip(mail: String) {
 
 @Composable
 private fun ShowMe(onClick: () -> Unit) {
-    TextButton(onClick, Modifier.testTag("forwarding.guide.open")) {
-        Icon(Lucide.Play, null, Modifier.size(16.dp))
-        Spacer(Modifier.size(Space.xs))
+    Button(onClick, Modifier.testTag("forwarding.guide.open"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm, prefix = Lucide.Play) {
         Text("Show me")
     }
 }
@@ -309,7 +312,7 @@ private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIg
             if (code != null && (link == null || showCode)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(code, Modifier.weight(1f).testTag("forwarding.confirm_code"), style = MaterialTheme.typography.titleLarge.nums())
-                    IconButton({ copy(context, "Gmail confirmation code", code) }) { Icon(Lucide.Copy, "Copy the code") }
+                    IconAction(Lucide.Copy, { copy(context, "Gmail confirmation code", code) }, "Copy the code", kind = IconActionKind.Plain)
                 }
             }
             if (noBrowser) {
@@ -328,11 +331,11 @@ private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIg
                         size = vitapmate.ui.ButtonSize.Sm,
                         prefix = Lucide.Check,
                     ) { Text("Confirm in Gmail") }
-                    if (code != null && !showCode) TextButton({ showCode = true }) { Text("Use the code") }
+                    if (code != null && !showCode) Button({ showCode = true }, variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("Use the code") }
                 }
                 // With no link to open, the student says when they confirmed in Gmail.
-                if (link == null || showCode || noBrowser) TextButton({ MailForwarding.openedConfirm() }, Modifier.testTag("forwarding.confirmed")) { Text("I've confirmed") }
-                if (canIgnore) TextButton({ MailForwarding.ignoreConfirm() }, Modifier.testTag("forwarding.confirm_ignore")) { Text("Dismiss") }
+                if (link == null || showCode || noBrowser) Button({ MailForwarding.openedConfirm() }, Modifier.testTag("forwarding.confirmed"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("I've confirmed") }
+                if (canIgnore) Button({ MailForwarding.ignoreConfirm() }, Modifier.testTag("forwarding.confirm_ignore"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("Dismiss") }
             }
         }
     }
@@ -357,8 +360,8 @@ private fun WrongAccount(requester: String?, collegeMail: String?, onAnyway: () 
                     size = vitapmate.ui.ButtonSize.Sm,
                     prefix = Lucide.ExternalLink,
                 ) { Text("Open college Gmail") }
-                TextButton(onAnyway, Modifier.testTag("forwarding.wrong_account.anyway")) { Text("It's right, confirm anyway") }
-                TextButton(onIgnore, Modifier.testTag("forwarding.wrong_account.ignore")) { Text("Ignore") }
+                Button(onAnyway, Modifier.testTag("forwarding.wrong_account.anyway"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("It's right, confirm anyway") }
+                Button(onIgnore, Modifier.testTag("forwarding.wrong_account.ignore"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("Ignore") }
             }
         }
         Callout(Lucide.Trash2, tones.lab, "Also remove the address from that Gmail's forwarding settings, so it doesn't sit there unused.")
@@ -377,7 +380,7 @@ private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: Stri
         Callout(Lucide.Funnel, tones.warning, "Typed the OTP yourself $whenTyped? It may not have been forwarded. Worth a quick look at the filter.") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
                 ShowMe(onShowMe)
-                TextButton({ MailForwarding.dismissHint() }, Modifier.testTag("forwarding.hint.dismiss")) { Text("Dismiss") }
+                Button({ MailForwarding.dismissHint() }, Modifier.testTag("forwarding.hint.dismiss"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("Dismiss") }
             }
         }
         val checks = listOf(
@@ -398,11 +401,15 @@ private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: Stri
                         Text(check.detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                     check.copyText?.let { text ->
-                        IconButton({ copy(context, "VTOP's sender", text) }, Modifier.testTag("forwarding.hint.${check.tag}.copy")) { Icon(Lucide.Copy, "Copy VTOP's sender") }
+                        IconAction(Lucide.Copy, { copy(context, "VTOP's sender", text) }, "Copy VTOP's sender", Modifier.testTag("forwarding.hint.${check.tag}.copy"), kind = IconActionKind.Plain)
                     }
-                    IconButton({ openInChrome(context, gmailUrl(check.page, collegeMail)) }, Modifier.testTag("forwarding.hint.${check.tag}.open")) {
-                        Icon(Lucide.ChevronRight, "Open in Gmail: ${check.title}")
-                    }
+                    IconAction(
+                        Lucide.ChevronRight,
+                        { openInChrome(context, gmailUrl(check.page, collegeMail)) },
+                        "Open in Gmail: ${check.title}",
+                        Modifier.testTag("forwarding.hint.${check.tag}.open"),
+                        kind = IconActionKind.Plain,
+                    )
                 }
             }
         }
@@ -441,7 +448,7 @@ internal fun Step(
     ) {
         val (fill, shape) = when (state) {
             StepState.Done -> tones.success.base to CircleShape
-            StepState.Current -> scheme.primary to Corners.chip
+            StepState.Current -> scheme.primary to AppTheme.shapes.chip
             StepState.Plain -> scheme.secondaryContainer to CircleShape
         }
         Box(Modifier.size(30.dp).background(fill, shape), Alignment.Center) {
@@ -458,9 +465,7 @@ internal fun Step(
             }
             Text(body(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             if (link != null && linkLabel != null) {
-                TextButton({ uri.openUri(link) }, Modifier.testTag("$tag.step$number.link")) {
-                    Icon(Lucide.ExternalLink, null, Modifier.size(16.dp))
-                    Spacer(Modifier.size(Space.xs))
+                Button({ uri.openUri(link) }, Modifier.testTag("$tag.step$number.link"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm, prefix = Lucide.ExternalLink) {
                     Text(linkLabel)
                 }
             }

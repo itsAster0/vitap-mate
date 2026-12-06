@@ -42,6 +42,7 @@ import vitapmate.data.SavedPasswords
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.ui.Button
 import vitapmate.ui.PasswordField
 import vitapmate.ui.ProblemBanner
 import vitapmate.ui.Space
@@ -243,14 +244,11 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                 }
                 Spacer(Modifier.height(Space.xl))
                 Button(
-                    ::submit,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("login.submit"),
-                    enabled = !signingIn,
-                    shapes = ButtonDefaults.shapes(),
+                    if (signingIn) null else ::submit,
+                    Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("login.submit"),
                 ) {
                     if (signingIn) {
                         LoadingIndicator(Modifier.size(24.dp).testTag("login.loading"))
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                         Text("Signing in…", style = MaterialTheme.typography.titleSmall)
                     } else {
                         Text("Sign in", style = MaterialTheme.typography.titleSmall)

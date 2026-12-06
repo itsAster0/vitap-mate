@@ -19,6 +19,9 @@ import vitapmate.core.GradeCutoff
 import vitapmate.core.GradeDetails
 import vitapmate.core.GradeMark
 import vitapmate.data.Settings
+import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ProgressBar
 import vitapmate.ui.Skeleton
 import vitapmate.ui.Space
@@ -42,7 +45,7 @@ internal fun GradeDetailsPanel(course: GradeCourse, details: GradeDetails?, load
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
                     Text("Couldn't load the breakdown", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-                    TextButton(onRefresh, Modifier.testTag("grades.course.${course.courseId}.retry")) { Text("Try again") }
+                    Button(onRefresh, Modifier.testTag("grades.course.${course.courseId}.retry"), variant = ButtonVariant.Ghost) { Text("Try again") }
                 }
             }
             return@Column
@@ -75,9 +78,12 @@ internal fun GradeDetailsPanel(course: GradeCourse, details: GradeDetails?, load
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = Space.xs), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onRefresh, Modifier.testTag("grades.course.${course.courseId}.refresh"), enabled = !loading) {
+            Button(
+                if (!loading) onRefresh else null,
+                Modifier.testTag("grades.course.${course.courseId}.refresh"),
+                variant = ButtonVariant.Ghost,
+            ) {
                 if (loading) LoadingIndicator(Modifier.size(18.dp)) else Icon(Lucide.RefreshCw, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(Space.sm))
                 Text("Refresh")
             }
         }
@@ -93,7 +99,7 @@ private fun Label(text: String, modifier: Modifier = Modifier) {
 private fun Cutoff(cutoff: GradeCutoff, achieved: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val tone = gradeTone(cutoff.grade)
-    val shape = RoundedCornerShape(if (achieved) 15.dp else 10.dp)
+    val shape = RoundedCornerShape(AppTheme.shapes.cornerRadius(if (achieved) 15.dp else 10.dp))
     Box(
         Modifier
             .background(if (achieved) tone.subtle else Color.Transparent, shape)

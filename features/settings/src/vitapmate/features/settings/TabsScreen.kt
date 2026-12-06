@@ -20,7 +20,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,13 +67,18 @@ import vitapmate.core.navTabsRemove
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.Feature
+import vitapmate.ui.IconAction
 import vitapmate.ui.MORE
 import vitapmate.ui.Page
 import vitapmate.ui.Pips
 import vitapmate.ui.nums
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
+import vitapmate.ui.system.IconActionKind
 import vitapmate.ui.tappable
 
 private const val COLUMNS = 3
@@ -197,9 +201,7 @@ fun TabsScreen() {
     }
 
     Page("Tabs in the bar", "settings.tabs", actions = {
-        TextButton({ reset() }, Modifier.testTag("settings.tabs.reset")) {
-            Icon(Lucide.RotateCcw, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+        Button({ reset() }, Modifier.testTag("settings.tabs.reset"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm, prefix = Lucide.RotateCcw) {
             Text("Reset")
         }
     }) { padding ->
@@ -336,7 +338,7 @@ private fun TabRow(
     val id = feature.id
     val locked = id == MORE
     val lift by animateFloatAsState(if (lifted) 1f else 0f, MaterialTheme.motionScheme.fastSpatialSpec<Float>(), label = "tabs.row.lift")
-    val liftShape = RoundedCornerShape(20.dp)
+    val liftShape = AppTheme.shapes.largeIncreased
     Column(
         Modifier.fillMaxWidth()
             .zIndex(if (lifted) 1f else 0f)
@@ -369,7 +371,7 @@ private fun TabRow(
                 Alignment.Center,
             ) { Icon(Lucide.GripVertical, null, Modifier.size(18.dp), tint = if (lifted) scheme.onSurface else scheme.onSurfaceVariant) }
             Box(
-                Modifier.size(40.dp).background(if (current) tones.accentTone.subtle else scheme.secondaryContainer, RoundedCornerShape(14.dp)),
+                Modifier.size(40.dp).background(if (current) tones.accentTone.subtle else scheme.secondaryContainer, AppTheme.shapes.tile),
                 Alignment.Center,
             ) { Icon(feature.icon, null, Modifier.size(20.dp), tint = if (current) tones.accentTone.onSubtle else scheme.onSecondaryContainer) }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -381,50 +383,43 @@ private fun TabRow(
                 )
             }
             if (locked) {
-                IconButton({}, Modifier.testTag("settings.tab.$id.locked"), enabled = false) { Icon(Lucide.Lock, "More can't be removed", Modifier.size(20.dp)) }
+                IconAction(null, "More can't be removed", Modifier.testTag("settings.tab.$id.locked"), kind = IconActionKind.Plain) {
+                    Icon(Lucide.Lock, "More can't be removed", Modifier.size(20.dp))
+                }
             } else {
-                IconButton(
-                    onRemove,
-                    Modifier.testTag("settings.tab.$id.remove"),
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = tones.danger.base),
-                ) { Icon(Lucide.CircleMinus, "Remove ${feature.label}") }
+                IconAction(onRemove, "Remove ${feature.label}", Modifier.testTag("settings.tab.$id.remove"), kind = IconActionKind.Plain) {
+                    Icon(Lucide.CircleMinus, "Remove ${feature.label}", tint = tones.danger.base)
+                }
             }
         }
         AnimatedVisibility(open && !lifted, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                val pad = PaddingValues(horizontal = 8.dp)
-                FilledTonalButton(
-                    { onMove(index - 1) },
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(
+                    if (index > 0) { { onMove(index - 1) } } else null,
                     Modifier.weight(1f).height(40.dp).testTag("settings.tab.$id.up"),
-                    enabled = index > 0,
-                    shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp, topEnd = 6.dp, bottomEnd = 6.dp),
-                    contentPadding = pad,
+                    variant = ButtonVariant.Tonal,
+                    size = ButtonSize.Sm,
+                    prefix = Lucide.ArrowLeft,
                 ) {
-                    Icon(Lucide.ArrowLeft, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("Left", maxLines = 1)
                 }
-                FilledTonalButton(
-                    { onMove(index + 1) },
+                Button(
+                    if (index < last) { { onMove(index + 1) } } else null,
                     Modifier.weight(1f).height(40.dp).testTag("settings.tab.$id.down"),
-                    enabled = index < last,
-                    shape = if (locked) RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp) else RoundedCornerShape(6.dp),
-                    contentPadding = pad,
+                    variant = ButtonVariant.Tonal,
+                    size = ButtonSize.Sm,
                 ) {
                     Text("Right", maxLines = 1)
-                    Spacer(Modifier.width(6.dp))
                     Icon(Lucide.ArrowRight, null, Modifier.size(16.dp))
                 }
                 if (!locked) {
-                    FilledTonalButton(
+                    Button(
                         onRemove,
                         Modifier.weight(1f).height(40.dp).testTag("settings.tab.$id.remove.inline"),
-                        shape = RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 20.dp, bottomEnd = 20.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = tones.danger.subtle, contentColor = tones.danger.onSubtle),
-                        contentPadding = pad,
+                        variant = ButtonVariant.Danger,
+                        size = ButtonSize.Sm,
+                        prefix = Lucide.Trash2,
                     ) {
-                        Icon(Lucide.Trash2, null, Modifier.size(15.dp))
-                        Spacer(Modifier.width(6.dp))
                         Text("Remove", maxLines = 1)
                     }
                 }
@@ -486,7 +481,7 @@ private fun EmptySlot(shape: Shape, onClick: () -> Unit) {
 private fun FullBanner(modifier: Modifier = Modifier) {
     val tone = AppTheme.tones.warning
     Row(
-        modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().background(tone.subtle, RoundedCornerShape(16.dp))
+        modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().background(tone.subtle, AppTheme.shapes.large)
             .padding(horizontal = 12.dp, vertical = 10.dp).testTag("settings.tabs.full"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -503,7 +498,7 @@ private fun SmartCard(feature: Feature, examsIcon: ImageVector, enabled: Boolean
     val tones = AppTheme.tones
     val tone = tones.accentTone
     Row(
-        modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tone.subtle)
+        modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(AppTheme.shapes.extraLarge).background(tone.subtle)
             .testTag("settings.add.${feature.id}").padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -513,7 +508,7 @@ private fun SmartCard(feature: Feature, examsIcon: ImageVector, enabled: Boolean
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(feature.label, style = MaterialTheme.typography.titleMedium, color = tone.onSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(
-                    Modifier.height(18.dp).background(tone.base, CircleShape).padding(horizontal = 6.dp),
+                    Modifier.height(18.dp).background(tone.base, AppTheme.shapes.pill).padding(horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -527,13 +522,13 @@ private fun SmartCard(feature: Feature, examsIcon: ImageVector, enabled: Boolean
                 color = tone.onSubtle.copy(alpha = 0.85f),
             )
         }
-        FilledIconButton(
-            onClick = onAdd,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.testTag("settings.add.${feature.id}.add"),
-            enabled = enabled,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = tones.accent, contentColor = tones.onAccent),
-        ) { Icon(Lucide.Plus, "Add ${feature.label}") }
+        IconAction(
+            Lucide.Plus,
+            if (enabled) onAdd else null,
+            "Add ${feature.label}",
+            Modifier.testTag("settings.add.${feature.id}.add"),
+            kind = IconActionKind.Filled,
+        )
     }
 }
 
@@ -603,7 +598,7 @@ private fun AddTile(feature: Feature, enabled: Boolean, modifier: Modifier = Mod
                 )
             }
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(20.dp).background(tones.accentTone.subtle, CircleShape),
+                Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 8.dp).size(20.dp).background(tones.accentTone.subtle, AppTheme.shapes.pill),
                 Alignment.Center,
             ) { Icon(Lucide.Plus, null, Modifier.size(12.dp), tint = tones.accentTone.onSubtle) }
         }
@@ -614,7 +609,7 @@ private fun AddTile(feature: Feature, enabled: Boolean, modifier: Modifier = Mod
 fun BarPreview(modifier: Modifier = Modifier, iconSize: Dp = 15.dp, gap: Dp = 12.dp) {
     val env = LocalSettingsEnv.current
     Row(
-        modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(iconSize - 1.dp)).padding(horizontal = iconSize * 2 / 3, vertical = iconSize / 3),
+        modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(AppTheme.shapes.cornerRadius(iconSize - 1.dp))).padding(horizontal = iconSize * 2 / 3, vertical = iconSize / 3),
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         env.navTabs().forEach { id -> env.featureById(id)?.let { Icon(it.icon, null, Modifier.size(iconSize), tint = MaterialTheme.colorScheme.onSurface) } }

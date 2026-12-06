@@ -36,12 +36,14 @@ internal fun Insights(detail: AttendanceDetail) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val grow by animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowSpatialSpec())
-    SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.insights"), shape = MaterialTheme.shapes.extraLargeIncreased) {
+    SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.insights"), shape = AppTheme.shapes.extraLargeIncreased) {
         val parts = listOf(present to tones.success.base, onDuty to tones.accentTone.base, absent to tones.danger.base).filter { it.first > 0 }
+        val outer = AppTheme.shapes.cornerRadius(9.dp)
+        val inner = AppTheme.shapes.cornerRadius(4.dp)
         Box(Modifier.fillMaxWidth().height(18.dp)) {
             Row(Modifier.fillMaxWidth(grow.coerceIn(0.01f, 1f)).fillMaxHeight(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 parts.forEachIndexed { i, (count, color) ->
-                    Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(color, connected(i, parts.size, 9.dp, 4.dp)))
+                    Box(Modifier.weight(count.toFloat()).fillMaxHeight().background(color, connected(i, parts.size, outer, inner)))
                 }
             }
         }

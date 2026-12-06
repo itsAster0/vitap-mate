@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedRoiVerdict
 import vitapmate.core.WrappedScoreSource
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 
 private fun initials(name: String): String {
     val words = titled(name).split(' ').filter { it.isNotBlank() && it.lowercase() !in setOf("and", "of", "the", "to", "for", "in", "&") }
@@ -108,7 +108,7 @@ internal fun roiSlide(r: WrappedReport): Slide? {
                                 val p = m.measure(c.copy(minWidth = 0))
                                 layout(p.width, p.height) { p.place(if (left) -p.width else 0, 0) }
                             }
-                            .background(color, Corners.chip).padding(horizontal = 8.dp, vertical = 3.dp),
+                            .background(color, AppTheme.shapes.chip).padding(horizontal = 8.dp, vertical = 3.dp),
                     ) { Text(text, color = ink.onShape, style = type(11.5f, 800, 0f, 1.1f), maxLines = 1) }
                 }
                 if (grind != null) callout(grind.attendance, grind.score, "Hardest grind", danger, grindLeft)

@@ -18,7 +18,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
-import vitapmate.ui.Corners
 import vitapmate.ui.tone
 
 @Composable
@@ -44,11 +43,11 @@ internal fun AssessmentRow(assessment: Assessment, latest: Boolean, insights: Bo
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (insights) {
                 if (weight != null) {
-                    Box(Modifier.widthIn(min = 48.dp).height(30.dp).background(tone.subtle, Corners.chip).padding(horizontal = 6.dp), Alignment.Center) {
+                    Box(Modifier.widthIn(min = 48.dp).height(30.dp).background(tone.subtle, AppTheme.shapes.chip).padding(horizontal = 6.dp), Alignment.Center) {
                         Text(weightedValue?.let { "+${it.marks()}" } ?: "–", style = MaterialTheme.typography.labelMedium.nums(), color = tone.onSubtle, maxLines = 1)
                     }
                 } else {
-                    Box(Modifier.size(10.dp).background(tone.base, Corners.bar))
+                    Box(Modifier.size(10.dp).background(tone.base, AppTheme.shapes.bar))
                 }
                 Spacer(Modifier.width(Space.sm))
             }

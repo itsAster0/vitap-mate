@@ -15,7 +15,6 @@ import vitapmate.data.epochDayOf
 import vitapmate.data.minuteOf
 import vitapmate.core.StepState
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Corners
 import vitapmate.ui.Page
 import vitapmate.ui.SYNC_HISTORY
 import vitapmate.ui.clock
@@ -60,7 +59,7 @@ fun SyncHistoryScreen(
 @Composable
 private fun RowScope.SyncStat(label: String, tag: String, value: String, note: String?) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.weight(1f).background(AppTheme.colors.card, Corners.inset).testTag(tag).padding(horizontal = 12.dp, vertical = 11.dp)) {
+    Column(Modifier.weight(1f).background(AppTheme.colors.card, AppTheme.shapes.inset).testTag(tag).padding(horizontal = 12.dp, vertical = 11.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }

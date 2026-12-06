@@ -3,7 +3,7 @@ package vitapmate.features.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -69,7 +69,7 @@ internal fun MentorTab(mentor: Mentor?) {
                         }
                         mentor.cabin?.let { cabin ->
                             Row(
-                                Modifier.padding(top = Space.md, bottom = Space.xs).clip(CircleShape).background(lab.base).copyable(cabin).height(34.dp).padding(horizontal = 13.dp),
+                                Modifier.padding(top = Space.md, bottom = Space.xs).clip(AppTheme.shapes.pill).background(lab.base).copyable(cabin).height(34.dp).padding(horizontal = 13.dp),
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -97,14 +97,18 @@ internal fun MentorTab(mentor: Mentor?) {
 }
 
 @Composable
-private fun MessageCard(message: MentorMessage, modifier: Modifier = Modifier) = Column(
-    modifier.padding(end = 28.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp, 26.dp, 26.dp, 8.dp)).background(AppTheme.colors.card)
-        .copyable(message.body).padding(horizontal = Space.lg, vertical = 14.dp),
-) {
-    Text(message.body, style = MaterialTheme.typography.bodyMedium)
-    if (message.meta.isNotEmpty()) {
-        Column(Modifier.padding(top = Space.sm)) {
-            message.meta.forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+private fun MessageCard(message: MentorMessage, modifier: Modifier = Modifier) {
+    val s = AppTheme.shapes
+    val bubble = RoundedCornerShape(s.cornerRadius(26.dp), s.cornerRadius(26.dp), s.cornerRadius(26.dp), s.cornerRadius(8.dp))
+    Column(
+        modifier.padding(end = 28.dp).fillMaxWidth().clip(bubble).background(AppTheme.colors.card)
+            .copyable(message.body).padding(horizontal = Space.lg, vertical = 14.dp),
+    ) {
+        Text(message.body, style = MaterialTheme.typography.bodyMedium)
+        if (message.meta.isNotEmpty()) {
+            Column(Modifier.padding(top = Space.sm)) {
+                message.meta.forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
         }
     }
 }

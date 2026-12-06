@@ -1,13 +1,10 @@
 package vitapmate.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.unit.dp
+import vitapmate.ui.system.SurfaceRole
 
 @Composable
 fun Surface(
@@ -17,19 +14,21 @@ fun Surface(
     color: Color? = null,
     borderColor: Color? = null,
     semanticsLabel: String? = null,
+    role: SurfaceRole = SurfaceRole.Card,
     content: @Composable () -> Unit,
 ) {
     val fill = color ?: AppTheme.colors.card
+    val design = AppTheme.design
     val box = @Composable { m: Modifier ->
-        Box(
-            m.drawBehind {
-                val r = Radii.lg.toPx()
-                drawRoundRect(fill, cornerRadius = CornerRadius(r))
-                borderColor?.let {
-                    val w = 1.dp.toPx()
-                    drawRoundRect(it, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r - w / 2), Stroke(w))
-                }
-            }.padding(padding),
+        val resolvedShape = design.surface.containerShape(role, design.shapes.large)
+        design.surface.Container(
+            role = role,
+            modifier = m,
+            shape = resolvedShape,
+            fill = fill,
+            borderColor = borderColor,
+            onClick = null,
+            padding = padding,
         ) { content() }
     }
     if (onPress == null) box(modifier) else PressScale(onPress, modifier, semanticsLabel) { box(Modifier) }

@@ -22,7 +22,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
@@ -38,6 +37,7 @@ import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PageScaffold
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ConnectedChoice
+import vitapmate.ui.IconAction
 import vitapmate.ui.KindChip
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
@@ -45,6 +45,7 @@ import vitapmate.ui.connected
 import vitapmate.ui.nums
 import vitapmate.ui.rememberSyncedPager
 import vitapmate.ui.labelSmallSemiBold
+import vitapmate.ui.system.IconActionKind
 
 private enum class DetailTab(val label: String) { Overview("Overview"), Calculator("Calculator") }
 
@@ -77,11 +78,11 @@ internal fun CourseDetail(key: String, title: String? = null) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        IconButton(
-            { scope.launch { page.refresh("button") } },
+        IconAction(
+            onPress = if (!busy) ({ scope.launch { page.refresh("button") } }) else null,
+            label = "Refresh",
             modifier = Modifier.testTag("attendance.detail.refresh"),
-            enabled = !busy,
-            shapes = IconButtonDefaults.shapes(),
+            kind = IconActionKind.Plain,
         ) {
             if (busy) LoadingIndicator(Modifier.size(24.dp)) else Icon(Lucide.RefreshCw, "Refresh", Modifier.size(20.dp))
         }
@@ -177,7 +178,7 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
     val hasPercent = if (insights) course.total > 0 else course.reportedPercent != null
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     Column(
-        Modifier.fillMaxWidth().background(tone.subtle, RoundedCornerShape(32.dp)).padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = Space.md)
+        Modifier.fillMaxWidth().background(tone.subtle, AppTheme.shapes.dialog).padding(start = 6.dp, end = 6.dp, top = 18.dp, bottom = Space.md)
             .testTag("attendance.detail.hero"),
     ) {
         Column(Modifier.padding(horizontal = Space.md)) {
@@ -246,9 +247,11 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean) {
         } else {
             listOf("${course.attended}" to "Attended", "${course.total}" to "Total")
         }
+        val outer = AppTheme.shapes.cornerRadius(22.dp)
+        val inner = AppTheme.shapes.cornerRadius(8.dp)
         Row(Modifier.fillMaxWidth().testTag("attendance.detail.stats"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             stats.forEachIndexed { i, (value, label) ->
-                Column(Modifier.weight(1f).background(card, connected(i, stats.size, 22.dp, 8.dp)).padding(horizontal = Space.md, vertical = 10.dp)) {
+                Column(Modifier.weight(1f).background(card, connected(i, stats.size, outer, inner)).padding(horizontal = Space.md, vertical = 10.dp)) {
                     Text(value, style = MaterialTheme.typography.headlineSmallEmphasized.nums(fontSize = 24.sp, fontWeight = FontWeight.W800), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }

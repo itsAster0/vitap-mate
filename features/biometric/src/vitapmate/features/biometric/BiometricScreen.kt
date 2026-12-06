@@ -6,7 +6,6 @@ import vitapmate.data.istDay
 import vitapmate.ui.rememberHaptics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -25,6 +24,7 @@ import vitapmate.data.rememberPage
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.DayPicker
 import vitapmate.ui.PageScaffold
 import vitapmate.ui.Radii
@@ -112,30 +112,25 @@ private fun DateChips(today: Int, day: Int, onSelect: (Int) -> Unit, onPick: () 
         items(7, key = { it }) { ago ->
             val haptics = rememberHaptics()
             val d = today - ago
-            FilterChip(
+            ChoiceChip(
                 selected = d == day,
                 onClick = { haptics.tick(); onSelect(d) },
-                label = {
-                    Text(
-                        when (ago) {
-                            0 -> "Today"
-                            1 -> "Yesterday"
-                            else -> formatDay(d, "EEE d")
-                        },
-                        maxLines = 1,
-                    )
+                label = when (ago) {
+                    0 -> "Today"
+                    1 -> "Yesterday"
+                    else -> formatDay(d, "EEE d")
                 },
-                leadingIcon = if (d == day) ({ Icon(Lucide.Check, null, Modifier.size(FilterChipDefaults.IconSize)) }) else null,
                 modifier = Modifier.testTag("biometric.day.$ago"),
+                icon = if (d == day) Lucide.Check else null,
             )
         }
         item("pick") {
-            FilterChip(
+            ChoiceChip(
                 selected = today - day >= 7,
                 onClick = onPick,
-                label = { Text(if (today - day >= 7) formatDay(day, "d MMM yyyy") else "Pick date", maxLines = 1) },
-                leadingIcon = { Icon(Lucide.CalendarDays, null, Modifier.size(FilterChipDefaults.IconSize)) },
+                label = if (today - day >= 7) formatDay(day, "d MMM yyyy") else "Pick date",
                 modifier = Modifier.testTag("biometric.pick"),
+                icon = Lucide.CalendarDays,
             )
         }
     }

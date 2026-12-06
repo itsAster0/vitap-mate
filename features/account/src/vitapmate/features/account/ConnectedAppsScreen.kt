@@ -43,6 +43,7 @@ import vitapmate.data.rememberLive
 import vitapmate.observability.Log
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.Chevron
 import vitapmate.ui.GroupItem
@@ -152,7 +153,10 @@ fun ConnectedAppsScreen() {
                                         )
                                     }
                                 }
-                                androidx.compose.material3.Button(onClick = { moving = phone }, modifier = Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp).testTag("connected_apps.move.$i"), enabled = !busy, shapes = ButtonDefaults.shapes()) { Text("Move") }
+                                Button(
+                                    if (busy) null else { { moving = phone } },
+                                    Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp).testTag("connected_apps.move.$i"),
+                                ) { Text("Move") }
                             }
                         }
                     }
@@ -236,7 +240,7 @@ internal val KeyKind.shape: Shape @Composable get() = if (this == KeyKind.BROWSE
 private fun KeyTags(key: AccessKey) {
     val scheme = MaterialTheme.colorScheme
     val tag = @Composable { text: String, fill: Color, color: Color ->
-        Text(text, Modifier.background(fill, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = color)
+        Text(text, Modifier.background(fill, AppTheme.shapes.pill).padding(horizontal = 8.dp, vertical = 2.dp), style = MaterialTheme.typography.labelMedium, color = color)
     }
     Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
         tag(key.kind.label, scheme.surfaceContainerHigh, scheme.onSurface)

@@ -16,8 +16,11 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.nums
 import vitapmate.ui.showToast
 import vitapmate.ui.AppSheet
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 
@@ -52,13 +55,13 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
                             }
                             Text(meal.label(), Modifier.weight(1f).padding(horizontal = Space.md), style = MaterialTheme.typography.bodyLarge)
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TimeButton(clock(windows[meal.ordinal].start, h24), "settings.mess_timings.${meal.name.lowercase()}.start", start = true) { picking = meal to true }
-                                TimeButton(clock(windows[meal.ordinal].end, h24), "settings.mess_timings.${meal.name.lowercase()}.end", start = false) { picking = meal to false }
+                                TimeButton(clock(windows[meal.ordinal].start, h24), "settings.mess_timings.${meal.name.lowercase()}.start") { picking = meal to true }
+                                TimeButton(clock(windows[meal.ordinal].end, h24), "settings.mess_timings.${meal.name.lowercase()}.end") { picking = meal to false }
                             }
                         }
                     }
                 }
-                OutlinedButton({ MessTimings.reset(); log("reset") }, Modifier.fillMaxWidth().padding(top = Space.lg).testTag("settings.mess_timings.reset")) {
+                Button({ MessTimings.reset(); log("reset") }, Modifier.fillMaxWidth().padding(top = Space.lg).testTag("settings.mess_timings.reset"), variant = ButtonVariant.Outline) {
                     Text("Reset to VIT-AP timings")
                 }
             }
@@ -71,7 +74,7 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
         TimePickerDialog(
             onDismissRequest = { picking = null },
             confirmButton = {
-                TextButton({
+                Button({
                     picking = null
                     val picked = state.hour * 60 + state.minute
                     val next = if (start) MealWindow(picked, current.end) else MealWindow(current.start, picked)
@@ -81,24 +84,21 @@ fun MessTimingsSheet(onDismiss: () -> Unit) {
                     } else {
                         showToast("Check the times", "${meal.label()} has to end after it starts.")
                     }
-                }, Modifier.testTag("settings.mess_timings.ok")) { Text("Save") }
+                }, Modifier.testTag("settings.mess_timings.ok"), variant = ButtonVariant.Ghost) { Text("Save") }
             },
             title = { Text("${meal.label()} ${if (start) "starts" else "ends"}") },
-            dismissButton = { TextButton({ picking = null }) { Text("Cancel") } },
+            dismissButton = { Button({ picking = null }, variant = ButtonVariant.Ghost) { Text("Cancel") } },
         ) { TimePicker(state) }
     }
 }
 
 @Composable
-private fun TimeButton(label: String, tag: String, start: Boolean, onClick: () -> Unit) {
-    val outer = 20.dp
-    val inner = 6.dp
-    FilledTonalButton(
-        onClick,
-        Modifier.width(96.dp).testTag(tag),
-        shape = if (start) RoundedCornerShape(outer, inner, inner, outer) else RoundedCornerShape(inner, outer, outer, inner),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        contentPadding = PaddingValues(horizontal = Space.xs),
+private fun TimeButton(label: String, tag: String, onClick: () -> Unit) {
+    Button(
+        onPress = onClick,
+        modifier = Modifier.widthIn(min = 96.dp).testTag(tag),
+        variant = ButtonVariant.Tonal,
+        size = ButtonSize.Sm,
     ) {
         Text(label, style = MaterialTheme.typography.labelLarge.nums(), maxLines = 1)
     }

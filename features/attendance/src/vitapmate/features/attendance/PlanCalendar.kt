@@ -2,7 +2,6 @@ package vitapmate.features.attendance
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -12,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.formatDay
@@ -26,7 +26,7 @@ internal fun PlanCalendar(
     toneOf: (Int) -> Tone?,
     onTap: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
+    shape: Shape = AppTheme.shapes.pill,
     corner: @Composable BoxScope.(day: Int, tone: Tone?) -> Unit = { _, _ -> },
 ) {
     val scheme = MaterialTheme.colorScheme

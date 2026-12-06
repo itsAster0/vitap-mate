@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vitapmate.core.WrappedGuess
 import vitapmate.core.WrappedReport
+import vitapmate.ui.AppTheme
 import vitapmate.ui.rememberHaptics
 
 private const val TALL_FRAME = 640f
@@ -106,7 +107,7 @@ private fun Ticker(codes: List<String>, animate: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             codes.forEach { code ->
-                Box(Modifier.height(30.dp).background(ink.panel, RoundedCornerShape(15.dp)).padding(horizontal = 12.dp), Alignment.Center) {
+                Box(Modifier.height(30.dp).background(ink.panel, RoundedCornerShape(AppTheme.shapes.cornerRadius(15.dp))).padding(horizontal = 12.dp), Alignment.Center) {
                     Text(code, color = ink.text, style = type(12.5f, 700, -0.01f, 1f), maxLines = 1)
                 }
             }
@@ -234,7 +235,7 @@ private fun Pills(guesses: List<WrappedGuess>, picked: Int?, revealed: Boolean, 
                     val i = row * 2 + col
                     val hit = revealed && g.off == 0
                     val miss = revealed && i == picked && !hit
-                    val shape = RoundedCornerShape(if (hit) 18.dp else 29.dp)
+                    val shape = RoundedCornerShape(AppTheme.shapes.cornerRadius(if (hit) 18.dp else 29.dp))
                     var m = Modifier.weight(1f).height(fits(56f, 48f).dp)
                     m = when {
                         hit -> m.background(ink.shape, shape)

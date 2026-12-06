@@ -35,6 +35,9 @@ import vitapmate.data.coreFlow
 import vitapmate.data.messToday
 import vitapmate.data.orNull
 import vitapmate.observability.logAction
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.IconAction
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.LocalOpenDetail
 import vitapmate.ui.Space
@@ -99,7 +102,7 @@ internal fun MessActions() {
     val table = set.source as? MessSource.Table
     if (table != null && table.menu.sheets.size > 1) {
         Box {
-            IconButton({ switching = true }, Modifier.testTag("mess.switch")) { Icon(Lucide.ArrowLeftRight, "Switch mess") }
+            IconAction({ switching = true }, "Switch mess", Modifier.testTag("mess.switch")) { Icon(Lucide.ArrowLeftRight, "Switch mess") }
             DropdownMenu(switching, { switching = false }) {
                 table.menu.sheets.forEachIndexed { i, sheet ->
                     DropdownMenuItem(
@@ -117,7 +120,7 @@ internal fun MessActions() {
         }
     }
     Box {
-        IconButton({ more = true }, Modifier.testTag("mess.more")) { Icon(Lucide.EllipsisVertical, "More") }
+        IconAction({ more = true }, "More", Modifier.testTag("mess.more")) { Icon(Lucide.EllipsisVertical, "More") }
         DropdownMenu(more, { more = false }) {
             DropdownMenuItem({ Text("Mess timings") }, { more = false; timings = true }, leadingIcon = { Icon(Lucide.Clock, null) })
             DropdownMenuItem({ Text("Replace menu") }, { more = false; MessImport.pick() }, Modifier.testTag("mess.replace"), leadingIcon = { Icon(Lucide.FilePlus, null) })
@@ -169,9 +172,8 @@ private fun MessEmpty() {
             }
         }
         Spacer(Modifier.height(Space.md))
-        TextButton({ timings = true }, Modifier.testTag("mess.timings")) {
+        Button({ timings = true }, Modifier.testTag("mess.timings"), variant = ButtonVariant.Ghost) {
             Icon(Lucide.Clock, null, Modifier.size(16.dp))
-            Spacer(Modifier.width(Space.sm))
             Text("Mess timings ${messTimingsSummary()}")
         }
         Spacer(Modifier.height(Space.xl))
@@ -187,9 +189,7 @@ private val STEPS: List<Triple<ImageVector, String, String>> = listOf(
 
 @Composable
 private fun AddMenuButton(label: String, modifier: Modifier = Modifier) {
-    Button(MessImport::pick, modifier) {
-        Icon(Lucide.FilePlus, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(Space.sm))
+    Button(MessImport::pick, modifier, prefix = Lucide.FilePlus) {
         Text(label, maxLines = 1)
     }
 }
@@ -219,12 +219,12 @@ private fun PhaseCard(phase: MessPhase) {
                 )
                 // Wraps the button under the text one on a narrow screen rather than its label onto three lines.
                 FlowRow(Modifier.fillMaxWidth().padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.End), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    TextButton({
+                    Button({
                         scope.launch {
                             orNull { coreFlow("mess.snooze") { c, f -> c.messSnooze(f, clockMs()) } }
                             snoozes++
                         }
-                    }, Modifier.testTag("mess.snooze")) { Text("Later") }
+                    }, Modifier.testTag("mess.snooze"), variant = ButtonVariant.Ghost) { Text("Later") }
                     AddMenuButton("Add menu")
                 }
             }
@@ -244,7 +244,7 @@ private fun Quiet(text: String, add: String?) {
         Icon(Lucide.CalendarClock, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(Space.md))
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        add?.let { TextButton(MessImport::pick) { Text(it) } }
+        add?.let { Button(MessImport::pick, variant = ButtonVariant.Ghost) { Text(it) } }
     }
 }
 

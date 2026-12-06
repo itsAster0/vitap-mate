@@ -20,14 +20,18 @@ import vitapmate.core.Core
 import vitapmate.core.otpLifetimeSecs
 import vitapmate.data.AppCore
 import vitapmate.observability.logAction
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.IconAction
 import vitapmate.ui.ProgressBar
+import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.nums
-import androidx.compose.ui.platform.testTag
-import vitapmate.ui.Space
-import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
+import vitapmate.ui.system.IconActionKind
+import androidx.compose.ui.platform.testTag
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -64,11 +68,15 @@ internal fun OtpSheet(
     LaunchedEffect(Unit) { focus.requestFocus() }
     AppSheet({ minimize(open = false) }, "otp.prompt", sheet) {
         Box(Modifier.fillMaxWidth()) {
-            IconButton(
-                { scope.launch { sheet.hide() }.invokeOnCompletion { minimize(open = false) } },
+            IconAction(
+                Lucide.Minimize2,
+                if (challenge.submitting) null else {
+                    { scope.launch { sheet.hide() }.invokeOnCompletion { minimize(open = false) } }
+                },
+                "Minimise",
                 Modifier.align(Alignment.TopEnd).padding(end = Space.sm).testTag("otp.minimize"),
-                enabled = !challenge.submitting,
-            ) { Icon(Lucide.Minimize2, "Minimise") }
+                kind = IconActionKind.Plain,
+            )
         }
         // Full height, so the sheet never resizes as it reaches the top (that left it "settling" and eating taps; see SemesterSheet).
         Column(
@@ -119,29 +127,32 @@ internal fun OtpSheet(
                     style = MaterialTheme.typography.labelLarge.nums(),
                     color = scheme.onSurfaceVariant,
                 )
-                TextButton(onResend, Modifier.testTag("otp.resend"), enabled = challenge.canResend) {
+                Button(
+                    if (challenge.canResend) onResend else null,
+                    Modifier.testTag("otp.resend"),
+                    variant = ButtonVariant.Ghost,
+                ) {
                     Text(if (challenge.resending) "Sending…" else "Resend code")
                 }
             }
             Spacer(Modifier.height(Space.md))
             Button(
-                onSubmit,
-                modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("otp.submit"),
-                enabled = challenge.canSubmit,
-                shapes = ButtonDefaults.shapes(),
+                if (challenge.canSubmit) onSubmit else null,
+                Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("otp.submit"),
             ) {
                 if (challenge.submitting) {
                     LoadingIndicator(Modifier.size(24.dp))
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text("Verifying…")
                 } else {
                     Text("Verify")
                 }
             }
-            TextButton(
-                { scope.launch { sheet.hide() }.invokeOnCompletion { onCancel() } },
+            Button(
+                if (challenge.submitting) null else {
+                    { scope.launch { sheet.hide() }.invokeOnCompletion { onCancel() } }
+                },
                 Modifier.padding(top = Space.xs).testTag("otp.cancel"),
-                enabled = !challenge.submitting,
+                variant = ButtonVariant.Ghost,
             ) { Text("Cancel sign-in") }
         }
     }

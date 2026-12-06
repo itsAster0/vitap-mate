@@ -33,6 +33,7 @@ import vitapmate.data.coreFlow
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.SectionCard
@@ -92,11 +93,13 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
         }
         item("courses") {
             SectionHeader("Courses", trailing = {
-                TextButton({ planner.loadSemester(); act("load", mapOf("by" to "button")) }, Modifier.testTag("grades.plan.semester"), enabled = planner.semester.isNotEmpty()) {
-                    Icon(Lucide.CalendarDays, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(Space.xs))
-                    Text("Current semester")
-                }
+                Button(
+                    if (planner.semester.isNotEmpty()) ({ planner.loadSemester(); act("load", mapOf("by" to "button")) }) else null,
+                    Modifier.testTag("grades.plan.semester"),
+                    variant = ButtonVariant.Ghost,
+                    size = ButtonSize.Sm,
+                    prefix = Lucide.CalendarDays,
+                ) { Text("Current semester") }
             })
         }
         itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->

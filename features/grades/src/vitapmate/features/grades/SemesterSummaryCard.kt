@@ -45,6 +45,8 @@ internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSu
         val fade = animateFloatAsState(if (shown) 1f else 0f, MaterialTheme.motionScheme.slowEffectsSpec())
         val letter = MaterialTheme.typography.labelLargeEmphasized
         val onFill = AppTheme.colors.background
+        val outer = AppTheme.shapes.cornerRadius(15.dp)
+        val inner = AppTheme.shapes.cornerRadius(9.dp)
         Row(
             Modifier.fillMaxWidth().graphicsLayer { alpha = fade.value },
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -59,7 +61,7 @@ internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSu
                         .testTag("grades.summary.course.$i"),
                 ) {
                     BoxWithConstraints(
-                        Modifier.fillMaxWidth().height(30.dp).background(gradeTone(course.grade).base, connected(i, courses.size, 15.dp, 9.dp)),
+                        Modifier.fillMaxWidth().height(30.dp).background(gradeTone(course.grade).base, connected(i, courses.size, outer, inner)),
                         contentAlignment = Alignment.Center,
                     ) {
                         val grade = course.grade.trim().uppercase()

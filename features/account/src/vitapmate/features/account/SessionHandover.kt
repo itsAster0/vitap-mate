@@ -23,6 +23,8 @@ import vitapmate.core.SessionSource
 import vitapmate.core.SettingChange
 import vitapmate.core.VaultOptions
 import vitapmate.data.Settings
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.Chevron
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.GroupItem
@@ -116,7 +118,7 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
             "connected_apps.storage_note",
             Lucide.Info,
             "You saved your password on the server before, so it keeps storing for you. Turn storage off to delete both.",
-            trailing = { TextButton({ Settings.set(SettingChange.StorageNoteSeen(true)) }, Modifier.testTag("connected_apps.storage_note.ok")) { Text("Got it") } },
+            trailing = { Button({ Settings.set(SettingChange.StorageNoteSeen(true)) }, Modifier.testTag("connected_apps.storage_note.ok"), variant = ButtonVariant.Ghost) { Text("Got it") } },
         )
         if (on) {
             GroupItem(
@@ -125,20 +127,22 @@ internal fun SessionHandover(apps: ConnectedApps, actions: ServerActions, reload
                 Lucide.Cookie,
                 sessionText(session),
                 trailing = {
-                    TextButton(
-                        {
-                            actions.ask(
-                                ServerConfirm(
-                                    "Clear saved sign-in?",
-                                    "Connected apps will sign in fresh the next time they connect.",
-                                    "Clear",
-                                    "clear_session",
-                                    "Saved sign-in cleared.",
-                                ) { c, f -> c.serverAction(f, ServerAction.ClearSession); true },
-                            )
-                        },
+                    Button(
+                        if (session is ServerSession.Saved && !actions.busy) {
+                            {
+                                actions.ask(
+                                    ServerConfirm(
+                                        "Clear saved sign-in?",
+                                        "Connected apps will sign in fresh the next time they connect.",
+                                        "Clear",
+                                        "clear_session",
+                                        "Saved sign-in cleared.",
+                                    ) { c, f -> c.serverAction(f, ServerAction.ClearSession); true },
+                                )
+                            }
+                        } else null,
                         Modifier.testTag("connected_apps.session.clear"),
-                        enabled = session is ServerSession.Saved && !actions.busy,
+                        variant = ButtonVariant.Ghost,
                     ) { Text("Clear") }
                 },
             )

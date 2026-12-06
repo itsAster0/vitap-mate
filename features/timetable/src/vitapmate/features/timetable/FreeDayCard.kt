@@ -1,10 +1,22 @@
 package vitapmate.features.timetable
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.*
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -16,8 +28,12 @@ import com.composables.icons.lucide.SunMedium
 import vitapmate.core.CalendarMark
 import vitapmate.ui.AppTheme
 import vitapmate.ui.StatusChip
+import vitapmate.ui.Surface
+import vitapmate.ui.ThemeBadge
 import vitapmate.ui.clock
 import vitapmate.ui.nums
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.SurfaceRole
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -50,25 +66,28 @@ fun FreeDayCard(
         null -> null
         else -> "No classes"
     }
-    Card(
-        Modifier.fillMaxWidth().testTag("timetable.free"),
-        shape = MaterialTheme.shapes.extraLargeIncreased,
-        colors = CardDefaults.cardColors(containerColor = tone.subtle, contentColor = tone.onSubtle),
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("timetable.free"),
+        padding = PaddingValues(20.dp),
+        color = tone.subtle,
+        role = SurfaceRole.Card,
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(72.dp).background(tone.base, MaterialShapes.Sunny.toShape()), Alignment.Center) {
-                    Icon(icon, null, Modifier.size(28.dp), tint = scheme.surface)
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    if (eyebrow != null) {
-                        StatusChip(eyebrow, tone, solid = true)
-                        Spacer(Modifier.height(6.dp))
+        CompositionLocalProvider(LocalContentColor provides tone.onSubtle) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ThemeBadge(BadgeRole.Hero, tone.base, Modifier.size(72.dp), variant = 0) {
+                        Icon(icon, null, Modifier.size(28.dp), tint = scheme.surface)
                     }
-                    Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (countdown != null) {
-                        Text(countdown, style = MaterialTheme.typography.bodySmall.nums(), color = tone.onSubtle.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        if (eyebrow != null) {
+                            StatusChip(eyebrow, tone, solid = true)
+                            Spacer(Modifier.height(6.dp))
+                        }
+                        Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (countdown != null) {
+                            Text(countdown, style = MaterialTheme.typography.bodySmall.nums(), color = tone.onSubtle.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }

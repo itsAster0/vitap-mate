@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import com.composables.icons.lucide.CalendarMinus
 import androidx.compose.ui.*
-import androidx.compose.material3.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +25,7 @@ import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
 import vitapmate.ui.EmptyView
+import vitapmate.ui.IconAction
 import vitapmate.ui.InsightsHint
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PageScaffold
@@ -33,6 +33,7 @@ import vitapmate.ui.ScrollToTopOnReselect
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.rememberSyncedPager
+import vitapmate.ui.system.IconActionKind
 
 @Composable
 fun AttendanceScreen() {
@@ -99,13 +100,16 @@ fun AttendanceScreen() {
                     Modifier.weight(1f),
                 ) else Spacer(Modifier.weight(1f))
                 if (canSkipDay) {
-                    FilledTonalIconButton(
+                    IconAction(
+                        Lucide.CalendarMinus,
                         {
                             skipDay = true
                             scope.logAction("attendance.skip_day.open", "ui.attendance", "open skip days")
                         },
+                        "Skip days",
                         Modifier.padding(start = Space.sm).testTag("attendance.skip_day.open"),
-                    ) { Icon(Lucide.CalendarMinus, "Skip days") }
+                        kind = IconActionKind.Tonal,
+                    )
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).testTag("attendance.pager"), key = { pages[it].name }) { i ->

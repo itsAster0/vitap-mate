@@ -28,7 +28,6 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.tappable
-import vitapmate.ui.Corners
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -41,7 +40,7 @@ internal fun ExamCard(
     open: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = AppTheme.shapes.large,
 ) {
     val motion = MaterialTheme.motionScheme
     val h24 = is24Hour()
@@ -136,7 +135,7 @@ private fun Full(paper: ScheduledPaper, today: Int, minute: Int, next: Boolean, 
             paper.reporting?.let { "Report" to clock(it, h24) },
         )
         val tile = if (next) AppTheme.colors.card else scheme.surfaceContainerHigh
-        if (facts.isNotEmpty()) Column(Modifier.padding(top = Space.md).clip(MaterialTheme.shapes.large), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (facts.isNotEmpty()) Column(Modifier.padding(top = Space.md).clip(AppTheme.shapes.large), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             facts.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     row.forEach { (label, value) -> Fact(label, value, tile, next && (label == "Venue" || label == "Seat no."), Modifier.weight(1f)) }
@@ -151,7 +150,7 @@ private fun Full(paper: ScheduledPaper, today: Int, minute: Int, next: Boolean, 
 @Composable
 private fun Fact(label: String, value: String, fill: Color, large: Boolean, modifier: Modifier) {
     val scheme = MaterialTheme.colorScheme
-    Column(modifier.background(fill, Corners.tight).padding(horizontal = Space.md, vertical = Space.sm)) {
+    Column(modifier.background(fill, AppTheme.shapes.tight).padding(horizontal = Space.md, vertical = Space.sm)) {
         Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         Spacer(Modifier.height(2.dp))
         Text(value, style = (if (large) MaterialTheme.typography.titleLargeEmphasized else MaterialTheme.typography.titleSmall).nums(), maxLines = 1, overflow = TextOverflow.Ellipsis)

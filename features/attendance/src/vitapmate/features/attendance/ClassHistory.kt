@@ -30,12 +30,11 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.nums
 import vitapmate.ui.labelSmallSemiBold
-import vitapmate.ui.Corners
 
 internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts: Boolean = true) {
     if (classes.isEmpty()) {
         item("history") {
-            SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.history"), title = "Classes", shape = MaterialTheme.shapes.extraLargeIncreased) {
+            SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.history"), title = "Classes", shape = AppTheme.shapes.extraLargeIncreased) {
                 Text("None posted yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -53,8 +52,10 @@ internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts
                         Text("$present/$posted", style = MaterialTheme.typography.labelLarge.nums(), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                val outer = AppTheme.shapes.cornerRadius(22.dp)
+                val inner = AppTheme.shapes.cornerRadius(6.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    rows.forEachIndexed { r, row -> ClassRow(row, connected(r, rows.size, 22.dp, 6.dp, vertical = true)) }
+                    rows.forEachIndexed { r, row -> ClassRow(row, connected(r, rows.size, outer, inner, vertical = true)) }
                 }
             }
         }
@@ -74,7 +75,7 @@ private fun ClassRow(row: AttendedClass, shape: Shape) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            Modifier.size(44.dp).background(if (tint) tone.subtle else scheme.surfaceContainer, Corners.tile),
+            Modifier.size(44.dp).background(if (tint) tone.subtle else scheme.surfaceContainer, AppTheme.shapes.tile),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

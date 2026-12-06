@@ -95,9 +95,10 @@ fun WeeklyGrid(
     val headerHeight = HEADER + if (notes.isEmpty()) 0.dp else NOTE
     val bottom = LocalContentPadding.current.calculateBottomPadding()
 
+    val topRadius = AppTheme.shapes.cornerRadius(24.dp)
     Card(
         modifier.fillMaxSize().padding(start = 4.dp, top = 4.dp, end = 4.dp),
-        shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
+        shape = RoundedCornerShape(topStart = topRadius, topEnd = topRadius, bottomStart = 0.dp, bottomEnd = 0.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(end = 4.dp)) {
@@ -146,6 +147,7 @@ fun WeeklyGrid(
                 Box(Modifier.fillMaxWidth().height(1.dp).background(line))
                 Row(Modifier.fillMaxWidth().weight(1f).verticalScroll(vertical).padding(top = GRID_TOP, bottom = bottom + 12.dp)) {
                     HourLabels(start, end, h24, ::yOf, if (todayIndex >= 0) now else null, Modifier.width(GUTTER).height(gridHeight + 8.dp))
+                    val todayRadius = AppTheme.shapes.cornerRadius(12.dp)
                     Box(Modifier.weight(1f).horizontalScroll(horizontal)) {
                         Layout(
                             content = {
@@ -162,7 +164,7 @@ fun WeeklyGrid(
                                                 scheme.surfaceContainerHigh,
                                                 Offset(dayWidth.toPx() * todayIndex, 0f),
                                                 Size(dayWidth.toPx(), gridHeight.toPx()),
-                                                CornerRadius(12.dp.toPx()),
+                                                CornerRadius(todayRadius.toPx()),
                                             )
                                         }
                                         for (m in start..end step 60) drawRect(line, Offset(0f, yOf(m).toPx()), Size(size.width, 1.dp.toPx()))
@@ -229,7 +231,7 @@ private fun NowTime(now: State<Long>, start: Int, end: Int, h24: Boolean, yOf: (
     ) {
         Text(
             clock(minute, h24).substringBefore(' '),
-            Modifier.background(scheme.primary, CircleShape).padding(horizontal = 3.dp, vertical = 1.dp).fitDown(),
+            Modifier.background(scheme.primary, AppTheme.shapes.pill).padding(horizontal = 3.dp, vertical = 1.dp).fitDown(),
             maxLines = 1,
             softWrap = false,
             style = MaterialTheme.typography.labelSmallEmphasized.nums(fontSize = 9.5.sp),
@@ -252,7 +254,7 @@ private fun DayHeader(name: String, date: Int?, isToday: Boolean, count: Int, no
         Text(name, style = MaterialTheme.typography.labelMedium, color = if (isToday) scheme.primary else scheme.onSurfaceVariant)
         if (date != null) {
             Spacer(Modifier.height(2.dp))
-            Box(Modifier.size(30.dp).then(if (isToday) Modifier.background(scheme.primary, CircleShape) else Modifier), Alignment.Center) {
+            Box(Modifier.size(30.dp).then(if (isToday) Modifier.background(scheme.primary, AppTheme.shapes.pill) else Modifier), Alignment.Center) {
                 Text("${dayOfMonth(date)}", style = MaterialTheme.typography.titleSmallEmphasized.nums(), color = if (isToday) scheme.onPrimary else scheme.onSurface)
             }
         }
@@ -276,6 +278,7 @@ private fun GridBlock(slot: ClassSlot, labFat: Boolean, live: Boolean, height: D
     val muted = if (live) scheme.surface else scheme.onSurfaceVariant
     val nameLines = floor((height - 10.dp - 46.dp).value / 12f).toInt()
     fun short(m: Int) = clock(m, h24).substringBefore(' ')
+    val blockRadius = AppTheme.shapes.cornerRadius(14.dp)
     PressScale(
         onPress,
         Modifier.fillMaxSize().testTag(classTag(slot)),
@@ -285,7 +288,7 @@ private fun GridBlock(slot: ClassSlot, labFat: Boolean, live: Boolean, height: D
         Column(
             Modifier
                 .fillMaxSize()
-                .drawBehind { drawRoundRect(fill, cornerRadius = CornerRadius(14.dp.toPx())) }
+                .drawBehind { drawRoundRect(fill, cornerRadius = CornerRadius(blockRadius.toPx())) }
                 .padding(start = 9.dp, top = 5.dp, end = 4.dp, bottom = 4.dp),
         ) {
             val small = MaterialTheme.typography.labelSmall.nums(fontSize = 10.sp)

@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppDialog
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.PasswordField
 
 enum class UpdatePreviewKind { AVAILABLE, READY, BLOCKED }
@@ -45,9 +47,9 @@ internal fun UpdatePreviewDialog(onPreview: (UpdatePreviewKind) -> Unit, onDismi
                 "Update ready (end of levels 2 and 3)" to UpdatePreviewKind.READY,
                 "Level 5: update required" to UpdatePreviewKind.BLOCKED,
             ).forEachIndexed { i, (label, kind) ->
-                TextButton({ onDismiss(); onPreview(kind) }, Modifier.fillMaxWidth().padding(top = if (i == 0) 12.dp else 0.dp).testTag("dev.update_preview.$i")) { Text(label) }
+                Button({ onDismiss(); onPreview(kind) }, Modifier.fillMaxWidth().padding(top = if (i == 0) 12.dp else 0.dp).testTag("dev.update_preview.$i"), variant = ButtonVariant.Ghost) { Text(label) }
             }
         }
     },
-    confirmButton = { TextButton(onDismiss) { Text("Close") } },
+    confirmButton = { Button(onDismiss, variant = ButtonVariant.Ghost) { Text("Close") } },
 )

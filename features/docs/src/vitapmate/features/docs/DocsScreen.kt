@@ -30,6 +30,8 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.EmptyView
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.LocalOpenDetail
@@ -107,10 +109,9 @@ internal fun DocsScreen() {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Button({ import() }, Modifier.testTag("docs.import")) {
                         Icon(Lucide.FilePlus, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(Space.sm))
                         Text("Import a document")
                     }
-                    TextButton(MessImport::pick, Modifier.testTag("docs.import_menu")) { Text("or add your mess menu") }
+                    Button(MessImport::pick, Modifier.testTag("docs.import_menu"), variant = ButtonVariant.Ghost) { Text("or add your mess menu") }
                 }
             })
         }
@@ -158,7 +159,6 @@ internal fun DocsScreen() {
                 Box {
                     Button({ adding = true }, Modifier.testTag("docs.add")) {
                         Icon(Lucide.FilePlus, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
                         Text("Add")
                     }
                     DropdownMenu(adding, { adding = false }) {
@@ -173,7 +173,7 @@ internal fun DocsScreen() {
         }
         if (shown.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "none") {
-                EmptyView(Lucide.Search, "No documents found", action = { TextButton({ query = "" }) { Text("Clear search") } })
+                EmptyView(Lucide.Search, "No documents found", action = { Button({ query = "" }, variant = ButtonVariant.Ghost) { Text("Clear search") } })
             }
         }
         itemsIndexed(shown, key = { _, d -> d.id }) { i, doc ->

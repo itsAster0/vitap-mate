@@ -3,7 +3,6 @@ package vitapmate.features.coursepage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
@@ -31,14 +30,14 @@ internal fun SectionRow(section: CourseSection, selected: Boolean, onPress: () -
         modifier.fillMaxWidth()
             .tappable(onPress, section.faculty, Role.Button, haptic = true, pressedScale = 0.98f)
             .testTag("coursepage.section.${section.classId}"),
-        shape = MaterialTheme.shapes.large,
+        shape = AppTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = if (selected) accent.subtle else AppTheme.colors.card),
     ) {
         Row(Modifier.padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(42.dp).background(
                     if (mine) AppTheme.tones.accent else scheme.secondaryContainer,
-                    if (mine) MaterialShapes.Cookie9Sided.toShape() else CircleShape,
+                    if (mine) MaterialShapes.Cookie9Sided.toShape() else AppTheme.shapes.pill,
                 ),
                 Alignment.Center,
             ) {

@@ -19,17 +19,18 @@ import vitapmate.data.AppStore
 import vitapmate.data.Consent
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ItemSwitch
+import vitapmate.ui.Space
+import vitapmate.ui.rememberAppSheetState
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
-import vitapmate.ui.rememberAppSheetState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
-import vitapmate.ui.Space
-import vitapmate.ui.AppSheet
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -74,16 +75,14 @@ fun RegnoSheet() {
             )
             Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val side = Modifier.weight(1f).heightIn(min = 48.dp)
-                FilledTonalButton(
-                    onClick = { answer(RegnoAnswer.NOT_NOW) },
-                    modifier = side.testTag("regno.not_now"),
-                    shapes = ButtonDefaults.shapes(RoundedCornerShape(24.dp, 10.dp, 10.dp, 24.dp)),
-                    colors = ButtonDefaults.filledTonalButtonColors(scheme.surfaceContainerHighest, scheme.onSurface),
+                Button(
+                    { answer(RegnoAnswer.NOT_NOW) },
+                    side.testTag("regno.not_now"),
+                    variant = ButtonVariant.Tonal,
                 ) { Text("Not now", maxLines = 1) }
                 Button(
-                    onClick = { answer(RegnoAnswer.SHARE) },
-                    modifier = side.testTag("regno.share"),
-                    shapes = ButtonDefaults.shapes(RoundedCornerShape(10.dp, 24.dp, 24.dp, 10.dp)),
+                    { answer(RegnoAnswer.SHARE) },
+                    side.testTag("regno.share"),
                 ) { Text("Share", maxLines = 1) }
             }
         }

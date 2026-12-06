@@ -20,7 +20,7 @@ import vitapmate.core.WrappedDay
 import vitapmate.core.WrappedPhase
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 import vitapmate.ui.monthName
 
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
@@ -90,7 +90,7 @@ internal fun mosaicSlide(r: WrappedReport): Slide? {
                         else -> ink.text.copy(alpha = 0.22f)
                     }
                     val (top, bottom) = rails[i]
-                    Box(Modifier.offset(railX, top).size(4.dp, bottom - top).background(railColor, RoundedCornerShape(2.dp)))
+                    Box(Modifier.offset(railX, top).size(4.dp, bottom - top).background(railColor, RoundedCornerShape(AppTheme.shapes.cornerRadius(2.dp))))
                     Box(Modifier.offset(railX + 14.dp, ys[i]).size(labelW, heights[i]), Alignment.CenterStart) {
                         MonthLabel(month.month, month.percent, month == best, month == worst, big)
                     }
@@ -156,7 +156,7 @@ private fun Legend(modifier: Modifier, c: DayInks) {
                 row.forEach { (color, label) ->
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val swatch = Modifier.size(12.dp)
-                        Box(if (color != null) swatch.background(color, Corners.tight) else swatch.border(1.5.dp, c.holiday, Corners.tight))
+                        Box(if (color != null) swatch.background(color, AppTheme.shapes.tight) else swatch.border(1.5.dp, c.holiday, AppTheme.shapes.tight))
                         Text(label, color = ink.text, style = type(12f, 600, -0.01f, 1.2f), maxLines = 1)
                     }
                 }
@@ -205,7 +205,7 @@ internal fun arcSlide(r: WrappedReport): Slide? {
             ArcChart(r, Modifier.fillMaxWidth().weight(1f).padding(top = 30.dp, bottom = 24.dp).heightIn(min = 90.dp))
             if (a.phases.isNotEmpty()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 a.phases.take(3).forEach { phase ->
-                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, Corners.panel).padding(horizontal = 12.dp, vertical = 11.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().background(ink.panel, AppTheme.shapes.panel).padding(horizontal = 12.dp, vertical = 11.dp)) {
                         Text("${phase.percent}%", color = ink.shape, style = type(22f, 800, -0.04f, 1.15f), maxLines = 1)
                         Text(phase.label(), color = ink.text, style = type(12f, 600, -0.01f, 1.25f), maxLines = 2)
                         if (phase.lowest) Box(Modifier.padding(top = 4.dp).background(Ink.Danger.tone().base, MaterialTheme.shapes.small).padding(horizontal = 6.dp, vertical = 2.dp)) {

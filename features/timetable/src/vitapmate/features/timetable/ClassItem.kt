@@ -128,7 +128,7 @@ private fun RoomBadge(room: String, block: String, tone: Tone, live: Boolean, mu
     Column(
         Modifier
             .size(58.dp)
-            .background(if (live) tone.base else if (muted) scheme.surfaceContainerHigh else tone.subtle, MaterialTheme.shapes.largeIncreased)
+            .background(if (live) tone.base else if (muted) scheme.surfaceContainerHigh else tone.subtle, AppTheme.shapes.largeIncreased)
             .padding(horizontal = 5.dp)
             .testTag("timetable.location"),
         verticalArrangement = Arrangement.Center,

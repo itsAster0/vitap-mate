@@ -16,6 +16,7 @@ import com.composables.icons.lucide.Play
 import vitapmate.core.WrappedMixtape
 import vitapmate.core.WrappedMixtapeTone
 import vitapmate.core.WrappedReport
+import vitapmate.ui.AppTheme
 
 private fun WrappedMixtapeTone.ink() = when (this) {
     WrappedMixtapeTone.WARNING -> Ink.Warning
@@ -98,7 +99,7 @@ private fun Equalizer(animate: Boolean, color: Color) {
         }
     } else listOf(0.5f, 1f, 0.7f)
     Row(Modifier.height(16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-        levels.forEach { Box(Modifier.width(4.dp).fillMaxHeight(it).background(color, RoundedCornerShape(2.dp))) }
+        levels.forEach { Box(Modifier.width(4.dp).fillMaxHeight(it).background(color, RoundedCornerShape(AppTheme.shapes.cornerRadius(2.dp)))) }
     }
 }
 

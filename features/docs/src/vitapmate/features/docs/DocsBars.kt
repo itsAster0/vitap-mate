@@ -9,7 +9,6 @@ import com.composables.icons.lucide.SquareCheckBig
 import com.composables.icons.lucide.Trash2
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -28,32 +27,32 @@ import vitapmate.core.DocSort
 import vitapmate.data.Docs
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Radii
+import vitapmate.ui.ChoiceChip
+import vitapmate.ui.IconAction
 import vitapmate.ui.Space
-import vitapmate.ui.Corners
 
 @Composable
 internal fun SelectionBar(count: Int, allShown: Boolean, onClear: () -> Unit, onAll: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit, onMore: (() -> Unit)?) {
     val danger = AppTheme.tones.danger
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.pill)).background(MaterialTheme.colorScheme.secondaryContainer).padding(4.dp).testTag("docs.selection"),
+        Modifier.fillMaxWidth().clip(AppTheme.shapes.pill).background(MaterialTheme.colorScheme.secondaryContainer).padding(4.dp).testTag("docs.selection"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClear, Modifier.testTag("docs.selection.clear")) { Icon(Lucide.X, "Stop selecting") }
+        IconAction(onClear, "Stop selecting", Modifier.testTag("docs.selection.clear")) { Icon(Lucide.X, "Stop selecting") }
         Text("$count selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
-        IconButton(onAll, Modifier.testTag("docs.selection.all")) { Icon(if (allShown) Lucide.SquareCheckBig else Lucide.CheckCheck, if (allShown) "Select none" else "Select all") }
-        IconButton(onShare, Modifier.testTag("docs.selection.share")) { Icon(Lucide.Share2, "Share") }
-        IconButton(onDelete, Modifier.testTag("docs.selection.delete")) { Icon(Lucide.Trash2, "Delete", tint = danger.base) }
-        if (onMore != null) IconButton(onMore, Modifier.testTag("docs.selection.more")) { Icon(Lucide.EllipsisVertical, "More") }
+        IconAction(onAll, if (allShown) "Select none" else "Select all", Modifier.testTag("docs.selection.all")) { Icon(if (allShown) Lucide.SquareCheckBig else Lucide.CheckCheck, if (allShown) "Select none" else "Select all") }
+        IconAction(onShare, "Share", Modifier.testTag("docs.selection.share")) { Icon(Lucide.Share2, "Share") }
+        IconAction(onDelete, "Delete", Modifier.testTag("docs.selection.delete")) { Icon(Lucide.Trash2, "Delete", tint = danger.base) }
+        if (onMore != null) IconAction(onMore, "More", Modifier.testTag("docs.selection.more")) { Icon(Lucide.EllipsisVertical, "More") }
     }
 }
 
 @Composable
 internal fun KindChips(kinds: List<DocKind>, picked: DocKind?, onPick: (DocKind?) -> Unit) {
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = Space.xs).testTag("docs.kinds")) {
-        item { FilterChip(picked == null, { onPick(null) }, { Text("All") }, Modifier.testTag("docs.kind.all")) }
+        item { ChoiceChip(picked == null, { onPick(null) }, "All", Modifier.testTag("docs.kind.all")) }
         items(kinds) { k ->
-            FilterChip(picked == k, { onPick(if (picked == k) null else k) }, { Text(kindsLabel(k)) }, Modifier.testTag("docs.kind.${k.name.lowercase()}"))
+            ChoiceChip(picked == k, { onPick(if (picked == k) null else k) }, kindsLabel(k), Modifier.testTag("docs.kind.${k.name.lowercase()}"))
         }
     }
 }
@@ -76,13 +75,13 @@ internal fun SearchRow(query: String, onQuery: (String) -> Unit, sort: DocSort) 
             Modifier.weight(1f).testTag("docs.search"),
             placeholder = { Text("Search documents") },
             leadingIcon = { Icon(Lucide.Search, null, Modifier.size(18.dp)) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton({ onQuery("") }) { Icon(Lucide.X, "Clear search", Modifier.size(18.dp)) } },
+            trailingIcon = { if (query.isNotEmpty()) IconAction(Lucide.X, { onQuery("") }, "Clear search") },
             lineLimits = TextFieldLineLimits.SingleLine,
-            shape = RoundedCornerShape(Radii.pill),
+            shape = AppTheme.shapes.pill,
             colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
         )
         Box {
-            IconButton({ menu = true }, Modifier.testTag("docs.sort")) { Icon(Lucide.ArrowUpDown, "Sort") }
+            IconAction({ menu = true }, "Sort", Modifier.testTag("docs.sort")) { Icon(Lucide.ArrowUpDown, "Sort") }
             DropdownMenu(menu, { menu = false }, Modifier.testTag("docs.sort.menu")) {
                 DocSort.entries.forEach { option ->
                     val picked = option == sort
@@ -94,7 +93,7 @@ internal fun SearchRow(query: String, onQuery: (String) -> Unit, sort: DocSort) 
                             scope.logAction("docs.sort", SRC, "sort ${option.name}")
                         },
                         leadingIcon = { Icon(if (picked) Lucide.Check else Lucide.ArrowUpDown, null, Modifier.size(18.dp)) },
-                        modifier = Modifier.padding(horizontal = 6.dp).clip(Corners.tile)
+                        modifier = Modifier.padding(horizontal = 6.dp).clip(AppTheme.shapes.tile)
                             .background(if (picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
                             .testTag("docs.sort.${option.name.lowercase()}"),
                         colors = if (picked) MenuDefaults.itemColors(

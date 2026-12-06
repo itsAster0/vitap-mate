@@ -9,6 +9,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import vitapmate.ui.system.DesignConfig
+import vitapmate.ui.system.LocalDesign
+import vitapmate.ui.system.LocalThemeRegistry
+import vitapmate.ui.system.ResolvedDesign
+import vitapmate.ui.system.StyleShapes
+import vitapmate.ui.system.ThemeRegistry
+import vitapmate.ui.system.resolveDesign
+import vitapmate.ui.system.seededColorScheme
 
 object Space {
     val xs = 4.dp
@@ -77,17 +85,6 @@ object AppMotionScheme : MotionScheme {
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
 }
 
-private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(Radii.sm),
-    medium = RoundedCornerShape(Radii.md),
-    large = RoundedCornerShape(Radii.lg),
-    largeIncreased = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(Radii.xl),
-    extraLargeIncreased = RoundedCornerShape(28.dp),
-    extraExtraLarge = RoundedCornerShape(36.dp),
-)
-
 private val LocalColors = staticCompositionLocalOf { AppColors.of(appColorScheme(false), false) }
 private val LocalPalette = staticCompositionLocalOf { AppPalette.of(appColorScheme(false), false) }
 private val LocalType = staticCompositionLocalOf { AppType() }
@@ -99,27 +96,57 @@ object AppTheme {
     val palette: AppPalette @Composable @ReadOnlyComposable get() = LocalPalette.current
     val colors: AppColors @Composable @ReadOnlyComposable get() = LocalColors.current
     val type: AppType @Composable @ReadOnlyComposable get() = LocalType.current
+    val design: ResolvedDesign @Composable @ReadOnlyComposable get() = LocalDesign.current
+    val shapes: StyleShapes @Composable @ReadOnlyComposable get() = LocalDesign.current.shapes
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun AppTheme(dark: Boolean = isSystemInDarkTheme(), palette: Palette? = Palette.Default, pureBlack: Boolean = false, fontRes: Int = 0, content: @Composable () -> Unit) {
+fun AppTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    palette: Palette? = Palette.Default,
+    pureBlack: Boolean = false,
+    fontRes: Int = 0,
+    designConfig: DesignConfig = DesignConfig.Default,
+    registry: ThemeRegistry = ThemeRegistry.Default,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
-    val wallpaper = palette == null && Build.VERSION.SDK_INT >= 31
+    val baseFont = rememberFont(fontRes)
+    val resolved = remember(designConfig, registry, baseFont) { resolveDesign(designConfig, registry, baseFont) }
+    val clean = resolved.config
+    val customSeed = clean.customSeedArgb?.let(::Color)
+    val themePalette = remember(clean.paletteId, registry) { registry.palette(clean.paletteId) }
+
+    val wallpaper = customSeed == null && themePalette == null && palette == null && Build.VERSION.SDK_INT >= 31
     val chosen = palette ?: Palette.Default
-    val scheme = when {
-        wallpaper -> if (!dark) dynamicLightColorScheme(context)
-        else dynamicDarkColorScheme(context).let { if (pureBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
-        else -> remember(dark, chosen, pureBlack) { appColorScheme(dark, chosen, pureBlack) }
+
+    val (scheme, appPalette) = remember(dark, chosen, pureBlack, wallpaper, customSeed, themePalette) {
+        when {
+            customSeed != null -> seededColorScheme(customSeed, dark, pureBlack)
+            themePalette != null -> themePalette.resolve(dark, pureBlack)
+            wallpaper -> {
+                val s = if (!dark) dynamicLightColorScheme(context)
+                else dynamicDarkColorScheme(context).let { if (pureBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
+                s to AppPalette.wallpaper(s, dark, context)
+            }
+            else -> {
+                val s = appColorScheme(dark, chosen, pureBlack)
+                s to AppPalette.of(s, dark, chosen)
+            }
+        }
     }
-    val font = rememberFont(fontRes)
-    val type = remember(font) { AppType(font) }
-    val typography = remember(font) { appTypography(font) }
+
+    val type = remember(resolved.fontFamily) { AppType(resolved.fontFamily) }
+    val typography = remember(resolved.fontFamily) { appTypography(resolved.fontFamily) }
+    val shapes = remember(resolved.shapes) { resolved.shapes.toMaterialShapes() }
     val snackbar = remember { SnackbarHostState() }
-    MaterialExpressiveTheme(scheme, AppMotionScheme, AppShapes, typography) {
+    MaterialExpressiveTheme(scheme, resolved.motion, shapes, typography) {
         CompositionLocalProvider(
+            LocalThemeRegistry provides registry,
+            LocalDesign provides resolved,
             LocalColors provides remember(scheme, dark) { AppColors.of(scheme, dark) },
-            LocalPalette provides remember(scheme, dark, chosen, wallpaper) { if (wallpaper) AppPalette.wallpaper(scheme, dark, context) else AppPalette.of(scheme, dark, chosen) },
+            LocalPalette provides appPalette,
             LocalType provides type,
             LocalSnackbar provides snackbar,
             LocalContentColor provides scheme.onBackground,

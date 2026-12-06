@@ -52,15 +52,17 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
+import vitapmate.ui.AppSheet
+import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.EmptyView
 import vitapmate.ui.ProblemView
 import vitapmate.ui.ToastTone
+import vitapmate.ui.rememberAppSheetState
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
-import androidx.compose.foundation.shape.RoundedCornerShape
-import vitapmate.ui.AppSheet
-import vitapmate.ui.rememberAppSheetState
-import vitapmate.ui.Corners
 
 internal const val DESIGN_WIDTH = 360f
 
@@ -313,6 +315,7 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
     val bg by animateColorAsState(ink.bg, MaterialTheme.motionScheme.defaultEffectsSpec())
     val foot by animateColorAsState(inks(slide.foot ?: slide.ink).bg, MaterialTheme.motionScheme.defaultEffectsSpec())
     val drag = remember { Animatable(0f) }
+    val dragShape = AppTheme.shapes.extraLargeIncreased
     val close = remember(context) { { context.activity()?.let { @Suppress("DEPRECATION") it.onBackPressed() }; Unit } }
     Box(
         Modifier.fillMaxSize()
@@ -321,7 +324,7 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
                 val s = 1f - (drag.value / size.height).coerceIn(0f, 1f) * 0.12f
                 scaleX = s
                 scaleY = s
-                shape = RoundedCornerShape(if (drag.value > 0f) 28.dp else 0.dp)
+                shape = if (drag.value > 0f) dragShape else RectangleShape
                 clip = true
             }
             .background(bg)
@@ -409,14 +412,14 @@ private fun Footer(slide: Slide, state: StoryState, ink: Inks, busy: Boolean, on
         val pending = slide.pending?.takeIf { it.waiting(state) }
         if (pending != null) {
             Spacer(Modifier.weight(1f))
-            TextButton(
+            Button(
                 {
                     haptics.tick()
                     pending.skip(state)
                 },
                 Modifier.height(48.dp).testTag("wrapped.skip"),
-                colors = ButtonDefaults.textButtonColors(contentColor = ink.text),
-            ) { Text(pending.label, style = type(15f, 700, -0.01f, 1f)) }
+                variant = ButtonVariant.Ghost,
+            ) { Text(pending.label, color = ink.text, style = type(15f, 700, -0.01f, 1f)) }
             return@Row
         }
         if (slide.name == "summary") {
@@ -436,14 +439,10 @@ private fun Footer(slide: Slide, state: StoryState, ink: Inks, busy: Boolean, on
             }
         } else Spacer(Modifier.weight(1f))
         if (slide.canShare(Privacy())) Button(
-            onShare,
+            if (busy) null else onShare,
             Modifier.height(56.dp).testTag("wrapped.share").semantics { contentDescription = "Share this slide as an image" },
-            enabled = !busy,
-            colors = ButtonDefaults.buttonColors(containerColor = ink.shape, contentColor = ink.onShape),
-            contentPadding = PaddingValues(start = 20.dp, end = 24.dp),
+            prefix = Lucide.Share,
         ) {
-            Icon(Lucide.Share, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
             Text("Share", style = type(16f, 700, -0.01f, 1f), maxLines = 1)
         }
     }
@@ -473,7 +472,7 @@ private fun ShareSheet(
                         val on = wallpaper == wall
                         // A border and a check as well as the colour: dynamic colours can make the
                         // two containers look alike.
-                        val shape = Corners.inset
+                        val shape = AppTheme.shapes.inset
                         Row(
                             Modifier.fillMaxWidth()
                                 .background(if (on) colors.secondaryContainer else colors.surfaceContainerHighest, shape)
@@ -499,10 +498,12 @@ private fun ShareSheet(
                     Triple("Hide name", privacy.name, privacy.copy(name = !privacy.name)),
                     Triple("Hide hostel & outings", privacy.hostel, privacy.copy(hostel = !privacy.hostel)),
                 ).forEach { (label, on, next) ->
-                    FilterChip(
-                        on, { onPrivacy(next) }, { Text(label) },
-                        Modifier.testTag("wrapped.sheet.${label.substringAfter(' ').substringBefore(' ').lowercase()}"),
-                        leadingIcon = if (on) ({ Icon(Lucide.Check, null, Modifier.size(16.dp)) }) else null,
+                    ChoiceChip(
+                        selected = on,
+                        onClick = { onPrivacy(next) },
+                        label = label,
+                        modifier = Modifier.testTag("wrapped.sheet.${label.substringAfter(' ').substringBefore(' ').lowercase()}"),
+                        icon = if (on) Lucide.Check else null,
                     )
                 }
             }
@@ -512,14 +513,19 @@ private fun ShareSheet(
                 Modifier.padding(top = 6.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
             )
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton({ onSave(wallpaper) }, Modifier.weight(1f).height(52.dp).testTag("wrapped.sheet.save"), enabled = ok && !busy) {
-                    Icon(Lucide.Download, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                Button(
+                    if (ok && !busy) { { onSave(wallpaper) } } else null,
+                    Modifier.weight(1f).height(52.dp).testTag("wrapped.sheet.save"),
+                    variant = ButtonVariant.Tonal,
+                    prefix = Lucide.Download,
+                ) {
                     Text("Save to Docs", maxLines = 1)
                 }
-                Button({ onShare(wallpaper) }, Modifier.weight(1f).height(52.dp).testTag("wrapped.sheet.share"), enabled = ok && !busy) {
-                    Icon(Lucide.Share, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                Button(
+                    if (ok && !busy) { { onShare(wallpaper) } } else null,
+                    Modifier.weight(1f).height(52.dp).testTag("wrapped.sheet.share"),
+                    prefix = Lucide.Share,
+                ) {
                     Text("Share", maxLines = 1)
                 }
             }
@@ -530,7 +536,7 @@ private fun ShareSheet(
 @Composable
 private fun Preview(slide: Slide, context: SlideContext, wallpaper: Boolean, width: Dp) {
     val base = LocalDensity.current.density
-    val shape = Corners.tile
+    val shape = AppTheme.shapes.tile
     Box(Modifier.size(width, width * (CONTENT_HEIGHT + FOOTER_HEIGHT) / DESIGN_WIDTH).clip(shape).border(2.dp, MaterialTheme.colorScheme.primary, shape)) {
         CompositionLocalProvider(LocalDensity provides Density(base * width.value / DESIGN_WIDTH, 1f), LocalFrame provides shareFrame(wallpaper)) {
             SlideCanvas(slide, context)
@@ -548,13 +554,13 @@ private fun Bars(count: Int, at: Int, ink: Inks, modifier: Modifier) {
     }
     Row(modifier.fillMaxWidth().height(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         repeat(count) { i ->
-            Box(Modifier.weight(1f).fillMaxHeight().background(ink.text.copy(alpha = 0.28f), Corners.bar)) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(ink.text.copy(alpha = 0.28f), AppTheme.shapes.bar)) {
                 val part = when {
                     i < at -> 1f
                     i == at -> fill.value
                     else -> 0f
                 }
-                if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(ink.text, Corners.bar))
+                if (part > 0f) Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(ink.text, AppTheme.shapes.bar))
             }
         }
     }

@@ -21,4 +21,10 @@ modules:
   - features/timetable
   - features/vtop
   - features/wrapped
+  - themes/cyberpunk
+  - themes/holiday
+  - themes/liquidglass
+  - themes/notebook
+  - themes/nothing
+  - themes/retropixel
   - widgets

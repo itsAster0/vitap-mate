@@ -21,6 +21,7 @@ import vitapmate.core.attendanceThreshold
 import vitapmate.data.AppCore
 import vitapmate.data.attempt
 import vitapmate.observability.flow
+import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.connected
@@ -66,19 +67,21 @@ internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSki
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (left == 0) {
-            Cell(Modifier.weight(1f), MaterialTheme.shapes.large, scheme.surfaceContainer) {
+            Cell(Modifier.weight(1f), AppTheme.shapes.large, scheme.surfaceContainer) {
                 Text(sentence, style = MaterialTheme.typography.labelLarge.nums(), color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             return@Row
         }
         val count = if (spare != null) 3 else 2
-        Cell(Modifier.weight(1.35f), connected(0, count, 16.dp, 6.dp), scheme.surfaceContainer) {
+        val outer = AppTheme.shapes.cornerRadius(16.dp)
+        val inner = AppTheme.shapes.cornerRadius(6.dp)
+        Cell(Modifier.weight(1.35f), connected(0, count, outer, inner), scheme.surfaceContainer) {
             Value(AnnotatedString("${plan.upcoming}"), scheme.onSurface)
             Key(until, scheme.onSurfaceVariant)
         }
         spare?.let { (n, what) ->
             val alert = n == null
-            Cell(Modifier.weight(1f), connected(1, count, 16.dp, 6.dp), if (alert) tone.subtle else scheme.surfaceContainer) {
+            Cell(Modifier.weight(1f), connected(1, count, outer, inner), if (alert) tone.subtle else scheme.surfaceContainer) {
                 if (alert) Value(AnnotatedString(what), tone.onSubtle, MaterialTheme.typography.labelLargeEmphasized)
                 else {
                     Value(AnnotatedString(n), scheme.onSurface)
@@ -86,7 +89,7 @@ internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSki
                 }
             }
         }
-        Cell(Modifier.weight(1f), connected(count - 1, count, 16.dp, 6.dp), scheme.surfaceContainer) {
+        Cell(Modifier.weight(1f), connected(count - 1, count, outer, inner), scheme.surfaceContainer) {
             Value(AnnotatedString(best), scheme.onSurface)
             Key("max", scheme.onSurfaceVariant)
         }

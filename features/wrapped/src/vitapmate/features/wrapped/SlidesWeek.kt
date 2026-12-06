@@ -18,7 +18,7 @@ import vitapmate.core.WrappedFfcs
 import vitapmate.core.WrappedFfcsPart
 import vitapmate.core.WrappedGrade
 import vitapmate.core.WrappedReport
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 
 private fun hours(minutes: Int) = ((minutes * 10 + 30) / 60).let { "${it / 10}.${it % 10}" }
 
@@ -69,7 +69,7 @@ internal fun ffcsSlide(r: WrappedReport): Slide? {
             if (f.week.any { it.lab }) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 listOf(ink.shape to "Theory", Ink.Lab.tone().base to "Lab").forEach { (color, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Box(Modifier.size(10.dp).background(color, Corners.bar))
+                        Box(Modifier.size(10.dp).background(color, AppTheme.shapes.bar))
                         Text(label, color = ink.text.copy(alpha = 0.85f), style = type(11f, 700, 0f, 1.2f))
                     }
                 }
@@ -154,11 +154,11 @@ internal fun trapsSlide(r: WrappedReport): Slide? {
                 FlowRow(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     repeat(shown) { i ->
                         val hit = i < t.punched
-                        Box(Modifier.size(cell).background(if (hit) ink.shape else ink.text.copy(alpha = 0.14f), Corners.chip), Alignment.Center) {
+                        Box(Modifier.size(cell).background(if (hit) ink.shape else ink.text.copy(alpha = 0.14f), AppTheme.shapes.chip), Alignment.Center) {
                             Icon(Lucide.ScanFace, null, Modifier.size(17.dp), tint = if (hit) ink.onShape else ink.text)
                         }
                     }
-                    if (shown < t.trapped) Box(Modifier.size(cell).background(ink.text.copy(alpha = 0.14f), Corners.chip), Alignment.Center) {
+                    if (shown < t.trapped) Box(Modifier.size(cell).background(ink.text.copy(alpha = 0.14f), AppTheme.shapes.chip), Alignment.Center) {
                         Text("+${t.trapped - shown}", color = ink.text, style = type(11f, 800, 0f, 1f), maxLines = 1)
                     }
                 }
@@ -170,7 +170,7 @@ internal fun trapsSlide(r: WrappedReport): Slide? {
             Spacer(Modifier.heightIn(min = 6.dp))
             t.byCourse.take(if (LocalFrame.current.compact) 2 else 3).forEachIndexed { i, c ->
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).rotate(listOf(-1.2f, 0.8f, -0.5f)[i]).background(ink.panel, Corners.panel).padding(horizontal = 11.dp, vertical = 9.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp).rotate(listOf(-1.2f, 0.8f, -0.5f)[i]).background(ink.panel, AppTheme.shapes.panel).padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

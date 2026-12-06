@@ -16,6 +16,7 @@ import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.GradeCourse
 import vitapmate.core.GradeDetails
+import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.nums
@@ -32,7 +33,7 @@ internal fun GradeCard(
     onToggle: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = AppTheme.shapes.large,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme

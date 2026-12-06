@@ -16,7 +16,7 @@ import com.composables.icons.lucide.Lucide
 import java.util.Locale
 import vitapmate.core.WrappedCampus
 import vitapmate.core.WrappedReport
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 
 internal fun outingsSlide(r: WrappedReport): Slide? {
     val o = r.outings?.takeIf { it.leaves + it.weekends > 0 } ?: return null
@@ -26,9 +26,10 @@ internal fun outingsSlide(r: WrappedReport): Slide? {
         Txt(52) {
             BigBeside("$trips", 130f, if (trips == 1) "trip off\ncampus" else "trips off\ncampus", headingSize = 30f)
         }
-        if (o.leaves > 0) Shaped(RoundedCornerShape(30.dp), 24, 206, 190, 60, text = count(o.leaves, "leave"), size = 22f, rotate = -5f, track = -0.03f)
+        val pill30 = RoundedCornerShape(AppTheme.shapes.cornerRadius(30.dp))
+        if (o.leaves > 0) Shaped(pill30, 24, 206, 190, 60, text = count(o.leaves, "leave"), size = 22f, rotate = -5f, track = -0.03f)
         if (o.weekends > 0) Shaped(
-            RoundedCornerShape(30.dp), 118, 268, 220, 60, color = ink.mid,
+            pill30, 118, 268, 220, 60, color = ink.mid,
             text = count(o.weekends, "weekend outing"), size = 20f, textColor = ink.text, rotate = 4f, track = -0.03f,
         )
         Minis(
@@ -106,9 +107,9 @@ internal fun movesSlide(r: WrappedReport): Slide? {
     val m = r.moves ?: return null
     return Slide("moves", Ink.Lab, tiles = listOf(Tile(Ink.Lab, "${m.floors}", "floors climbed, ${count(m.rooms, "room")}", span = 3))) {
         val ink = LocalInks.current
-        Shaped(Corners.tile, 262, 196, 84, 44, color = lerp(ink.bg, ink.shape, 0.35f))
-        Shaped(Corners.tile, 290, 152, 56, 44, color = lerp(ink.bg, ink.shape, 0.6f))
-        Shaped(Corners.tile, 318, 108, 28, 44)
+        Shaped(AppTheme.shapes.tile, 262, 196, 84, 44, color = lerp(ink.bg, ink.shape, 0.35f))
+        Shaped(AppTheme.shapes.tile, 290, 152, 56, 44, color = lerp(ink.bg, ink.shape, 0.6f))
+        Shaped(AppTheme.shapes.tile, 318, 108, 28, 44)
         Txt(58) { Label("On the move") }
         Txt(86) { Big("${m.floors}", if (m.floors >= 1000) 96f else 120f) }
         Txt(212) {

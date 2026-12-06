@@ -1,0 +1,14 @@
+# Retro 8/16-bit pixel art theme pack: depends on design only.
+product:
+  type: lib
+  platforms: [android]
+
+apply:
+  - ../../android-lib.module-template.yaml
+
+dependencies:
+  - //design
+
+settings:
+  android:
+    namespace: vitapmate.themes.retropixel

@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -31,10 +30,12 @@ import vitapmate.ui.RollingText
 import vitapmate.ui.flashOnChange
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
+import vitapmate.ui.ThemeBadge
 import vitapmate.ui.Tone
 import vitapmate.ui.nums
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.EXPRESSIVE_ID
 import vitapmate.ui.tappable
-import vitapmate.ui.Corners
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -71,7 +72,7 @@ internal fun CourseCard(
     val percentLabel = if (insights) course.percentLabel else course.reportedPercentLabel
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     val debarLine = if (insights) course.debarLine else course.verbatimDebar
-    val shape = MaterialTheme.shapes.extraLargeIncreased
+    val shape = AppTheme.shapes.extraLargeIncreased
     SectionCard(
         modifier.fillMaxWidth()
             .flashOnChange(attended to held, shape, tone.base)
@@ -118,7 +119,7 @@ internal fun CourseCard(
         }
         debarLine?.let {
             Row(
-                Modifier.padding(top = Space.md).fillMaxWidth().background(tone.subtle, Corners.tile).padding(horizontal = Space.md, vertical = 9.dp),
+                Modifier.padding(top = Space.md).fillMaxWidth().background(tone.subtle, AppTheme.shapes.tile).padding(horizontal = Space.md, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -135,7 +136,7 @@ internal fun CourseCard(
 private fun AdvicePill(label: String, tone: Tone, solid: Boolean = false) {
     val ink = if (solid) AppTheme.colors.card else tone.onSubtle
     Row(
-        Modifier.background(if (solid) tone.base else tone.subtle, CircleShape).padding(horizontal = Space.md, vertical = 6.dp),
+        Modifier.background(if (solid) tone.base else tone.subtle, AppTheme.shapes.pill).padding(horizontal = Space.md, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (solid) {
@@ -153,15 +154,35 @@ private class BadgeLatch(val polygon: RoundedPolygon, val label: String, val sol
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
+    val solid = standing == Standing.Debarred
+    val targetFill = if (solid) tone.base else tone.subtle
+    val targetInk = if (solid) AppTheme.colors.card else tone.onSubtle
+    val design = AppTheme.design
+    if (design.surface.id != EXPRESSIVE_ID) {
+        val fill by animateColorAsState(targetFill, MaterialTheme.motionScheme.slowEffectsSpec())
+        val ink by animateColorAsState(targetInk, MaterialTheme.motionScheme.slowEffectsSpec())
+        val variant = when (standing) {
+            Standing.Safe -> 0
+            Standing.Edge -> 1
+            Standing.Below, Standing.Debarred -> 2
+            Standing.NoClasses -> 3
+        }
+        ThemeBadge(BadgeRole.Status, fill, Modifier.size(62.dp), variant = variant) {
+            val style = MaterialTheme.typography.titleLargeEmphasized.nums(
+                fontSize = if (label.length > 3) 16.sp else 19.sp,
+                fontWeight = FontWeight.W800,
+                letterSpacing = (-0.5).sp,
+            )
+            RollingText(label, style = style, color = ink)
+        }
+        return
+    }
     val polygon = when (standing) {
         Standing.Safe -> MaterialShapes.Cookie9Sided
         Standing.Edge -> MaterialShapes.Sunny
         Standing.Below, Standing.Debarred -> MaterialShapes.Burst
         Standing.NoClasses -> MaterialShapes.Circle
     }
-    val solid = standing == Standing.Debarred
-    val targetFill = if (solid) tone.base else tone.subtle
-    val targetInk = if (solid) AppTheme.colors.card else tone.onSubtle
     val latch = remember { BadgeLatch(polygon, label, solid) }
     if (polygon != latch.polygon || label != latch.label || solid != latch.solid) latch.animated = true
     val fill: Color

@@ -6,7 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,10 +32,12 @@ import vitapmate.observability.Inspector
 import vitapmate.ui.ACTIVITY
 import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.EmptyState
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
-import vitapmate.ui.Radii
 import vitapmate.ui.Route
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
@@ -52,7 +54,7 @@ fun ActivitySheet(onDismiss: () -> Unit) {
     AppSheet(onDismiss, "activity.sheet") {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Activity", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            TextButton({ onDismiss(); nav.push(Route.Screen(ACTIVITY)) }, Modifier.testTag("activity.all")) { Text("See all") }
+            Button({ onDismiss(); nav.push(Route.Screen(ACTIVITY)) }, Modifier.testTag("activity.all"), variant = ButtonVariant.Ghost) { Text("See all") }
         }
         val card = MaterialTheme.colorScheme.surfaceContainerHigh
         LazyColumn(Modifier.heightIn(max = max), contentPadding = PaddingValues(8.dp, 0.dp, 8.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(RUN_GAP)) {
@@ -101,7 +103,7 @@ fun ActivityScreen(showOlder: Boolean = false) {
             if (!older && runs != null) {
                 item(key = "older") {
                     Box(Modifier.fillMaxWidth().then(quickItem()).padding(vertical = 13.dp), Alignment.Center) {
-                        FilledTonalButton({ older = true }, Modifier.testTag("activity.older")) { Text("Show older") }
+                        Button({ older = true }, Modifier.testTag("activity.older"), variant = ButtonVariant.Tonal) { Text("Show older") }
                     }
                 }
             }
@@ -134,24 +136,15 @@ private enum class RunFilter(val label: String, val test: (Run) -> Boolean) {
 
 @Composable
 private fun Filters(runs: List<Run>, picked: RunFilter, onPick: (RunFilter) -> Unit, modifier: Modifier) {
-    val scheme = MaterialTheme.colorScheme
     Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         RunFilter.entries.forEach { f ->
             val on = f == picked
-            FilterChip(
-                on,
-                { onPick(f) },
-                {
-                    Text(
-                        buildAnnotatedString {
-                            append(f.label)
-                            withStyle(SpanStyle(color = if (on) LocalContentColor.current else scheme.onSurfaceVariant.copy(alpha = 0.8f))) { append("  ${runs.count(f.test)}") }
-                        },
-                        style = MaterialTheme.typography.labelLarge.nums(),
-                    )
-                },
-                Modifier.testTag("activity.filter.${f.name.lowercase()}"),
-                leadingIcon = if (on) ({ Icon(Lucide.Check, null, Modifier.size(16.dp)) }) else null,
+            ChoiceChip(
+                selected = on,
+                onClick = { onPick(f) },
+                label = "${f.label}  ${runs.count(f.test)}",
+                modifier = Modifier.testTag("activity.filter.${f.name.lowercase()}"),
+                icon = if (on) Lucide.Check else null,
             )
         }
     }
@@ -187,18 +180,12 @@ internal fun LazyListScope.runItems(
         item(key = "group.$g", contentType = "group") { GroupHeader(g, members, gi == 0, inset) }
         val entries = entriesOf(members, unfolded)
         entries.forEachIndexed { i, entry ->
-            val shape = RoundedCornerShape(
-                topStart = if (i == 0) Radii.xl else 6.dp,
-                topEnd = if (i == 0) Radii.xl else 6.dp,
-                bottomEnd = if (i == entries.lastIndex) Radii.xl else 6.dp,
-                bottomStart = if (i == entries.lastIndex) Radii.xl else 6.dp,
-            )
             when (entry) {
                 is Entry.Card -> item(key = entry.run.id, contentType = "run") {
-                    RunCard(entry.run, container, shape, Modifier.then(quickItem()).padding(horizontal = inset))
+                    RunCard(entry.run, container, flowSegment(i, entries.lastIndex), Modifier.then(quickItem()).padding(horizontal = inset))
                 }
                 is Entry.Fold -> item(key = entry.id, contentType = "fold") {
-                    QuietFold(entry, container, shape, Modifier.then(quickItem()).padding(horizontal = inset)) {
+                    QuietFold(entry, container, flowSegment(i, entries.lastIndex), Modifier.then(quickItem()).padding(horizontal = inset)) {
                         unfolded?.let { if (!it.remove(entry.id)) it.add(entry.id) }
                     }
                 }

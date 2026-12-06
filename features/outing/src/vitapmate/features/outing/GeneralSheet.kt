@@ -12,7 +12,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Calendar
@@ -29,8 +28,9 @@ import vitapmate.core.generalOutingTimes
 import vitapmate.core.generalReturnLastDay
 import vitapmate.data.Settings
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.DayPicker
-import vitapmate.ui.Radii
 import vitapmate.ui.Space
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
@@ -101,7 +101,7 @@ internal fun GeneralSheet(kind: OutingKind, form: GeneralOuting, onDismiss: () -
                 Box(Modifier.weight(1f).then(dashed))
                 Text(
                     it,
-                    Modifier.padding(horizontal = Space.sm).background(AppTheme.tones.accentTone.subtle, RoundedCornerShape(Radii.pill)).padding(horizontal = Space.md, vertical = Space.xs).testTag("outing.away"),
+                    Modifier.padding(horizontal = Space.sm).background(AppTheme.tones.accentTone.subtle, AppTheme.shapes.pill).padding(horizontal = Space.md, vertical = Space.xs).testTag("outing.away"),
                     style = MaterialTheme.typography.labelMediumSemiBold,
                     color = AppTheme.tones.accentTone.onSubtle,
                 )
@@ -198,7 +198,7 @@ private fun TimeDialog(title: String, minute: Int, hint: String?, h24: Boolean, 
     val state = rememberTimePickerState(minute / 60, minute % 60, h24)
     TimePickerDialog(
         onDismissRequest = onDismiss,
-        confirmButton = { TextButton({ onPick(state.hour * 60 + state.minute) }, Modifier.testTag("outing.picker.ok")) { Text("Set") } },
+        confirmButton = { Button({ onPick(state.hour * 60 + state.minute) }, Modifier.testTag("outing.picker.ok"), variant = ButtonVariant.Ghost) { Text("Set") } },
         title = {
             androidx.compose.foundation.layout.Column {
                 Text(title)
@@ -206,7 +206,7 @@ private fun TimeDialog(title: String, minute: Int, hint: String?, h24: Boolean, 
             }
         },
         modifier = Modifier.testTag("outing.picker.time"),
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { Button(onDismiss, variant = ButtonVariant.Ghost) { Text("Cancel") } },
     ) { TimePicker(state) }
 }
 

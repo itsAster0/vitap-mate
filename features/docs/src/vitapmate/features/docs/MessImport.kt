@@ -45,6 +45,8 @@ import vitapmate.data.messTables
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppSheet
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
@@ -251,7 +253,7 @@ private fun Preview(preview: MessPreview, onCancel: () -> Unit, onSave: (sheet: 
             Text("Mess timings", style = MaterialTheme.typography.bodyLarge)
             Text(messTimingsSummary(), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
         }
-        TextButton({ timings = true }, Modifier.testTag("mess.import.timings")) { Text("Edit") }
+        Button({ timings = true }, Modifier.testTag("mess.import.timings"), variant = ButtonVariant.Ghost) { Text("Edit") }
     }
     preview.replaces?.let {
         Text(
@@ -262,7 +264,7 @@ private fun Preview(preview: MessPreview, onCancel: () -> Unit, onSave: (sheet: 
         )
     }
     Button({ onSave(sheet.name) }, Modifier.fillMaxWidth().padding(top = Space.lg).testTag("mess.import.save")) { Text("Save menu") }
-    TextButton(onCancel, Modifier.fillMaxWidth().testTag("mess.import.cancel")) { Text("Cancel") }
+    Button(onCancel, Modifier.fillMaxWidth().testTag("mess.import.cancel"), variant = ButtonVariant.Ghost) { Text("Cancel") }
     if (timings) MessTimingsSheet { timings = false }
 }
 
@@ -290,10 +292,10 @@ private fun Problem(issue: MessIssue, isPhoto: Boolean, onAnother: () -> Unit, o
         Spacer(Modifier.height(Space.lg))
         if (issue == MessIssue.Document) {
             Button(onShowAsMenu, Modifier.fillMaxWidth().testTag("mess.import.show")) { Text("Show as menu") }
-            OutlinedButton(onAnother, Modifier.fillMaxWidth()) { Text("Pick another file") }
+            Button(onAnother, Modifier.fillMaxWidth(), variant = ButtonVariant.Outline) { Text("Pick another file") }
         } else {
             Button(onAnother, Modifier.fillMaxWidth().testTag("mess.import.another")) { Text("Pick another file") }
-            OutlinedButton(onKeep, Modifier.fillMaxWidth().testTag("mess.import.keep")) { Text("Keep in Docs") }
+            Button(onKeep, Modifier.fillMaxWidth().testTag("mess.import.keep"), variant = ButtonVariant.Outline) { Text("Keep in Docs") }
         }
     }
 }

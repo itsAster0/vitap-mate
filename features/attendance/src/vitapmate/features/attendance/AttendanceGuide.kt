@@ -3,7 +3,6 @@ package vitapmate.features.attendance
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -39,7 +38,7 @@ fun AttendanceGuide() {
     ) {
         item("warning") {
             Row(
-                Modifier.fillMaxWidth().background(tones.warning.subtle, MaterialTheme.shapes.extraLarge).padding(Space.lg),
+                Modifier.fillMaxWidth().background(tones.warning.subtle, AppTheme.shapes.extraLarge).padding(Space.lg),
                 horizontalArrangement = Arrangement.spacedBy(Space.md),
             ) {
                 Icon(Lucide.TriangleAlert, null, Modifier.size(22.dp), tint = tones.warning.onSubtle)
@@ -124,7 +123,7 @@ private fun ExampleCourse() {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(
                     "Can skip 5",
-                    Modifier.background(tones.success.subtle, CircleShape).padding(horizontal = Space.md, vertical = Space.xs),
+                    Modifier.background(tones.success.subtle, AppTheme.shapes.pill).padding(horizontal = Space.md, vertical = Space.xs),
                     style = MaterialTheme.typography.labelLarge,
                     color = tones.success.onSubtle,
                 )
@@ -145,7 +144,7 @@ private fun ExampleCourse() {
 @Composable
 private fun Mark(n: Int) {
     val scheme = MaterialTheme.colorScheme
-    Box(Modifier.size(20.dp).background(scheme.primaryContainer, CircleShape), Alignment.Center) {
+    Box(Modifier.size(20.dp).background(scheme.primaryContainer, AppTheme.shapes.pill), Alignment.Center) {
         Text("$n", style = MaterialTheme.typography.labelSmall, color = scheme.onPrimaryContainer)
     }
 }
@@ -160,7 +159,7 @@ private fun Explained(n: Int, title: String, body: String, math: String? = null,
             math?.let {
                 Text(
                     it,
-                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(horizontal = Space.md, vertical = Space.sm),
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, AppTheme.shapes.medium).padding(horizontal = Space.md, vertical = Space.sm),
                     style = MaterialTheme.typography.bodySmall.nums(),
                 )
             }
@@ -188,14 +187,15 @@ private fun SkipStrip() {
 @Composable
 private fun Dot(tone: Tone, hollow: Boolean = false) {
     val m = Modifier.size(10.dp)
-    Box(if (hollow) m.border(1.5.dp, tone.base, CircleShape) else m.background(tone.base, CircleShape))
+    val pill = AppTheme.shapes.pill
+    Box(if (hollow) m.border(1.5.dp, tone.base, pill) else m.background(tone.base, pill))
 }
 
 @Composable
 private fun OffReason(icon: ImageVector, text: String) {
     val scheme = MaterialTheme.colorScheme
     Row(horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(scheme.secondaryContainer, CircleShape), Alignment.Center) {
+        Box(Modifier.size(36.dp).background(scheme.secondaryContainer, AppTheme.shapes.pill), Alignment.Center) {
             Icon(icon, null, Modifier.size(18.dp), tint = scheme.onSecondaryContainer)
         }
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

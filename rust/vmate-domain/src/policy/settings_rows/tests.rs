@@ -16,6 +16,7 @@ fn defaults_match_kotlin() {
     assert_eq!(s.timetable_view, TimetableViewMode::Agenda);
     assert_eq!(s.theme_mode, ThemeMode::System);
     assert_eq!(s.color_choice, None);
+    assert_eq!(s.design_config, None);
     assert!(!s.pure_black);
     assert_eq!(s.display_size, 100);
     assert_eq!(s.avatar_path, None);
@@ -424,6 +425,7 @@ fn stored_roundtrip() {
         download_folder: DownloadFolder::Chosen {
             uri: "content://tree/1".into(),
         },
+        design_config: Some(r#"{"v":1,"preset":"liquid_glass"}"#.into()),
         ..StoredSettings::default()
     };
     let json = serde_json::to_string(&stored).unwrap();

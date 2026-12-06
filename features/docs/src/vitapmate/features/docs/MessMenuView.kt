@@ -46,6 +46,7 @@ import vitapmate.data.epochDayOf
 import vitapmate.data.minuteOf
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyView
+import vitapmate.ui.IconAction
 import vitapmate.ui.PressScale
 import vitapmate.ui.ProgressBar
 import vitapmate.ui.Space
@@ -59,7 +60,6 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
-import vitapmate.ui.Corners
 
 internal fun mealIcon(meal: Meal): ImageVector = when (meal) {
     Meal.BREAKFAST -> Lucide.Coffee
@@ -138,7 +138,7 @@ internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, heade
                         EmptyView(Lucide.UtensilsCrossed, "No menu for this day")
                     } else {
                         val end = MaterialTheme.shapes.extraLarge.topStart
-                        val inner = CornerSize(8.dp)
+                        val inner = CornerSize(AppTheme.shapes.cornerRadius(8.dp))
                         Meal.entries.forEach { meal ->
                             val status = when {
                                 focusMeal == null -> if (onToday) MealStatus.Past else MealStatus.Normal
@@ -229,12 +229,12 @@ private fun WeekStrip(first: Int, last: Int, today: Int, selected: Int, onSelect
     val scheme = MaterialTheme.colorScheme
     fun step(weeks: Int) = onSelect((selected + 7 * weeks).coerceIn(first, last))
     Row(Modifier.fillMaxWidth().testTag("docs.mess.week"), verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ step(-1) }, Modifier.width(32.dp), enabled = monday > first) { Icon(Lucide.ChevronLeft, "Previous week", Modifier.size(18.dp)) }
+        IconAction(Lucide.ChevronLeft, if (monday > first) ({ step(-1) }) else null, "Previous week", Modifier.width(32.dp))
         week.forEach { date ->
             val outside = date < first || date > last
             val isSelected = date == selected
             val fill by animateColorAsState(if (isSelected) scheme.primary else Color.Transparent, spring(stiffness = Spring.StiffnessMediumLow))
-            val corner by animateDpAsState(if (isSelected) 27.dp else 12.dp, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+            val corner by animateDpAsState(AppTheme.shapes.cornerRadius(if (isSelected) 27.dp else 12.dp), spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
             PressScale({ if (!outside) onSelect(date) }, Modifier.weight(1f).padding(horizontal = 2.dp), formatDay(date, "EEEE, d MMMM"), scale = 0.94f) {
                 Column(
                     Modifier.fillMaxWidth().height(54.dp).background(fill, RoundedCornerShape(corner))
@@ -257,7 +257,7 @@ private fun WeekStrip(first: Int, last: Int, today: Int, selected: Int, onSelect
                 }
             }
         }
-        IconButton({ step(1) }, Modifier.width(32.dp), enabled = week.last() < last) { Icon(Lucide.ChevronRight, "Next week", Modifier.size(18.dp)) }
+        IconAction(Lucide.ChevronRight, if (week.last() < last) ({ step(1) }) else null, "Next week", Modifier.width(32.dp))
     }
 }
 
@@ -303,7 +303,7 @@ private fun MealCard(
                     )
                     Text(
                         "${clock(window.start, h24)} – ${clock(window.end, h24)}",
-                        if (onTimes == null) Modifier else Modifier.clip(Corners.chip).clickable(onClickLabel = "Mess timings", onClick = onTimes),
+                        if (onTimes == null) Modifier else Modifier.clip(AppTheme.shapes.chip).clickable(onClickLabel = "Mess timings", onClick = onTimes),
                         style = MaterialTheme.typography.labelMedium.nums(),
                         color = secondary,
                         maxLines = 1,
@@ -343,7 +343,7 @@ private fun MealCard(
 internal fun ItemPill(item: MessItem, onLive: Boolean) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.background(if (onLive) scheme.surfaceContainerLowest.copy(alpha = 0.7f) else scheme.surfaceContainerHigh, Corners.chip)
+        Modifier.background(if (onLive) scheme.surfaceContainerLowest.copy(alpha = 0.7f) else scheme.surfaceContainerHigh, AppTheme.shapes.chip)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

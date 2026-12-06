@@ -2,7 +2,6 @@ package vitapmate.features.developer
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -34,7 +33,9 @@ import vitapmate.core.StepState
 import vitapmate.data.LocalInspector
 import vitapmate.data.minuteOf
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Corners
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.StatusChip
 import vitapmate.ui.clock
 import vitapmate.ui.durationText
@@ -53,7 +54,7 @@ internal fun RunDetails(run: Run, now: Long, background: Color) {
     val scheme = MaterialTheme.colorScheme
     val (from, total) = run.spanOf(now)
     val maxHit = maxOf(300L, run.steps.maxOfOrNull { s -> s.pages.maxOfOrNull { it.ms ?: 0 } ?: 0 } ?: 0)
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().background(background, Corners.inset).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().background(background, AppTheme.shapes.inset).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusChip(triggerText(run.trigger), neutralTone, icon = if (run.kind == RunKind.BACKGROUND) Lucide.Bot else Lucide.Pointer)
             run.route?.let { StatusChip(it, neutralTone, Modifier.testTag("route.chip"), icon = routeIcon(run.routeKind)) }
@@ -63,7 +64,7 @@ internal fun RunDetails(run: Run, now: Long, background: Color) {
         run.fallback?.let {
             val warning = AppTheme.tones.warning
             Row(
-                Modifier.padding(top = 10.dp).fillMaxWidth().background(warning.subtle, Corners.chip).padding(horizontal = 10.dp, vertical = 8.dp),
+                Modifier.padding(top = 10.dp).fillMaxWidth().background(warning.subtle, AppTheme.shapes.chip).padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(Lucide.TriangleAlert, null, Modifier.size(15.dp), tint = warning.base)
@@ -81,13 +82,13 @@ internal fun RunDetails(run: Run, now: Long, background: Color) {
                 style = MaterialTheme.typography.labelSmall.nums(),
                 color = scheme.onSurfaceVariant,
             )
-            FilledTonalButton(
+            Button(
                 { inspector.open(run.id) },
                 Modifier.height(36.dp).testTag("activity.log"),
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                variant = ButtonVariant.Tonal,
+                size = ButtonSize.Sm,
+                prefix = Lucide.SquareActivity,
             ) {
-                Icon(Lucide.SquareActivity, null, Modifier.size(15.dp))
-                Spacer(Modifier.width(7.dp))
                 Text("Details", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -183,8 +184,8 @@ private fun HitRow(hits: Hits, maxHit: Long) {
         )
         val fill = if (bad) danger else scheme.onSurfaceVariant.copy(alpha = 0.7f)
         val share = ((avg ?: 0).toFloat() / maxHit).coerceIn(0.06f, 1f)
-        Box(Modifier.width(54.dp).height(4.dp).background(scheme.surfaceContainerHigh, CircleShape)) {
-            Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(fill, CircleShape))
+        Box(Modifier.width(54.dp).height(4.dp).background(scheme.surfaceContainerHigh, AppTheme.shapes.pill)) {
+            Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(fill, AppTheme.shapes.pill))
         }
         Text(
             avg?.let { (if (n > 1) "avg " else "") + durationText(it) }.orEmpty(),

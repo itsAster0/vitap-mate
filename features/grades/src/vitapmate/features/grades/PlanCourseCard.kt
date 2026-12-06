@@ -2,6 +2,7 @@ package vitapmate.features.grades
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -36,7 +37,7 @@ internal fun PlanCourseCard(
     onGrade: (String) -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = MaterialTheme.shapes.large,
+    shape: Shape = AppTheme.shapes.large,
 ) {
     val scheme = MaterialTheme.colorScheme
     SectionCard(modifier.fillMaxWidth().testTag("grades.plan.row.$index"), shape = shape) {
@@ -53,6 +54,12 @@ internal fun PlanCourseCard(
         Spacer(Modifier.height(Space.md))
         val haptics = rememberHaptics()
         val onFill = AppTheme.colors.background
+        val shapes = AppTheme.shapes
+        val outer = shapes.cornerRadius(20.dp)
+        val inner = shapes.cornerRadius(8.dp)
+        val pressedOuter = shapes.cornerRadius(12.dp)
+        val pressedInner = shapes.cornerRadius(4.dp)
+        val checkedShape = RoundedCornerShape(outer)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             PICKER.forEachIndexed { i, grade ->
                 val on = grade == row.grade
@@ -62,7 +69,7 @@ internal fun PlanCourseCard(
                     checked = on,
                     onCheckedChange = { haptics.tick(); onGrade(grade) },
                     modifier = Modifier.weight(weight).height(40.dp).semantics { role = Role.RadioButton }.testTag("grades.plan.row.$index.grade.$grade"),
-                    shapes = ToggleButtonShapes(connected(i, PICKER.size, 20.dp, 8.dp), connected(i, PICKER.size, 12.dp, 4.dp), MaterialTheme.shapes.largeIncreased),
+                    shapes = ToggleButtonShapes(connected(i, PICKER.size, outer, inner), connected(i, PICKER.size, pressedOuter, pressedInner), checkedShape),
                     colors = ToggleButtonDefaults.colors(
                         containerColor = scheme.surfaceContainerHigh,
                         contentColor = scheme.onSurfaceVariant,

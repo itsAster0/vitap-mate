@@ -26,7 +26,6 @@ import vitapmate.data.attempt
 import vitapmate.data.orNull
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
-import vitapmate.ui.Corners
 
 /** An open PDF: page sizes up front, pages rendered one at a time on its own thread (PdfRenderer allows one). */
 private class Pdf(fd: ParcelFileDescriptor) : AutoCloseable {
@@ -83,7 +82,7 @@ internal fun PdfView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit)
             itemsIndexed(open.ratios) { i, ratio ->
                 val bitmap by produceState<Bitmap?>(null, i, px) { value = orNull { open.page(i, px) } }
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(ratio).clip(Corners.tight).background(AppTheme.colors.card).testTag("docs.viewer.page.$i"),
+                    Modifier.fillMaxWidth().aspectRatio(ratio).clip(AppTheme.shapes.tight).background(AppTheme.colors.card).testTag("docs.viewer.page.$i"),
                 ) {
                     bitmap?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                 }

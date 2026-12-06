@@ -22,8 +22,10 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
 import vitapmate.core.otpCodeMaxLen
+import vitapmate.ui.IconAction
 import vitapmate.ui.Space
 import vitapmate.ui.rememberSyncedTextFieldState
+import vitapmate.ui.system.IconActionKind
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -101,9 +103,11 @@ internal fun OtpField(
                     input()
                 }
                 if (state.text.isNotEmpty() && !readOnly) {
-                    IconButton(
+                    IconAction(
                         { state.clearText() },
+                        "Clear code",
                         Modifier.align(Alignment.CenterEnd).size(36.dp).testTag("otp.clear"),
+                        kind = IconActionKind.Plain,
                     ) {
                         Icon(Lucide.X, "Clear code", Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
                     }

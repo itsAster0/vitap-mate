@@ -86,6 +86,7 @@ object Settings {
             "themeMode" to s.themeMode.name.lowercase().replaceFirstChar { it.uppercase() },
             "timetableView" to s.timetableView.name.lowercase().replaceFirstChar { it.uppercase() },
             "colors" to s.colorChoice,
+            "designConfig" to s.designConfig,
             "pureBlack" to s.pureBlack,
             "displaySize" to s.displaySize,
             "navTabs" to s.navTabs,

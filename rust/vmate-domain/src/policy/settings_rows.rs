@@ -621,6 +621,8 @@ pub struct Settings {
     pub mess_timings: Option<Vec<MealWindow>>,
     /// The mess menu's sheet picked in Docs ("Special"); None for the first.
     pub mess_sheet: Option<String>,
+    /// Versioned JSON string encoding the active design system config (preset + axis overrides).
+    pub design_config: Option<String>,
 }
 
 impl Default for Settings {
@@ -666,6 +668,7 @@ impl Default for Settings {
             download_folder: DownloadFolder::Unasked,
             mess_timings: None,
             mess_sheet: None,
+            design_config: None,
         }
     }
 }
@@ -739,6 +742,9 @@ impl Settings {
             SettingChange::DownloadFolder { value } => self.download_folder = value,
             SettingChange::MessTimings { windows } => self.mess_timings = windows,
             SettingChange::MessSheet { value } => self.mess_sheet = value,
+            SettingChange::DesignConfig { value } => {
+                self.design_config = value.filter(|v| !v.is_empty());
+            }
             SettingChange::Notifies { kind, on } => {
                 if on {
                     self.notify_off.retain(|&k| k != kind);
@@ -887,6 +893,9 @@ pub enum SettingChange {
     MessSheet {
         value: Option<String>,
     },
+    DesignConfig {
+        value: Option<String>,
+    },
     Notifies {
         kind: ChangeKind,
         on: bool,
@@ -949,6 +958,7 @@ pub struct StoredSettings {
     download_folder: DownloadFolder,
     mess_timings: Option<Vec<MealWindow>>,
     mess_sheet: Option<String>,
+    design_config: Option<String>,
 }
 
 impl Default for StoredSettings {
@@ -1020,6 +1030,7 @@ impl From<&Settings> for StoredSettings {
             tuned,
             mess_timings: s.mess_timings.clone(),
             mess_sheet: s.mess_sheet.clone(),
+            design_config: s.design_config.clone(),
         }
     }
 }
@@ -1088,6 +1099,7 @@ impl From<StoredSettings> for Settings {
             tuned,
             mess_timings: stored.mess_timings,
             mess_sheet: stored.mess_sheet,
+            design_config: stored.design_config,
         }
     }
 }

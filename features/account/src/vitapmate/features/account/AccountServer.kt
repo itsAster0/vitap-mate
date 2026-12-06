@@ -30,6 +30,7 @@ import vitapmate.data.rememberLive
 import vitapmate.ui.AppTheme
 import vitapmate.ui.GroupItem
 import vitapmate.ui.GroupSegment
+import vitapmate.ui.IconAction
 import vitapmate.ui.ListGroup
 import vitapmate.ui.ProblemView
 import vitapmate.ui.ServerActions
@@ -42,6 +43,7 @@ import vitapmate.ui.ago
 import vitapmate.ui.neutralTone
 import vitapmate.ui.ready
 import vitapmate.ui.rememberServerActions
+import vitapmate.ui.system.IconActionKind
 
 private val accountCall = ServerCalls("account", "Account")
 
@@ -191,21 +193,25 @@ private fun PhoneRow(phone: LinkedPhone, actions: ServerActions) {
         },
         trailing = if (phone.thisPhone) null else {
             {
-                IconButton(
-                    {
-                        actions.ask(
-                            ServerConfirm(
-                                "Remove ${phone.label ?: "this phone"}?",
-                                "This device will be unlinked and will stop receiving sign-in requests and OTPs. Connected apps set up on it will need to be moved to another phone.",
-                                "Remove",
-                                "remove_phone",
-                                "It is no longer linked.",
-                            ) { c, f -> c.serverAction(f, ServerAction.RemovePhone(phone.id)); true },
-                        )
+                IconAction(
+                    Lucide.Trash2,
+                    if (actions.busy) null else {
+                        {
+                            actions.ask(
+                                ServerConfirm(
+                                    "Remove ${phone.label ?: "this phone"}?",
+                                    "This device will be unlinked and will stop receiving sign-in requests and OTPs. Connected apps set up on it will need to be moved to another phone.",
+                                    "Remove",
+                                    "remove_phone",
+                                    "It is no longer linked.",
+                                ) { c, f -> c.serverAction(f, ServerAction.RemovePhone(phone.id)); true },
+                            )
+                        }
                     },
+                    "Remove",
                     Modifier.testTag("account.phone.${phone.id}.remove"),
-                    enabled = !actions.busy,
-                ) { Icon(Lucide.Trash2, "Remove") }
+                    kind = IconActionKind.Plain,
+                )
             }
         },
     )

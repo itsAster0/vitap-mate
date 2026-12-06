@@ -43,8 +43,8 @@ import vitapmate.core.LogOrigin
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
 import vitapmate.ui.AppTheme
+import vitapmate.ui.IconAction
 import vitapmate.ui.Page
-import vitapmate.ui.Radii
 import vitapmate.ui.ToastTone
 import vitapmate.ui.copyText
 import vitapmate.ui.durationText
@@ -52,6 +52,7 @@ import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
 import vitapmate.ui.showToast
+import vitapmate.ui.system.IconActionKind
 
 /** A pause this long or more between two shown lines gets a "4.1 s later" marker. */
 private const val GAP_MS = 1_000L
@@ -70,8 +71,8 @@ fun FlowScreen(flow: String) {
     val summary = detail?.summary
     val shown = detail?.lines.orEmpty()
     Page(summary?.name ?: flow, "inspector.flow", actions = {
-        IconButton({ copyLines(context, flow, shown) }, Modifier.testTag("inspector.copy")) { Icon(Lucide.Copy, "Copy all lines") }
-        IconButton({ scope.launch { shareLogs(context) } }, Modifier.testTag("inspector.share")) { Icon(Lucide.Share2, "Share the log file") }
+        IconAction(Lucide.Copy, { copyLines(context, flow, shown) }, "Copy all lines", Modifier.testTag("inspector.copy"), kind = IconActionKind.Plain)
+        IconAction(Lucide.Share2, { scope.launch { shareLogs(context) } }, "Share the log file", Modifier.testTag("inspector.share"), kind = IconActionKind.Plain)
     }) { padding ->
         LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)) {
             item(key = "head", contentType = "head") {
@@ -124,7 +125,7 @@ private fun SummaryCard(detail: FlowDetail, modifier: Modifier) {
     val now by rememberNow(if (running) 1_000 else 60_000)
     val last = detail.ticks.maxOfOrNull { it.offsetMs } ?: 0L
     val total = (s.ms ?: if (running) now - s.startT else last).coerceAtLeast(last).coerceAtLeast(1L)
-    Column(modifier.fillMaxWidth().background(AppTheme.colors.card, RoundedCornerShape(Radii.xl)).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp)) {
+    Column(modifier.fillMaxWidth().background(AppTheme.colors.card, AppTheme.shapes.extraLarge).padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FlowGlyph(s.state, 40.dp)
             Column(Modifier.weight(1f)) {
@@ -229,7 +230,7 @@ private fun LineRow(line: LogLine, offset: Long, first: Boolean, modifier: Modif
             },
         )
         Column(
-            modifier.weight(1f).padding(vertical = 2.dp).clip(RoundedCornerShape(14.dp)).background(fill)
+            modifier.weight(1f).padding(vertical = 2.dp).clip(AppTheme.shapes.tile).background(fill)
                 .clickable { if (context.copyText("log line", lineText(line))) showToast("Copied", "${line.src}: ${line.msg}".take(80), tone = ToastTone.Success) }
                 .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         ) {
@@ -259,7 +260,7 @@ private fun LineRow(line: LogLine, offset: Long, first: Boolean, modifier: Modif
 private fun OriginBadge(origin: LogOrigin) {
     val kotlin = origin == LogOrigin.KOTLIN
     val tone = if (kotlin) AppTheme.tones.accentTone else AppTheme.tones.lab
-    Box(Modifier.size(16.dp).background(tone.subtle, RoundedCornerShape(5.dp)), Alignment.Center) {
+    Box(Modifier.size(16.dp).background(tone.subtle, RoundedCornerShape(AppTheme.shapes.cornerRadius(5.dp))), Alignment.Center) {
         Text(
             if (kotlin) "K" else "R",
             Modifier.clearAndSetSemantics { contentDescription = if (kotlin) "Kotlin" else "Rust" },
@@ -280,7 +281,7 @@ private fun LevelTag(line: LogLine) {
         line.level == LogLevel.INFO -> return
         else -> line.level.name to neutralTone
     }
-    Row(Modifier.background(tone.subtle, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.background(tone.subtle, RoundedCornerShape(AppTheme.shapes.cornerRadius(5.dp))).padding(horizontal = 5.dp, vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
         if (text == null) Icon(Lucide.Route, "Route", Modifier.size(11.dp), tint = tone.base)
         else Text(text, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp), color = tone.onSubtle)
     }
@@ -295,7 +296,7 @@ private fun FieldChip(key: String, value: String) {
             append(" ")
             append(value)
         },
-        Modifier.background(scheme.surfaceContainerHighest, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+        Modifier.background(scheme.surfaceContainerHighest, AppTheme.shapes.extraSmall).padding(horizontal = 6.dp, vertical = 2.dp),
         style = MaterialTheme.typography.labelSmall.nums(fontSize = 11.sp),
         color = scheme.onSurface,
         maxLines = 1,

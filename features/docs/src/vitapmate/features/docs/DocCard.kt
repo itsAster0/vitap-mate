@@ -6,7 +6,8 @@ import androidx.compose.foundation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -30,13 +31,13 @@ import kotlinx.coroutines.delay
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.agoMs
 import vitapmate.ui.neutralTone
 import vitapmate.ui.labelMediumSemiBold
-import vitapmate.ui.Corners
 
 @Composable
 private fun visualOf(doc: Doc): Pair<Tone, ImageVector> {
@@ -81,9 +82,9 @@ internal fun DocCard(doc: Doc, index: Int, modifier: Modifier, selected: Boolean
                 scaleX = press
                 scaleY = press
             }
-            .clip(Corners.card)
+            .clip(AppTheme.shapes.card)
             .background(AppTheme.colors.card)
-            .border(3.dp, ring, Corners.card)
+            .border(3.dp, ring, AppTheme.shapes.card)
             .combinedClickable(interaction, null, onClick = onOpen, onLongClick = {
                 haptics.longPress()
                 onLongPress()
@@ -126,7 +127,7 @@ internal fun Recent(doc: Doc, onOpen: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(Modifier.fillMaxWidth().background(tone.subtle, inner).padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f), RoundedCornerShape(15.dp)), Alignment.Center) {
+            Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f), RoundedCornerShape(AppTheme.shapes.cornerRadius(15.dp))), Alignment.Center) {
                 Icon(icon, null, Modifier.size(22.dp), tint = tone.base)
             }
             Spacer(Modifier.width(14.dp))
@@ -140,10 +141,8 @@ internal fun Recent(doc: Doc, onOpen: () -> Unit) {
             Button(
                 onOpen,
                 Modifier.fillMaxWidth().padding(start = Space.md, end = Space.md, bottom = Space.md).height(46.dp).testTag("docs.recent.open"),
-                colors = ButtonDefaults.buttonColors(containerColor = tone.base, contentColor = AppTheme.colors.background),
+                prefix = Lucide.ExternalLink,
             ) {
-                Icon(Lucide.ExternalLink, null, Modifier.size(16.dp))
-                Spacer(Modifier.width(Space.sm))
                 Text("Full screen")
             }
         }

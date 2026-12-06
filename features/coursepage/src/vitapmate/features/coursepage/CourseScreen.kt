@@ -34,6 +34,8 @@ import vitapmate.data.rememberPage
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.EmptyView
 import vitapmate.ui.LocalContentPadding
@@ -162,7 +164,7 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
             val motion = MaterialTheme.motionScheme
             val accent = AppTheme.tones.accentTone
             Column(
-                Modifier.fillMaxWidth().padding(top = Space.xs).clip(MaterialTheme.shapes.extraLarge).testTag("coursepage.files"),
+                Modifier.fillMaxWidth().padding(top = Space.xs).clip(AppTheme.shapes.extraLarge).testTag("coursepage.files"),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 files.chunked(2).forEach { row ->
@@ -176,7 +178,7 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
                                     .padding(horizontal = 14.dp, vertical = Space.md),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(Modifier.size(36.dp).background(accent.subtle, MaterialTheme.shapes.medium), Alignment.Center) {
+                                Box(Modifier.size(36.dp).background(accent.subtle, AppTheme.shapes.medium), Alignment.Center) {
                                     AnimatedContent(file.key in busy, transitionSpec = { (fadeIn(motion.fastEffectsSpec()) + scaleIn(motion.fastSpatialSpec())) togetherWith fadeOut(motion.fastEffectsSpec()) }, label = "file-tile") { loading ->
                                         if (loading) LoadingIndicator(Modifier.size(20.dp))
                                         else Icon(file.icon, null, Modifier.size(18.dp), tint = accent.base)
@@ -218,7 +220,7 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
         }
         if (upcoming.isNotEmpty()) {
             item("upcoming.header") { SectionHeader("Coming up", Modifier.animateItem(), trailing = { Text("${upcoming.size} planned") }) }
-            next?.let { item("upcoming.next") { LectureItem(it, next, today, planned = true, busy, onMaterial, MaterialTheme.shapes.extraLarge, Modifier.animateItem()) } }
+            next?.let { item("upcoming.next") { LectureItem(it, next, today, planned = true, busy, onMaterial, AppTheme.shapes.extraLarge, Modifier.animateItem()) } }
             if (upcoming.size > 1) item("upcoming.rest") {
                 JoinedBlock(Modifier.animateItem()) {
                     upcoming.take(UPCOMING_SHOWN).drop(1).forEach { LectureItem(it, next, today, planned = true, busy, onMaterial) }
@@ -232,12 +234,13 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
                 }
             }
             if (upcoming.size > UPCOMING_SHOWN) item("upcoming.toggle") {
-                TextButton(
+                Button(
                     {
                         showAll = !showAll
                         scope.logAction("coursepage.planned", "ui.coursepage", if (showAll) "show all planned" else "show fewer planned")
                     },
                     Modifier.fillMaxWidth().animateItem().testTag("coursepage.upcoming.toggle"),
+                    variant = ButtonVariant.Ghost,
                 ) { Text(if (showAll) "Show fewer" else "Show all ${upcoming.size} planned") }
             }
         }
@@ -265,7 +268,7 @@ private fun LectureItem(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun JoinedBlock(modifier: Modifier = Modifier, clip: Boolean = true, content: @Composable () -> Unit) = Column(
-    modifier.fillMaxWidth().then(if (clip) Modifier.clip(MaterialTheme.shapes.extraLarge) else Modifier),
+    modifier.fillMaxWidth().then(if (clip) Modifier.clip(AppTheme.shapes.extraLarge) else Modifier),
     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 ) { content() }
 

@@ -29,7 +29,7 @@ import vitapmate.ui.rememberHaptics
 import kotlin.math.roundToInt
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 
 internal fun reason(t: WrappedTitle, r: WrappedReport): String? = when (t) {
     WrappedTitle.TOPPER -> r.grades?.let { "A ${gpa(it.gpa)} GPA this semester" }
@@ -218,8 +218,8 @@ private fun Unsealed(r: WrappedReport, c: SlideContext) {
                             Text(t.title.label().removePrefix("The "), Modifier.weight(1f), color = ink.text, style = type(13.5f, 800, -0.02f, 1.2f), maxLines = 2)
                             Text(short(t.title, r), color = ink.text.copy(alpha = 0.75f), style = type(11f, 600, 0f, 1.2f), maxLines = 1)
                         }
-                        Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(8.dp).background(ink.text.copy(alpha = 0.14f), Corners.tight)) {
-                            Box(Modifier.fillMaxWidth(t.score.coerceIn(4, 100) / 100f).fillMaxHeight().background(ink.shape, Corners.tight))
+                        Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(8.dp).background(ink.text.copy(alpha = 0.14f), AppTheme.shapes.tight)) {
+                            Box(Modifier.fillMaxWidth(t.score.coerceIn(4, 100) / 100f).fillMaxHeight().background(ink.shape, AppTheme.shapes.tight))
                         }
                     }
                 }
@@ -260,7 +260,7 @@ internal fun summarySlide(story: List<Slide>) = Slide("summary", null, grades = 
       }
         val accent = inks(Ink.Accent)
         Row(
-            Modifier.fillMaxWidth().background(accent.shape, Corners.inset).padding(horizontal = 11.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().background(accent.shape, AppTheme.shapes.inset).padding(horizontal = 11.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(t.label(), Modifier.weight(1f), color = accent.onShape, style = type(22f, 800, -0.04f, 1.1f))
@@ -419,7 +419,7 @@ private fun rows(tiles: List<Tile>): List<List<Tile>> {
 private fun TileView(tile: Tile, modifier: Modifier) {
     val ink = inks(tile.ink)
     val (bg, value, text) = if (tile.key) Triple(ink.shape, ink.onShape, ink.onShape) else Triple(ink.bg, ink.shape, ink.text)
-    Column(modifier.defaultMinSize(minHeight = 60.dp).background(bg, Corners.inset).padding(horizontal = 11.dp, vertical = 8.dp)) {
+    Column(modifier.defaultMinSize(minHeight = 60.dp).background(bg, AppTheme.shapes.inset).padding(horizontal = 11.dp, vertical = 8.dp)) {
         Text(tile.value, color = value, style = type(if (tile.small) 15f else 22f, 800, -0.04f, 1.1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(tile.label, Modifier.padding(top = 2.dp), color = text, style = type(11f, 600, 0f, 1.25f), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }

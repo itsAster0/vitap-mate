@@ -1,21 +1,22 @@
 package vitapmate.ui
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.*
-import androidx.compose.material3.Button as M3Button
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import vitapmate.ui.system.ActionPhase
+import vitapmate.ui.system.ButtonKind
 
-enum class ButtonVariant { Primary, Outline }
+enum class ButtonVariant { Primary, Tonal, Outline, Ghost, Danger }
 
 enum class ButtonSize(val min: Dp, val padding: PaddingValues, val gap: Dp) {
     Md(44.dp, PaddingValues(horizontal = 20.dp, vertical = 10.dp), 8.dp),
     Sm(40.dp, PaddingValues(horizontal = 16.dp, vertical = 8.dp), 6.dp),
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Button(
     onPress: (() -> Unit)?,
@@ -25,18 +26,62 @@ fun Button(
     prefix: ImageVector? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val m = modifier.defaultMinSize(minHeight = size.min)
-    val body: @Composable RowScope.() -> Unit = {
-        prefix?.let { Icon(it, null, Modifier.size(18.dp)) }
-        content()
+    val kind = when (variant) {
+        ButtonVariant.Primary -> ButtonKind.Primary
+        ButtonVariant.Tonal -> ButtonKind.Tonal
+        ButtonVariant.Outline -> ButtonKind.Outline
+        ButtonVariant.Ghost -> ButtonKind.Ghost
+        ButtonVariant.Danger -> ButtonKind.Danger
     }
-    val arrangement = Arrangement.spacedBy(size.gap, Alignment.CenterHorizontally)
-    when (variant) {
-        ButtonVariant.Primary -> M3Button(
-            onPress ?: {}, modifier = m, enabled = onPress != null, shapes = ButtonDefaults.shapes(), contentPadding = size.padding,
-        ) { Row(horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically, content = body) }
-        ButtonVariant.Outline -> OutlinedButton(
-            onPress ?: {}, modifier = m, enabled = onPress != null, shapes = ButtonDefaults.shapes(), contentPadding = size.padding,
-        ) { Row(horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically, content = body) }
-    }
+    AppTheme.design.controls.Button(onPress, modifier, kind, size, prefix, content)
 }
+
+@Composable
+fun ActionButton(
+    phase: ActionPhase,
+    onPress: (() -> Unit)?,
+    idleLabel: String,
+    modifier: Modifier = Modifier,
+    busyLabel: String = "Working…",
+    doneLabel: String = "Done",
+    size: ButtonSize = ButtonSize.Md,
+    icon: ImageVector? = null,
+) = AppTheme.design.controls.ActionButton(phase, onPress, modifier, size, idleLabel, busyLabel, doneLabel, icon)
+
+@Composable
+fun ChoiceChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) = AppTheme.design.controls.ChoiceChip(selected, onClick, label, modifier, icon, enabled)
+
+@Composable
+fun AppSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) = AppTheme.design.controls.Switch(checked, onCheckedChange, modifier, enabled)
+
+@Composable
+fun AppSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    enabled: Boolean = true,
+    onValueChangeFinished: (() -> Unit)? = null,
+) = AppTheme.design.controls.Slider(value, onValueChange, modifier, valueRange, enabled, onValueChangeFinished)
+
+@Composable
+fun SlideToConfirm(
+    label: String,
+    confirmed: Boolean,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    confirmedLabel: String = "Confirmed",
+    enabled: Boolean = true,
+) = AppTheme.design.controls.SlideToConfirm(label, confirmedLabel, confirmed, onConfirm, modifier, enabled)

@@ -123,7 +123,7 @@ private fun MiniTrack(run: Run, now: Long) {
     val total = run.spanOf(now).second.coerceAtLeast(1)
     Row(Modifier.width(56.dp).height(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         steps.forEach { step ->
-            Box(Modifier.weight(maxOf(step.msOf(now).toFloat(), total * 0.12f).coerceAtLeast(1f)).fillMaxHeight().stepFill(step.state, CircleShape))
+            Box(Modifier.weight(maxOf(step.msOf(now).toFloat(), total * 0.12f).coerceAtLeast(1f)).fillMaxHeight().stepFill(step.state, AppTheme.shapes.pill))
         }
     }
 }

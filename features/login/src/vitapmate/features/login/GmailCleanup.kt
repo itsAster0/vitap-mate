@@ -14,11 +14,14 @@ import androidx.compose.ui.text.style.*
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.Forwarding
-import vitapmate.ui.AppTheme
-import vitapmate.ui.Space
-import androidx.compose.foundation.shape.*
-import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppSheet
+import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.Space
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.dp
 
 internal data class CleanupTarget(val sender: String, val address: String, val account: String?)
 
@@ -77,9 +80,13 @@ private fun CleanupStep(number: Int, title: String, body: String, linkLabel: Str
         Column(Modifier.weight(1f).padding(top = 4.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
-            TextButton({ openInChrome(context, url) }, Modifier.testTag("forwarding.cleanup.step$number.link")) {
-                Icon(Lucide.ExternalLink, null, Modifier.size(16.dp))
-                Spacer(Modifier.size(Space.xs))
+            Button(
+                { openInChrome(context, url) },
+                Modifier.testTag("forwarding.cleanup.step$number.link"),
+                variant = ButtonVariant.Ghost,
+                size = ButtonSize.Sm,
+                prefix = Lucide.ExternalLink,
+            ) {
                 Text(linkLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -128,17 +135,15 @@ internal fun ForwardingConfirmSheet(
             target?.let { GmailCleanup(it.sender, it.address, it.account) }
             Row(Modifier.fillMaxWidth().padding(top = Space.xs), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val side = Modifier.weight(1f).heightIn(min = 48.dp)
-                FilledTonalButton(
-                    onClick = onDismiss,
-                    modifier = side.testTag(dismissTag),
-                    shapes = ButtonDefaults.shapes(RoundedCornerShape(24.dp, 10.dp, 10.dp, 24.dp)),
-                    colors = ButtonDefaults.filledTonalButtonColors(scheme.surfaceContainerHighest, scheme.onSurface),
+                Button(
+                    onDismiss,
+                    side.testTag(dismissTag),
+                    variant = ButtonVariant.Tonal,
                 ) { Text("Cancel", maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 Button(
-                    onClick = onConfirm,
-                    modifier = side.testTag(confirmTag),
-                    shapes = ButtonDefaults.shapes(RoundedCornerShape(10.dp, 24.dp, 24.dp, 10.dp)),
-                    colors = ButtonDefaults.buttonColors(scheme.error, scheme.onError),
+                    onConfirm,
+                    side.testTag(confirmTag),
+                    variant = ButtonVariant.Danger,
                 ) { Text(confirmLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }

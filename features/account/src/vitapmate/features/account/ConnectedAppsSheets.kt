@@ -35,13 +35,16 @@ import vitapmate.core.pairCode
 import vitapmate.data.rememberLive
 import vitapmate.observability.Log
 import vitapmate.ui.AppDialog
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.GroupItem
+import vitapmate.ui.IconAction
 import vitapmate.ui.ItemSwitch
 import vitapmate.ui.ProblemView
 import vitapmate.ui.ServerLoad
+import vitapmate.ui.Space
 import vitapmate.ui.TimelineItem
 import vitapmate.ui.after
 import vitapmate.ui.ago
@@ -51,10 +54,7 @@ import vitapmate.ui.proofStage
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberServer
 import vitapmate.ui.showToast
-import vitapmate.ui.AppSheet
-import androidx.compose.foundation.shape.CircleShape
-import vitapmate.ui.Space
-import vitapmate.ui.Corners
+import vitapmate.ui.system.IconActionKind
 
 private fun shown(code: String) = "${code.take(5)}-${code.drop(5)}"
 
@@ -245,7 +245,7 @@ internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
             val mcpUrl = key.mcpUrl.ifBlank { "$server/mcp" }
             Copyable("MCP URL", mcpUrl, "connected_apps.mcp_url") { copy(context, "MCP URL", mcpUrl) }
             val warning = AppTheme.tones.warning
-            Row(Modifier.fillMaxWidth().background(warning.subtle, Corners.inset).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().background(warning.subtle, AppTheme.shapes.inset).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Lucide.TriangleAlert, null, Modifier.size(18.dp), tint = warning.base)
                 Text("This key is shown only once. Copy it into your AI app now; if you lose it, revoke it and make another.", style = MaterialTheme.typography.bodyMedium, color = warning.onSubtle)
             }
@@ -261,7 +261,7 @@ private fun Copyable(label: String, value: String, tag: String, onCopy: () -> Un
         Text(label, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(value, Modifier.weight(1f).testTag(tag), style = MaterialTheme.typography.bodyLarge.nums())
-            IconButton(onCopy, Modifier.testTag("$tag.copy")) { Icon(Lucide.Copy, "Copy $label") }
+            IconAction(Lucide.Copy, onCopy, "Copy $label", Modifier.testTag("$tag.copy"), kind = IconActionKind.Plain)
         }
     }
 }
@@ -305,7 +305,7 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
                 Text(label, Modifier.testTag("connected_apps.key_name"), style = MaterialTheme.typography.titleLarge)
                 Note("${key.kind.label} · made ${ago(key.createdAt)}")
             }
-            IconButton({ renaming = label }, Modifier.testTag("connected_apps.rename"), enabled = !busy) { Icon(Lucide.Pencil, "Rename") }
+            IconAction(Lucide.Pencil, if (busy) null else { { renaming = label } }, "Rename", Modifier.testTag("connected_apps.rename"), kind = IconActionKind.Plain)
         }
         Column(Modifier.clip(MaterialTheme.shapes.largeIncreased).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 14.dp)) {
             GroupItem(
@@ -339,16 +339,12 @@ internal fun KeySheet(key: AccessKey, onChanged: () -> Unit, onDismiss: () -> Un
                 }
             }
         }
-        val danger = AppTheme.tones.danger
-        androidx.compose.material3.Button(
-            { confirmRevoke = true },
+        Button(
+            if (busy) null else { { confirmRevoke = true } },
             Modifier.fillMaxWidth().height(54.dp).testTag("connected_apps.revoke"),
-            enabled = !busy,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = danger.subtle, contentColor = danger.onSubtle),
+            variant = ButtonVariant.Danger,
+            prefix = Lucide.Trash2,
         ) {
-            Icon(Lucide.Trash2, null, Modifier.size(18.dp), tint = danger.base)
-            Spacer(Modifier.width(10.dp))
             Text("Revoke", style = MaterialTheme.typography.titleSmallEmphasized)
         }
     }
@@ -433,9 +429,12 @@ internal fun SignInsSheet(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                OutlinedButton({ confirmClear = true }, Modifier.fillMaxWidth().testTag("connected_apps.sign_ins.clear"), enabled = !busy) {
-                    Icon(Lucide.History, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                Button(
+                    if (busy) null else { { confirmClear = true } },
+                    Modifier.fillMaxWidth().testTag("connected_apps.sign_ins.clear"),
+                    variant = ButtonVariant.Outline,
+                    prefix = Lucide.History,
+                ) {
                     Text("Clear history")
                 }
             }

@@ -42,6 +42,10 @@ sealed interface Route {
         override val key get() = "settings.tabs"
     }
 
+    data object ThemeStudio : Route {
+        override val key get() = "settings.theme_studio"
+    }
+
     data class FlowLog(val flow: String) : Route {
         override val key get() = "flow:$flow"
     }
@@ -53,6 +57,7 @@ sealed interface Route {
     companion object {
         fun parse(key: String): Route = when {
             key == Tabs.key -> Tabs
+            key == ThemeStudio.key -> ThemeStudio
             key.startsWith("settings.page:") ->
                 SettingsPage.entries.firstOrNull { it.name == key.removePrefix("settings.page:") }?.let(::Settings) ?: Screen(key)
             key.startsWith("flow:") -> FlowLog(key.removePrefix("flow:"))

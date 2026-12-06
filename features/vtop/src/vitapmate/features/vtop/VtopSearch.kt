@@ -17,6 +17,8 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
 import vitapmate.ui.AppSheet
+import vitapmate.ui.AppTheme
+import vitapmate.ui.IconAction
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -41,12 +43,12 @@ internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect
                 textFieldState = field,
                 searchBarState = rememberSearchBarState(SearchBarValue.Expanded),
                 onSearch = {},
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.page).clip(SearchBarDefaults.inputFieldShape)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.page).clip(AppTheme.shapes.pill)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh).focusRequester(focus).testTag("vtop.search.field"),
                 placeholder = { Text("Search VTOP pages") },
                 leadingIcon = { Icon(Lucide.Search, null, Modifier.size(20.dp)) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) IconButton({ field.clearText() }, Modifier.testTag("vtop.search.clear")) { Icon(Lucide.X, "Clear search", Modifier.size(18.dp)) }
+                    if (query.isNotEmpty()) IconAction(Lucide.X, { field.clearText() }, "Clear search", Modifier.testTag("vtop.search.clear"))
                 },
             )
             LazyColumn(Modifier.fillMaxWidth().testTag("vtop.search.list")) {
@@ -60,8 +62,8 @@ internal fun VtopSearch(pages: List<VtopPage>?, recent: List<VtopPage>, onSelect
                         )
                     }
                     itemsIndexed(list, key = { _, page -> "$tag:${page.url}" }) { i, p ->
-                        val big = 20.dp
-                        val small = 4.dp
+                        val big = AppTheme.shapes.cornerRadius(20.dp)
+                        val small = AppTheme.shapes.cornerRadius(4.dp)
                         val shape = RoundedCornerShape(
                             topStart = if (i == 0) big else small, topEnd = if (i == 0) big else small,
                             bottomStart = if (i == list.lastIndex) big else small, bottomEnd = if (i == list.lastIndex) big else small,

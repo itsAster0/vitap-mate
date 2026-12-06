@@ -76,8 +76,8 @@ fun ClassSheet(
                 RoomTile(slot.room, slot.block, tone.subtle, tone.onSubtle, size = 80.dp)
             }
             Spacer(Modifier.height(18.dp))
-            val big = CornerSize(20.dp)
-            val small = CornerSize(6.dp)
+            val big = CornerSize(AppTheme.shapes.cornerRadius(20.dp))
+            val small = CornerSize(AppTheme.shapes.cornerRadius(6.dp))
             val credits = slot.credits?.takeIf { it > 0 }?.let { c ->
                 val n = if (c % 1.0 == 0.0) "%.0f".format(c) else c.toString()
                 "$n ${if (n == "1") "credit" else "credits"}"
@@ -112,7 +112,7 @@ fun ClassSheet(
 @Composable
 private fun Note(text: String) = Text(
     text,
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.large).padding(16.dp).testTag("timetable.sheet.note"),
+    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, AppTheme.shapes.large).padding(16.dp).testTag("timetable.sheet.note"),
     style = MaterialTheme.typography.bodyMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
 )
@@ -125,7 +125,7 @@ private fun AttendanceBox(record: AttendanceCourse, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .tappable(onClick, "Open attendance details", Role.Button, haptic = true)
-            .background(tone.subtle, MaterialTheme.shapes.extraLarge)
+            .background(tone.subtle, AppTheme.shapes.extraLarge)
             .padding(16.dp)
             .testTag("timetable.sheet.attendance"),
         verticalAlignment = Alignment.CenterVertically,

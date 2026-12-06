@@ -7,26 +7,25 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import vitapmate.core.ExamGroup
 import vitapmate.core.ScheduledPaper
+import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.SectionCard
 import vitapmate.ui.SectionHeader
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 
-private val ShapeSolo = RoundedCornerShape(16.dp)
-private val ShapeTop = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 4.dp, bottomStart = 4.dp)
-private val ShapeMid = RoundedCornerShape(4.dp)
-private val ShapeBottom = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
-
-private fun joinedShape(above: Boolean, below: Boolean) = when {
-    above && below -> ShapeMid
-    above -> ShapeBottom
-    below -> ShapeTop
-    else -> ShapeSolo
+@Composable
+private fun joinedShape(above: Boolean, below: Boolean): Shape {
+    val outer = AppTheme.shapes.cornerRadius(16.dp)
+    val inner = AppTheme.shapes.cornerRadius(4.dp)
+    val top = if (above) inner else outer
+    val bottom = if (below) inner else outer
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
 }
 
 private sealed interface Line {

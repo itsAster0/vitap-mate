@@ -132,15 +132,13 @@ internal fun RequestCard(
                 Spacer(Modifier.width(Space.sm))
                 AnimatedContent(cancelling, transitionSpec = { fadeIn(effects) togetherWith fadeOut(effects) }, label = "cancel") { busy ->
                     if (busy) Box(Modifier.size(40.dp), Alignment.Center) { LoadingIndicator(Modifier.size(28.dp).testTag("outing.cancelling")) }
-                    else FilledTonalButton(
-                        onClick = onCancel,
+                    else Button(
+                        onPress = onCancel,
                         modifier = Modifier.height(40.dp).semantics { contentDescription = "Cancel request" }.testTag("outing.cancel"),
-                        shapes = ButtonDefaults.shapes(),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = tones.danger.subtle, contentColor = tones.danger.onSubtle),
-                        contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                        variant = ButtonVariant.Tonal,
+                        size = ButtonSize.Sm,
                     ) {
                         Icon(Lucide.Trash2, null, Modifier.size(16.dp), tint = tones.danger.base)
-                        Spacer(Modifier.width(6.dp))
                         Text("Cancel")
                     }
                 }

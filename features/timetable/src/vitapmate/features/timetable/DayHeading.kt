@@ -13,6 +13,9 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Undo2
 import vitapmate.core.DayClass
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.StatusChip
 import vitapmate.ui.clock
 import vitapmate.ui.formatDay
@@ -56,9 +59,13 @@ fun DayHeading(day: Int, isToday: Boolean, slots: List<DayClass>, note: String?,
         AnimatedVisibility(!isToday, enter = fadeIn() + scaleIn(initialScale = 0.8f), exit = fadeOut() + scaleOut(targetScale = 0.8f)) {
             Row {
                 Spacer(Modifier.width(8.dp))
-                FilledTonalButton(onToday, modifier = Modifier.testTag("timetable.today"), shapes = ButtonDefaults.shapes()) {
-                    Icon(Lucide.Undo2, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                Button(
+                    onToday,
+                    Modifier.testTag("timetable.today"),
+                    variant = ButtonVariant.Tonal,
+                    size = ButtonSize.Sm,
+                    prefix = Lucide.Undo2,
+                ) {
                     Text("Today")
                 }
             }

@@ -33,7 +33,6 @@ import vitapmate.data.orNull
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.CONNECTION
-import vitapmate.ui.Corners
 import vitapmate.ui.Dot
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ListGroup
@@ -104,7 +103,7 @@ fun ConnectionScreen() {
                             trailing = { RadioButton(selected, { if (!selected) choose(choice.route) }) },
                             below = skip?.let { { SkipNote(it) } },
                             highlight = selected,
-                            iconShape = if (selected) Corners.tile else null,
+                            iconShape = if (selected) AppTheme.shapes.tile else null,
                         )
                     }
                 }
@@ -193,7 +192,7 @@ private fun SkipNote(skip: SkippedRoute) {
     val warning = AppTheme.tones.warning
     val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(skip.until * 1000))
     Row(
-        Modifier.padding(top = 8.dp).fillMaxWidth().background(warning.subtle, Corners.tile).padding(horizontal = 11.dp, vertical = 9.dp)
+        Modifier.padding(top = 8.dp).fillMaxWidth().background(warning.subtle, AppTheme.shapes.tile).padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag("connection.skipped.${skip.route.name.lowercase()}"),
         horizontalArrangement = Arrangement.spacedBy(9.dp),
     ) {

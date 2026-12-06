@@ -5,7 +5,7 @@ import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -175,7 +175,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(40.dp).background(warning.base, RoundedCornerShape(14.dp)), Alignment.Center) {
+                    Box(Modifier.size(40.dp).background(warning.base, AppTheme.shapes.tile), Alignment.Center) {
                         Icon(Lucide.Bug, null, Modifier.size(20.dp), tint = warning.subtle)
                     }
                     Text("Developer options", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized, color = warning.onSubtle)

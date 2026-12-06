@@ -2,7 +2,6 @@ package vitapmate.features.exams
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -12,6 +11,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.BookOpenCheck
 import com.composables.icons.lucide.Lucide
+import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 
 @Composable
@@ -26,7 +26,7 @@ internal fun GapRow(days: Int, modifier: Modifier = Modifier) {
         Alignment.Center,
     ) {
         Row(
-            Modifier.background(scheme.surfaceContainerHigh, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.background(scheme.surfaceContainerHigh, AppTheme.shapes.pill).padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Lucide.BookOpenCheck, null, Modifier.size(12.dp), tint = scheme.onSurfaceVariant)

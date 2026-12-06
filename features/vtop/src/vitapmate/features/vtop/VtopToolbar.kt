@@ -3,7 +3,6 @@ package vitapmate.features.vtop
 import vitapmate.ui.rememberHaptics
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
@@ -17,6 +16,8 @@ import com.composables.icons.lucide.LockKeyhole
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Trash2
+import vitapmate.ui.AppSwitch
+import vitapmate.ui.IconAction
 import vitapmate.ui.Space
 
 internal data class VtopToggle(val tag: String, val label: String, val on: Boolean, val toggle: () -> Unit)
@@ -51,12 +52,12 @@ internal fun VtopToolbar(
                 }
             }
         },
-        navigationIcon = { M3IconButton(onClick = onClose, modifier = Modifier.testTag("vtop.close"), shapes = IconButtonDefaults.shapes()) { Icon(Lucide.ArrowLeft, "Close") } },
+        navigationIcon = { IconAction(onClose, "Close", Modifier.testTag("vtop.close")) { Icon(Lucide.ArrowLeft, "Close") } },
         actions = {
-            M3IconButton(onClick = onSearch, modifier = Modifier.testTag("vtop.search.open"), enabled = enabled, shapes = IconButtonDefaults.shapes()) { Icon(Lucide.Search, "Search VTOP pages", Modifier.size(20.dp)) }
-            M3IconButton(onClick = onHome, modifier = Modifier.testTag("vtop.home"), enabled = enabled, shapes = IconButtonDefaults.shapes()) { Icon(Lucide.House, "VTOP Home", Modifier.size(20.dp)) }
+            IconAction(if (enabled) onSearch else null, "Search VTOP pages", Modifier.testTag("vtop.search.open")) { Icon(Lucide.Search, "Search VTOP pages", Modifier.size(20.dp)) }
+            IconAction(if (enabled) onHome else null, "VTOP Home", Modifier.testTag("vtop.home")) { Icon(Lucide.House, "VTOP Home", Modifier.size(20.dp)) }
             Box {
-                M3IconButton(onClick = { menu = true; onMenu() }, modifier = Modifier.testTag("vtop.menu"), enabled = enabled, shapes = IconButtonDefaults.shapes()) { Icon(Lucide.EllipsisVertical, "More", Modifier.size(20.dp)) }
+                IconAction(if (enabled) ({ menu = true; onMenu() }) else null, "More", Modifier.testTag("vtop.menu")) { Icon(Lucide.EllipsisVertical, "More", Modifier.size(20.dp)) }
                 // A popup window: its tags need their own resource-id switch.
                 DropdownMenu(menu, { menu = false }, Modifier.semantics { testTagsAsResourceId = true }, shape = MaterialTheme.shapes.large) {
                     DropdownMenuItem(
@@ -72,7 +73,7 @@ internal fun VtopToolbar(
                         DropdownMenuItem(
                             { Text(t.label) },
                             { haptics.toggle(!t.on); t.toggle() },
-                            trailingIcon = { Switch(t.on, null, Modifier.padding(start = Space.md)) },
+                            trailingIcon = { AppSwitch(t.on, null, Modifier.padding(start = Space.md)) },
                             modifier = Modifier.testTag("vtop.menu.${t.tag}"),
                         )
                     }

@@ -42,7 +42,7 @@ internal fun DayHeader(day: Int, today: Int, count: Int, modifier: Modifier = Mo
 @Composable
 internal fun DateBlock(day: Int, tone: Tone, modifier: Modifier = Modifier) {
     Column(
-        modifier.widthIn(min = 46.dp).heightIn(min = 50.dp).background(tone.subtle, MaterialTheme.shapes.large).padding(horizontal = 6.dp, vertical = 4.dp),
+        modifier.widthIn(min = 46.dp).heightIn(min = 50.dp).background(tone.subtle, AppTheme.shapes.large).padding(horizontal = 6.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

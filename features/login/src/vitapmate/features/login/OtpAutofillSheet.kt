@@ -4,7 +4,6 @@ import vitapmate.ui.OtpAutofill
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -57,9 +56,9 @@ fun OtpAutofillSheet(onDismiss: () -> Unit) {
                 Box(Modifier.fillMaxWidth(0.5f), Alignment.TopCenter) {
                     Row(
                         Modifier
-                            .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape)
+                            .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLow, AppTheme.shapes.pill)
                             .padding(2.dp)
-                            .background(tones.accent, CircleShape)
+                            .background(tones.accent, AppTheme.shapes.pill)
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                             .testTag("otp_autofill.recommended"),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),

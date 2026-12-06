@@ -24,11 +24,15 @@ import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.IconAction
 import vitapmate.ui.Pips
 import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
 import vitapmate.ui.ago
 import vitapmate.ui.rememberHaptics
+import vitapmate.ui.system.IconActionKind
 
 private const val MAX_PHONES = 5
 
@@ -106,25 +110,22 @@ internal fun ForwardingPhones() {
                         if (phone.thisPhone) {
                             StatusChip("This phone", AppTheme.tones.accentTone, solid = true)
                         } else {
-                            IconButton(
-                                { confirm = PhonesConfirm.Remove(phone.id) },
+                            IconAction(
+                                Lucide.Trash2,
+                                if (!removing && MailForwarding.busy == null) { { confirm = PhonesConfirm.Remove(phone.id) } } else null,
+                                "Remove ${phone.label ?: "this phone"}",
                                 Modifier.testTag("forwarding.phone.${phone.id.take(8)}.remove"),
-                                enabled = !removing && MailForwarding.busy == null,
-                            ) {
-                                Icon(Lucide.Trash2, "Remove ${phone.label ?: "this phone"}")
-                            }
+                                kind = IconActionKind.Plain,
+                            )
                         }
                     }
                 }
             }
         }
-        val danger = AppTheme.tones.danger
-        androidx.compose.material3.Button(
-            onClick = { confirm = PhonesConfirm.Delete },
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).testTag("forwarding.delete"),
-            enabled = MailForwarding.busy == null,
-            shapes = ButtonDefaults.shapes(),
-            colors = ButtonDefaults.buttonColors(containerColor = danger.subtle, contentColor = danger.onSubtle),
+        Button(
+            if (MailForwarding.busy == null) { { confirm = PhonesConfirm.Delete } } else null,
+            Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp).testTag("forwarding.delete"),
+            variant = ButtonVariant.Danger,
         ) {
             Text(if (MailForwarding.busy == ForwardingOp.DELETE) "Deleting…" else "Delete address everywhere")
         }

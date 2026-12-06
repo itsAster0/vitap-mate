@@ -4,7 +4,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -18,13 +17,12 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.CalendarDay
 import vitapmate.core.CalendarMonth
+import vitapmate.ui.IconAction
 import vitapmate.ui.Space
 import vitapmate.ui.Surface
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
-
-private val PrevShape = RoundedCornerShape(20.dp, 8.dp, 8.dp, 20.dp)
-private val NextShape = RoundedCornerShape(8.dp, 20.dp, 20.dp, 8.dp)
+import vitapmate.ui.system.IconActionKind
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,21 +64,18 @@ fun MonthCard(
                         color = scheme.onSurface,
                     )
                 }
-                val colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = scheme.surfaceContainerHigh, contentColor = scheme.onSurface)
                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    FilledTonalIconButton(
-                        { onStep(-1) },
-                        Modifier.size(40.dp).testTag("calendar.prev"),
-                        enabled = page > 0,
-                        shape = PrevShape,
-                        colors = colors,
+                    IconAction(
+                        onPress = if (page > 0) ({ onStep(-1) }) else null,
+                        label = "Previous month",
+                        modifier = Modifier.size(40.dp).testTag("calendar.prev"),
+                        kind = IconActionKind.Tonal,
                     ) { Icon(Lucide.ChevronLeft, "Previous month", Modifier.size(20.dp)) }
-                    FilledTonalIconButton(
-                        { onStep(1) },
-                        Modifier.size(40.dp).testTag("calendar.next"),
-                        enabled = page < months.lastIndex,
-                        shape = NextShape,
-                        colors = colors,
+                    IconAction(
+                        onPress = if (page < months.lastIndex) ({ onStep(1) }) else null,
+                        label = "Next month",
+                        modifier = Modifier.size(40.dp).testTag("calendar.next"),
+                        kind = IconActionKind.Tonal,
                     ) { Icon(Lucide.ChevronRight, "Next month", Modifier.size(20.dp)) }
                 }
             }

@@ -1,0 +1,13 @@
+product:
+  type: lib
+  platforms: [android]
+
+apply:
+  - ../../android-lib.module-template.yaml
+
+dependencies:
+  - //design
+
+settings:
+  android:
+    namespace: vitapmate.themes.liquidglass

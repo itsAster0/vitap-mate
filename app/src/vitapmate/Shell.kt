@@ -46,6 +46,7 @@ import vitapmate.features.settings.BackgroundSyncSetting
 import vitapmate.features.settings.SettingsPageScreen
 import vitapmate.features.settings.SettingsScreen
 import vitapmate.features.settings.TabsScreen
+import vitapmate.features.settings.ThemeStudioScreen
 import vitapmate.features.settings.rememberSettingsRows
 import vitapmate.features.settings.rememberSwitchEffects
 import vitapmate.observability.Log
@@ -73,6 +74,9 @@ import vitapmate.ui.Route
 import vitapmate.ui.SETTINGS
 import vitapmate.ui.SYNC_HISTORY
 import vitapmate.ui.UPDATES
+import vitapmate.ui.AppTheme
+import vitapmate.ui.system.AtmosphereHost
+import vitapmate.ui.system.BackdropHost
 
 private sealed interface OverlayEntry {
     val key: String
@@ -214,8 +218,12 @@ fun Shell(nav: Nav) {
     }
     val hideTabs by remember { derivedStateOf { !atTabsRoot && tabsProgress.value >= 0.999f } }
 
-    Box(Modifier.fillMaxSize().nestedScroll(barScroll.connection)) {
-        if (hasTabsRoot) {
+    val design = AppTheme.design
+    BackdropHost(
+        enabled = design.needsBackdrop,
+        modifier = Modifier.fillMaxSize().nestedScroll(barScroll.connection),
+        content = {
+            if (hasTabsRoot) {
             HorizontalPager(
                 state = tabPager,
                 modifier = Modifier
@@ -321,8 +329,11 @@ fun Shell(nav: Nav) {
                 }
             },
         )
-        // Starts hidden, so the bar rises into place when the shell first appears (after the splash).
-        AnimatedVisibility(
+        },
+        overlay = {
+            AtmosphereHost(Modifier.fillMaxSize())
+            // Starts hidden, so the bar rises into place when the shell first appears (after the splash).
+            AnimatedVisibility(
             visibleState = remember { MutableTransitionState(false) }.apply { targetState = nav.stack.size == 1 },
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically(NavBarSpatial) { it } + fadeIn(tween(180, easing = LinearOutSlowInEasing)),
@@ -390,13 +401,15 @@ fun Shell(nav: Nav) {
                     },
             )
         }
-    }
+        },
+    )
 }
 
 @Composable
 private fun Entry(route: Route, tabStates: SaveableStateHolder) {
     when (route) {
         Route.Tabs -> TabsScreen()
+        Route.ThemeStudio -> ThemeStudioScreen()
         is Route.Settings -> SettingsPageScreen(route.page)
         is Route.FlowLog -> FlowScreen(route.flow)
         is Route.Detail -> {

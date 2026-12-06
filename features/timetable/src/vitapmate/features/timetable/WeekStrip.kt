@@ -21,6 +21,12 @@ import vitapmate.ui.dayOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.rememberPillEdges
+import vitapmate.ui.system.EXPRESSIVE_ID
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -32,16 +38,45 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
     val left = pillEdges.left
     val right = pillEdges.right
     val pill = scheme.primary
-    Row(
-        modifier.fillMaxWidth().testTag("timetable.week").drawBehind {
-            val slot = size.width / dates.size
-            val inset = 2.dp.toPx()
+    val design = AppTheme.design
+    val isExpressive = design.controls.id == EXPRESSIVE_ID
+    val pillRadius = design.shapes.cornerRadius(22.dp)
+    var stripSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onSizeChanged { stripSize = it }
+            .testTag("timetable.week"),
+    ) {
+        if (!isExpressive && stripSize.width > 0 && stripSize.height > 0 && dates.isNotEmpty()) {
+            val slot = stripSize.width.toFloat() / dates.size
+            val inset = with(density) { 2.dp.toPx() }
             val l = left.value * slot + inset
             val r = right.value * slot - inset
-            if (r > l) drawRoundRect(pill, Offset(l, 0f), Size(r - l, size.height), CornerRadius(22.dp.toPx()))
-        },
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+            if (r > l) {
+                design.controls.SegmentedPill(
+                    modifier = Modifier
+                        .offset { IntOffset(l.roundToInt(), 0) }
+                        .size(with(density) { (r - l).toDp() }, with(density) { stripSize.height.toDp() }),
+                    fill = pill,
+                )
+            }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (!isExpressive) Modifier else Modifier.drawBehind {
+                        val slot = size.width / dates.size
+                        val inset = 2.dp.toPx()
+                        val l = left.value * slot + inset
+                        val r = right.value * slot - inset
+                        if (r > l) drawRoundRect(pill, Offset(l, 0f), Size(r - l, size.height), CornerRadius(pillRadius.toPx()))
+                    },
+                ),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
         dates.forEachIndexed { index, date ->
             val day = index + 1
             val selected = selectedDay == day
@@ -50,7 +85,8 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
             val exam = day in examDays
             val free = count == 0 && !exam && !selected && !isToday
             val covered = pillEdges.covered(index)
-            val corner by animateDpAsState(if (selected || isToday) 22.dp else 12.dp, MaterialTheme.motionScheme.fastSpatialSpec())
+            val targetCorner = AppTheme.shapes.cornerRadius(if (selected || isToday) 22.dp else 12.dp)
+            val corner by animateDpAsState(targetCorner, MaterialTheme.motionScheme.fastSpatialSpec())
             val baseNumber by animateColorAsState(
                 when {
                     isToday -> scheme.primary
@@ -106,4 +142,5 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
             }
         }
     }
+}
 }

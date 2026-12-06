@@ -5,7 +5,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.*
-import androidx.compose.ui.semantics.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -20,6 +19,8 @@ import vitapmate.core.TimetableViewMode
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.ui.IconAction
+import vitapmate.ui.system.IconActionKind
 
 fun timetableViewMode(): TimetableViewMode = Settings.current.timetableView
 
@@ -32,8 +33,8 @@ fun TimetableViewToggleButton() {
         current == TimetableViewMode.AGENDA -> "Show weekly timetable"
         else -> "Show agenda"
     }
-    IconButton(
-        onClick = {
+    IconAction(
+        onPress = {
             haptics.tick()
             scope.launch {
                 flow("timetable.toggle") { id ->
@@ -43,7 +44,9 @@ fun TimetableViewToggleButton() {
                 }
             }
         },
-        modifier = Modifier.testTag("timetable.toggle").semantics { contentDescription = label },
+        label = label,
+        modifier = Modifier.testTag("timetable.toggle"),
+        kind = IconActionKind.Plain,
     ) {
         AnimatedContent(current, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(200)) }, label = "view-icon") { m ->
             val turn by transition.animateFloat({ tween(200) }, label = "turn") { if (it == EnterExitState.Visible) 0f else -90f }

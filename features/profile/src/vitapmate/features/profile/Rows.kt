@@ -4,7 +4,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +27,7 @@ import vitapmate.core.ContactKind
 import vitapmate.core.Field
 import vitapmate.core.FieldGroup
 import vitapmate.ui.AppTheme
+import vitapmate.ui.IconAction
 import vitapmate.ui.Space
 import vitapmate.ui.copyable
 import vitapmate.ui.rememberCopy
@@ -64,7 +64,7 @@ internal fun InfoRow(icon: ImageVector, tone: Tone, copy: String?, modifier: Mod
         IconCircle(icon, tone)
         Column(Modifier.weight(1f), content = text)
         if (copy != null) {
-            IconButton({ copier(copy) }) { Icon(Lucide.Copy, "Copy", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            IconAction({ copier(copy) }, "Copy") { Icon(Lucide.Copy, "Copy", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
 }
@@ -136,7 +136,7 @@ internal fun Expandable(label: String, tag: String, count: Int? = null, header: 
             if (count != null && !open) {
                 Text(
                     "$count",
-                    Modifier.background(scheme.surfaceContainerHigh, CircleShape).widthIn(min = 26.dp).padding(horizontal = Space.sm, vertical = 2.dp),
+                    Modifier.background(scheme.surfaceContainerHigh, AppTheme.shapes.pill).widthIn(min = 26.dp).padding(horizontal = Space.sm, vertical = 2.dp),
                     style = MaterialTheme.typography.labelMediumEmphasized.nums(),
                     color = scheme.onSurface,
                     textAlign = TextAlign.Center,

@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
+import vitapmate.ui.AppTheme
 import vitapmate.ui.connected
 import vitapmate.ui.nums
 
@@ -44,4 +45,11 @@ internal fun Stepper(label: String, value: Int, onChanged: (Int) -> Unit, tag: S
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun split(i: Int) = IconButtonShapes(connected(i, 2, 22.dp, 10.dp), connected(i, 2, 14.dp, 6.dp))
+@Composable
+private fun split(i: Int): IconButtonShapes {
+    val shapes = AppTheme.shapes
+    return IconButtonShapes(
+        connected(i, 2, shapes.cornerRadius(22.dp), shapes.cornerRadius(10.dp)),
+        connected(i, 2, shapes.cornerRadius(14.dp), shapes.cornerRadius(6.dp)),
+    )
+}

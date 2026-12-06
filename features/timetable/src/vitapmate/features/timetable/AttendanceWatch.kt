@@ -11,6 +11,7 @@ import kotlin.math.roundToInt
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.ClassKind
 import vitapmate.data.Settings
+import vitapmate.ui.AppTheme
 import vitapmate.ui.nums
 
 private const val MAX = 4
@@ -55,7 +56,7 @@ fun AttendanceWatch(records: List<AttendanceCourse>) {
 
     Column(Modifier.fillMaxWidth().testTag("timetable.watch")) {
         SectionTitle("Attendance", if (watch.isEmpty()) null else "${watch.size} to watch")
-        Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Card(shape = AppTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 if (watch.isEmpty()) {
                     course(counted.first(), title = "All courses above 75%")

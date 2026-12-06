@@ -9,8 +9,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,7 +33,7 @@ import vitapmate.ui.tappable
 internal fun BarStage(tabs: List<Feature>, active: Int, onPick: (Int) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val frame = RoundedCornerShape(22.dp)
+    val frame = AppTheme.shapes.panel
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .background(AppTheme.colors.card, MaterialTheme.shapes.extraLarge).padding(12.dp)
@@ -61,7 +59,7 @@ internal fun BarStage(tabs: List<Feature>, active: Int, onPick: (Int) -> Unit) {
             PreviewBar(tabs, active, onPick, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
             Box(
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(64.dp, 3.dp)
-                    .background(scheme.onSurface.copy(alpha = 0.4f), CircleShape),
+                    .background(scheme.onSurface.copy(alpha = 0.4f), AppTheme.shapes.pill),
             )
         }
     }
@@ -71,14 +69,14 @@ internal fun BarStage(tabs: List<Feature>, active: Int, onPick: (Int) -> Unit) {
 private fun SkeletonRow(width: Float) {
     val scheme = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().height(44.dp).background(scheme.surfaceContainer, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().height(44.dp).background(scheme.surfaceContainer, AppTheme.shapes.tile).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(24.dp).background(scheme.surfaceContainerHighest, CircleShape))
+        Box(Modifier.size(24.dp).background(scheme.surfaceContainerHighest, AppTheme.shapes.pill))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.fillMaxWidth(width).height(8.dp).background(scheme.surfaceContainerHighest, CircleShape))
-            Box(Modifier.fillMaxWidth(width - 0.3f).height(8.dp).background(scheme.surfaceContainerHighest.copy(alpha = 0.6f), CircleShape))
+            Box(Modifier.fillMaxWidth(width).height(8.dp).background(scheme.surfaceContainerHighest, AppTheme.shapes.pill))
+            Box(Modifier.fillMaxWidth(width - 0.3f).height(8.dp).background(scheme.surfaceContainerHighest.copy(alpha = 0.6f), AppTheme.shapes.pill))
         }
     }
 }

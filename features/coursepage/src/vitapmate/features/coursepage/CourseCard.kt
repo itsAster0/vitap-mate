@@ -2,7 +2,6 @@ package vitapmate.features.coursepage
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -35,7 +34,7 @@ internal fun CourseCard(group: CourseGroup, onOpen: (CoursePart) -> Unit, modifi
     val monogram = remember(group.title) {
         group.title.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() && it.lowercase() !in MINOR_WORDS }.take(2).joinToString("") { it.take(1).uppercase() }
     }
-    SectionCard(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge) {
+    SectionCard(modifier.fillMaxWidth(), shape = AppTheme.shapes.extraLarge) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Decorative: the title next to it is what a screen reader reads.
             Box(Modifier.size(46.dp).background(markTone.subtle, mark.toShape()).clearAndSetSemantics {}, Alignment.Center) {
@@ -48,7 +47,7 @@ internal fun CourseCard(group: CourseGroup, onOpen: (CoursePart) -> Unit, modifi
             }
         }
         Spacer(Modifier.height(Space.md))
-        Row(Modifier.fillMaxWidth().clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+        Row(Modifier.fillMaxWidth().clip(AppTheme.shapes.pill), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
             group.parts.forEach { part ->
                 val tone = if (part.lab) AppTheme.tones.lab else AppTheme.tones.accentTone
                 Row(

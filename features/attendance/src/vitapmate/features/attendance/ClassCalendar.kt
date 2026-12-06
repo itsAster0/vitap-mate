@@ -3,7 +3,6 @@ package vitapmate.features.attendance
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,7 +40,7 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
     var index by rememberSaveable(months.size) { mutableIntStateOf(months.lastIndex) }
     val i = index.coerceIn(0, months.lastIndex)
     val scheme = MaterialTheme.colorScheme
-    SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.calendar"), shape = MaterialTheme.shapes.extraLargeIncreased) {
+    SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.calendar"), shape = AppTheme.shapes.extraLargeIncreased) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -51,11 +50,13 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
                 )
                 if (showTally) Tally(months[i], byDay)
             }
+            val outer = AppTheme.shapes.cornerRadius(20.dp)
+            val inner = AppTheme.shapes.cornerRadius(8.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                FilledTonalIconButton({ index = i - 1 }, Modifier.size(44.dp, 40.dp).testTag("attendance.detail.calendar.prev"), enabled = i > 0, shape = connected(0, 2, 20.dp, 8.dp)) {
+                FilledTonalIconButton({ index = i - 1 }, Modifier.size(44.dp, 40.dp).testTag("attendance.detail.calendar.prev"), enabled = i > 0, shape = connected(0, 2, outer, inner)) {
                     Icon(Lucide.ChevronLeft, "Previous month", Modifier.size(20.dp))
                 }
-                FilledTonalIconButton({ index = i + 1 }, Modifier.size(44.dp, 40.dp).testTag("attendance.detail.calendar.next"), enabled = i < months.lastIndex, shape = connected(1, 2, 20.dp, 8.dp)) {
+                FilledTonalIconButton({ index = i + 1 }, Modifier.size(44.dp, 40.dp).testTag("attendance.detail.calendar.next"), enabled = i < months.lastIndex, shape = connected(1, 2, outer, inner)) {
                     Icon(Lucide.ChevronRight, "Next month", Modifier.size(20.dp))
                 }
             }
@@ -87,7 +88,7 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
             for (status in listOf(ClassStatus.PRESENT, ClassStatus.ON_DUTY, ClassStatus.ABSENT, null)) {
                 val (label, tone) = status.look()
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(tone.base, CircleShape))
+                    Box(Modifier.size(10.dp).background(tone.base, AppTheme.shapes.pill))
                     Text(label, Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
             }
@@ -123,7 +124,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
     val leading = isoWeekday(first) - 1
     val length = daysInMonth(first)
     val today = remember { epochDayOf(System.currentTimeMillis()) }
-    val tile = CircleShape
+    val tile = AppTheme.shapes.pill
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (week in 0 until (leading + length + 6) / 7) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -163,7 +164,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 for (s in pips.take(4)) {
-                                    Box(Modifier.size(width = 6.dp, height = 3.dp).background(s.look().second.base, CircleShape))
+                                    Box(Modifier.size(width = 6.dp, height = 3.dp).background(s.look().second.base, tile))
                                 }
                             }
                         }

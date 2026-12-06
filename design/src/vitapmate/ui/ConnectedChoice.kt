@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.*
@@ -22,6 +23,9 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import vitapmate.ui.system.EXPRESSIVE_ID
 
 private val TightPadding = 6.dp
 
@@ -82,68 +86,101 @@ fun <T> ConnectedChoice(
         }
         val pill = rememberPillEdges(position ?: { options.indexOf(selected).toFloat() })
         val bounds = remember(options.size) { List(options.size) { Rect.Zero }.toMutableStateList() }
-        Row(
-            (if (iconOnly) Modifier else Modifier.fillMaxWidth()).drawBehind {
-                if (bounds.any { it.width <= 0f }) return@drawBehind
-                // shortcut: the visible button is ToggleButtonDefaults.MinHeight inside its 48dp touch target; a label taller than that at a large font scale draws a slightly short pill.
-                val h = minOf(bounds[0].height, ToggleButtonDefaults.MinHeight.toPx())
-                val top = bounds[0].center.y - h / 2
-                bounds.forEachIndexed { i, b ->
-                    val outline = shapes[i].shape.createOutline(Size(b.width, h), layoutDirection, this)
-                    translate(b.left, top) { drawOutline(outline, colors.containerColor, alpha = 1f - pill.covered(i)) }
-                }
-                fun at(x: Float, side: (Rect) -> Float): Float {
-                    if (bounds.size == 1) return side(bounds[0])
-                    val c = x.coerceIn(0f, bounds.lastIndex.toFloat())
-                    val i = c.toInt().coerceAtMost(bounds.lastIndex - 1)
-                    return side(bounds[i]) + (side(bounds[i + 1]) - side(bounds[i])) * (c - i)
-                }
-                val l = at(pill.left.value) { it.left }
-                val r = at(pill.right.value - 1f) { it.right }
-                if (r > l) drawRoundRect(colors.checkedContainerColor, Offset(l, top), Size(r - l, h), CornerRadius(h / 2))
-            },
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            options.forEachIndexed { i, option ->
-                val on = option == selected
-                val weight by animateFloatAsState(if (growing && on) 2.6f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "choice.weight")
-                ToggleButton(
-                    checked = on,
-                    onCheckedChange = { haptics.tick(); onSelect(option) },
-                    modifier = when {
-                        growing -> Modifier.weight(weight)
-                        iconOnly -> Modifier.size(width = 56.dp, height = 40.dp)
-                        even -> Modifier.weight(1f)
-                        else -> Modifier.weight((texts[i] + TightPadding * 2).value)
-                    }
-                        .onPlaced { bounds[i] = it.boundsInParent() }
-                        .semantics { role = Role.RadioButton }
-                        .testTag("$tag.${key(option)}"),
-                    shapes = shapes[i],
-                    colors = clear,
-                    contentPadding = if (fits && !growing) roomy else PaddingValues(horizontal = TightPadding),
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides lerp(colors.contentColor, colors.checkedContentColor, pill.covered(i))) {
-                        when {
-                            iconOnly && icon != null -> Icon(icon(option), label(option), Modifier.size(ToggleButtonDefaults.IconSize))
-                            growing -> {
-                                Icon(icon(option), if (on) null else label(option), Modifier.size(ToggleButtonDefaults.IconSize))
-                                AnimatedVisibility(on, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-                                    Text(label(option), Modifier.padding(start = ToggleButtonDefaults.IconSpacing), maxLines = 1, softWrap = false, style = style)
+        val design = AppTheme.design
+        val cornerScale = design.config.cornerScale
+        val isExpressive = design.controls.id == EXPRESSIVE_ID
+        fun atBound(x: Float, side: (Rect) -> Float): Float {
+            if (bounds.isEmpty()) return 0f
+            if (bounds.size == 1) return side(bounds[0])
+            val c = x.coerceIn(0f, bounds.lastIndex.toFloat())
+            val i = c.toInt().coerceAtMost(bounds.lastIndex - 1)
+            return side(bounds[i]) + (side(bounds[i + 1]) - side(bounds[i])) * (c - i)
+        }
+        val rowContent: @Composable () -> Unit = {
+            Row(
+                (if (iconOnly) Modifier else Modifier.fillMaxWidth()).then(
+                    if (!isExpressive) Modifier else Modifier.drawBehind {
+                        if (bounds.any { it.width <= 0f }) return@drawBehind
+                        // shortcut: the visible button is ToggleButtonDefaults.MinHeight inside its 48dp touch target; a label taller than that at a large font scale draws a slightly short pill.
+                        val h = minOf(bounds[0].height, ToggleButtonDefaults.MinHeight.toPx())
+                        val top = bounds[0].center.y - h / 2
+                        bounds.forEachIndexed { i, b ->
+                            val outline = shapes[i].shape.createOutline(Size(b.width, h), layoutDirection, this)
+                            translate(b.left, top) { drawOutline(outline, colors.containerColor, alpha = 1f - pill.covered(i)) }
+                        }
+                        val l = atBound(pill.left.value) { it.left }
+                        val r = atBound(pill.right.value - 1f) { it.right }
+                        if (r > l) {
+                            val cr = (h / 2f) * cornerScale.coerceIn(0f, 1f)
+                            drawRoundRect(colors.checkedContainerColor, Offset(l, top), Size(r - l, h), CornerRadius(cr, cr))
+                        }
+                    },
+                ),
+                horizontalArrangement = Arrangement.spacedBy(if (isExpressive) gap else 2.dp),
+            ) {
+                options.forEachIndexed { i, option ->
+                    val on = option == selected
+                    val weight by animateFloatAsState(if (growing && on) 2.6f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "choice.weight")
+                    ToggleButton(
+                        checked = on,
+                        onCheckedChange = { haptics.tick(); onSelect(option) },
+                        modifier = when {
+                            growing -> Modifier.weight(weight)
+                            iconOnly -> Modifier.size(width = 56.dp, height = 40.dp)
+                            even -> Modifier.weight(1f)
+                            else -> Modifier.weight((texts[i] + TightPadding * 2).value)
+                        }
+                            .onPlaced { bounds[i] = it.boundsInParent() }
+                            .semantics { role = Role.RadioButton }
+                            .testTag("$tag.${key(option)}"),
+                        shapes = shapes[i],
+                        colors = clear,
+                        contentPadding = if (fits && !growing) roomy else PaddingValues(horizontal = TightPadding),
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides lerp(colors.contentColor, colors.checkedContentColor, pill.covered(i))) {
+                            when {
+                                iconOnly && icon != null -> Icon(icon(option), label(option), Modifier.size(ToggleButtonDefaults.IconSize))
+                                growing -> {
+                                    Icon(icon(option), if (on) null else label(option), Modifier.size(ToggleButtonDefaults.IconSize))
+                                    AnimatedVisibility(on, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
+                                        Text(label(option), Modifier.padding(start = ToggleButtonDefaults.IconSpacing), maxLines = 1, softWrap = false, style = style)
+                                    }
+                                    count(option)
                                 }
-                                count(option)
-                            }
-                            else -> {
-                                if (icons) {
-                                    Icon(icon(option), null, Modifier.size(ToggleButtonDefaults.IconSize))
-                                    Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+                                else -> {
+                                    if (icons) {
+                                        Icon(icon(option), null, Modifier.size(ToggleButtonDefaults.IconSize))
+                                        Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+                                    }
+                                    Text(label(option), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, style = style)
+                                    count(option)
                                 }
-                                Text(label(option), maxLines = 1, softWrap = false, overflow = TextOverflow.Visible, style = style)
-                                count(option)
                             }
                         }
                     }
                 }
+            }
+        }
+        if (isExpressive) {
+            rowContent()
+        } else {
+            design.controls.SegmentedChrome(if (iconOnly) Modifier else Modifier.fillMaxWidth()) {
+                val ready = bounds.all { it.width > 0f }
+                if (ready) {
+                    val hPx = minOf(bounds[0].height, with(density) { ToggleButtonDefaults.MinHeight.toPx() })
+                    val topPx = bounds[0].center.y - hPx / 2f
+                    val lPx = atBound(pill.left.value) { it.left }
+                    val rPx = atBound(pill.right.value - 1f) { it.right }
+                    val wPx = (rPx - lPx).coerceAtLeast(1f)
+                    design.controls.SegmentedPill(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset { IntOffset(lPx.roundToInt(), topPx.roundToInt()) }
+                            .size(with(density) { wPx.toDp() }, with(density) { hPx.toDp() }),
+                        fill = colors.checkedContainerColor,
+                    )
+                }
+                rowContent()
             }
         }
     }

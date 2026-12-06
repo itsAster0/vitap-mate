@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -36,10 +35,14 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.EmptyView
+import vitapmate.ui.IconAction
 import vitapmate.ui.LocalContentPadding
-import vitapmate.ui.Radii
 import vitapmate.ui.Space
+import vitapmate.ui.system.IconActionKind
 
 @Composable
 internal fun DocViewer(id: String) {
@@ -78,7 +81,7 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
         doc.kind == DocKind.TEXT -> TextView(doc, embedded, fail)
         else -> {
             val context = LocalContext.current
-            EmptyView(Lucide.ExternalLink, doc.name, action = { OutlinedButton({ openWith(context, doc) }) { Text("Open with…") } })
+            EmptyView(Lucide.ExternalLink, doc.name, action = { Button({ openWith(context, doc) }, variant = ButtonVariant.Outline) { Text("Open with…") } })
         }
     }
 }
@@ -160,7 +163,7 @@ private fun SheetView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit
         if (!embedded) ViewerSearch(query) { query = it }
         if (names.size > 1) {
             LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                itemsIndexed(names) { i, name -> val haptics = rememberHaptics(); FilterChip(i == picked, { haptics.tick(); sheet = i }, { Text(name) }, Modifier.testTag("docs.viewer.sheet.$i")) }
+                itemsIndexed(names) { i, name -> val haptics = rememberHaptics(); ChoiceChip(i == picked, { haptics.tick(); sheet = i }, name, Modifier.testTag("docs.viewer.sheet.$i")) }
             }
         }
         val tableWidth = CELL * (rows.maxOfOrNull { it.size } ?: 0)
@@ -193,9 +196,9 @@ private fun ViewerSearch(query: String, onChange: (String) -> Unit) {
         Modifier.fillMaxWidth().padding(Space.sm).testTag("docs.viewer.search"),
         placeholder = { Text("Search document") },
         leadingIcon = { Icon(Lucide.Search, null) },
-        trailingIcon = { if (query.isNotEmpty()) IconButton({ onChange("") }) { Icon(Lucide.X, "Clear search") } },
+        trailingIcon = { if (query.isNotEmpty()) IconAction({ onChange("") }, "Clear search") { Icon(Lucide.X, "Clear search") } },
         lineLimits = TextFieldLineLimits.SingleLine,
-        shape = RoundedCornerShape(Radii.pill),
+        shape = AppTheme.shapes.pill,
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
     )
 }
@@ -203,7 +206,7 @@ private fun ViewerSearch(query: String, onChange: (String) -> Unit) {
 @Composable
 internal fun androidx.compose.foundation.layout.BoxScope.Recenter(zoom: ZoomState) {
     if (zoom.scale > 1.01f) {
-        androidx.compose.material3.FilledTonalIconButton(zoom::reset, Modifier.align(Alignment.BottomEnd).padding(Space.md).testTag("docs.viewer.recenter")) {
+        IconAction(zoom::reset, "Re-centre", Modifier.align(Alignment.BottomEnd).padding(Space.md).testTag("docs.viewer.recenter"), kind = IconActionKind.Tonal) {
             Icon(Lucide.LocateFixed, "Re-centre")
         }
     }

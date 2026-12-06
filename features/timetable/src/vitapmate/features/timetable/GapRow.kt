@@ -2,7 +2,6 @@ package vitapmate.features.timetable
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -50,7 +49,7 @@ fun GapRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(Rail).padding(vertical = 9.dp)) {
-            Box(Modifier.offset(x = RailX - 10.dp).size(20.dp).background(scheme.surface, CircleShape), Alignment.Center) {
+            Box(Modifier.offset(x = RailX - 10.dp).size(20.dp).background(scheme.surface, AppTheme.shapes.pill), Alignment.Center) {
                 Icon(Lucide.Coffee, null, Modifier.size(14.dp), tint = color)
             }
         }

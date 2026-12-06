@@ -43,6 +43,8 @@ import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppDialog
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ProblemView
 import vitapmate.ui.Space
 import vitapmate.ui.rememberHaptics
@@ -273,7 +275,7 @@ internal fun VtopScreen() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(notice, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                    OutlinedButton({ browser.home(reload = true) }, Modifier.padding(top = Space.md).testTag("vtop.notice.home")) { Text("Open Home") }
+                    Button({ browser.home(reload = true) }, Modifier.padding(top = Space.md).testTag("vtop.notice.home"), variant = ButtonVariant.Outline) { Text("Open Home") }
                 }
             }
             when (phase) {

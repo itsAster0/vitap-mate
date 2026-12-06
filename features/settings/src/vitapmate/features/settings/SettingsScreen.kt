@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -47,6 +46,8 @@ import vitapmate.observability.logAction
 import vitapmate.ui.ACCOUNT
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.CONNECTION
 import vitapmate.ui.Chevron
 import vitapmate.ui.DownloadFolderDialog
@@ -216,16 +217,13 @@ private fun NeedsYou(needs: List<Need>) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SignOutButton() {
-    val danger = AppTheme.tones.danger
     var confirm by remember { mutableStateOf(false) }
     Button(
         { confirm = true },
         Modifier.fillMaxWidth().padding(start = 18.dp, top = 26.dp, end = 18.dp, bottom = 12.dp).height(58.dp).testTag("settings.sign_out"),
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(containerColor = danger.subtle, contentColor = danger.onSubtle),
+        variant = ButtonVariant.Danger,
+        prefix = Lucide.LogOut,
     ) {
-        Icon(Lucide.LogOut, null, Modifier.size(20.dp), tint = danger.base)
-        Spacer(Modifier.width(10.dp))
         Text("Sign out", style = MaterialTheme.typography.titleSmallEmphasized)
     }
     if (confirm) {

@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.EXPRESSIVE_ID
+import vitapmate.ui.system.SurfaceRole
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -54,13 +57,50 @@ fun GroupItem(
     val leading: (@Composable () -> Unit)? = lead ?: icon?.let {
         {
             val lit = on && tone == null
-            val corner by animateDpAsState(if (lit) 14.dp else 20.dp, motion.defaultSpatialSpec())
+            val design = AppTheme.design
             val fill by animateColorAsState(if (lit) scheme.primary else if (highlight) tones.accent else tone?.subtle ?: scheme.secondaryContainer, motion.defaultEffectsSpec())
             val tint by animateColorAsState(if (lit) scheme.onPrimary else if (highlight) tones.onAccent else tone?.base ?: scheme.onSecondaryContainer, motion.defaultEffectsSpec())
-            Box(Modifier.size(40.dp).background(fill, if (iconShape != null && !lit) iconShape else RoundedCornerShape(corner)), Alignment.Center) {
-                Icon(it, null, Modifier.size(20.dp), tint = tint)
+            if (design.surface.id == EXPRESSIVE_ID) {
+                val corner by animateDpAsState(if (lit) 14.dp else 20.dp, motion.defaultSpatialSpec())
+                val iconCorner = design.shapes.cornerRadius(corner)
+                Box(Modifier.size(40.dp).background(fill, if (iconShape != null && !lit) iconShape else RoundedCornerShape(iconCorner)), Alignment.Center) {
+                    Icon(it, null, Modifier.size(20.dp), tint = tint)
+                }
+            } else {
+                ThemeBadge(BadgeRole.Icon, fill, Modifier.size(40.dp)) {
+                    Icon(it, null, Modifier.size(20.dp), tint = tint)
+                }
             }
         }
+    }
+    val design = AppTheme.design
+    if (design.surface.id != EXPRESSIVE_ID && inGroup) {
+        val rowShape = design.surface.containerShape(SurfaceRole.Panel, design.shapes.medium)
+        design.surface.Container(
+            role = SurfaceRole.Panel,
+            modifier = Modifier.fillMaxWidth().heightIn(min = if (supporting == null) 56.dp else 72.dp).testTag(tag),
+            shape = rowShape,
+            fill = container,
+            borderColor = null,
+            onClick = if (enabled) onClick else null,
+            padding = ListItemDefaults.ContentPadding,
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f).alpha(if (enabled) 1f else 0.5f), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    leading?.invoke()
+                    Column(Modifier.weight(1f)) {
+                        headline()
+                        support?.invoke()
+                    }
+                }
+                trailing?.invoke()
+            }
+        }
+        return
     }
     val shapes = ListItemDefaults.segmentedShapes(1, 3)
     if (onClick != null) {
@@ -96,12 +136,8 @@ fun GroupItem(
 }
 
 @Composable
-fun ItemSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) = Switch(
-    checked,
-    onCheckedChange,
-    enabled = enabled,
-    thumbContent = if (checked) ({ Icon(Lucide.Check, null, Modifier.size(SwitchDefaults.IconSize)) }) else null,
-)
+fun ItemSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true) =
+    AppSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
 
 @Composable
 fun Chevron() = Icon(Lucide.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

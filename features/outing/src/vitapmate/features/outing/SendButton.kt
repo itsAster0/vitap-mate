@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -80,7 +79,7 @@ internal fun SendButton(phase: ApplyPhase, onReview: () -> Unit, modifier: Modif
                         }
                         drawContent()
                     }
-                    .background(fill, CircleShape)
+                    .background(fill, AppTheme.shapes.pill)
                     .then(if (sent) Modifier.semantics { contentDescription = "Sent" } else Modifier),
                 Alignment.Center,
             ) {

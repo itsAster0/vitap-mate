@@ -31,6 +31,7 @@ import vitapmate.data.Gmail
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppDialog
+import vitapmate.ui.AppSwitch
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -198,7 +199,7 @@ private fun Connected(account: Gmail.Account, connecting: Connecting, onOff: () 
             Text("Delete the OTP mail after reading", style = MaterialTheme.typography.bodyLarge)
             Text("When off, OTP emails are just marked as read", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
         }
-        Switch(account.deleteAfterReading, Gmail::setDeleteAfterReading, Modifier.testTag("gmail.delete_after"))
+        AppSwitch(account.deleteAfterReading, Gmail::setDeleteAfterReading, Modifier.testTag("gmail.delete_after"))
     }
     Button(onOff, Modifier.fillMaxWidth().testTag("gmail.off"), variant = ButtonVariant.Outline) { Text("Disconnect", color = scheme.error) }
 }

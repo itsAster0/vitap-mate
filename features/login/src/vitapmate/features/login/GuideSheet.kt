@@ -28,18 +28,19 @@ import com.composables.icons.lucide.MailCheck
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.X
-import vitapmate.ui.nums
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
+import vitapmate.ui.IconAction
 import vitapmate.ui.ProblemView
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
 import vitapmate.ui.Tones
+import vitapmate.ui.nums
 import vitapmate.ui.rememberGuide
 import vitapmate.ui.rememberGuideImage
-import vitapmate.ui.AppSheet
-import androidx.compose.foundation.shape.CircleShape
+import vitapmate.ui.system.IconActionKind
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -62,16 +63,14 @@ internal fun GuideSheet(step: Int, title: String, address: String, sender: Strin
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     Text(
                         status,
-                        Modifier.background(scheme.surfaceContainerHighest, CircleShape).padding(horizontal = Space.sm, vertical = 3.dp),
+                        Modifier.background(scheme.surfaceContainerHighest, AppTheme.shapes.pill).padding(horizontal = Space.sm, vertical = 3.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = scheme.onSurfaceVariant,
                     )
                     Text("Step $step · $title", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
                     page?.let { Text(it.title, style = MaterialTheme.typography.titleMedium) }
                 }
-                IconButton(onClose, Modifier.testTag("forwarding.guide.close")) {
-                    Icon(Lucide.X, "Close", Modifier.size(18.dp))
-                }
+                IconAction(Lucide.X, onClose, "Close", Modifier.testTag("forwarding.guide.close"), kind = IconActionKind.Plain)
             }
             when {
                 all == null -> Box(Modifier.fillMaxWidth().padding(Space.xl), Alignment.Center) {
@@ -92,7 +91,7 @@ internal fun GuideSheet(step: Int, title: String, address: String, sender: Strin
                             pages.indices.forEach { i ->
                                 Box(
                                     Modifier.size(width = if (i == at) 18.dp else 6.dp, height = 6.dp)
-                                        .background(if (i == at) scheme.primary else scheme.outlineVariant, CircleShape),
+                                        .background(if (i == at) scheme.primary else scheme.outlineVariant, AppTheme.shapes.pill),
                                 )
                             }
                         }
@@ -127,10 +126,13 @@ private fun CopyChip(label: String, value: String, copyTag: String? = null) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        IconButton(
+        IconAction(
+            Lucide.Copy,
             { copy(context, label, value) },
+            "Copy $label",
             if (copyTag != null) Modifier.testTag(copyTag) else Modifier,
-        ) { Icon(Lucide.Copy, "Copy $label", Modifier.size(18.dp)) }
+            kind = IconActionKind.Plain,
+        )
     }
 }
 
@@ -210,10 +212,13 @@ private fun ShotViewer(shot: ImageBitmap, onClose: () -> Unit) {
                     },
                 contentScale = ContentScale.Fit,
             )
-            FilledTonalIconButton(
+            IconAction(
+                Lucide.X,
                 onClose,
+                "Close",
                 Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(Space.md).testTag("forwarding.guide.viewer.close"),
-            ) { Icon(Lucide.X, "Close") }
+                kind = IconActionKind.Tonal,
+            )
         }
     }
 }

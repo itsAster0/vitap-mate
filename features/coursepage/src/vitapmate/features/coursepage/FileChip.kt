@@ -24,7 +24,7 @@ internal fun FileChip(icon: ImageVector, label: String, busy: Boolean, onPress: 
                 else Icon(icon, null, Modifier.size(AssistChipDefaults.IconSize))
             }
         },
-        shape = if (tonal) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.medium,
+        shape = if (tonal) AppTheme.shapes.extraLarge else AppTheme.shapes.medium,
         colors = if (tonal) AssistChipDefaults.assistChipColors(containerColor = fill, labelColor = onFill, leadingIconContentColor = onFill)
         else AssistChipDefaults.assistChipColors(),
         border = if (tonal) null else AssistChipDefaults.assistChipBorder(enabled = true),

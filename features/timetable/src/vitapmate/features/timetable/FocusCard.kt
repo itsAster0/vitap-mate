@@ -2,7 +2,6 @@ package vitapmate.features.timetable
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -47,7 +46,7 @@ fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24:
     Card(
         onClick = { onOpen(c) },
         modifier = Modifier.fillMaxWidth().testTag("timetable.focus"),
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = AppTheme.shapes.extraLargeIncreased,
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
         Column(Modifier.padding(20.dp)) {
@@ -82,7 +81,7 @@ fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24:
                     if (record != null) {
                         Spacer(Modifier.height(10.dp))
                         // On the accent fills the pill sits on the surface, so its tone stays readable.
-                        AttendancePill(record, if (d.isToday) Modifier.background(scheme.surface, CircleShape).padding(start = 6.dp, end = 9.dp, top = 3.dp, bottom = 3.dp) else Modifier)
+                        AttendancePill(record, if (d.isToday) Modifier.background(scheme.surface, AppTheme.shapes.pill).padding(start = 6.dp, end = 9.dp, top = 3.dp, bottom = 3.dp) else Modifier)
                     }
                 }
                 Spacer(Modifier.width(12.dp))
@@ -127,7 +126,7 @@ private fun UpNext(c: DayClass, minuteNow: Int, h24: Boolean, content: Color, on
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.largeIncreased)
+            .clip(AppTheme.shapes.largeIncreased)
             .background(content.copy(alpha = 0.12f))
             .clickable(onClickLabel = "Open ${c.slot.name}", onClick = onOpen)
             .testTag("timetable.focus.next")

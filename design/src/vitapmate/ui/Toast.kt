@@ -35,7 +35,8 @@ import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.toasts
 import vitapmate.observability.Log
-import androidx.compose.material3.Surface
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.SurfaceRole
 
 enum class ToastTone { Neutral, Success, Warning, Error }
 
@@ -140,14 +141,19 @@ private fun ToastCard(data: SnackbarData) {
         launch { pop.animateTo(1f, spring) }
         left.animateTo(0f, tween(data.visuals.lifetime, easing = LinearEasing))
     }
-    val shape = when (kind) {
-        ToastTone.Neutral -> MaterialShapes.Circle
-        ToastTone.Success -> MaterialShapes.Cookie9Sided
-        ToastTone.Warning -> MaterialShapes.Pentagon
-        ToastTone.Error -> MaterialShapes.SoftBurst
-    }.toShape()
-    Surface(
-        Modifier.padding(horizontal = Space.page).widthIn(max = 560.dp).testTag("toast")
+    val design = AppTheme.design
+    val shape = design.surface.badgeShape(
+        BadgeRole.Status,
+        when (kind) {
+            ToastTone.Neutral -> 3
+            ToastTone.Success -> 0
+            ToastTone.Warning -> 1
+            ToastTone.Error -> 2
+        },
+    )
+    design.surface.Container(
+        role = SurfaceRole.Toast,
+        modifier = Modifier.padding(horizontal = Space.page).widthIn(max = 560.dp).testTag("toast")
             .graphicsLayer {
                 translationX = drag.value
                 alpha = 1f - (abs(drag.value) / size.width).coerceIn(0f, 1f)
@@ -159,13 +165,13 @@ private fun ToastCard(data: SnackbarData) {
                 ) { _, dx -> scope.launch { drag.snapTo(drag.value + dx) } }
             }
             .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = MaterialTheme.shapes.extraLargeIncreased,
-        color = scheme.surfaceContainerHighest,
-        contentColor = scheme.onSurface,
-        shadowElevation = 6.dp,
+        shape = design.surface.containerShape(SurfaceRole.Toast, design.shapes.extraLargeIncreased),
+        fill = scheme.surfaceContainerHighest,
+        borderColor = null,
+        onClick = null,
+        padding = PaddingValues(start = 8.dp, end = if (toast?.action != null) 10.dp else Space.lg, top = 8.dp, bottom = 8.dp),
     ) {
         Row(
-            Modifier.padding(start = 8.dp, end = if (toast?.action != null) 10.dp else Space.lg, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(Space.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {

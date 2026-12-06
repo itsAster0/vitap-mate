@@ -147,6 +147,7 @@ private fun initialBootView(): ShellView = ShellView(
         downloadFolder = DownloadFolder.Unasked,
         messTimings = null,
         messSheet = null,
+        designConfig = null,
     ),
     semesters = SemesterState.None,
     syncHealth = SyncHealth.Active(0u),

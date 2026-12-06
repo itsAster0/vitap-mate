@@ -7,9 +7,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
+import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.nums
-import androidx.compose.foundation.shape.CircleShape
 
 @Composable
 internal fun ChoicePill(label: String, selected: Boolean, onPress: () -> Unit, modifier: Modifier = Modifier, caption: String? = null, lines: Int = 1) {
@@ -21,7 +21,7 @@ internal fun ChoicePill(label: String, selected: Boolean, onPress: () -> Unit, m
         selected = selected,
         onClick = onPress,
         modifier = modifier.heightIn(min = 44.dp),
-        shape = if (selected) CircleShape else MaterialTheme.shapes.large,
+        shape = if (selected) AppTheme.shapes.pill else AppTheme.shapes.large,
         color = fill,
         contentColor = fg,
     ) {

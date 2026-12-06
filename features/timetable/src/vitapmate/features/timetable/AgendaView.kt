@@ -6,7 +6,6 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -21,9 +20,11 @@ import vitapmate.data.Settings
 import vitapmate.data.istDay
 import vitapmate.data.istMinute
 import vitapmate.data.zoneNote
+import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.ScrollToTopOnReselect
+import vitapmate.ui.connected
 import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 
@@ -159,13 +160,6 @@ fun AgendaView(
     }
 }
 
-private val Outer = CornerSize(22.dp)
-private val Inner = CornerSize(6.dp)
-private val ShapeSingle = RoundedCornerShape(Outer, Outer, Outer, Outer)
-private val ShapeTop = RoundedCornerShape(Outer, Outer, Inner, Inner)
-private val ShapeMiddle = RoundedCornerShape(Inner, Inner, Inner, Inner)
-private val ShapeBottom = RoundedCornerShape(Inner, Inner, Outer, Outer)
-
 private val MotionSpring = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -236,14 +230,10 @@ private fun LazyListScope.dayContent(
                 val c = d.schedule[i]
                 val off = c.state == ClassDay.OFF
                 val labFat = c.state == ClassDay.LAB_FAT
-                val isFirstInGroup = k == 0
                 val isLastInGroup = k == group.size - 1
-                val shape = when {
-                    isFirstInGroup && isLastInGroup -> ShapeSingle
-                    isFirstInGroup -> ShapeTop
-                    isLastInGroup -> ShapeBottom
-                    else -> ShapeMiddle
-                }
+                val outer = AppTheme.shapes.cornerRadius(22.dp)
+                val inner = AppTheme.shapes.cornerRadius(6.dp)
+                val shape = connected(k, group.size, outer, inner, vertical = true)
                 ClassItem(
                     slot = c.slot,
                     state = d.stateOf(c),

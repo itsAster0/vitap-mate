@@ -40,6 +40,7 @@ import vitapmate.features.docs.messFeature
 import vitapmate.features.settings.AppIcon
 import vitapmate.core.ThemeMode
 import vitapmate.ui.Palette
+import vitapmate.ui.system.DesignConfig
 import vitapmate.ui.AppTheme
 
 class MainActivity : ComponentActivity() {
@@ -98,7 +99,15 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             val choice = s.colorChoice
-            AppTheme(dark, if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default, s.pureBlack, R.font.google_sans_flex) {
+            val designConfig = remember(s.designConfig) { DesignConfig.decode(s.designConfig) }
+            AppTheme(
+                dark = dark,
+                palette = if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default,
+                pureBlack = s.pureBlack,
+                fontRes = R.font.google_sans_flex,
+                designConfig = designConfig,
+                registry = appThemeRegistry,
+            ) {
                 // Every phone lays out as a 412 dp wide one, within 15% of its own display size;
                 // the font size stays the user's, and tablets keep their own density.
                 val config = LocalConfiguration.current

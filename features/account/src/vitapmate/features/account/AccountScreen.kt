@@ -47,6 +47,8 @@ import vitapmate.observability.flow
 import vitapmate.ui.ACCOUNT
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ListGroup
 import vitapmate.ui.LocalUser
@@ -193,9 +195,13 @@ fun AccountScreen() {
                         }
                     }
                     if (savedPassword == null && password.isEmpty()) {
-                        TextButton(::reveal, Modifier.padding(start = 8.dp, top = 4.dp).testTag("account.reveal"), enabled = !saving) {
-                            Icon(Lucide.Eye, null, Modifier.size(18.dp))
-                            Text("Show the saved password", Modifier.padding(start = 8.dp))
+                        Button(
+                            if (saving) null else ::reveal,
+                            Modifier.padding(start = 8.dp, top = 4.dp).testTag("account.reveal"),
+                            variant = ButtonVariant.Ghost,
+                            prefix = Lucide.Eye,
+                        ) {
+                            Text("Show the saved password")
                         }
                     }
                     if (rejected) {
@@ -207,10 +213,8 @@ fun AccountScreen() {
                         )
                     }
                     Button(
-                        ::save,
-                        modifier = Modifier.fillMaxWidth().padding(top = 22.dp).heightIn(min = 62.dp).testTag("account.save"),
-                        enabled = ready,
-                        shapes = ButtonDefaults.shapes(),
+                        if (ready) ::save else null,
+                        Modifier.fillMaxWidth().padding(top = 22.dp).heightIn(min = 62.dp).testTag("account.save"),
                     ) {
                         AnimatedContent(saving, contentAlignment = Alignment.Center, label = "account.save") { busy ->
                             if (busy) {

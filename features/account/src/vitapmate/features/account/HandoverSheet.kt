@@ -28,16 +28,17 @@ import vitapmate.data.AppStore
 import vitapmate.data.Consent
 import vitapmate.data.byAiApp
 import vitapmate.data.who
-import vitapmate.ui.nums
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.Space
 import vitapmate.ui.agoMs
+import vitapmate.ui.nums
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
-import vitapmate.ui.AppSheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.*
 import androidx.compose.ui.unit.dp
-import vitapmate.ui.Space
 
 private const val SENT_CLOSE_MS = 2_500L
 
@@ -194,7 +195,7 @@ private fun DetailRow(icon: ImageVector, label: String, value: String, tag: Stri
         chip?.let {
             Text(
                 it.text,
-                Modifier.background(it.background, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                Modifier.background(it.background, AppTheme.shapes.pill).padding(horizontal = 10.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = it.content,
                 maxLines = 1,
@@ -231,26 +232,22 @@ private fun Actions(phase: HandoverSheetPhase, modifier: Modifier = Modifier, on
         when (phase) {
             HandoverSheetPhase.Asking, HandoverSheetPhase.Sending -> {
                 val sending = phase is HandoverSheetPhase.Sending
-                FilledTonalButton(
-                    onClick = { onAnswer(false) },
-                    modifier = tall.weight(1f).testTag("handover.deny"),
-                    enabled = !sending,
-                    shapes = ButtonDefaults.shapes(RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp)),
-                    colors = ButtonDefaults.filledTonalButtonColors(scheme.surfaceContainerHighest, scheme.onSurface),
+                Button(
+                    if (sending) null else { { onAnswer(false) } },
+                    tall.weight(1f).testTag("handover.deny"),
+                    variant = ButtonVariant.Tonal,
                 ) { Text("Deny", maxLines = 1) }
                 Button(
-                    onClick = { onAnswer(true) },
-                    modifier = tall.weight(1.4f).testTag("handover.approve"),
-                    enabled = !sending,
-                    shapes = ButtonDefaults.shapes(RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp)),
+                    if (sending) null else { { onAnswer(true) } },
+                    tall.weight(1.4f).testTag("handover.approve"),
                 ) {
                     if (sending) LoadingIndicator(Modifier.size(28.dp), color = scheme.onSurfaceVariant) else Text("Approve", maxLines = 1)
                 }
             }
-            else -> FilledTonalButton(
-                onClick = onClose,
-                modifier = tall.weight(1f).testTag("handover.close"),
-                colors = ButtonDefaults.filledTonalButtonColors(scheme.surfaceContainerHighest, scheme.onSurface),
+            else -> Button(
+                onClose,
+                tall.weight(1f).testTag("handover.close"),
+                variant = ButtonVariant.Tonal,
             ) { Text(if (phase is HandoverSheetPhase.Sent) "Done" else "Close", maxLines = 1) }
         }
     }

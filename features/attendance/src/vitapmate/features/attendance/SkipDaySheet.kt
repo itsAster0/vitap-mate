@@ -22,6 +22,9 @@ import vitapmate.core.AttendanceProjection
 import vitapmate.core.projectAttendance
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.ConnectedChoice
 import vitapmate.ui.Space
 import vitapmate.ui.formatDay
@@ -51,10 +54,10 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
             Row(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                 Text("Plan days", Modifier.weight(1f), style = MaterialTheme.typography.titleLargeEmphasized)
-                TextButton(
-                    { skipped = emptyList(); attended = emptyList(); log("clear", emptyMap()) },
+                Button(
+                    if (skipped.isNotEmpty() || attended.isNotEmpty()) ({ skipped = emptyList(); attended = emptyList(); log("clear", emptyMap()) }) else null,
                     Modifier.testTag("attendance.skip_day.clear"),
-                    enabled = skipped.isNotEmpty() || attended.isNotEmpty(),
+                    variant = ButtonVariant.Ghost,
                 ) { Text("Clear") }
             }
             Text(
@@ -113,12 +116,13 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                     Column(Modifier.animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
                         Row(Modifier.padding(start = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (calendar) "Every class day" else "Next 7 days", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            TextButton(
+                            Button(
                                 { calendar = !calendar; log("calendar", mapOf("open" to "$calendar")) },
                                 Modifier.testTag("attendance.skip_day.calendar"),
+                                variant = ButtonVariant.Ghost,
+                                prefix = if (calendar) Lucide.ChevronUp else Lucide.CalendarDays,
                             ) {
-                                Icon(if (calendar) Lucide.ChevronUp else Lucide.CalendarDays, null, Modifier.size(16.dp))
-                                Text(if (calendar) "  Week" else "  Calendar")
+                                Text(if (calendar) "Week" else "Calendar")
                             }
                         }
                         if (calendar) {
@@ -128,7 +132,7 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                                 { d -> stateOf(d)?.let { if (it == Mark.Skip) tones.danger else tones.success } },
                                 toggle,
                                 Modifier.padding(horizontal = Space.lg).testTag("attendance.skip_day.month"),
-                                MaterialTheme.shapes.medium,
+                                AppTheme.shapes.medium,
                             ) { d, tone ->
                                 stateOf(d)?.let { st ->
                                     Icon(if (st == Mark.Skip) Lucide.X else Lucide.Check, null, Modifier.size(12.dp).align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp), tint = tone?.base ?: Color.Unspecified)
@@ -139,18 +143,12 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), contentPadding = PaddingValues(horizontal = Space.lg)) {
                                 items(week, key = { it }) { d ->
                                     val state = stateOf(d)
-                                    val tone = if (state == Mark.Skip) tones.danger else tones.success
-                                    FilterChip(
-                                        state != null,
-                                        { toggle(d) },
-                                        { Text(formatDay(d, "EEE d MMM"), style = MaterialTheme.typography.labelLarge.nums()) },
-                                        Modifier.testTag("attendance.skip_day.$d"),
-                                        leadingIcon = state?.let { st -> { Icon(if (st == Mark.Skip) Lucide.X else Lucide.Check, null, Modifier.size(16.dp)) } },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = tone.subtle,
-                                            selectedLabelColor = tone.onSubtle,
-                                            selectedLeadingIconColor = tone.base,
-                                        ),
+                                    ChoiceChip(
+                                        selected = state != null,
+                                        onClick = { toggle(d) },
+                                        label = formatDay(d, "EEE d MMM"),
+                                        modifier = Modifier.testTag("attendance.skip_day.$d"),
+                                        icon = state?.let { if (it == Mark.Skip) Lucide.X else Lucide.Check },
                                     )
                                 }
                             }
@@ -187,7 +185,7 @@ internal fun SkipDaySheet(courses: List<AttendanceCourse>, outlook: Map<String, 
 private fun UnpostedNote(courses: Int, modifier: Modifier = Modifier) {
     val tone = AppTheme.tones.warning
     Row(
-        modifier.fillMaxWidth().background(tone.subtle, MaterialTheme.shapes.medium).padding(Space.md).testTag("attendance.skip_day.unposted"),
+        modifier.fillMaxWidth().background(tone.subtle, AppTheme.shapes.medium).padding(Space.md).testTag("attendance.skip_day.unposted"),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(Lucide.Info, null, Modifier.size(16.dp).padding(top = 2.dp), tint = tone.base)
@@ -228,7 +226,7 @@ private fun PlanRow(row: PlannedCourse, unposted: Int, modifier: Modifier = Modi
         Text("${projection.baseLabel}% → ", style = MaterialTheme.typography.labelLarge.nums(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             "${projection.label}%",
-            Modifier.background(tone.subtle, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
+            Modifier.background(tone.subtle, AppTheme.shapes.small).padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelLargeEmphasized.nums(),
             color = tone.onSubtle,
         )

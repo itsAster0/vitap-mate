@@ -51,7 +51,7 @@ fun DaySummary(classes: List<DayClass>, labFats: Set<DayClass>, isToday: Boolean
 
     Card(
         Modifier.fillMaxWidth().testTag("timetable.summary"),
-        shape = MaterialTheme.shapes.extraLargeIncreased,
+        shape = AppTheme.shapes.extraLargeIncreased,
         colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
@@ -79,9 +79,11 @@ fun DaySummary(classes: List<DayClass>, labFats: Set<DayClass>, isToday: Boolean
                     },
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
+                    val outer = AppTheme.shapes.cornerRadius(23.dp)
+                    val inner = AppTheme.shapes.cornerRadius(8.dp)
                     marks.forEachIndexed { i, (fill, glyph, tint) ->
-                        val start = if (i == 0) 23.dp else 8.dp
-                        val end = if (i == marks.lastIndex) 23.dp else 8.dp
+                        val start = if (i == 0) outer else inner
+                        val end = if (i == marks.lastIndex) outer else inner
                         Box(Modifier.weight(1f).height(46.dp).background(fill, RoundedCornerShape(start, end, end, start)), Alignment.Center) {
                             if (icon > 8.dp) Icon(glyph, null, Modifier.size(icon), tint = tint)
                         }
@@ -95,7 +97,7 @@ fun DaySummary(classes: List<DayClass>, labFats: Set<DayClass>, isToday: Boolean
                             withStyle(SpanStyle(fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)) { append("$n") }
                             append(" $label")
                         },
-                        Modifier.background(colors.first, CircleShape).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                        Modifier.background(colors.first, AppTheme.shapes.pill).padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
                         style = MaterialTheme.typography.labelLarge.nums(fontSize = 12.5.sp),
                         color = colors.second,
                     )

@@ -151,6 +151,12 @@ data class AppPalette(
             return of(s, dark, accent, List(4) { turnedTone(it, hue, dark) })
         }
 
+        /** Harmonizes status tones toward [accentSeed] for theme-pack or custom-seed schemes. */
+        fun fromSeed(s: ColorScheme, dark: Boolean, accent: Tone, accentSeed: Color = accent.base): AppPalette {
+            val hue = cam16Hue(accentSeed.toArgb())
+            return of(s, dark, accent, List(4) { turnedTone(it, hue, dark) })
+        }
+
         private fun of(s: ColorScheme, dark: Boolean, accent: Tone, status: List<Tone>) = AppPalette(
             accent = accent.base,
             onAccent = if (dark) s.surface else s.onPrimary,

@@ -1,25 +1,35 @@
 package vitapmate.ui
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import vitapmate.ui.system.IconActionKind
 
 @Composable
 fun IconButton(icon: ImageVector, onPress: (() -> Unit)?, label: String, modifier: Modifier = Modifier) =
     IconButton(onPress, label, modifier) { Icon(icon, label, Modifier.size(18.dp)) }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun IconButton(onPress: (() -> Unit)?, label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) =
-    OutlinedIconButton(
-        onPress ?: {},
-        modifier = modifier.size(44.dp).semantics { contentDescription = label },
-        enabled = onPress != null,
-        shapes = IconButtonDefaults.shapes(),
-        border = IconButtonDefaults.outlinedIconButtonBorder(onPress != null).copy(width = 1.dp),
-        content = content,
-    )
+    AppTheme.design.controls.IconAction(onPress, label, modifier, IconActionKind.Outline, content)
+
+@Composable
+fun IconAction(
+    icon: ImageVector,
+    onPress: (() -> Unit)?,
+    label: String,
+    modifier: Modifier = Modifier,
+    kind: IconActionKind = IconActionKind.Plain,
+) = AppTheme.design.controls.IconAction(onPress, label, modifier, kind) { Icon(icon, label, Modifier.size(18.dp)) }
+
+@Composable
+fun IconAction(
+    onPress: (() -> Unit)?,
+    label: String,
+    modifier: Modifier = Modifier,
+    kind: IconActionKind = IconActionKind.Plain,
+    content: @Composable () -> Unit,
+) = AppTheme.design.controls.IconAction(onPress, label, modifier, kind, content)

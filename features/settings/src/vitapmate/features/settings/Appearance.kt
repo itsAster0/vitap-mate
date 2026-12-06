@@ -26,8 +26,15 @@ import com.composables.icons.lucide.Smile
 import com.composables.icons.lucide.Vibrate
 import com.composables.icons.lucide.Palette as PaletteIcon
 import com.composables.icons.lucide.PanelBottom
+import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.SunMoon
 import com.composables.icons.lucide.Wallpaper
+import com.composables.icons.lucide.WandSparkles
+import vitapmate.ui.system.DesignConfig
+import vitapmate.ui.system.DesignPreset
+import vitapmate.ui.system.LocalThemeRegistry
+import vitapmate.ui.system.PreviewKind
+import vitapmate.ui.system.ThemeEffects
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -48,8 +55,10 @@ import vitapmate.ui.ListGroup
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Palette
 import vitapmate.ui.Route
+import vitapmate.ui.ThemeBadge
 import vitapmate.ui.appColorScheme
 import vitapmate.ui.showToast
+import vitapmate.ui.system.BadgeRole
 
 @Composable
 fun AppearanceGroup() {
@@ -57,7 +66,46 @@ fun AppearanceGroup() {
     val env = LocalSettingsEnv.current
     val haptics = rememberHaptics()
     val s = Settings.current
+    val registry = LocalThemeRegistry.current
+    val activeConfig = AppTheme.design.config
     ListGroup(null) {
+        GroupSegment(Modifier.testTag("settings.design_style.row")) {
+            Label("Design style", Lucide.Sparkles)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                registry.presets.forEach { preset ->
+                    val selected = activeConfig.presetId == preset.id &&
+                        activeConfig.surfaceId == preset.config.surfaceId &&
+                        activeConfig.controlsId == preset.config.controlsId &&
+                        activeConfig.navBarId == preset.config.navBarId
+                    StylePresetCard(
+                        preset = preset,
+                        selected = selected,
+                        onClick = {
+                            haptics.tick()
+                            val next = preset.config.copy(savedPresets = activeConfig.savedPresets)
+                            val encoded = if (next == DesignConfig.Default) null else next.encode()
+                            Settings.set(SettingChange.DesignConfig(encoded))
+                            ThemeEffects.triggerForConfig(next, preset.previewAccent)
+                            Log.info("ui.settings", "design_style ${preset.id}")
+                        },
+                    )
+                }
+            }
+        }
+        val activePresetLabel = registry.presets.firstOrNull { it.id == activeConfig.presetId }?.label
+            ?: activeConfig.savedPresets.firstOrNull { it.id == activeConfig.presetId }?.name
+            ?: "Custom"
+        GroupItem(
+            "Theme Studio",
+            "settings.theme_studio",
+            Lucide.WandSparkles,
+            "$activePresetLabel · Mix surfaces, glass, pixel & atmospheres",
+            onClick = { nav.push(Route.ThemeStudio) },
+            trailing = { Chevron() },
+        )
         GroupSegment(Modifier.testTag("settings.theme.row")) {
             Label("Theme", Lucide.SunMoon)
             val context = LocalContext.current
@@ -218,7 +266,7 @@ private fun Label(text: String, icon: ImageVector) = Row(
     horizontalArrangement = Arrangement.spacedBy(12.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape), Alignment.Center) {
+    ThemeBadge(BadgeRole.Icon, MaterialTheme.colorScheme.secondaryContainer, Modifier.size(40.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
     }
     Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
@@ -276,5 +324,80 @@ private fun Swatch(label: String, tag: String, selected: Boolean, onClick: () ->
             if (selected) Check(Modifier.align(Alignment.TopEnd))
         }
         Text(label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = if (selected) scheme.onSurface else scheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun StylePresetCard(
+    preset: DesignPreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = AppTheme.shapes.inset
+    Box {
+        Column(
+            Modifier
+                .width(116.dp)
+                .clip(cardShape)
+                .background(scheme.surfaceContainerHigh)
+                .border(2.dp, if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.45f), cardShape)
+                .selectable(selected, role = Role.RadioButton, onClick = onClick)
+                .testTag("settings.style.${preset.id}")
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Canvas(Modifier.fillMaxWidth().height(54.dp).clip(AppTheme.shapes.small)) {
+                drawRect(preset.previewSurface)
+                val pad = 7.dp.toPx()
+                when (preset.previewKind) {
+                    PreviewKind.Glass -> {
+                        drawCircle(preset.previewPrimary.copy(alpha = 0.45f), size.minDimension * 0.6f, Offset(size.width * 0.25f, size.height * 0.75f))
+                        drawCircle(preset.previewAccent.copy(alpha = 0.42f), size.minDimension * 0.5f, Offset(size.width * 0.82f, size.height * 0.25f))
+                        val pillH = 20.dp.toPx()
+                        val top = size.height - pillH - pad
+                        drawRoundRect(Color.White.copy(alpha = 0.45f), Offset(pad, top), Size(size.width - pad * 2, pillH), CornerRadius(pillH / 2))
+                        drawRoundRect(Color.White.copy(alpha = 0.85f), Offset(pad, top), Size(size.width - pad * 2, pillH), CornerRadius(pillH / 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                    }
+                    PreviewKind.Pixel -> {
+                        val s = 3.dp.toPx()
+                        drawRect(Color(0xFF1B1B26), Offset(pad + s, pad + s), Size(size.width - pad * 2 - s, 18.dp.toPx()))
+                        drawRect(preset.previewPrimary, Offset(pad, pad), Size(size.width - pad * 2 - s, 18.dp.toPx()))
+                        drawRect(Color(0xFF1B1B26), Offset(pad + s, size.height - 15.dp.toPx() + s), Size((size.width - pad * 2) * 0.65f, 10.dp.toPx()))
+                        drawRect(preset.previewAccent, Offset(pad, size.height - 15.dp.toPx()), Size((size.width - pad * 2) * 0.65f, 10.dp.toPx()))
+                    }
+                    PreviewKind.Festive -> {
+                        drawRoundRect(preset.previewPrimary, Offset(pad, pad), Size(size.width - pad * 2, 16.dp.toPx()), CornerRadius(6.dp.toPx()))
+                        drawRoundRect(preset.previewAccent, Offset(pad, size.height - 18.dp.toPx()), Size((size.width - pad * 2) * 0.7f, 11.dp.toPx()), CornerRadius(5.dp.toPx()))
+                        // Snowflakes
+                        listOf(0.2f to 0.22f, 0.55f to 0.35f, 0.82f to 0.18f, 0.72f to 0.72f, 0.35f to 0.68f).forEach { (fx, fy) ->
+                            drawCircle(Color.White.copy(alpha = 0.9f), 2.dp.toPx(), Offset(size.width * fx, size.height * fy))
+                        }
+                    }
+                    else -> {
+                        val bar = 9.dp.toPx()
+                        drawRoundRect(preset.previewPrimary, Offset(pad, pad), Size((size.width - pad * 2) * 0.6f, bar), CornerRadius(bar / 2))
+                        drawRoundRect(preset.previewAccent.copy(alpha = 0.28f), Offset(pad, pad + bar + 5.dp.toPx()), Size(size.width - pad * 2, bar), CornerRadius(bar / 2))
+                        drawRoundRect(preset.previewPrimary.copy(alpha = 0.18f), Offset(pad, pad + (bar + 5.dp.toPx()) * 2), Size((size.width - pad * 2) * 0.8f, bar), CornerRadius(bar / 2))
+                    }
+                }
+            }
+            Text(
+                preset.label,
+                Modifier.padding(top = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) scheme.onSurface else scheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+            preset.badge?.let { badge ->
+                Text(
+                    badge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = scheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
+        if (selected) Check(Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp))
     }
 }

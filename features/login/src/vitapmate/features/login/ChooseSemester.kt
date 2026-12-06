@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import vitapmate.data.SemesterChoice
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.ui.Button
 import vitapmate.ui.ProblemBanner
 import vitapmate.ui.SemesterList
 import vitapmate.ui.Space
@@ -70,17 +71,18 @@ fun ChooseSemester() {
                     SemesterChoice.loading || problem == null -> LoadingIndicator(Modifier.size(48.dp).testTag("semester.choose.loading"))
                 }
             }
+            val canContinue = chosen != null && items.any { it.id == chosen }
             Button(
-                {
-                    val id = chosen ?: return@Button
-                    scope.launch {
-                        flow("semesters.choose") { f -> Log.info("ui.semesters", "choose pick", f, mapOf("semester" to id)) }
-                        SemesterChoice.pick(id)
+                if (canContinue) {
+                    {
+                        val id = chosen
+                        if (id != null) scope.launch {
+                            flow("semesters.choose") { f -> Log.info("ui.semesters", "choose pick", f, mapOf("semester" to id)) }
+                            SemesterChoice.pick(id)
+                        }
                     }
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("semester.choose.continue"),
-                enabled = chosen != null && items.any { it.id == chosen },
-                shapes = ButtonDefaults.shapes(),
+                } else null,
+                Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("semester.choose.continue"),
             ) {
                 Text("Continue", style = MaterialTheme.typography.titleSmall)
             }

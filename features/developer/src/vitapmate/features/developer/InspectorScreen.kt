@@ -32,6 +32,7 @@ import vitapmate.observability.Inspector
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyView
 import vitapmate.ui.INSPECTOR
+import vitapmate.ui.IconAction
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
 import vitapmate.ui.Route
@@ -39,6 +40,7 @@ import vitapmate.ui.durationText
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
+import vitapmate.ui.system.IconActionKind
 
 @Composable
 fun InspectorScreen() {
@@ -52,7 +54,7 @@ fun InspectorScreen() {
         Inspector.tail { it.flows(min, query.trim(), filter, Inspector.startedAt) }.collect { value = it }
     }
     Page("Inspector", INSPECTOR, actions = {
-        IconButton({ scope.launch { shareLogs(context) } }, Modifier.testTag("inspector.share")) { Icon(Lucide.Share2, "Share the log file") }
+        IconAction(Lucide.Share2, { scope.launch { shareLogs(context) } }, "Share the log file", Modifier.testTag("inspector.share"), kind = IconActionKind.Plain)
     }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
@@ -70,7 +72,7 @@ fun InspectorScreen() {
                             val count = counts?.let { c -> if (f == FlowFilter.FAILED) c.failed else if (f == FlowFilter.RUNNING) c.running else c.slow }
                             val text = if (f == FlowFilter.SLOW && counts != null) "$label ≥ ${durationText(counts.slowMs)}" else label
                             // A second tap on the picked chip goes back to every outcome.
-                            PickChip(filter == f, text, "inspector.filter.${f.name.lowercase()}", count, if (f == FlowFilter.FAILED) AppTheme.tones.danger else null) {
+                            PickChip(filter == f, text, "inspector.filter.${f.name.lowercase()}", count) {
                                 filter = if (filter == f) FlowFilter.ANY else f
                             }
                         }

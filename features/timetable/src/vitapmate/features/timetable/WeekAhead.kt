@@ -13,11 +13,15 @@ import vitapmate.core.ClassDay
 import vitapmate.core.ClassSlot
 import vitapmate.core.TimetableDay
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Surface
+import vitapmate.ui.ThemeBadge
 import vitapmate.ui.Tone
 import vitapmate.ui.clock
 import vitapmate.ui.dayOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.SurfaceRole
 
 private class AheadRow(val date: Int, val till: Int?, val title: String, val detail: String?, val tone: Tone?, val slots: List<ClassSlot>)
 
@@ -86,8 +90,13 @@ fun WeekAhead(from: Int, days: (Int) -> TimetableDay?, onOpen: (Int) -> (() -> U
 
     Column(Modifier.fillMaxWidth().testTag("timetable.weekahead")) {
         SectionTitle("Week ahead", "${formatDay(from + 1, "d MMM")} – ${formatDay(from + 7, "d MMM")}")
-        Card(shape = MaterialTheme.shapes.extraLarge, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            padding = PaddingValues(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            role = SurfaceRole.Card,
+        ) {
+            Column(Modifier.fillMaxWidth()) {
                 for (r in rows) {
                     val open = onOpen(r.date)
                     Row(
@@ -97,12 +106,19 @@ fun WeekAhead(from: Int, days: (Int) -> TimetableDay?, onOpen: (Int) -> (() -> U
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(
-                            Modifier.width(48.dp).background(r.tone?.subtle ?: scheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ThemeBadge(
+                            role = BadgeRole.Icon,
+                            fill = r.tone?.subtle ?: scheme.surfaceContainerHigh,
+                            modifier = Modifier.width(48.dp).heightIn(min = 48.dp),
+                            variant = 3,
                         ) {
-                            Text(formatDay(r.date, "EEE"), style = MaterialTheme.typography.labelSmall, color = r.tone?.onSubtle ?: scheme.onSurfaceVariant)
-                            Text("${dayOfMonth(r.date)}", style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = r.tone?.onSubtle ?: scheme.onSurface)
+                            Column(
+                                Modifier.padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(formatDay(r.date, "EEE"), style = MaterialTheme.typography.labelSmall, color = r.tone?.onSubtle ?: scheme.onSurfaceVariant)
+                                Text("${dayOfMonth(r.date)}", style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = r.tone?.onSubtle ?: scheme.onSurface)
+                            }
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {

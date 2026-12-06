@@ -13,12 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.Check
@@ -33,12 +31,15 @@ import vitapmate.core.FlowState
 import vitapmate.core.LogLevel
 import vitapmate.core.LogLine
 import vitapmate.ui.AppTheme
+import vitapmate.ui.ChoiceChip
+import vitapmate.ui.IconAction
 import vitapmate.ui.Radii
 import vitapmate.ui.Tone
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberSyncedTextFieldState
+import vitapmate.ui.system.IconActionKind
 
 fun clock(t: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(t))
 
@@ -97,7 +98,7 @@ internal fun FlowPill(text: String, tone: Tone? = null, icon: ImageVector? = nul
     val scheme = MaterialTheme.colorScheme
     val fg = tone?.onSubtle ?: scheme.onSurfaceVariant
     Row(
-        Modifier.background(tone?.subtle ?: scheme.surfaceContainerHighest, RoundedCornerShape(Radii.pill)).padding(horizontal = 8.dp, vertical = 3.dp),
+        Modifier.background(tone?.subtle ?: scheme.surfaceContainerHighest, AppTheme.shapes.pill).padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -124,10 +125,10 @@ internal fun PillSearch(query: String, hint: String, tag: String, modifier: Modi
         modifier.fillMaxWidth().testTag(tag),
         placeholder = { Text(hint) },
         leadingIcon = { Icon(Lucide.Search, null, Modifier.size(icon)) },
-        trailingIcon = if (query.isEmpty()) null else ({ IconButton({ onQuery("") }) { Icon(Lucide.X, "Clear", Modifier.size(icon)) } }),
+        trailingIcon = if (query.isEmpty()) null else ({ IconAction({ onQuery("") }, "Clear", kind = IconActionKind.Plain) { Icon(Lucide.X, "Clear", Modifier.size(icon)) } }),
         lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-        shape = CircleShape,
+        shape = AppTheme.shapes.pill,
         colors = TextFieldDefaults.colors(
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
@@ -153,37 +154,28 @@ internal fun ChipDivider() = VerticalDivider(Modifier.height(24.dp).padding(hori
 
 /** A filter chip with a check when on and an optional count. */
 @Composable
-internal fun PickChip(on: Boolean, label: String, tag: String, count: UInt? = null, tone: Tone? = null, onClick: () -> Unit) {
+internal fun PickChip(on: Boolean, label: String, tag: String, count: UInt? = null, onClick: () -> Unit) {
     val haptics = rememberHaptics()
-    val scheme = MaterialTheme.colorScheme
-    FilterChip(
-        on,
-        { haptics.tick(); onClick() },
-        {
-            Text(
-                buildAnnotatedString {
-                    append(label)
-                    count?.let { withStyle(SpanStyle(color = if (on) Color.Unspecified else scheme.onSurfaceVariant.copy(alpha = 0.8f))) { append("  $it") } }
-                },
-                style = MaterialTheme.typography.labelLarge.nums(),
-            )
-        },
-        Modifier.testTag(tag),
-        leadingIcon = if (on) ({ Icon(Lucide.Check, null, Modifier.size(16.dp)) }) else null,
-        colors = if (tone == null) FilterChipDefaults.filterChipColors() else FilterChipDefaults.filterChipColors(
-            selectedContainerColor = tone.subtle,
-            selectedLabelColor = tone.onSubtle,
-            selectedLeadingIconColor = tone.base,
-        ),
+    ChoiceChip(
+        selected = on,
+        onClick = { haptics.tick(); onClick() },
+        label = if (count != null) "$label  $count" else label,
+        modifier = Modifier.testTag(tag),
+        icon = if (on) Lucide.Check else null,
     )
 }
 
 internal val LEVELS = listOf(LogLevel.TRACE to "All", LogLevel.INFO to "Info", LogLevel.WARN to "Warnings", LogLevel.ERROR to "Errors")
 
 /** Segmented-card corners: round outside, tight between neighbours (as Activity). */
-internal fun flowSegment(i: Int, last: Int) = RoundedCornerShape(
-    topStart = if (i == 0) Radii.xl else 6.dp,
-    topEnd = if (i == 0) Radii.xl else 6.dp,
-    bottomEnd = if (i == last) Radii.xl else 6.dp,
-    bottomStart = if (i == last) Radii.xl else 6.dp,
-)
+@Composable
+internal fun flowSegment(i: Int, last: Int): Shape {
+    val outer = AppTheme.shapes.cornerRadius(Radii.xl)
+    val inner = AppTheme.shapes.cornerRadius(6.dp)
+    return RoundedCornerShape(
+        topStart = if (i == 0) outer else inner,
+        topEnd = if (i == 0) outer else inner,
+        bottomEnd = if (i == last) outer else inner,
+        bottomStart = if (i == last) outer else inner,
+    )
+}

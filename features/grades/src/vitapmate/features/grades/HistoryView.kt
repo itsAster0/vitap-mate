@@ -15,6 +15,8 @@ import com.composables.icons.lucide.Lucide
 import vitapmate.core.GradeHistory
 import vitapmate.data.PageHandle
 import vitapmate.data.Settings
+import vitapmate.ui.AppTheme
+import vitapmate.ui.ChoiceChip
 import vitapmate.ui.EmptyView
 import vitapmate.ui.InsightsHint
 import vitapmate.ui.LocalContentPadding
@@ -65,15 +67,19 @@ internal fun HistoryView(
                     val haptics = rememberHaptics()
                     LazyRow(Modifier.testTag("grades.filter"), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                         item("all") {
-                            FilterChip(filter == null, { haptics.tick(); onFilter(null) }, { Text("All") }, Modifier.testTag("grades.filter.all"))
+                            ChoiceChip(
+                                selected = filter == null,
+                                onClick = { haptics.tick(); onFilter(null) },
+                                label = "All",
+                                modifier = Modifier.testTag("grades.filter.all"),
+                            )
                         }
                         items(history.filters, key = { it.grade }) { count ->
-                            FilterChip(
-                                filter == count.grade,
-                                { haptics.tick(); onFilter(if (filter == count.grade) null else count.grade) },
-                                { Text("${count.grade}  ${count.count}") },
-                                Modifier.testTag("grades.filter.${count.grade}"),
-                                leadingIcon = { Box(Modifier.size(8.dp).background(gradeTone(count.grade).base, RoundedCornerShape(2.dp))) },
+                            ChoiceChip(
+                                selected = filter == count.grade,
+                                onClick = { haptics.tick(); onFilter(if (filter == count.grade) null else count.grade) },
+                                label = "${count.grade}  ${count.count}",
+                                modifier = Modifier.testTag("grades.filter.${count.grade}"),
                             )
                         }
                     }
@@ -88,7 +94,7 @@ internal fun HistoryView(
                         {
                             Text(
                                 "GPA ${gpa.fixed2()}",
-                                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(11.dp)).padding(horizontal = 10.dp, vertical = 3.dp),
+                                Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(AppTheme.shapes.cornerRadius(11.dp))).padding(horizontal = 10.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelMediumEmphasized.nums(),
                                 color = MaterialTheme.colorScheme.onSurface,
                             )

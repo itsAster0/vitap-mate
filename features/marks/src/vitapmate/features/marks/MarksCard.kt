@@ -18,6 +18,7 @@ import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.User
 import vitapmate.core.MarksCourse
 import vitapmate.data.Settings
+import vitapmate.ui.AppTheme
 import vitapmate.ui.KindChip
 import vitapmate.ui.RollingText
 import vitapmate.ui.SectionCard
@@ -40,7 +41,7 @@ internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> U
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.defaultSpatialSpec())
     SectionCard(
         modifier.fillMaxWidth()
-            .flashOnChange(course.weighted to course.maxWeighted, MaterialTheme.shapes.large, course.band.tone().base)
+            .flashOnChange(course.weighted to course.maxWeighted, AppTheme.shapes.large, course.band.tone().base)
             .tappable(onToggle, name, Role.Button, pressedScale = 0.99f)
             .testTag("marks.course.${course.key}")
             .semantics {
@@ -130,7 +131,7 @@ internal fun MarksCard(course: MarksCourse, expanded: Boolean, onToggle: () -> U
 @Composable
 private fun Assessments(course: MarksCourse, insights: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.padding(top = Space.md).clip(MaterialTheme.shapes.large).background(scheme.surfaceContainerHigh)) {
+    Column(Modifier.padding(top = Space.md).clip(AppTheme.shapes.large).background(scheme.surfaceContainerHigh)) {
         Column(Modifier.padding(start = Space.md, top = Space.md, end = Space.md)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.User, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)

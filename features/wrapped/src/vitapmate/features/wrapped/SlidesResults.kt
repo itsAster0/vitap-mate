@@ -12,7 +12,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import vitapmate.core.WrappedReport
-import vitapmate.ui.Corners
+import vitapmate.ui.AppTheme
 
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
 
@@ -70,7 +70,7 @@ internal fun marksSlide(r: WrappedReport): Slide? {
 private fun Wide(value: String, line: String, name: String?) {
     val ink = LocalInks.current
     Row(
-        Modifier.fillMaxWidth().background(ink.panel, Corners.panel).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().background(ink.panel, AppTheme.shapes.panel).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -249,11 +249,11 @@ private fun Compare(label: String, before: String, after: String, change: String
     Column(Modifier.fillMaxWidth()) {
         Label(label)
         Box(
-            Modifier.padding(top = 10.dp).fillMaxWidth(ratio.coerceIn(0.45f, 0.9f)).height(34.dp).background(lerp(ink.bg, ink.shape, 0.4f), RoundedCornerShape(17.dp)).padding(start = 14.dp),
+            Modifier.padding(top = 10.dp).fillMaxWidth(ratio.coerceIn(0.45f, 0.9f)).height(34.dp).background(lerp(ink.bg, ink.shape, 0.4f), RoundedCornerShape(AppTheme.shapes.cornerRadius(17.dp))).padding(start = 14.dp),
             Alignment.CenterStart,
         ) { Text(before, color = ink.text, style = type(13f, 700, -0.01f, 1.2f), maxLines = 1) }
         Row(
-            Modifier.padding(top = 6.dp).fillMaxWidth().height(52.dp).background(ink.shape, Corners.card).padding(horizontal = 18.dp),
+            Modifier.padding(top = 6.dp).fillMaxWidth().height(52.dp).background(ink.shape, AppTheme.shapes.card).padding(horizontal = 18.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {

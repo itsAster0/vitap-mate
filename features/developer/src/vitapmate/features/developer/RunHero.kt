@@ -28,7 +28,8 @@ import vitapmate.core.StepState
 import vitapmate.data.OtpPrompt
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
-import vitapmate.ui.Corners
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
 import vitapmate.ui.nums
 import vitapmate.ui.rememberNow
 
@@ -54,7 +55,7 @@ internal fun LiveRunHero(run: Run, onEnterCode: () -> Unit, modifier: Modifier =
     Surface(
         { open = !open },
         modifier.fillMaxWidth().testTag("activity.live"),
-        shape = Corners.card,
+        shape = AppTheme.shapes.card,
         color = if (waiting) scheme.surfaceContainerHigh else tones.accentTone.subtle,
         contentColor = if (waiting) scheme.onSurface else tones.accentTone.onSubtle,
     ) {
@@ -84,10 +85,9 @@ internal fun LiveRunHero(run: Run, onEnterCode: () -> Unit, modifier: Modifier =
                         onEnterCode()
                     },
                     Modifier.padding(top = 12.dp).height(40.dp).testTag("activity.otp"),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    size = ButtonSize.Sm,
+                    prefix = Lucide.KeyRound,
                 ) {
-                    Icon(Lucide.KeyRound, null, Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
                     Text("Enter code", style = MaterialTheme.typography.labelLarge)
                 }
             }
@@ -111,9 +111,9 @@ private fun HeroTrack(run: Run, now: Long, modifier: Modifier) {
     val ghost = LocalContentColor.current.copy(alpha = 0.12f)
     Row(modifier.fillMaxWidth().height(8.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         steps.forEach { step ->
-            Box(Modifier.weight(maxOf(step.msOf(now).toFloat(), total * 0.12f).coerceAtLeast(1f)).fillMaxHeight().stepFill(step.state, Corners.tight))
+            Box(Modifier.weight(maxOf(step.msOf(now).toFloat(), total * 0.12f).coerceAtLeast(1f)).fillMaxHeight().stepFill(step.state, AppTheme.shapes.tight))
         }
-        if (run.waiting) Box(Modifier.weight(total * 0.25f).fillMaxHeight().background(ghost, Corners.tight))
+        if (run.waiting) Box(Modifier.weight(total * 0.25f).fillMaxHeight().background(ghost, AppTheme.shapes.tight))
     }
 }
 

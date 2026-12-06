@@ -2,13 +2,13 @@ package vitapmate.features.calendar
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import vitapmate.core.CalendarMark
+import vitapmate.ui.AppTheme
 import vitapmate.ui.Dot
 import vitapmate.ui.Space
 
@@ -24,9 +24,10 @@ fun Legend(modifier: Modifier = Modifier) {
     ) {
         SHOWN.forEach { mark ->
             val tone = markTone(mark) ?: return@forEach
+            val pill = AppTheme.shapes.pill
             Row(
-                Modifier.background(if (hollow(mark)) Color.Transparent else tone.subtle, CircleShape)
-                    .then(if (hollow(mark)) Modifier.border(1.dp, tone.base, CircleShape) else Modifier)
+                Modifier.background(if (hollow(mark)) Color.Transparent else tone.subtle, pill)
+                    .then(if (hollow(mark)) Modifier.border(1.dp, tone.base, pill) else Modifier)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
