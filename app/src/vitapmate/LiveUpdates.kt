@@ -11,9 +11,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.format.DateFormat
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -54,6 +56,7 @@ object LiveUpdates {
     private const val CHANNEL = "live"
     private const val CLASS_ID = 300
     private const val EXAM_ID = 301
+    private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
 
     fun supported(): Boolean = Build.VERSION.SDK_INT >= 36
 
@@ -136,8 +139,12 @@ object LiveUpdates {
         val length = ((c.toMs - c.fromMs) / 60_000).toInt().coerceAtLeast(1)
         val bar = Notification.ProgressStyle.Segment(length)
         if (semantic != null && Build.VERSION.SDK_INT >= 37) {
-            text.setSpan(Notification.createSemanticStyleAnnotation(semantic), 0, advice!!.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            bar.setSemanticStyle(semantic)
+            try {
+                text.setSpan(Notification.createSemanticStyleAnnotation(semantic), 0, advice!!.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                bar.setSemanticStyle(semantic)
+            } catch (_: LinkageError) {
+                // Keep posting on OEM builds that omit Android 17 semantic notification styling.
+            }
         }
         val style = Notification.ProgressStyle()
             .setProgressSegments(listOf(bar))
@@ -156,7 +163,7 @@ object LiveUpdates {
             .setChronometerCountDown(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setRequestPromotedOngoing(true)
+            .requestPromoted()
             .setCategory(Notification.CATEGORY_EVENT)
             // Gone on its own if the next alarm is late.
             .setTimeoutAfter(c.toMs - at + 10 * 60_000L)
@@ -180,9 +187,13 @@ object LiveUpdates {
         val sitting = Notification.ProgressStyle.Segment(length)
         val points = listOf(Notification.ProgressStyle.Point(lead), Notification.ProgressStyle.Point(lead + length))
         if (Build.VERSION.SDK_INT >= 37) {
-            title.setSpan(Notification.createSemanticStyleAnnotation(Notification.SEMANTIC_STYLE_INFO), 0, p.exam.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sitting.setSemanticStyle(Notification.SEMANTIC_STYLE_INFO)
-            points.forEach { it.setSemanticStyle(Notification.SEMANTIC_STYLE_INFO) }
+            try {
+                title.setSpan(Notification.createSemanticStyleAnnotation(Notification.SEMANTIC_STYLE_INFO), 0, p.exam.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sitting.setSemanticStyle(Notification.SEMANTIC_STYLE_INFO)
+                points.forEach { it.setSemanticStyle(Notification.SEMANTIC_STYLE_INFO) }
+            } catch (_: LinkageError) {
+                // Keep posting on OEM builds that omit Android 17 semantic notification styling.
+            }
         }
         val style = Notification.ProgressStyle()
             .setProgressSegments(listOf(wait, sitting))
@@ -208,7 +219,7 @@ object LiveUpdates {
             .setChronometerCountDown(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setRequestPromotedOngoing(true)
+            .requestPromoted()
             .setCategory(Notification.CATEGORY_EVENT)
             .setTimeoutAfter(endMs - at + 10 * 60_000L)
             .setContentIntent(open(context, "exams", EXAM_ID))
@@ -239,9 +250,15 @@ object LiveUpdates {
             vitapmate.core.OutingKind.GENERAL -> "Outing"
         }
         val title = SpannableString("$kind $word")
-        if (semantic != null && Build.VERSION.SDK_INT >= 37) title.setSpan(Notification.createSemanticStyleAnnotation(semantic), kind.length + 1, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val decided = Notification.ProgressStyle.Segment(1)
-        if (semantic != null && !pending && Build.VERSION.SDK_INT >= 37) decided.setSemanticStyle(semantic)
+        if (semantic != null && Build.VERSION.SDK_INT >= 37) {
+            try {
+                title.setSpan(Notification.createSemanticStyleAnnotation(semantic), kind.length + 1, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (!pending) decided.setSemanticStyle(semantic)
+            } catch (_: LinkageError) {
+                // Keep posting on OEM builds that omit Android 17 semantic notification styling.
+            }
+        }
         val style = Notification.ProgressStyle()
             .setProgressSegments(listOf(Notification.ProgressStyle.Segment(1), decided))
             .setProgress(if (pending) 1 else 2)
@@ -255,7 +272,7 @@ object LiveUpdates {
             .setShortCriticalText(word.replaceFirstChar { it.uppercase() })
             .setOngoing(true)
             .setOnlyAlertOnce(pending)
-            .setRequestPromotedOngoing(true)
+            .requestPromoted()
             .setCategory(Notification.CATEGORY_STATUS)
             .setContentIntent(open(context, "outing", outingId(key)))
         if (!pending) b.setAutoCancel(true).setTimeoutAfter(60 * 60_000L)
@@ -279,6 +296,27 @@ object LiveUpdates {
 
     /** The wall clock at [ms] of the timetable's clock read at [at] (they differ by the debug clock shift). */
     private fun wall(ms: Long, at: Long): Long = System.currentTimeMillis() + (ms - at)
+
+    /**
+     * Requests promoted ongoing display: `setRequestPromotedOngoing` was added in Android 16.1
+     * (`BAKLAVA_1`), while Android 16.0 reads `android.requestPromotedOngoing` from extras.
+     */
+    private fun Notification.Builder.requestPromoted(): Notification.Builder {
+        if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            try {
+                return Api361.requestPromoted(this)
+            } catch (_: LinkageError) {
+                // Fall back to the extra on OEM builds missing the 36.1 method.
+            }
+        }
+        return addExtras(Bundle(1).apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+    }
+
+    @RequiresApi(36)
+    private object Api361 {
+        fun requestPromoted(builder: Notification.Builder): Notification.Builder =
+            builder.setRequestPromotedOngoing(true)
+    }
 }
 
 /** The class update's alarm and [ClassMode]'s, and after a reboot or an update (alarms don't survive them). */

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.service.notification.Condition
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.composables.icons.lucide.BellOff
@@ -67,21 +68,49 @@ object ClassMode {
     }
 
     private fun apply(manager: NotificationManager, app: Context, on: Boolean, quiet: String?) {
-        val id = manager.automaticZenRules.entries.firstOrNull { it.value.conditionId == CONDITION }?.key
+        val id = manager.automaticZenRules.entries.firstOrNull { it.value?.conditionId == CONDITION }?.key
         if (!on) {
             if (id != null) manager.removeAutomaticZenRule(id)
             return
         }
+        val settings = ComponentName(app, MainActivity::class.java)
         // A rule made before Android 15's typed rules is updated once, in place.
-        val rule = id?.also { if (Build.VERSION.SDK_INT >= 35 && manager.getAutomaticZenRule(it)?.type != AutomaticZenRule.TYPE_SCHEDULE_TIME) manager.updateAutomaticZenRule(it, inClass(app)) }
-            ?: manager.addAutomaticZenRule(inClass(app))
+        val rule = id?.also {
+            if (needsTypedUpgrade(manager, it)) {
+                typedInClass(settings)?.let { typed -> manager.updateAutomaticZenRule(it, typed) }
+            }
+        } ?: manager.addAutomaticZenRule(inClass(settings)) ?: return
         manager.setAutomaticZenRuleState(rule, Condition(CONDITION, quiet ?: "No class now", if (quiet != null) Condition.STATE_TRUE else Condition.STATE_FALSE))
     }
 
-    private fun inClass(app: Context): AutomaticZenRule {
-        val settings = ComponentName(app, MainActivity::class.java)
-        if (Build.VERSION.SDK_INT < 35) return AutomaticZenRule("In class", null, settings, CONDITION, null, NotificationManager.INTERRUPTION_FILTER_PRIORITY, true)
-        return AutomaticZenRule.Builder("In class", CONDITION)
+    private fun needsTypedUpgrade(manager: NotificationManager, id: String): Boolean =
+        Build.VERSION.SDK_INT >= 35 && try {
+            Api35.needsUpgrade(manager, id)
+        } catch (_: LinkageError) {
+            false
+        }
+
+    private fun inClass(settings: ComponentName): AutomaticZenRule =
+        typedInClass(settings) ?: AutomaticZenRule("In class", null, settings, CONDITION, null, NotificationManager.INTERRUPTION_FILTER_PRIORITY, true)
+
+    private fun typedInClass(settings: ComponentName): AutomaticZenRule? =
+        if (Build.VERSION.SDK_INT < 35) {
+            null
+        } else {
+            try {
+                Api35.rule(settings)
+            } catch (_: LinkageError) {
+                // Some Android 15 OEM builds ship without the flagged Modes API builder methods.
+                null
+            }
+        }
+
+    @RequiresApi(35)
+    private object Api35 {
+        fun needsUpgrade(manager: NotificationManager, id: String): Boolean =
+            manager.getAutomaticZenRule(id)?.type != AutomaticZenRule.TYPE_SCHEDULE_TIME
+
+        fun rule(settings: ComponentName): AutomaticZenRule = AutomaticZenRule.Builder("In class", CONDITION)
             .setConfigurationActivity(settings)
             .setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
             .setType(AutomaticZenRule.TYPE_SCHEDULE_TIME)
