@@ -20,6 +20,7 @@ use crate::pages::outing;
 use crate::{ATTENDANCE, CALENDAR, Core, PAGES, SEMESTERS, TIMETABLE, traced, traced_sync};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::TunableKey;
+use vmate_domain::policy::source_plan::SecondaryPolicy;
 
 impl Core {
     /// The selected semester's story; none until its classes are over (today after the last
@@ -83,7 +84,10 @@ impl Core {
                 return Ok(());
             }
             let data = self
-                .saved(
+                .saved_with(
+                    // VITian's attendance is the running semester's.
+                    SecondaryPolicy::Skip,
+                    None,
                     &vtop_client::spec::ATTENDANCE,
                     Some(&previous),
                     &[],

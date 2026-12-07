@@ -1,6 +1,7 @@
 //! What reaches our servers: the server's URL and its one Convex client, the session cookies
 //! sent to it, the routes to VTOP (Direct, Proxy), cookie consent, the account proof, Connected
-//! apps and their session requests, mail forwarding and the Server page.
+//! apps and their session requests, mail forwarding and the Server page. Also VITian-AP, the college app's server, as
+//! a backup for VTOP ([`vitian`]).
 
 pub(crate) mod access;
 pub(crate) mod account_proof;
@@ -14,3 +15,4 @@ pub(crate) mod plugins;
 pub(crate) mod regno;
 pub(crate) mod route;
 pub(crate) mod server;
+pub(crate) mod vitian;

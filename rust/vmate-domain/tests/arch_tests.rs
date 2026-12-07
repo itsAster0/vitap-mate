@@ -94,8 +94,9 @@ fn pure_and_protocol_crates_keep_exact_workspace_dependencies() {
         .filter_map(|pkg| pkg["name"].as_str())
         .collect();
 
-    const EXPECTED: [(&str, &[&str]); 4] = [
+    const EXPECTED: [(&str, &[&str]); 5] = [
         ("vtop-proto", &[]),
+        ("vitian-proto", &["vtop-proto"]),
         ("convex-client", &[]),
         ("vtop-analytics", &["vtop-proto"]),
         ("vmate-domain", &["vtop-analytics", "vtop-proto"]),

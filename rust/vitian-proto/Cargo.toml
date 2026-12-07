@@ -1,0 +1,24 @@
+[package]
+name = "vitian-proto"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "VITian-AP's app API without I/O: crypto, request/response shapes, and mappers into vtop-proto's page types"
+
+[dependencies]
+vtop-proto = { path = "../vtop-proto" }
+aes = "0.9"
+base64 = "0.23.1"
+cbc = { version = "0.2", features = ["alloc"] }
+getrandom = "0.4"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = "2"
+
+[dev-dependencies]
+# Only for the tests that switching between VTOP and VITian reports no changes.
+vtop-analytics = { path = "../vtop-analytics" }
+
+[lints]
+workspace = true

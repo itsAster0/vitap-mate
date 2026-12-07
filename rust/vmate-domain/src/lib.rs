@@ -30,3 +30,4 @@ pub mod pages;
 pub mod policy;
 pub mod server;
 pub mod shell;
+pub mod vitian;

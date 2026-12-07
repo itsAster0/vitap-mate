@@ -13,6 +13,7 @@ proof = ["dep:vtop-proof"]
 
 [dependencies]
 convex-client = { path = "../convex-client" }
+vitian-proto = { path = "../vitian-proto" }
 vmate-domain = { path = "../vmate-domain" }
 vtop-analytics = { path = "../vtop-analytics" }
 vtop-client = { path = "../vtop-client" }

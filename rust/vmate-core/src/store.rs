@@ -13,7 +13,7 @@ use crate::device::Device;
 use crate::inspector::history;
 use crate::obs;
 use crate::pages::changes;
-use crate::remote::{access, consent, regno};
+use crate::remote::{access, consent, regno, vitian};
 use crate::store::account::AccountFile;
 use crate::store::fs::{FileSystem, RealFs};
 use crate::{Core, PAGES, SELECTED, SEMESTERS, demo};
@@ -42,6 +42,9 @@ pub(crate) struct Locks {
     pub(crate) regno: Mutex<()>,
     /// `access.json`.
     pub(crate) access: Mutex<()>,
+    /// `vitian_session.sealed`, one change at a time ([`vitian`]). Async (Level 1): sealing
+    /// calls the Keystore, which no `Mutex` may be held across.
+    pub(crate) vitian: futures::lock::Mutex<()>,
 }
 
 impl Core {
@@ -65,6 +68,9 @@ impl Core {
             consent::forget(&self.shared);
             regno::forget(self);
             access::forget(self);
+        }
+        if files.contains(&vitian::FILE) {
+            vitian::forget(&self.shared);
         }
         for file in files {
             self.remove_file(file);
@@ -101,6 +107,17 @@ impl Core {
                 .changes
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner) = None;
+        }
+    }
+
+    /// Creates `file`'s folder.
+    pub(crate) fn make_folder_of(&self, file: &str) {
+        if let Some(parent) = self.at(file).parent() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a failed mkdir shows up in the write that follows"
+            )]
+            let _ = self.shared.fs.create_dir_all(parent);
         }
     }
 

@@ -60,6 +60,18 @@ pub enum ServerAction {
     DeleteForwardingEverywhere,
 }
 
+/// Actions on the optional VITian-AP backup session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[boltffi::data]
+pub enum VitianAction {
+    Connect,
+    SubmitOtp { code: String },
+    ResendOtp,
+    CancelOtp,
+    SetEnabled { enabled: bool },
+    Disconnect,
+}
+
 #[boltffi::export]
 impl Core {
     // --- Identity, Live Watch & Proof ---
@@ -317,5 +329,29 @@ impl Core {
 
     pub async fn delete_server_device(&self, flow: String) -> Result<bool, CoreError> {
         catch_async_result(self.0.delete_server_device(flow)).await
+    }
+
+    // --- VITian Backup ---
+
+    pub async fn vitian_action(&self, flow: String, action: VitianAction) -> Result<(), CoreError> {
+        catch_async_result(async move {
+            match action {
+                VitianAction::Connect => self.0.vitian_connect(flow).await,
+                VitianAction::SubmitOtp { code } => self.0.vitian_submit_otp(flow, code).await,
+                VitianAction::ResendOtp => self.0.vitian_resend_otp(flow).await,
+                VitianAction::CancelOtp => {
+                    self.0.vitian_cancel_otp(flow);
+                    Ok(())
+                }
+                VitianAction::SetEnabled { enabled } => {
+                    self.0.vitian_set_enabled(flow, enabled).await
+                }
+                VitianAction::Disconnect => {
+                    self.0.vitian_disconnect(flow).await;
+                    Ok(())
+                }
+            }
+        })
+        .await
     }
 }

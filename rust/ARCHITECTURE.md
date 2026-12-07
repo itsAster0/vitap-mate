@@ -441,8 +441,8 @@ All `vmate-core` concurrency separates async mutual exclusion from short
 synchronous `std::sync::Mutex` critical sections:
 
 - **Async locks (safe across `.await`):** `Slot` (`vtop_client::sync::RwLock<Session>`),
-  `Shared::identity_turn`, `Shared::regno_ask`, `Shared::gmail_lock`
-  (`futures::lock::Mutex`), and `sync::OtpRounds` (`async_lock::Mutex`).
+  `Shared::identity_turn`, `Shared::regno_ask`, `Shared::gmail_lock`,
+  `store::Locks::vitian` (`futures::lock::Mutex`), and `sync::OtpRounds` (`async_lock::Mutex`).
   **No `std::sync::Mutex` is ever held across an `.await`.**
 - **Synchronous lock hierarchy (acquire outer → inner only; never invert):**
   1. **Per-file RMW locks** (`store::Locks::{account, device, forwarding,
@@ -528,6 +528,8 @@ proportionally to 10 MB by `Core::enforce_store_cap`.
 | `filesDir` | `forwarding_server` | `vmate-core/src/remote/edge.rs`, `dev.rs` | Plain-text optional server URL override (Developer → Server) | No |
 | `filesDir` | `settings.json` | `vmate-core/src/settings.rs` | `StoredSettings` JSON (theme, sync, tunables, sync health, last student) | No (student fields reset via `ForgetStudent`) |
 | `filesDir` | `gmail.sealed` | `vmate-core/src/gmail.rs`, `host.rs` | Keystore-sealed `StoredGmailAccount` JSON (BYOK OAuth refresh token & client secret) | Yes (`forget_student`) |
+| `filesDir` | `vitian_session.sealed` | `vmate-core/src/remote/vitian.rs`, `host.rs` | Keystore-sealed VITian-AP backup link JSON (API key, application number, random push token, on/off) | Yes (`STUDENT_FILES`, after a best-effort `logOut`) |
+| `filesDir` | `pages/<sem>/vitian_attendance_meta.json` | `vmate-core/src/remote/vitian.rs` | `Vec<VitianAttendanceMeta>` JSON (ids VITian's class-by-class attendance is asked for with) | Yes (`remove_dir_all`) |
 | `filesDir` | `docs/index.json` | `vmate-core/src/docs.rs` | `StoredDocIndex` JSON (Docs library metadata & sort) | No |
 | `filesDir` | `docs/downloads.json` | `vmate-core/src/docs.rs` | `Vec<StoredSavedFile>` JSON (SAF folder tracking) | No |
 | `filesDir` | `docs/pending.json` | `vmate-core/src/docs.rs` | `Vec<PendingDownload>` JSON (in-flight DownloadManager copies) | No |

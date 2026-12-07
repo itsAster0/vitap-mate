@@ -42,7 +42,7 @@ pub use host::{
     PageListener, SecretPort, ShellListener, SystemPort,
 };
 pub use pages::{ChangesAction, OutingAction};
-pub use remote::{ForwardingAction, KeyAction, ServerAction};
+pub use remote::{ForwardingAction, KeyAction, ServerAction, VitianAction};
 pub use tools::{
     DevAction, DevOutcome, DocAction, DownloadAction, activity_save, attendance_threshold,
     biometric_backoff_secs, default_server, gmail_parse_client, log_event, obs_init,

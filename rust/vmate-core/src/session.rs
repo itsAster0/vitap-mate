@@ -242,7 +242,8 @@ impl Core {
     }
 
     /// Signs out, in the one order that leaves nothing behind: off the server while the identity
-    /// lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`),
+    /// lasts ([`Core::sign_out_of_server`], for every phone on the account with `everywhere`) and
+    /// off VITian,
     /// then everything on this phone ([`Core::sign_out_here`]), then off the forwarding
     /// addresses left behind ([`Core::leave_old_forwarding`]), then what was kept for the student
     /// ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
@@ -256,7 +257,11 @@ impl Core {
             reason = "traced already logs the error, and each step is best effort"
         )]
         let _ = traced("sign_out", &flow, async {
-            if let Err(error) = self.sign_out_of_server(flow.clone(), everywhere).await {
+            let (server, ()) = futures::join!(
+                self.sign_out_of_server(flow.clone(), everywhere),
+                self.vitian_log_out(),
+            );
+            if let Err(error) = server {
                 info!(error = error.kind(), "server sign-out not done");
             }
             self.sign_out_here(&flow);
@@ -432,6 +437,10 @@ impl Core {
         if should_flush {
             // Flush CookieManager outside `locks.account` so CookiePort JNI never runs under a lock.
             session.cookies.flush();
+        }
+        if session.client.is_authenticated() {
+            // Every sign-in ends here: VTOP comes before its backup again.
+            self.vtop_answered();
         }
         self.account_changed();
         self.push_forwarding();

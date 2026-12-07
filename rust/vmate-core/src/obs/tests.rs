@@ -23,6 +23,13 @@ fn secret_names_are_caught_and_plain_ones_kept() {
         "session",
         "session_id",
         "external.cookie",
+        "s-api-key",
+        "S-API-KEY",
+        "S-KEY-USER",
+        "encData",
+        "userEnc",
+        "mpin",
+        "fcm_token",
     ] {
         assert!(secret_name(name), "{name} kept");
     }

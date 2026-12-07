@@ -389,8 +389,9 @@ struct SpanData {
 }
 
 /// Field name parts whose text values never reach a log line.
-const SECRET_PARTS: [&str; 9] = [
-    "cookie", "password", "otp", "csrf", "token", "key", "secret", "sealed", "session",
+const SECRET_PARTS: [&str; 12] = [
+    "cookie", "password", "otp", "csrf", "token", "key", "secret", "sealed", "session", "encdata",
+    "userenc", "mpin",
 ];
 
 /// Parts that make a `..._code` name an ordinary code (`status_code`, `error_code`).
@@ -398,24 +399,25 @@ const PLAIN_CODES: [&str; 3] = ["status", "error", "http"];
 
 const REDACTED: &str = "[redacted]";
 
-/// Whether a field named `name` may hold a secret. It goes by the name's `_` and `.` parts
-/// (plural `s` dropped), so `flow`, `status` or `keyword` stay; a lone `code` is an edge or
+/// Whether a field named `name` may hold a secret. It goes by the name's `_`, `.` and `-`
+/// parts in any case (plural `s` dropped), so `flow`, `status` or `keyword` stay; a lone `code` is an edge or
 /// HTTP error code, while `pair_code` or `otp_code` is a secret. Numbers and bools are never
 /// redacted (counts, lengths, times and flags), only text.
 fn secret_name(name: &str) -> bool {
     let mut count = 0_usize;
     let mut has_code = false;
     let mut has_plain = false;
-    for part in name.split(['_', '.']) {
+    for part in name.split(['_', '.', '-']) {
         count = count.saturating_add(1);
-        let base = part.strip_suffix('s').unwrap_or(part);
-        if SECRET_PARTS.contains(&part) || SECRET_PARTS.contains(&base) {
+        let base = part.strip_suffix(['s', 'S']).unwrap_or(part);
+        let is = |word: &&str| part.eq_ignore_ascii_case(word) || base.eq_ignore_ascii_case(word);
+        if SECRET_PARTS.iter().any(is) {
             return true;
         }
-        if part == "code" || base == "code" {
+        if is(&"code") {
             has_code = true;
         }
-        if PLAIN_CODES.contains(&part) || PLAIN_CODES.contains(&base) {
+        if PLAIN_CODES.iter().any(is) {
             has_plain = true;
         }
     }

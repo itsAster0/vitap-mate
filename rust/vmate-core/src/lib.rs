@@ -17,7 +17,7 @@
 //! When locks must nest, acquire them strictly from outer to inner (never in reverse):
 //!
 //! 1. **Async serializers** (`Shared::identity_turn`, `Shared::regno_ask`, `Shared::gmail_lock`,
-//!    `Slot` `RwLock`) — may be held across `.await`; never acquired while holding a sync `Mutex`.
+//!    `store::Locks::vitian`, `Slot` `RwLock`) — may be held across `.await`; never acquired while holding a sync `Mutex`.
 //! 2. **Session slot** (`Core::slot`) — dropped before calling `account_changed()`,
 //!    `identity_may_have_changed()`, or `otp::Board::close_all()`.
 //! 3. **File locks** (`store::Locks`: `account` → `forwarding`; `changes`; `device`; `demo`;
@@ -28,8 +28,8 @@
 //! 4. **Cookie stores** (`store::cookies::Shared::active` → `SessionCookies`) — `active` is
 //!    dropped before locking `SessionCookies`; neither is held across `CookiePort` JNI calls.
 //! 5. **Subsystem state locks** (`Shared::backend`, `Shared::route`, `Shared::consent`,
-//!    `Shared::handover`, `Shared::docs`, `Shared::gmail`, `Core::phase`, `SettingsStore::state`,
-//!    `otp::Board`, `sync::watch::PageWatch::state`, `sync::flight::Inner::state`,
+//!    `Shared::handover`, `Shared::docs`, `Shared::gmail`, `Shared::vitian`, `Core::phase`,
+//!    `SettingsStore::state`, `otp::Board`, `sync::watch::PageWatch::state`, `sync::flight::Inner::state`,
 //!    `sync::activity::Activity::state`, `host::WsHub::listeners`) — independent siblings; never
 //!    acquire two subsystem locks at once.
 //! 6. **Leaf locks** (`ShellHub`, `store::decoded::Decoded`, `obs::LOG`, `obs::REGNO`,
@@ -109,6 +109,7 @@ use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;
 use vmate_domain::policy::settings_rows::Settings;
+use vmate_domain::policy::source_plan::SecondaryPolicy;
 use vtop_analytics::records::{Semester, Semesters};
 use vtop_client::inputs::{Password, Username};
 use vtop_client::spec::{self, PageSpec, Query};
@@ -148,7 +149,7 @@ const SELECTED: &str = "semester.json";
 const PAGES: &str = "pages";
 /// The signed-in student's own files, forgotten (with every cached page) on sign-out and when
 /// another account signs in over the saved one.
-const STUDENT_FILES: [&str; 8] = [
+const STUDENT_FILES: [&str; 9] = [
     SEMESTERS,
     SELECTED,
     remote::forwarding::FILE,
@@ -157,6 +158,7 @@ const STUDENT_FILES: [&str; 8] = [
     remote::consent::FILE,
     demo::FILE,
     vtop_recent::FILE,
+    remote::vitian::FILE,
 ];
 const ATTENDANCE: &str = spec::ATTENDANCE.file;
 const TIMETABLE: &str = spec::TIMETABLE.file;
@@ -408,6 +410,8 @@ struct Shared {
     /// Gmail BYOK account cache and operation serializer (`gmail.rs`).
     gmail: Mutex<gmail::State>,
     gmail_lock: futures::lock::Mutex<()>,
+    /// The VITian-AP backup's session, open sign-in and source plan (`remote/vitian.rs`).
+    vitian: Mutex<remote::vitian::State>,
     /// Skipped biometric days per `(student, semester)` (`pages/biometric_job.rs`).
     biometric_skipped: Mutex<pages::biometric_job::Skipped>,
     /// This core's file locks and its copy of `device.json`.
@@ -482,6 +486,7 @@ impl Shared {
             system: None,
             gmail: Mutex::default(),
             gmail_lock: futures::lock::Mutex::default(),
+            vitian: Mutex::default(),
             biometric_skipped: Mutex::default(),
             locks: store::Locks::default(),
             fs: store::fs::Fs::new(fs),
@@ -1145,8 +1150,22 @@ impl Core {
         args: &[(&str, &str)],
         save: Option<String>,
     ) -> Result<T, CoreError> {
+        self.saved_with(SecondaryPolicy::Allow, key, spec, semester, args, save)
+            .await
+    }
+
+    /// [`Core::saved_as`], from VTOP alone when `policy` skips the VITian backup.
+    async fn saved_with<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        policy: SecondaryPolicy,
+        key: Option<RunKey>,
+        spec: &'static PageSpec<T>,
+        semester: Option<&str>,
+        args: &[(&str, &str)],
+        save: Option<String>,
+    ) -> Result<T, CoreError> {
         let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) else {
-            return Box::pin(self.page_now(spec, semester, args, save.as_deref())).await;
+            return Box::pin(self.page_now(policy, spec, semester, args, save.as_deref())).await;
         };
         let key = key.unwrap_or_else(|| self.request_key(spec.name, semester, args));
         let flow = transport::flow();
@@ -1169,7 +1188,7 @@ impl Core {
                     .iter()
                     .map(|(name, value)| (name.as_str(), value.as_str()))
                     .collect();
-                core.page_now(spec, semester.as_deref(), &args, save.as_deref())
+                core.page_now(policy, spec, semester.as_deref(), &args, save.as_deref())
                     .await
             };
             transport::with_flow(flow, work.instrument(span.clone()))
@@ -1210,10 +1229,11 @@ impl Core {
         }
     }
 
-    /// One VTOP read now, saved at `save`; a quick one widens the fetch queue's lanes, a slow
+    /// One page read now, saved at `save`; a quick one widens the fetch queue's lanes, a slow
     /// one narrows them ([`sync::Flight::fetched`]).
     async fn page_now<T: Serialize + DeserializeOwned + Send + Sync + Clone + 'static>(
         &self,
+        policy: SecondaryPolicy,
         spec: &PageSpec<T>,
         semester: Option<&str>,
         args: &[(&str, &str)],
@@ -1222,30 +1242,28 @@ impl Core {
         let clock = self.schedule.runtime.clock().clone();
         let start = clock.now_ms();
         let prompts = self.shared.otp.mark();
-        let data = Box::pin(self.page_here(spec, semester, args)).await?;
+        let data = Box::pin(self.page_here(policy, spec, semester, args, save)).await?;
         // A fetch that waited for the student's code says nothing about the link.
         if !self.shared.otp.opened_since(prompts) {
             let flow = transport::flow();
             self.schedule.flight.fetched(&flow, clock.now_ms() - start);
         }
         if let Some(path) = save {
-            if let Some(parent) = self.at(path).parent() {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "a failed mkdir shows up in the write that follows"
-                )]
-                let _ = self.shared.fs.create_dir_all(parent);
-            }
+            self.make_folder_of(path);
             self.write(path, &data);
         }
         Ok(data)
     }
 
+    /// The page from VTOP, or from the VITian backup when it is on and VTOP is down or wants a
+    /// new sign-in ([`remote::vitian`]). `save`: the cached copy VITian's answer builds on.
     async fn page_here<T: Serialize + DeserializeOwned + Send>(
         &self,
+        policy: SecondaryPolicy,
         spec: &PageSpec<T>,
         semester: Option<&str>,
         args: &[(&str, &str)],
+        save: Option<&str>,
     ) -> Result<T, CoreError> {
         #[cfg(test)]
         if let Some(pages) = &self.shared.test_pages {
@@ -1258,8 +1276,15 @@ impl Core {
         if let Some(page) = self.demo_page(spec.name, semester, args).await {
             return page;
         }
+        let query = Query { semester, args };
+        if policy == SecondaryPolicy::Allow
+            && let Some(data) = Box::pin(self.page_without_relogin(spec, &query, save)).await?
+        {
+            return Ok(data);
+        }
         self.ensure_proxy(&transport::flow()).await;
-        let data = signed_in!(self, |client| client.fetch(spec, &Query { semester, args }))?;
+        let data = signed_in!(self, |client| client.fetch(spec, &query))?;
+        self.vtop_answered();
         self.record_demo(spec.name, semester, args, &data);
         Ok(data)
     }

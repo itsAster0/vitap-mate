@@ -169,7 +169,7 @@ fn cmp_text_run(
 /// VTOP lists a course's marks in a different order from one fetch to the
 /// next; a fixed order keeps the data (and its hash) the same when nothing
 /// changed. Rows are numbered again in that order.
-fn in_fixed_order(mut marks: Vec<MarksRecordEach>) -> Vec<MarksRecordEach> {
+pub fn in_fixed_order(mut marks: Vec<MarksRecordEach>) -> Vec<MarksRecordEach> {
     if marks.len() > 1 {
         marks.sort_by(|a, b| {
             natural_cmp(&a.markstitle, &b.markstitle)

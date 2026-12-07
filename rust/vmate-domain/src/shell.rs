@@ -12,6 +12,7 @@ use crate::policy::consent::ConsentAsk;
 use crate::policy::otp_autofill::AutofillState;
 use crate::policy::settings_rows::Settings;
 use crate::policy::sync_health::SyncHealth;
+use crate::vitian::VitianBackup;
 
 /// The security-OTP challenge the app's sheet shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +112,8 @@ pub struct ShellView {
     pub forwarding: Forwarding,
     /// Computed OTP auto-fill state (derived from `settings`, `forwarding` and `gmail`).
     pub autofill: AutofillState,
+    /// Optional VITian-AP secondary backup source status.
+    pub vitian: VitianBackup,
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
@@ -134,6 +137,7 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         gmail: None,
         forwarding: Forwarding::default(),
         autofill: AutofillState::default(),
+        vitian: VitianBackup::default(),
     };
     view.set_settings(settings);
     view

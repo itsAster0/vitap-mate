@@ -29,6 +29,8 @@ import vitapmate.core.Standing
 import vitapmate.core.SyncHealth
 import vitapmate.core.ThemeMode
 import vitapmate.core.TimetableViewMode
+import vitapmate.core.VitianBackup
+import vitapmate.core.VitianStatus
 import vitapmate.core.shellBoot
 import vitapmate.core.Settings as RustSettings
 
@@ -162,6 +164,7 @@ private fun initialBootView(): ShellView = ShellView(
     gmail = null,
     forwarding = Forwarding.Off("", ForwardingReadiness.OFF, ForwardingUses(usableForAutofill = false, readyForSync = false)),
     autofill = AutofillState(null, ForwardingAutofill.OFF, GmailAutofill.DISCONNECTED),
+    vitian = VitianBackup(available = false, enabled = false, status = VitianStatus.Disconnected, lastUsedAt = null),
 )
 
 val AccountStatus.username: String? get() = (this as? AccountStatus.SignedIn)?.username

@@ -153,6 +153,13 @@ impl Core {
         self.read::<Stored>(ACCOUNT)?.registration_number
     }
 
+    /// The regno saved for `username`; None when the saved account is another's.
+    pub(crate) fn saved_regno_of(&self, username: &str) -> Option<String> {
+        self.read::<Stored>(ACCOUNT)
+            .filter(|stored| stored.username.eq_ignore_ascii_case(username))?
+            .registration_number
+    }
+
     /// The saved account. It only reads: a plain-text password is sealed once, by
     /// [`Core::upgrade_account`].
     pub(crate) fn read_account(&self) -> Option<Saved> {
@@ -417,7 +424,9 @@ impl Core {
     /// Puts the status in the shell, when it changed since it last heard. Reads L2 `Core::slot`
     /// and `account.json` outside L5 `account_watch`, retrying if `account_epoch` advances
     /// concurrently so changes still reach the shell in order without inverting L5 → L2.
+    /// The VITian backup goes with the account (it is offered by its regno), so it follows here.
     pub(crate) fn account_changed(&self) {
+        self.push_vitian();
         loop {
             let epoch = self
                 .shared

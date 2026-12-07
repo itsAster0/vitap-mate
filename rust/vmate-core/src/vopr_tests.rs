@@ -99,7 +99,7 @@ const COURSE_PAGE_DETAIL_HTML: &str = r#"<html>
 </table>
 </html>"#;
 
-fn captcha_prelogin_html() -> &'static str {
+pub(crate) fn captcha_prelogin_html() -> &'static str {
     static HTML: OnceLock<String> = OnceLock::new();
     HTML.get_or_init(|| {
         let encoded = STANDARD.encode(CAPTCHA_JPG);

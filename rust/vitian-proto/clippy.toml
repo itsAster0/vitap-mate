@@ -1,0 +1,26 @@
+allow-print-in-tests = true
+allow-dbg-in-tests = true
+
+disallowed-types = [
+    { path = "std::fs::File", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::OpenOptions", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::net::TcpStream", reason = "vitian-proto has no network I/O" },
+    { path = "std::net::UdpSocket", reason = "vitian-proto has no network I/O" },
+    { path = "std::process::Command", reason = "vitian-proto spawns no processes" },
+]
+
+disallowed-methods = [
+    { path = "std::time::SystemTime::now", reason = "vitian-proto is pure: pass timestamps in from caller" },
+    { path = "std::time::Instant::now", reason = "vitian-proto is pure: pass timestamps in from caller" },
+    { path = "std::fs::read", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::read_to_string", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::write", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::remove_file", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::remove_dir", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::remove_dir_all", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::rename", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::fs::read_dir", reason = "vitian-proto has no filesystem I/O" },
+    { path = "std::env::var", reason = "vitian-proto reads no environment variables" },
+    { path = "std::env::var_os", reason = "vitian-proto reads no environment variables" },
+    { path = "std::thread::spawn", reason = "vitian-proto spawns no threads" },
+]

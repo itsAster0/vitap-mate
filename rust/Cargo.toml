@@ -2,7 +2,7 @@
 # 2: dev-dependency features (vmate-core's tests turn on vtop-client/reqwest)
 # stay out of the app build.
 resolver = "2"
-members = ["convex-client", "vmate-shared", "vtop-proto", "vtop-analytics", "vtop-client", "vmate-server", "vtop-engine", "vtop-mcp", "vtop-proof", "vtop-verifier", "vmate-domain", "vmate-core", "vmate-ffi"]
+members = ["convex-client", "vmate-shared", "vtop-proto", "vtop-analytics", "vtop-client", "vmate-server", "vtop-engine", "vtop-mcp", "vtop-proof", "vtop-verifier", "vitian-proto", "vmate-domain", "vmate-core", "vmate-ffi"]
 # Fuzzers build on nightly with their own workspaces (`mise run fuzz`).
 exclude = ["vtop-proto/fuzz", "vtop-proof/fuzz"]
 
@@ -22,7 +22,7 @@ proptest = "1"
 # Every crate opts in with `[lints] workspace = true`. Clippy's settings for
 # these are in clippy.toml. unwrap_used, expect_used, indexing_slicing, panic and string_slice
 # stay in the `#![cfg_attr(not(test), deny(...))]` header of the crates that ship to phones
-# (convex-client, vmate-shared, vtop-proto, vtop-analytics, vtop-client, vmate-domain,
+# (convex-client, vmate-shared, vtop-proto, vitian-proto, vtop-analytics, vtop-client, vmate-domain,
 # vmate-core, vmate-ffi), since the server crates differ.
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -35,6 +35,7 @@ import vitapmate.data.LocalPageVisible
 import vitapmate.features.account.AccountScreen
 import vitapmate.features.account.ConnectedAppsScreen
 import vitapmate.features.account.ConnectionScreen
+import vitapmate.features.account.VitianBackupScreen
 import vitapmate.features.developer.ActivityScreen
 import vitapmate.features.developer.DeveloperHost
 import vitapmate.features.developer.DeveloperScreen
@@ -56,6 +57,7 @@ import vitapmate.ui.ACTIVITY
 import vitapmate.ui.ACTIVITY_HISTORY
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.CONNECTION
+import vitapmate.ui.VITIAN_BACKUP
 import vitapmate.ui.DEVELOPER
 import vitapmate.ui.DetailOpener
 import vitapmate.ui.INBOX
@@ -460,6 +462,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             ACCOUNT -> AccountScreen()
             CONNECTED_APPS -> ConnectedAppsScreen()
             CONNECTION -> ConnectionScreen()
+            VITIAN_BACKUP -> VitianBackupScreen()
             UPDATES -> UpdatesScreen()
             INBOX -> InboxScreen()
             else -> {

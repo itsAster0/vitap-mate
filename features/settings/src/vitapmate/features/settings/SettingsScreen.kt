@@ -34,6 +34,7 @@ import vitapmate.core.SettingRow
 import vitapmate.core.SettingsHost
 import vitapmate.core.SettingsPage
 import vitapmate.core.SwitchKey
+import vitapmate.core.VitianStatus
 import vitapmate.core.settingsRows
 import vitapmate.data.Downloads
 import vitapmate.data.SemesterChoice
@@ -176,6 +177,36 @@ private fun ConnectionRow() {
             value = loaded.chosen
         }
     }
+    val vitian = AppStore.view.vitian
+    val backupNote = if (vitian.available && !AppStore.view.account.demo) {
+        when {
+            vitian.enabled && vitian.status is VitianStatus.Connected -> "· Backup on"
+            vitian.status is VitianStatus.Expired -> "· Backup expired"
+            else -> null
+        }
+    } else {
+        null
+    }
+    val below: (@Composable () -> Unit)? = if (route == null && backupNote == null) {
+        null
+    } else {
+        {
+            Row(
+                Modifier.padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                route?.let { StatusChip(it.title(), neutralTone) }
+                backupNote?.let { note ->
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (vitian.status is VitianStatus.Expired) AppTheme.tones.warning.base else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
     GroupItem(
         "How the app reaches VTOP",
         "settings.connection",
@@ -183,7 +214,7 @@ private fun ConnectionRow() {
         "Use Data saver to shrink VTOP pages on slow or limited networks",
         onClick = { nav.push(Route.Screen(CONNECTION)) },
         trailing = { Chevron() },
-        below = route?.let { { StatusChip(it.title(), neutralTone, Modifier.padding(top = 6.dp)) } },
+        below = below,
     )
 }
 

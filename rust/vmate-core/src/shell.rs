@@ -14,6 +14,7 @@ use vmate_domain::foundations::docs::Doc;
 use vmate_domain::gmail::GmailAccount;
 use vmate_domain::policy::settings_rows::Settings;
 pub use vmate_domain::shell::{ShellView, shell_boot};
+use vmate_domain::vitian::VitianBackup;
 
 /// Hears the [`ShellView`] on the core's threads, never the main one. A call that panics (a
 /// Kotlin throw arrives as one) is logged and the watch goes on.
@@ -93,6 +94,10 @@ impl ShellHub {
 
     pub(crate) fn set_forwarding(&self, forwarding: Forwarding) {
         self.update(|view| view.set_forwarding(forwarding));
+    }
+
+    pub(crate) fn set_vitian(&self, vitian: VitianBackup) {
+        self.update(|view| view.vitian = vitian);
     }
 
     /// Puts the OTP prompt in the view.
