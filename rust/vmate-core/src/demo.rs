@@ -8,7 +8,8 @@
 //! in the app's data folder and every page fetched is added to it ([`Core::record_demo`]); then
 //! `bun dev/demo.ts` in `backend/` swaps out the personal details.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use serde::de::DeserializeOwned;
@@ -19,7 +20,7 @@ use tracing::{info, warn};
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
-use crate::{Account, Core, Slot, dev, obs};
+use crate::{Account, Core, Slot, dev, obs, traced};
 use vmate_domain::account::SignIn;
 use vmate_domain::policy::problem::CoreError;
 
@@ -27,8 +28,13 @@ use vmate_domain::policy::problem::CoreError;
 pub(crate) const USERNAME: &str = "DEMO2026";
 pub(crate) const PASSWORD: &str = "vitapmate-demo";
 
-/// The downloaded pages, in the data folder.
+/// The downloaded pages, in the data folder (used by persistent demo sign-in from LoginScreen).
 pub(crate) const FILE: &str = "demo.json";
+/// Pure-RAM state for temporary demo preview (zero disk writes).
+pub(crate) struct DemoPreview {
+    bundle: Arc<RawBundle>,
+    files: HashMap<String, Vec<u8>>,
+}
 /// Present (debuggable builds only): every fetched page is added to it.
 const RECORD: &str = "demo_record.json";
 /// The JSON shape this app reads; the edge bumps it only for a change old apps can't read.
@@ -90,13 +96,171 @@ impl Core {
         self.student().is_some_and(|username| username == USERNAME)
     }
 
-    /// Signs in as the demo account: the sample pages from `server`, then the account saved
-    /// like any other (another student's cached pages go).
-    pub(crate) async fn sign_in_demo(
+    /// True while temporarily previewing the demo account from `InviteGate` (100% in RAM;
+    /// real credentials and files on disk are untouched).
+    pub(crate) fn is_demo_preview(&self) -> bool {
+        self.shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some()
+    }
+
+    /// Reads `file` from the in-memory preview store. Returns `None` when not in demo preview,
+    /// `Some(None)` when in preview and the file hasn't been written yet, `Some(Some(bytes))`
+    /// when present in RAM.
+    pub(crate) fn demo_preview_read(&self, file: &str) -> Option<Option<Vec<u8>>> {
+        let guard = self
+            .shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        guard
+            .as_ref()
+            .map(|preview| preview.files.get(file).cloned())
+    }
+
+    /// Writes `file` into RAM when demo preview is active; returns `true` if handled in RAM.
+    pub(crate) fn demo_preview_write(&self, file: &str, bytes: &[u8]) -> bool {
+        let mut guard = self
+            .shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Some(preview) = guard.as_mut() else {
+            return false;
+        };
+        preview.files.insert(file.to_owned(), bytes.to_vec());
+        true
+    }
+
+    /// Removes `file` from RAM when demo preview is active; returns `true` if handled in RAM.
+    pub(crate) fn demo_preview_remove(&self, file: &str) -> bool {
+        let mut guard = self
+            .shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Some(preview) = guard.as_mut() else {
+            return false;
+        };
+        preview.files.remove(file);
+        true
+    }
+
+    /// Enters the demo account temporarily in RAM without writing anything to disk. Reopening
+    /// the app (or signing out of the preview) restores the student's saved account cleanly.
+    pub async fn enter_demo_preview(&self, flow: String) -> Result<(), CoreError> {
+        traced("enter_demo_preview", &flow, async {
+            let bytes = self.download_demo_bundle(&flow).await?;
+            self.open_demo_preview(&flow, bytes).await
+        })
+        .await
+    }
+
+    pub(crate) async fn open_demo_preview(
         &self,
-        flow: &str,
-        account: Account,
-    ) -> Result<SignIn, CoreError> {
+        _flow: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), CoreError> {
+        let bundle: Bundle = serde_json::from_slice(&bytes).map_err(|error| {
+            warn!(%error, "unreadable demo bundle");
+            CoreError::Other {
+                reason: "Couldn't load the demo account data. Try again in a moment.".into(),
+            }
+        })?;
+        if bundle.schema > SCHEMA {
+            return Err(CoreError::Other {
+                reason: "Update Vitap Mate to use the demo account.".into(),
+            });
+        }
+        let raw_bundle: RawBundle = serde_json::from_slice(&bytes).map_err(|error| {
+            warn!(%error, "unreadable demo raw bundle");
+            CoreError::Other {
+                reason: "Couldn't load the demo account data. Try again in a moment.".into(),
+            }
+        })?;
+        let account = Account {
+            username: USERNAME.into(),
+            password: vmate_domain::foundations::secret::SecretString::from(PASSWORD.to_owned()),
+            registration_number: Some(USERNAME.into()),
+        };
+        let session = crate::Session::new(account, &self.shared)?;
+
+        // Pre-populate semesters & the initial pick in RAM BEFORE `install(session)` triggers
+        // `account_changed()` -> `follow_account`, so `on_account` always sees a picked semester
+        // and lands directly in `AppPhase::Ready` instead of racing onto `ChooseSemester`.
+        let mut files = HashMap::new();
+        if let Some(semesters_raw) = bundle.pages.get(vtop_client::spec::SEMESTERS.name)
+            && let Ok(list) =
+                serde_json::from_value::<vtop_client::types::SemesterData>(semesters_raw.clone())
+            && let Some(first) = list.semesters.first()
+            && let (Ok(semesters_bytes), Ok(selected_bytes)) =
+                (serde_json::to_vec(&list), serde_json::to_vec(&first.id))
+        {
+            files.insert(crate::SEMESTERS.to_owned(), semesters_bytes);
+            files.insert(crate::SELECTED.to_owned(), selected_bytes);
+        }
+
+        *self
+            .shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(DemoPreview {
+            bundle: Arc::new(raw_bundle),
+            files,
+        });
+        // Reset cached ChangeStore so the real student's unseen count never leaks into demo preview.
+        *self
+            .shared
+            .locks
+            .changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        self.push_unseen();
+        obs::set_regno(Some(USERNAME.into()));
+        // Never call `save` or activate shared cookies: disk credentials & real VTOP cookies stay untouched.
+        // `install` notifies `account_changed()`, which wakes `follow_account` with semesters already in RAM.
+        self.install(session);
+        info!(
+            pages = bundle.pages.len(),
+            "demo preview started (in-memory)"
+        );
+        Ok(())
+    }
+
+    /// Exits temporary demo preview if active, dropping all RAM-only demo state and restoring
+    /// the real student's saved account from disk. Returns `true` if a preview was active.
+    pub(crate) fn exit_demo_preview(&self) -> bool {
+        let was_preview = self
+            .shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+            .is_some();
+        if !was_preview {
+            return false;
+        }
+        self.stop_live_watches();
+        self.schedule.cancel_all();
+        *self
+            .shared
+            .locks
+            .changes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
+        self.push_unseen();
+        let restored = self.restore_saved().unwrap_or(crate::Signed::Out);
+        *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = restored;
+        self.shared.account_epoch.fetch_add(1, Ordering::Release);
+        obs::set_regno(self.saved_regno());
+        self.account_changed();
+        info!("demo preview ended; restored saved account");
+        true
+    }
+
+    async fn download_demo_bundle(&self, flow: &str) -> Result<Vec<u8>, CoreError> {
         let bundle = self
             .public_call(flow, Kind::Query, "guides:demo", json!({}))
             .await
@@ -120,8 +284,18 @@ impl Core {
                     },
                 }
             })?;
-        self.open_demo(account, bundle.to_string().into_bytes())
-            .await
+        Ok(bundle.to_string().into_bytes())
+    }
+
+    /// Signs in as the demo account: the sample pages from `server`, then the account saved
+    /// like any other (another student's cached pages go).
+    pub(crate) async fn sign_in_demo(
+        &self,
+        flow: &str,
+        account: Account,
+    ) -> Result<SignIn, CoreError> {
+        let bytes = self.download_demo_bundle(flow).await?;
+        self.open_demo(account, bytes).await
     }
 
     /// Signs in as the demo account on `bytes`, the downloaded sample pages.
@@ -161,12 +335,20 @@ impl Core {
         if !is(&slot.read().await.account) {
             return None;
         }
-        let bundle = self
+        let preview_bundle = self
             .shared
-            .decoded
-            .read_arc(&*self.shared.fs, &self.at(FILE), |bytes| {
-                serde_json::from_slice::<RawBundle>(bytes).ok()
-            });
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .map(|preview| preview.bundle.clone());
+        let bundle = preview_bundle.or_else(|| {
+            self.shared
+                .decoded
+                .read_arc(&*self.shared.fs, &self.at(FILE), |bytes| {
+                    serde_json::from_slice::<RawBundle>(bytes).ok()
+                })
+        });
         let wanted = key(name, semester, args);
         let base = key(name, semester, &[]);
         let found = bundle.as_ref().and_then(|bundle| {

@@ -1,0 +1,500 @@
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use futures::future::BoxFuture;
+use serde_json::{Value, json};
+
+use super::*;
+use crate::Shared;
+use crate::remote::backend::{Backend, Kind, OnUpdate};
+use crate::runtime::{ManualClock, Runtime};
+use crate::store::fs::InMemoryFs;
+use convex_client::{CallError, Served};
+use vmate_domain::foundations::session_phase::{AppPhase, InviteStatus};
+
+struct ReactiveBackend {
+    state: Mutex<ReactiveState>,
+}
+
+struct ReactiveState {
+    offline: bool,
+    invite_only: bool,
+    allowed: bool,
+    message: Option<String>,
+    calls: Vec<(String, Value)>,
+    next_id: u64,
+    watches: HashMap<u64, (String, Value, OnUpdate)>,
+    auth: Option<String>,
+    token_not_invited: bool,
+}
+
+impl ReactiveBackend {
+    fn new(invite_only: bool, allowed: bool, message: Option<&str>) -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(ReactiveState {
+                offline: false,
+                invite_only,
+                allowed,
+                message: message.map(str::to_owned),
+                calls: Vec::new(),
+                next_id: 1,
+                watches: HashMap::new(),
+                auth: None,
+                token_not_invited: false,
+            }),
+        })
+    }
+
+    fn access_reply(state: &ReactiveState, args: &Value) -> Value {
+        if !state.invite_only {
+            return json!({ "inviteOnly": false, "allowed": true, "message": null });
+        }
+        let has_regno = args.get("regno").and_then(Value::as_str).is_some();
+        if has_regno && state.allowed {
+            json!({ "inviteOnly": true, "allowed": true, "message": null })
+        } else {
+            json!({ "inviteOnly": true, "allowed": false, "message": state.message })
+        }
+    }
+
+    fn set_offline(&self, offline: bool) {
+        self.state.lock().unwrap().offline = offline;
+    }
+
+    fn push_access(&self, invite_only: bool, allowed: bool, message: Option<&str>) {
+        let taken: Vec<(u64, String, Value, OnUpdate)> = {
+            let mut state = self.state.lock().unwrap();
+            state.invite_only = invite_only;
+            state.allowed = allowed;
+            state.message = message.map(str::to_owned);
+            state
+                .watches
+                .drain()
+                .map(|(id, (p, a, cb))| (id, p, a, cb))
+                .collect()
+        };
+        for (id, path, args, cb) in taken {
+            let reply = {
+                let state = self.state.lock().unwrap();
+                if path == "access:check" {
+                    Some(if state.offline {
+                        Err(CallError::Closed)
+                    } else {
+                        Ok(Self::access_reply(&state, &args))
+                    })
+                } else {
+                    None
+                }
+            };
+            if let Some(reply) = reply {
+                cb(reply);
+            }
+            self.state
+                .lock()
+                .unwrap()
+                .watches
+                .insert(id, (path, args, cb));
+        }
+    }
+
+    fn watch_count(&self) -> usize {
+        self.state.lock().unwrap().watches.len()
+    }
+
+    fn calls(&self) -> Vec<(String, Value)> {
+        self.state.lock().unwrap().calls.clone()
+    }
+}
+
+impl Backend for ReactiveBackend {
+    fn run<'a>(
+        &'a self,
+        _kind: Kind,
+        path: &'a str,
+        args: Value,
+    ) -> BoxFuture<'a, (Result<Value, CallError>, Served)> {
+        let mut state = self.state.lock().unwrap();
+        state.calls.push((path.to_owned(), args.clone()));
+        let reply = if state.offline {
+            Err(CallError::Closed)
+        } else if path == "access:check" {
+            Ok(Self::access_reply(&state, &args))
+        } else if path == "auth:token" {
+            if state.token_not_invited {
+                Err(CallError::Convex {
+                    message: "not_invited".into(),
+                    data: json!({ "code": "not_invited", "error": "Not on invite list." }),
+                })
+            } else {
+                Ok(json!({
+                    "jwt": "jwt-verified",
+                    "jwtExpiresAt": 9_999_999_999_000_i64,
+                    "refreshToken": "vrt_verified",
+                    "regno": "22BCE0001",
+                    "account": "acct1",
+                }))
+            }
+        } else {
+            Ok(json!({}))
+        };
+        Box::pin(async move { (reply, Served::Server) })
+    }
+
+    fn set_auth(&self, jwt: Option<String>) {
+        self.state.lock().unwrap().auth = jwt;
+    }
+
+    fn watch(&self, path: &str, args: Value, on_update: OnUpdate) -> u64 {
+        let mut state = self.state.lock().unwrap();
+        let id = state.next_id;
+        state.next_id += 1;
+        state.watches.insert(id, (path.to_owned(), args, on_update));
+        id
+    }
+
+    fn unwatch(&self, id: u64) {
+        self.state.lock().unwrap().watches.remove(&id);
+    }
+}
+
+fn sim_core(
+    fs: Arc<InMemoryFs>,
+    backend: Arc<ReactiveBackend>,
+) -> (Arc<Core>, Arc<Runtime>, Arc<ManualClock>) {
+    let clock = Arc::new(ManualClock::at(1_750_000_000_000));
+    let runtime = Arc::new(Runtime::simulated(clock.clone()));
+    let fs_dyn: Arc<dyn crate::store::fs::FileSystem> = fs;
+    let shared = Shared::for_sim(fs_dyn.clone(), runtime.clone());
+    shared.backend.lock().unwrap().set_backend_for_sim(backend);
+    let core = Core::open_with_fs_and_runtime(
+        PathBuf::from("/sim/data"),
+        PathBuf::from("/sim/cache"),
+        fs_dyn,
+        runtime.clone(),
+        shared,
+    )
+    .unwrap();
+    core.app_shown("f".into(), true);
+    (core, runtime, clock)
+}
+
+#[test]
+fn stored_access_json_roundtrips() {
+    let original = StoredAccess {
+        invite_exempt: true,
+        verified: Some(VerifiedAccess {
+            server: "https://vmate.aster0.dev".into(),
+            regno: "22BCE0001".into(),
+            proved: true,
+        }),
+    };
+    let text = serde_json::to_string(&original).unwrap();
+    assert!(text.contains("\"invite_exempt\":true"));
+    assert_eq!(
+        serde_json::from_str::<StoredAccess>(&text).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn existing_install_migrates_to_invite_exempt_and_survives_sign_out() {
+    let fs = Arc::new(InMemoryFs::new());
+    // Simulate a pre-existing install that already had account.json on disk.
+    fs.write_raw(
+        PathBuf::from("/sim/data/account.json"),
+        br#"{"username":"22BCE0001","password":"pw","registration_number":"22BCE0001"}"#,
+    );
+    let backend = ReactiveBackend::new(true, false, Some("Invite only"));
+    let (core, runtime, _) = sim_core(fs.clone(), backend.clone());
+
+    assert!(core.read_access().invite_exempt);
+
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    // Never even called access:check.
+    assert!(backend.calls().is_empty());
+
+    // Sign-out preserves invite_exempt!
+    forget(&core);
+    assert!(core.read_access().invite_exempt);
+}
+
+#[test]
+fn sideloaded_platform_flag_initializes_invite_exempt() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(true, false, Some("Invite only"));
+    let clock = Arc::new(ManualClock::at(1_750_000_000_000));
+    let runtime = Arc::new(Runtime::simulated(clock));
+    let fs_dyn: Arc<dyn crate::store::fs::FileSystem> = fs;
+    let mut shared = Shared::for_sim(fs_dyn.clone(), runtime.clone());
+    shared.invite_exempt = true;
+    shared
+        .backend
+        .lock()
+        .unwrap()
+        .set_backend_for_sim(backend.clone());
+    let core = Core::open_with_fs_and_runtime(
+        PathBuf::from("/sim/data"),
+        PathBuf::from("/sim/cache"),
+        fs_dyn,
+        runtime.clone(),
+        shared,
+    )
+    .unwrap();
+    assert!(core.read_access().invite_exempt);
+
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    assert!(backend.calls().is_empty());
+}
+
+#[test]
+fn invite_only_off_admits_without_sending_regno_and_caches_for_offline() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(false, true, None);
+    let (core, runtime, _) = sim_core(fs.clone(), backend.clone());
+    assert!(!core.read_access().invite_exempt);
+
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    // Only flag-only `{}` was sent (no regno leaked while invite_only is off).
+    let access_calls: Vec<_> = backend
+        .calls()
+        .into_iter()
+        .filter(|(p, _)| p == "access:check")
+        .collect();
+    assert_eq!(access_calls, vec![("access:check".into(), json!({}))]);
+    assert_eq!(
+        core.read_access().verified.as_ref().map(|v| v.proved),
+        Some(false)
+    );
+
+    // Reopening offline with cached access still admits immediately (never locks out).
+    let offline_backend = ReactiveBackend::new(true, false, None);
+    offline_backend.set_offline(true);
+    let (reopened, runtime2, _) = sim_core(fs, offline_backend);
+    futures_lite::future::block_on(reopened.clone().on_account(Some("22BCE0001".into())));
+    runtime2.step_all();
+    assert!(matches!(
+        reopened.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+}
+
+#[test]
+fn offline_first_login_fails_closed_and_recovers_reactively() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(true, false, None);
+    backend.set_offline(true);
+    let (core, runtime, _) = sim_core(fs, backend.clone());
+
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { offline: true, .. },
+            ..
+        }
+    ));
+    assert_eq!(backend.watch_count(), 1);
+
+    // Coming back online with invite_only=false recovers reactively without tapping retry.
+    backend.set_offline(false);
+    backend.push_access(false, true, None);
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+}
+
+#[test]
+fn not_invited_blocks_then_live_invite_and_live_revocation_react() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(true, false, Some("Closed beta"));
+    let (core, runtime, _) = sim_core(fs.clone(), backend.clone());
+
+    // Install a signed-in session for 22BCE0001 (just like Core::sign_in does after init).
+    let client = vtop_client::VtopClient::builder()
+        .with_credentials(
+            vtop_client::inputs::Username::parse("22BCE0001").unwrap(),
+            vtop_client::inputs::Password::parse("pw").unwrap(),
+        )
+        .unwrap();
+    let account = crate::Account {
+        username: "22BCE0001".into(),
+        password: vmate_domain::foundations::secret::SecretString::from("pw".to_owned()),
+        registration_number: Some("22BCE0001".into()),
+    };
+    core.install(crate::Session::for_test(client, account));
+
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: Some("Closed beta".into()),
+            },
+        }
+    );
+    assert_eq!(backend.watch_count(), 1);
+
+    // Pre-seed a proved ticket in AuthMachine so verify_invited_account exercises `auth:token`
+    // without needing a real VTOP TLS relay in this unit test.
+    core.shared.backend.lock().unwrap().set_proved_for_test(
+        &core.forwarding_server(),
+        "22BCE0001",
+        "00112233445566778899aabbccddeeff",
+        1_750_000_000_000,
+    );
+
+    // Admin adds the student to `invites` -> live push triggers verification -> admits!
+    backend.push_access(true, true, None);
+    runtime.step_all();
+
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    assert!(core.is_regno_shared("22BCE0001"));
+    assert_eq!(
+        core.read_access().verified.as_ref().map(|v| v.proved),
+        Some(true)
+    );
+
+    // Offline transient watch error NEVER locks them out.
+    backend.set_offline(true);
+    backend.push_access(true, false, None);
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    assert_eq!(
+        core.read_access().verified.as_ref().map(|v| v.proved),
+        Some(true)
+    );
+
+    // Online live revocation immediately locks them back to InviteGate and clears cache!
+    backend.set_offline(false);
+    backend.push_access(true, false, Some("Access removed"));
+    runtime.step_all();
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: Some("Access removed".into()),
+            },
+        }
+    );
+    assert!(core.read_access().verified.is_none());
+}
+
+#[test]
+fn demo_account_always_bypasses_invite_gate() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(true, false, Some("Invite only"));
+    let (core, runtime, _) = sim_core(fs, backend.clone());
+
+    futures_lite::future::block_on(core.clone().on_account(Some(demo::USERNAME.into())));
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    assert!(backend.calls().is_empty());
+}
+
+#[test]
+fn sign_out_during_slow_access_check_does_not_block_follow_account() {
+    struct HangingBackend;
+    impl Backend for HangingBackend {
+        fn run<'a>(
+            &'a self,
+            _kind: Kind,
+            _path: &'a str,
+            _args: Value,
+        ) -> BoxFuture<'a, (Result<Value, CallError>, Served)> {
+            Box::pin(futures::future::pending())
+        }
+        fn set_auth(&self, _jwt: Option<String>) {}
+        fn watch(&self, _path: &str, _args: Value, _on_update: OnUpdate) -> u64 {
+            1
+        }
+        fn unwatch(&self, _id: u64) {}
+    }
+
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_750_000_000_000));
+    let runtime = Arc::new(Runtime::simulated(clock));
+    let fs_dyn: Arc<dyn crate::store::fs::FileSystem> = fs;
+    let shared = Shared::for_sim(fs_dyn.clone(), runtime.clone());
+    shared
+        .backend
+        .lock()
+        .unwrap()
+        .set_backend_for_sim(Arc::new(HangingBackend));
+    let core = Core::open_with_fs_and_runtime(
+        PathBuf::from("/sim/data"),
+        PathBuf::from("/sim/cache"),
+        fs_dyn,
+        runtime.clone(),
+        shared,
+    )
+    .unwrap();
+    core.clone().follow_account("follow".into());
+    runtime.step_all();
+
+    // Sign in: `follow_account` moves to Checking and returns immediately even while `access:check` hangs.
+    let client = vtop_client::VtopClient::builder()
+        .with_credentials(
+            vtop_client::inputs::Username::parse("22BCE0001").unwrap(),
+            vtop_client::inputs::Password::parse("pw").unwrap(),
+        )
+        .unwrap();
+    let account = crate::Account {
+        username: "22BCE0001".into(),
+        password: vmate_domain::foundations::secret::SecretString::from("pw".to_owned()),
+        registration_number: Some("22BCE0001".into()),
+    };
+    let slot = core.install(crate::Session::for_test(client, account));
+    futures_lite::future::block_on(async {
+        let session = slot.read().await;
+        core.save(&slot, &session);
+    });
+    runtime.step_all();
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::Checking,
+        }
+    );
+
+    // Tapping Sign out transitions to SignedOut immediately without waiting 15s for timeout.
+    core.sign_out_here("f");
+    runtime.step_all();
+    assert_eq!(core.current_phase(), AppPhase::SignedOut);
+}

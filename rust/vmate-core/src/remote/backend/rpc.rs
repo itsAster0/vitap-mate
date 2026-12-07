@@ -110,7 +110,7 @@ fn with_flow(flow: &str, mut args: Value) -> Value {
 
 impl Core {
     /// The client, made on first use for the server; None before Kotlin set a network.
-    pub(super) fn backend(&self) -> Result<Arc<dyn Backend>, EdgeError> {
+    pub(crate) fn backend(&self) -> Result<Arc<dyn Backend>, EdgeError> {
         let mut state = self.shared.backend_state();
         if let Some(backend) = &state.backend {
             return Ok(backend.clone());

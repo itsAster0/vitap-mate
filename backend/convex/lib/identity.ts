@@ -8,6 +8,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { type AccountRecord, fromFields } from "./accountState";
+import { NOT_INVITED_MESSAGE, isAccessAllowed } from "./access";
 import { fail } from "./errors";
 
 export const DEMO_REGNO = "DEMO2026";
@@ -47,7 +48,7 @@ export function deviceFcmToken(device: Pick<Doc<"devices">, "fcmToken"> | null |
   return device?.fcmToken ? device.fcmToken : null;
 }
 
-export async function callerOf(ctx: QueryCtx, claims: Claims): Promise<Caller> {
+export async function callerOf(ctx: QueryCtx, claims: Claims, opts?: { allowUninvited?: boolean }): Promise<Caller> {
   const device = await deviceRow(ctx, claims.deviceId);
   if (!device) return removed();
   if (claims.demo) {
@@ -61,12 +62,13 @@ export async function callerOf(ctx: QueryCtx, claims: Claims): Promise<Caller> {
   const id = ctx.db.normalizeId("accounts", claims.acct);
   const account = id && (await ctx.db.get(id));
   if (!account || account.regno !== claims.regno || device.accountId !== account._id) return removed();
+  if (!opts?.allowUninvited && !(await isAccessAllowed(ctx, account.regno, device.linkedAt ?? device.createdAt))) fail("not_invited", NOT_INVITED_MESSAGE);
   return { deviceId: claims.deviceId, device, regno: account.regno, demo: false, account };
 }
 
 /** The caller of a query or mutation. */
-export async function caller(ctx: QueryCtx): Promise<Caller> {
-  return callerOf(ctx, claimsOf(await ctx.auth.getUserIdentity()));
+export async function caller(ctx: QueryCtx, opts?: { allowUninvited?: boolean }): Promise<Caller> {
+  return callerOf(ctx, claimsOf(await ctx.auth.getUserIdentity()), opts);
 }
 
 /** As `caller`, refusing the demo account: it changes no server state. */

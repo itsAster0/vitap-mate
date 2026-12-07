@@ -29,6 +29,8 @@ pub enum ServerCode {
     ProofPending,
     /// The phone's clock is too far from the server's; signed RPCs adjust offset and retry once.
     StaleTime,
+    /// Invite-only is active on the server and this student isn't on the invite list.
+    NotInvited,
     /// The phone's: a failure with no code (or a server that crashed).
     ServerError,
     /// The phone's: proving who the student is failed.
@@ -39,7 +41,7 @@ pub enum ServerCode {
 
 impl ServerCode {
     /// Every code but [`Self::Unknown`], for the contract test.
-    pub const KNOWN: [Self; 19] = [
+    pub const KNOWN: [Self; 20] = [
         Self::Unauthenticated,
         Self::DeviceRemoved,
         Self::RefreshReused,
@@ -57,6 +59,7 @@ impl ServerCode {
         Self::VtopUnreachable,
         Self::ProofPending,
         Self::StaleTime,
+        Self::NotInvited,
         Self::ServerError,
         Self::IdentityFailed,
     ];
@@ -80,6 +83,7 @@ impl ServerCode {
             "vtop_unreachable" => Self::VtopUnreachable,
             "proof_pending" => Self::ProofPending,
             "stale_time" => Self::StaleTime,
+            "not_invited" => Self::NotInvited,
             "server_error" => Self::ServerError,
             "identity_failed" => Self::IdentityFailed,
             other => Self::Unknown(other.to_string()),
@@ -105,6 +109,7 @@ impl ServerCode {
             Self::VtopUnreachable => "vtop_unreachable",
             Self::ProofPending => "proof_pending",
             Self::StaleTime => "stale_time",
+            Self::NotInvited => "not_invited",
             Self::ServerError => "server_error",
             Self::IdentityFailed => "identity_failed",
             Self::Unknown(code) => code,

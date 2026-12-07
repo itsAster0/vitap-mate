@@ -19,7 +19,7 @@ use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
 
-const FILE: &str = "device.json";
+pub(crate) const FILE: &str = "device.json";
 
 /// In-memory device keys and tokens; secrets zeroize on drop and redact in `Debug`.
 #[derive(Clone, PartialEq, Eq)]
@@ -122,6 +122,10 @@ impl From<EdgeError> for CoreError {
     fn from(error: EdgeError) -> Self {
         match error {
             EdgeError::Offline => Self::Offline,
+            EdgeError::Status {
+                code: ServerCode::NotInvited,
+                message,
+            } => Self::NotInvited { reason: message },
             EdgeError::Status { message, .. } => Self::Other { reason: message },
         }
     }

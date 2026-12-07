@@ -115,6 +115,17 @@ impl State {
     pub(crate) fn set_backend_for_sim(&mut self, backend: Arc<dyn Backend>) {
         self.backend = Some(backend);
     }
+
+    pub(crate) fn set_proved_for_test(
+        &mut self,
+        server: &str,
+        regno: &str,
+        ticket: &str,
+        now_ms: i64,
+    ) {
+        self.auth
+            .on_proved(server, regno, ticket.to_owned(), now_ms);
+    }
 }
 
 impl Shared {
@@ -267,6 +278,16 @@ impl Core {
 }
 
 impl Core {
+    /// Whether this core is wired to a Convex backend (always true on Android; false in isolated
+    /// host tests that didn't set up a fake edge).
+    pub(crate) fn has_convex_backend(&self) -> bool {
+        #[cfg(test)]
+        if crate::test_edge::backend_for(&self.forwarding_server()).is_some() {
+            return true;
+        }
+        self.shared.convex.is_some() || self.shared.backend_state().backend.is_some()
+    }
+
     /// Pauses all live watches when the app leaves the screen and resumes them when it comes back.
     pub(crate) fn on_live_app_shown(&self, on_screen: bool) {
         let watches: Vec<Arc<LiveWatch>> = {
@@ -281,6 +302,7 @@ impl Core {
                 watch.pause();
             }
         }
+        self.on_access_app_shown(on_screen);
     }
 
     /// Stops every live watch before the server signs this install out, so the server doesn't

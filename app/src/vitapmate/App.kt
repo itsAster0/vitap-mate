@@ -26,6 +26,7 @@ import vitapmate.features.docs.MessTimingsSheet
 import vitapmate.features.docs.messTimingsSummary
 import vitapmate.features.login.ChooseSemester
 import vitapmate.features.login.FetchOtpOverlay
+import vitapmate.features.login.InviteGateScreen
 import vitapmate.features.login.LoginScreen
 import vitapmate.features.login.OtpAutofillSheet
 import vitapmate.features.settings.AppIcon
@@ -138,6 +139,7 @@ fun App() {
                         FlowScreen(it.flow)
                     }
                 }
+                is AppPhase.InviteGate -> InviteGateScreen(s.status)
                 is AppPhase.PickingSemester -> ChooseSemester()
                 is AppPhase.Onboarding -> Onboarding {
                     AppScope.launch { attempt { coreFlow("onboarding.done") { core, f -> core.onboardingDone(f) } } }
@@ -156,6 +158,7 @@ private val AppPhase.user: String?
     get() = when (this) {
         AppPhase.Booting, is AppPhase.BootFailed, AppPhase.SignedOut -> null
         is AppPhase.LoadingAccount -> user
+        is AppPhase.InviteGate -> user
         is AppPhase.PickingSemester -> user
         is AppPhase.Onboarding -> user
         is AppPhase.Ready -> user

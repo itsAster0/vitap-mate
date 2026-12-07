@@ -1,6 +1,27 @@
 //! Pure app session phase state machine: where the app is between launch and the shell,
 //! moved only by [`next`].
 
+/// Why the app is paused on the invite-only access gate before entering the shell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum InviteStatus {
+    /// Checking the Convex feature flag / invite list.
+    Checking,
+    /// Invite-only is active and this student isn't on the list yet (watching Convex live).
+    NotInvited {
+        regno: String,
+        message: Option<String>,
+    },
+    /// Student is allowed; running Burn-After-Proving account verification with the server.
+    Verifying { regno: String },
+    /// Could not reach Convex or complete account verification (retryable).
+    Failed {
+        regno: Option<String>,
+        message: String,
+        offline: bool,
+    },
+}
+
 /// Where the app is between start and the shell: one phase at a time, moved only by [`next`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -15,6 +36,11 @@ pub enum AppPhase {
     /// Signed in: the saved semester pick is being read (after the last student's things went).
     LoadingAccount {
         user: String,
+    },
+    /// Signed in, paused on the invite-only check or Burn-After-Proving account verification.
+    InviteGate {
+        user: String,
+        status: InviteStatus,
     },
     /// No semester picked; `first_time`: the setup page (`Onboarding`) follows the pick.
     PickingSemester {
@@ -52,6 +78,10 @@ pub enum SessionEvent {
     Account {
         user: Option<String>,
     },
+    /// Invite-only gate update (including live revocation while using the app).
+    AccessGate {
+        status: InviteStatus,
+    },
     /// The saved pick was read: `picked` a semester.
     AccountRead {
         picked: bool,
@@ -71,6 +101,7 @@ impl AppPhase {
         match self {
             Self::Booting | Self::BootFailed { .. } | Self::SignedOut => None,
             Self::LoadingAccount { user }
+            | Self::InviteGate { user, .. }
             | Self::PickingSemester { user, .. }
             | Self::Onboarding { user }
             | Self::Ready { user } => Some(user.as_str()),
@@ -108,8 +139,16 @@ pub fn next(phase: AppPhase, event: SessionEvent) -> AppPhase {
                 }
             },
         },
+        SessionEvent::AccessGate { status } => match phase {
+            AppPhase::LoadingAccount { user }
+            | AppPhase::InviteGate { user, .. }
+            | AppPhase::PickingSemester { user, .. }
+            | AppPhase::Onboarding { user }
+            | AppPhase::Ready { user } => AppPhase::InviteGate { user, status },
+            other => other,
+        },
         SessionEvent::AccountRead { picked, setup } => match phase {
-            AppPhase::LoadingAccount { user } => {
+            AppPhase::LoadingAccount { user } | AppPhase::InviteGate { user, .. } => {
                 if !picked {
                     AppPhase::PickingSemester {
                         user,
@@ -393,6 +432,10 @@ mod tests {
             AppPhase::LoadingAccount {
                 user: "22BCE1".into(),
             },
+            AppPhase::InviteGate {
+                user: "22BCE1".into(),
+                status: InviteStatus::Checking,
+            },
             AppPhase::PickingSemester {
                 user: "22BCE1".into(),
                 first_time: false,
@@ -408,5 +451,77 @@ mod tests {
             assert_eq!(phase.user(), Some("22BCE1"));
             assert!(phase.signed_in());
         }
+    }
+
+    #[test]
+    fn invite_gate_blocks_clears_revokes_and_signs_out() {
+        let checking = run([
+            out(),
+            account("22BCE1"),
+            SessionEvent::AccessGate {
+                status: InviteStatus::Checking,
+            },
+        ]);
+        assert_eq!(
+            AppPhase::InviteGate {
+                user: "22BCE1".into(),
+                status: InviteStatus::Checking,
+            },
+            checking
+        );
+        // Same user status event does not clobber InviteGate.
+        assert_eq!(checking, next(checking.clone(), account("22bce1")));
+
+        let not_invited = next(
+            checking,
+            SessionEvent::AccessGate {
+                status: InviteStatus::NotInvited {
+                    regno: "22BCE1".into(),
+                    message: Some("Closed beta".into()),
+                },
+            },
+        );
+        let ready = next(
+            not_invited.clone(),
+            SessionEvent::AccountRead {
+                picked: true,
+                setup: Setup::Done,
+            },
+        );
+        assert_eq!(
+            AppPhase::Ready {
+                user: "22BCE1".into()
+            },
+            ready
+        );
+
+        // Live revocation while Ready moves straight back to InviteGate.
+        let revoked = next(
+            ready,
+            SessionEvent::AccessGate {
+                status: InviteStatus::NotInvited {
+                    regno: "22BCE1".into(),
+                    message: None,
+                },
+            },
+        );
+        assert!(matches!(
+            revoked,
+            AppPhase::InviteGate {
+                status: InviteStatus::NotInvited { .. },
+                ..
+            }
+        ));
+        assert_eq!(AppPhase::SignedOut, next(revoked, out()));
+        // SignedOut ignores AccessGate.
+        assert_eq!(
+            AppPhase::SignedOut,
+            next(
+                AppPhase::SignedOut,
+                SessionEvent::AccessGate {
+                    status: InviteStatus::Checking,
+                }
+            )
+        );
     }
 }

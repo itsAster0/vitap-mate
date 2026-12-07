@@ -2,6 +2,7 @@
 //! sent to it, the routes to VTOP (Direct, Proxy), cookie consent, the account proof, Connected
 //! apps and their session requests, mail forwarding and the Server page.
 
+pub(crate) mod access;
 pub(crate) mod account_proof;
 pub(crate) mod backend;
 pub(crate) mod consent;

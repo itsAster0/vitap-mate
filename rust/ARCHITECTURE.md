@@ -120,7 +120,7 @@ App logic is split into three layered crates:
 | `otp/` | cohesive OTP subsystem: `mod.rs` (shell prompt), `entry.rs` (OTP entry state), `autofill.rs` (Rust auto-fill solver) |
 | `sync/` | cohesive scheduling & sync subsystem behind `PageFetcher`: `mod.rs`, delta-aware `watch.rs` (`PageWatch`, `ROWS`, pushing `PageSnapshot { status, content: Option<PageContent> }`), `flight.rs` (fetch queue), `sweep.rs` (open-app sweep), `freshness.rs`, `activity.rs`, `health.rs`, `tries.rs` |
 | `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) plus `changes.rs`, `gmail.rs`, `biometric_job.rs`, `wrapped.rs` |
-| `remote/` | `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs` over `convex-client`), `edge.rs`, `route.rs`, `plugins.rs` (`IdentityProver` / `BurnProver` under feature `proof`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `server.rs` |
+| `remote/` | `access.rs` (invite-only gate, `access.json` cache/exemption, live `access:check` watch & mandatory Burn-After-Proving), `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs` over `convex-client`), `edge.rs`, `route.rs`, `plugins.rs` (`IdentityProver` / `BurnProver` under feature `proof`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `server.rs` |
 | `store.rs` (+ `store/`) | `fs.rs` (`FileSystem` port: `RealFs` in production, `InMemoryFs` with power-loss crash and `ENOSPC` fault injection in tests), sole crash-safe atomic write (`write_atomic`), JSON file I/O, `account.rs`, `decoded.rs` (1 MiB LRU decoded copies, cleared on `Core::trim_memory`) and `cookies.rs` (shared cookie store) |
 | top level | `transport.rs`, `device.rs`, `dev.rs`, `demo.rs`, `docs.rs`, `gmail.rs`, `guides.rs`, `mess_menu.rs`, `now.rs`, `settings.rs`, `semester_choice.rs`, `assistant.rs`, `inspector.rs`, `events.rs`, `obs.rs` (OS-neutral `tracing` + `LogSink`), `vtop_recent.rs`, `web.rs`, `macros.rs` (`signed_in!`) |
 
@@ -519,6 +519,7 @@ proportionally to 10 MB by `Core::enforce_store_cap`.
 | `filesDir` | `proxy.json` | `vmate-core/src/remote/route.rs` | Cached `proxy:info` Worker URL + fetched timestamp (6 h TTL) | No |
 | `filesDir` | `consent.json` | `vmate-core/src/remote/consent.rs` | `StoredConsent` JSON (remembered `CookieKind` ticks) | Yes (`STUDENT_FILES`) |
 | `filesDir` | `regno_sharing.json` | `vmate-core/src/remote/regno.rs` | Per-regno `shared`/`declined` map JSON | Emptied (empty file kept) |
+| `filesDir` | `access.json` | `vmate-core/src/remote/access.rs` | `StoredAccess` JSON (`invite_exempt` install flag + cached `verified` student access) | `verified` cleared (`invite_exempt` kept) |
 | `filesDir` | `forwarding.json` | `vmate-core/src/remote/forwarding.rs` | `StoredMailbox` JSON (server, mailbox id, address) | Yes (`STUDENT_FILES`; queued to leave) |
 | `filesDir` | `forwarding_progress.json` | `vmate-core/src/remote/forwarding.rs` | Forwarding setup sheet progress JSON | Yes (`STUDENT_FILES`) |
 | `filesDir` | `forwarding_leave.json` | `vmate-core/src/remote/forwarding.rs` | Queued mailbox addresses pending server leave JSON | No (cleared once server leaves) |

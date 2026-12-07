@@ -39,7 +39,7 @@ impl From<EdgeError> for LiveError {
                 ..
             } => Self::Transient,
             EdgeError::Status {
-                code: ServerCode::DeviceRemoved,
+                code: ServerCode::DeviceRemoved | ServerCode::NotInvited,
                 message,
             } => Self::NoIdentity { message },
             error => Self::Stopped {
@@ -424,7 +424,12 @@ impl Renewal {
                 self.phase = RenewPhase::Scheduled;
                 (false, Vec::new())
             }
-            Err(CoreError::NotSignedIn | CoreError::ConsentDenied | CoreError::RegnoNotShared) => {
+            Err(
+                CoreError::NotSignedIn
+                | CoreError::ConsentDenied
+                | CoreError::RegnoNotShared
+                | CoreError::NotInvited { .. },
+            ) => {
                 self.renew_now = false;
                 self.retry_after_ms = None;
                 self.phase = RenewPhase::Idle;
@@ -517,7 +522,8 @@ pub(super) fn run_renewal_coordinator(core: Weak<Core>, shared: &Arc<Shared>, ru
                         Err(
                             CoreError::NotSignedIn
                             | CoreError::ConsentDenied
-                            | CoreError::RegnoNotShared,
+                            | CoreError::RegnoNotShared
+                            | CoreError::NotInvited { .. },
                         ) => {
                             info!("live watches: no identity, stops following");
                         }

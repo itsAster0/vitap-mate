@@ -476,12 +476,18 @@ fn status_from(
     let Some(username) = student else {
         return AccountStatus::SignedOut;
     };
+    // Temporary demo preview (from InviteGate) installs DEMO2026 in memory without overwriting
+    // the real student's saved `account.json` on disk.
+    if username == demo::USERNAME {
+        return AccountStatus::SignedIn {
+            username,
+            standing: Standing::Demo,
+        };
+    }
     let Some(stored) = stored else {
         return heard.cloned().unwrap_or(AccountStatus::SignedOut);
     };
-    let standing = if username == demo::USERNAME {
-        Standing::Demo
-    } else if stored.rejected {
+    let standing = if stored.rejected {
         Standing::PasswordRejected {
             by: RejectedBy::Phone,
         }

@@ -13,10 +13,10 @@ use crate::device::Device;
 use crate::inspector::history;
 use crate::obs;
 use crate::pages::changes;
-use crate::remote::{consent, regno};
+use crate::remote::{access, consent, regno};
 use crate::store::account::AccountFile;
 use crate::store::fs::{FileSystem, RealFs};
-use crate::{Core, PAGES, SELECTED, SEMESTERS};
+use crate::{Core, PAGES, SELECTED, SEMESTERS, demo};
 
 pub(crate) mod account;
 pub(crate) mod cookies;
@@ -40,6 +40,8 @@ pub(crate) struct Locks {
     pub(crate) demo: Mutex<()>,
     /// `regno_sharing.json`.
     pub(crate) regno: Mutex<()>,
+    /// `access.json`.
+    pub(crate) access: Mutex<()>,
 }
 
 impl Core {
@@ -62,6 +64,7 @@ impl Core {
         if files.contains(&consent::FILE) {
             consent::forget(&self.shared);
             regno::forget(self);
+            access::forget(self);
         }
         for file in files {
             self.remove_file(file);
@@ -80,6 +83,9 @@ impl Core {
 
     /// Removes `file` and its decoded copy, leaving everything else.
     pub(crate) fn remove_file(&self, file: &str) {
+        if is_demo_preview_file(Path::new(file)) && self.demo_preview_remove(file) {
+            return;
+        }
         let path = self.at(file);
         match self.shared.fs.remove_file(&path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -110,6 +116,11 @@ impl Core {
     }
 
     pub(crate) fn read<T: DeserializeOwned>(&self, file: &str) -> Option<T> {
+        if is_demo_preview_file(Path::new(file))
+            && let Some(ram) = self.demo_preview_read(file)
+        {
+            return ram.and_then(|bytes| decode(file, &bytes));
+        }
         decode(file, &self.shared.fs.read_bytes(&self.at(file)).ok()?)
     }
 
@@ -128,6 +139,11 @@ impl Core {
         &self,
         file: &str,
     ) -> Option<Arc<T>> {
+        if is_demo_preview_file(Path::new(file))
+            && let Some(ram) = self.demo_preview_read(file)
+        {
+            return ram.and_then(|bytes| decode(file, &bytes)).map(Arc::new);
+        }
         if file.starts_with(&format!("{PAGES}/")) || file == SEMESTERS || file == SELECTED {
             self.shared
                 .decoded
@@ -173,6 +189,9 @@ impl Core {
 
     /// Writes raw `bytes` atomically and invalidates any cached decoded entry for `file`.
     pub(crate) fn write_bytes(&self, file: &str, bytes: &[u8]) -> io::Result<()> {
+        if is_demo_preview_file(Path::new(file)) && self.demo_preview_write(file, bytes) {
+            return Ok(());
+        }
         let path = self.at(file);
         let result = self.shared.fs.write_atomic(&path, bytes);
         self.shared.decoded.forget(&path);
@@ -191,6 +210,15 @@ impl Core {
             self.shared.fs.sweep_orphans(&self.cache);
         }
     }
+}
+
+fn is_demo_preview_file(file: &Path) -> bool {
+    file == Path::new(demo::FILE)
+        || file == Path::new(SEMESTERS)
+        || file == Path::new(SELECTED)
+        || file == Path::new(PAGES)
+        || file == Path::new(changes::FILE)
+        || file.starts_with(PAGES)
 }
 
 /// Writes `bytes` to `path` through a temporary file beside it, synced before it replaces

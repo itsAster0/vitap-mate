@@ -65,6 +65,10 @@ impl Core {
         catch_async_unit(self.0.sign_out(flow, everywhere)).await;
     }
 
+    pub async fn enter_demo_preview(&self, flow: String) -> Result<(), CoreError> {
+        catch_async_result(self.0.enter_demo_preview(flow)).await
+    }
+
     pub fn password_rejected_on_server(&self, flow: String) {
         self.0.password_rejected_on_server(flow);
     }

@@ -113,9 +113,11 @@ object AppCore {
                 val engine = s.httpEngine && !s.inspectTraffic && Build.VERSION.SDK_INT >= 34
                 Log.info("core", "http transport", fields = mapOf("stack" to if (engine) "httpengine" else "urlconnection"))
                 val net = AndroidNetPort(app, useHttpEngine = engine, inspectTraffic = s.inspectTraffic)
+                val sideloaded = isSideloaded(app)
                 val config = PlatformConfig(
                     dev = DevConfig(s.tunable(TunableKey.SESSION_REUSE).toUInt(), s.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
                     deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
+                    inviteExempt = sideloaded,
                 )
                 runBlocking {
                     flow("core_init") { id ->
@@ -198,3 +200,16 @@ object AppCore {
         }
     }
 }
+
+private const val PLAY_STORE_INSTALLER = "com.android.vending"
+
+/** True when the APK was not installed from Google Play (sideloaded); fails closed on errors. */
+private fun isSideloaded(context: Context): Boolean = runCatching {
+    val installer = if (Build.VERSION.SDK_INT >= 30) {
+        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+    } else {
+        @Suppress("DEPRECATION")
+        context.packageManager.getInstallerPackageName(context.packageName)
+    }
+    installer != PLAY_STORE_INSTALLER
+}.getOrDefault(false)

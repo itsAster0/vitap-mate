@@ -306,4 +306,21 @@ export default defineSchema({
   })
     .index("by_account", ["accountId"])
     .index("by_expiresAt", ["expiresAt"]),
+
+  /** Runtime feature flags (managed in the Convex dashboard or via internal mutations). */
+  featureFlags: defineTable({
+    key: v.string(),
+    enabled: v.boolean(),
+    message: v.optional(v.string()),
+    /** Unix seconds when `enabled` transitioned to true; devices linked earlier keep working. */
+    enabledAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
+
+  /** Students allowed in while the `invite_only` feature flag is enabled (upper-cased regnos). */
+  invites: defineTable({
+    regno: v.string(),
+    note: v.optional(v.string()),
+    createdAt: v.number(),
+  }).index("by_regno", ["regno"]),
 });

@@ -181,6 +181,19 @@ impl Core {
         resolve(&self.stored(), regno)
     }
 
+    pub(crate) fn is_regno_shared(&self, regno: &str) -> bool {
+        self.sharing_of(regno) == RegnoSharing::Shared
+    }
+
+    /// Marks `regno` as shared without prompting (used when invite-only verification explicitly
+    /// verifies the student's registration number with Vitap Mate).
+    pub(crate) fn mark_regno_shared(&self, flow: &str, regno: &str) {
+        let from = self.sharing_of(regno);
+        if from != RegnoSharing::Shared {
+            self.apply_regno_answer(flow, regno, from, RegnoAnswer::Share);
+        }
+    }
+
     fn run_regno_effects(&self, regno: &str, effects: Vec<Effect>) {
         for effect in effects {
             match effect {

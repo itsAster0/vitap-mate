@@ -19,7 +19,7 @@ use vmate_domain::policy::problem::CoreError;
 pub(super) const RENEW_AHEAD_MS: i64 = 60_000;
 /// How long a proof someone started may take, the ticket to the verdict: the verifier may queue
 /// it for a minute before it starts (keeping the socket alive, sending nothing).
-const PROOF_BUDGET: Duration = Duration::from_secs(150);
+pub(crate) const PROOF_BUDGET: Duration = Duration::from_secs(150);
 
 /// A refresh token set aside to sign out with ([`KeptSignOut`]). The name is from when only a
 /// switch to another student kept one.
@@ -229,7 +229,7 @@ impl Core {
     /// [`Self::identity`], proving within `prove` when it must (None: never); returns
     /// `(stamp, got_new_jwt)`. With `background_only`, returns `Ok((stamp, false))` without
     /// network traffic whenever a usable identity or grant already exists.
-    pub(super) async fn identity_within(
+    pub(crate) async fn identity_within(
         &self,
         flow: &str,
         action: &str,
@@ -445,6 +445,7 @@ impl Core {
             old.close();
         }
         self.run_effects(effects);
+        self.on_access_server_changed();
     }
 
     /// Another student signed in over the last one: the last one's refresh token is kept aside

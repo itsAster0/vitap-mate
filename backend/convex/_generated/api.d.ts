@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as access from "../access.js";
 import type * as account from "../account.js";
 import type * as app from "../app.js";
 import type * as auth from "../auth.js";
@@ -18,6 +19,7 @@ import type * as guides from "../guides.js";
 import type * as http from "../http.js";
 import type * as identity from "../identity.js";
 import type * as keys from "../keys.js";
+import type * as lib_access from "../lib/access.js";
 import type * as lib_accountState from "../lib/accountState.js";
 import type * as lib_accounts from "../lib/accounts.js";
 import type * as lib_base64 from "../lib/base64.js";
@@ -59,6 +61,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  access: typeof access;
   account: typeof account;
   app: typeof app;
   auth: typeof auth;
@@ -69,6 +72,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   identity: typeof identity;
   keys: typeof keys;
+  "lib/access": typeof lib_access;
   "lib/accountState": typeof lib_accountState;
   "lib/accounts": typeof lib_accounts;
   "lib/base64": typeof lib_base64;

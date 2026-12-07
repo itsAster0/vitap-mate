@@ -78,7 +78,12 @@ const SIGNED: [&str; 5] = [
     "vtop:loginResend",
 ];
 /// Functions anyone may call.
-const PUBLIC: [&str; 3] = ["guides:demo", "guides:updates", "guides:forwarding"];
+const PUBLIC: [&str; 4] = [
+    "access:check",
+    "guides:demo",
+    "guides:updates",
+    "guides:forwarding",
+];
 
 type EdgeEntry = (u64, String, Weak<Mutex<Edge>>);
 
@@ -285,6 +290,7 @@ fn answer(edge: &mut Edge, path: &str, body: &Value) -> Result<Value, CallError>
         ))
     };
     match path {
+        "access:check" => Ok(json!({ "inviteOnly": false, "allowed": true, "message": null })),
         "auth:proveStart" => Ok(json!({ "ticket": CHALLENGE, "expiresAt": 0 })),
         "auth:token" => {
             if let Some(seal) = body["device"]["sealKey"].as_str() {

@@ -17,7 +17,8 @@
     "session_invalid",
     "vtop_unreachable",
     "proof_pending",
-    "stale_time"
+    "stale_time",
+    "not_invited"
   ],
   "engine": [],
   "phone": ["server_error", "identity_failed"]

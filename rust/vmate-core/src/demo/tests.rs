@@ -169,3 +169,94 @@ async fn edge_demo_signs_in_and_every_page_reads() {
     assert!(!semesters.items.is_empty());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn demo_preview_stays_in_ram_and_preserves_saved_account() {
+    let fs = Arc::new(crate::store::fs::InMemoryFs::new());
+    let clock = Arc::new(crate::runtime::ManualClock::at(1_750_000_000_000));
+    let runtime = Arc::new(crate::runtime::Runtime::simulated(clock));
+    let fs_dyn: Arc<dyn crate::store::fs::FileSystem> = fs;
+    let shared = crate::Shared::for_sim(fs_dyn.clone(), runtime.clone());
+    let data = std::path::PathBuf::from("/sim/data");
+    let cache = std::path::PathBuf::from("/sim/cache");
+    let core = Core::open_with_fs_and_runtime(
+        data.clone(),
+        cache.clone(),
+        fs_dyn.clone(),
+        runtime.clone(),
+        shared,
+    )
+    .unwrap();
+
+    // Save a real student account on disk.
+    let real = Account {
+        username: "22BCE0001".into(),
+        password: vmate_domain::foundations::secret::SecretString::from("secret-pw".to_owned()),
+        registration_number: Some("22BCE0001".into()),
+    };
+    let session = crate::Session::new(real, &core.shared).unwrap();
+    let slot = core.install(session);
+    futures_lite::future::block_on(async {
+        let guard = slot.read().await;
+        core.save(&slot, &guard);
+    });
+    let account_path = data.join(crate::ACCOUNT);
+    let account_before = fs_dyn.read_bytes(&account_path).unwrap();
+
+    // Enter temporary demo preview with `follow_account` active: zero writes to disk,
+    // serves demo pages from RAM, and lands straight in Ready (never races onto PickingSemester).
+    core.clone().follow_account("follow".into());
+    runtime.step_all();
+    futures_lite::future::block_on(core.open_demo_preview("f", EDGE_DEMO.as_bytes().to_vec()))
+        .unwrap();
+    runtime.step_all();
+    assert!(core.is_demo_preview());
+    assert_eq!(
+        core.current_phase(),
+        vmate_domain::foundations::session_phase::AppPhase::Ready {
+            user: USERNAME.into(),
+        }
+    );
+    assert_eq!(core.signed_in_user("f".into()).as_deref(), Some(USERNAME));
+    assert_eq!(
+        core.saved_account("f".into())
+            .as_ref()
+            .map(|a| a.username.as_str()),
+        Some(USERNAME)
+    );
+    assert_eq!(core.saved_password("f".into()), None);
+    assert_eq!(
+        core.account_status(),
+        vmate_domain::account::AccountStatus::SignedIn {
+            username: USERNAME.into(),
+            standing: vmate_domain::account::Standing::Demo,
+        }
+    );
+    // Semesters were pre-loaded & selected purely in RAM.
+    assert!(core.cached_semesters("f".into()).is_some());
+    assert!(!fs_dyn.exists(&data.join(FILE)));
+    assert!(!fs_dyn.exists(&data.join(crate::SEMESTERS)));
+    assert!(!fs_dyn.exists(&data.join(crate::SELECTED)));
+    assert_eq!(fs_dyn.read_bytes(&account_path).unwrap(), account_before);
+
+    // Signing out of preview restores the real saved account without touching disk credentials.
+    futures_lite::future::block_on(core.sign_out("f".into(), false));
+    runtime.step_all();
+    assert!(!core.is_demo_preview());
+    assert_eq!(
+        core.signed_in_user("f".into()).as_deref(),
+        Some("22BCE0001")
+    );
+    assert_eq!(fs_dyn.read_bytes(&account_path).unwrap(), account_before);
+
+    // Reopening a fresh Core after preview also restores the real student cleanly.
+    drop(core);
+    let clock2 = Arc::new(crate::runtime::ManualClock::at(1_750_000_000_000));
+    let runtime2 = Arc::new(crate::runtime::Runtime::simulated(clock2));
+    let shared2 = crate::Shared::for_sim(fs_dyn.clone(), runtime2.clone());
+    let reopened = Core::open_with_fs_and_runtime(data, cache, fs_dyn, runtime2, shared2).unwrap();
+    assert_eq!(
+        reopened.signed_in_user("f".into()).as_deref(),
+        Some("22BCE0001")
+    );
+}

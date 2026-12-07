@@ -92,6 +92,14 @@ impl Drop for Phase {
 }
 
 impl Core {
+    pub(crate) fn current_phase(&self) -> AppPhase {
+        self.phase
+            .now
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     /// The phase after `event`, put in the shell under the lock so changes keep their order.
     pub(crate) fn step_phase(&self, event: SessionEvent) -> AppPhase {
         let (before, now) = {
@@ -151,8 +159,26 @@ impl Core {
         let phase = self.step_phase(SessionEvent::Account {
             user: student.clone(),
         });
-        let Some(student) = student else { return };
+        let Some(student) = student else {
+            self.stop_access_watch();
+            return;
+        };
+        // Temporary demo preview (from InviteGate): do not wipe or overwrite the saved student's
+        // settings/avatar/forwarding, and skip Onboarding so `settings.json` stays untouched.
+        if self.is_demo_preview() {
+            self.stop_access_watch();
+            if matches!(phase, AppPhase::LoadingAccount { .. }) {
+                let semesters = self.semester_read_cache(mint_flow_id("semesters.check"));
+                let picked = matches!(&semesters, SemesterState::Ready { semesters, .. } if semesters.selected.is_some());
+                self.step_phase(SessionEvent::AccountRead {
+                    picked,
+                    setup: Setup::Done,
+                });
+            }
+            return;
+        }
         if self.is_another_student(&student) {
+            self.stop_access_watch();
             let flow = mint_flow_id("account.switch");
             #[expect(
                 clippy::let_underscore_must_use,
@@ -178,11 +204,18 @@ impl Core {
                 .detach();
         }
         self.settings.set(SettingChange::Student {
-            value: Some(student),
+            value: Some(student.clone()),
         });
         if !matches!(phase, AppPhase::LoadingAccount { .. }) {
             return;
         }
+        self.run_access_gate(student).await;
+    }
+
+    /// Finishes admitting a signed-in student past `LoadingAccount` / `InviteGate`: starts
+    /// forwarding keep, optional background proof, and reads the saved semester pick to move
+    /// `AppPhase` to `PickingSemester` / `Onboarding` / `Ready`.
+    pub(crate) fn admit_account(self: &Arc<Self>, run_background_proof: bool) {
         // While the session is likely live; the address may have moved, so the app reads it again.
         let core = self.clone();
         let keep = mint_flow_id("forwarding.keep");
@@ -195,7 +228,7 @@ impl Core {
                 core.platform_cleanup(PlatformCleanup::MailSourcesChanged);
             })
             .detach();
-        if let Some(system) = self.shared.system.clone() {
+        if run_background_proof && let Some(system) = self.shared.system.clone() {
             let core = self.clone();
             let prove = mint_flow_id("account.prove_background");
             self.schedule

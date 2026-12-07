@@ -101,6 +101,10 @@ impl Core {
         catch_async_result(self.0.clone().prove_in_background(flow, network)).await
     }
 
+    pub async fn retry_access_check(&self, flow: String) {
+        catch_async_unit(self.0.clone().retry_access_check(flow)).await;
+    }
+
     // --- Consent & Routes ---
 
     pub fn consent_answer(&self, flow: String, id: u64, answer: ConsentAnswer) {

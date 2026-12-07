@@ -263,7 +263,7 @@ impl Core {
             .unwrap_or_else(PoisonError::into_inner);
         let path = self.at(FILE);
         // `changes.json` lives in `cache_dir`, which Android may clear externally at any time.
-        if self.shared.fs.stat(&path).is_err() {
+        if !self.is_demo_preview() && self.shared.fs.stat(&path).is_err() {
             *kept = None;
         }
         kept.get_or_insert_with(|| self.read::<ChangeStore>(FILE).unwrap_or_default())
@@ -279,8 +279,7 @@ impl Core {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             let path = self.at(FILE);
-            let on_disk = self.shared.fs.stat(&path).is_ok();
-            if !on_disk {
+            if !self.is_demo_preview() && self.shared.fs.stat(&path).is_err() {
                 *kept = None;
             }
             let current =
@@ -290,7 +289,9 @@ impl Core {
             if next == *current {
                 return;
             }
-            if let Some(parent) = path.parent() {
+            if !self.is_demo_preview()
+                && let Some(parent) = path.parent()
+            {
                 #[expect(
                     clippy::let_underscore_must_use,
                     reason = "a failed mkdir surfaces on the write immediately below"

@@ -11,6 +11,7 @@ convex/schema.ts        every table; regno only on accounts, the rest link by ac
 convex/auth.config.ts   customJwt provider (PUBLIC_URL + JWT_PUBLIC_JWK)
 convex/convex.config.ts Convex app config (@convex-dev/rate-limiter)
 convex/auth.ts          Burn-After-Proving proof tickets (taken and judged by vtop-verifier over /internal/proof-*), auth:token (7-day JWT, renewed with the device signature; the rotating refresh chain stays for older apps), signOut
+convex/access.ts        invite-only feature flag (`featureFlags`) & allowlist (`invites`): live public `access:check`, internal admin `setInviteOnly`, `allow`, `revoke`
 convex/account.ts       account:view, account:signIns and the account's settings (cacheSession off by default), phones, sign-ins, delete
 convex/app.ts           app:status, app:sessionClear, app:login and app:loginResult (live)
 convex/logins.ts        server sign-ins as scheduled engine steps: the OTP mail resumes them

@@ -23,6 +23,9 @@ impl Core {
     /// another phone, which the student types again). A password the Keystore didn't open just
     /// now still counts: it is there, and opens on a later try.
     pub fn signed_in_user(&self, flow: String) -> Option<String> {
+        if self.is_demo_preview() {
+            return Some(demo::USERNAME.into());
+        }
         traced_sync("signed_in_user", &flow, || Ok(self.read_account()))
             .ok()
             .flatten()
@@ -34,6 +37,12 @@ impl Core {
     /// college account against it). The password is [`Core::saved_password`]'s, and whether
     /// VTOP rejected it the [`vmate_domain::account::AccountStatus`].
     pub fn saved_account(&self, flow: String) -> Option<SavedAccount> {
+        if self.is_demo_preview() {
+            return Some(SavedAccount {
+                username: demo::USERNAME.into(),
+                registration_number: Some(demo::USERNAME.into()),
+            });
+        }
         traced_sync("saved_account", &flow, || Ok(self.read_account()))
             .ok()
             .flatten()
@@ -52,6 +61,9 @@ impl Core {
     /// The saved password, for the Account page only (it opens behind the phone's screen
     /// lock, and fills it in); None when absent. Never logged.
     pub fn saved_password(&self, flow: String) -> Option<String> {
+        if self.is_demo_preview() {
+            return None;
+        }
         traced_sync("saved_password", &flow, || Ok(self.read_account()))
             .ok()
             .flatten()
@@ -236,6 +248,9 @@ impl Core {
     /// ([`Core::forget_student`]) and the web view's cookies. Each server step is best effort
     /// and queued for later when offline, so this always ends signed out here.
     pub async fn sign_out(&self, flow: String, everywhere: bool) {
+        if self.exit_demo_preview() {
+            return;
+        }
         #[expect(
             clippy::let_underscore_must_use,
             reason = "traced already logs the error, and each step is best effort"

@@ -370,6 +370,13 @@ struct Shared {
     route: Mutex<remote::route::State>,
     /// The server's client and its JWT.
     backend: Mutex<remote::backend::State>,
+    /// Invite-only gate and live `access:check` subscription ([`remote::access`]).
+    access: Mutex<remote::access::State>,
+    /// True when the platform marked this install exempt from the invite gate (sideloaded).
+    invite_exempt: bool,
+    /// Pure-RAM temporary demo preview (from `InviteGate`): zero disk writes, leaves real
+    /// credentials and cached files untouched.
+    demo_preview: Mutex<Option<demo::DemoPreview>>,
     /// One identity fetch at a time ([`remote::backend`]): a refresh token works once.
     identity_turn: futures::lock::Mutex<()>,
     /// Serialises `consent.json` disk writes outside [`Shared::consent`] (Level 3 → Level 5).
@@ -453,6 +460,9 @@ impl Shared {
         Self {
             route: Mutex::default(),
             backend: Mutex::default(),
+            access: Mutex::default(),
+            invite_exempt: false,
+            demo_preview: Mutex::default(),
             identity_turn: futures::lock::Mutex::default(),
             consent_write: Mutex::default(),
             consent: Mutex::default(),
@@ -509,6 +519,7 @@ impl Shared {
         let ws = Arc::new(host::WsHub::default());
         Self {
             dev: Some(config.dev),
+            invite_exempt: config.invite_exempt,
             http: Some(Arc::new(transport::NetTransport(net.clone()))),
             cookies: store::cookies::Shared::new(cookies),
             convex: Some(host::convex_network(net.clone(), ws.clone())),
@@ -659,6 +670,7 @@ impl Core {
             core.sweep_temporary();
             remote::route::load(&core);
             remote::consent::load(&core);
+            remote::access::init(&core);
             core.upgrade_account();
             let signed = core.restore_saved()?;
             *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
@@ -838,6 +850,7 @@ impl Core {
         core.sweep_temporary();
         remote::route::load(&core);
         remote::consent::load(&core);
+        remote::access::init(&core);
         core.upgrade_account();
         let signed = core.restore_saved()?;
         *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;

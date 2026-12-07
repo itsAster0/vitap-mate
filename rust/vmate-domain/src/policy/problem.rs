@@ -62,6 +62,10 @@ pub enum CoreError {
     /// The student hasn't let this install share their registration number with the server
     /// (`remote/regno.rs`): no server identity is taken.
     RegnoNotShared,
+    /// Invite-only is active on the server and this student isn't on the allowlist.
+    NotInvited {
+        reason: String,
+    },
     /// This phone has no forwarding address, or the server deleted it: an OTP wait on it ends.
     ForwardingOff {
         kind: ForwardingOffKind,
@@ -89,6 +93,7 @@ impl std::fmt::Display for CoreError {
             Self::VtopUnavailable { reason }
             | Self::OtpRequired { reason, .. }
             | Self::OtpRejected { reason, .. }
+            | Self::NotInvited { reason }
             | Self::ForwardingOff { reason, .. }
             | Self::Other { reason } => formatter.write_str(reason),
         }
@@ -111,6 +116,7 @@ impl CoreError {
             Self::SemesterNeeded => "SemesterNeeded",
             Self::ConsentDenied => "ConsentDenied",
             Self::RegnoNotShared => "RegnoNotShared",
+            Self::NotInvited { .. } => "NotInvited",
             Self::ForwardingOff { .. } => "ForwardingOff",
             Self::Other { .. } => "Other",
         }
@@ -273,6 +279,15 @@ impl Problem {
                 "Not shared",
                 "Share your registration number with Vitap Mate to use this feature. Turn it on in Settings → Your account.",
             ),
+            CoreError::NotInvited { reason } => p(
+                K::ConsentDenied,
+                "Invite only",
+                &or(
+                    reason,
+                    "Vitap Mate is currently invite-only. Your registration number isn't on the invite list yet.",
+                ),
+            )
+            .not_retryable(),
             CoreError::Other { reason } if server => p(
                 K::Unexpected,
                 "Something went wrong",

@@ -20,6 +20,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, action, internalMutation, mutation } from "./_generated/server";
 import { ensureAccount, linkPhone, phoneRows, revokeDevice, revokeRefreshTokens, unlinkPhone } from "./lib/accounts";
 import { isAccountId } from "./lib/accountState";
+import { NOT_INVITED_MESSAGE, isAccessAllowed } from "./lib/access";
 import { rateLimits } from "./lib/rateLimits";
 import { fcmToken, memberLabel, platform, sealKey } from "./lib/checks";
 import { randomBase64Url, randomHex, sha256Hex } from "./lib/crypto";
@@ -248,6 +249,7 @@ const REFUSALS = {
   device_removed: { code: "device_removed", message: "This phone was removed from the account; sign in again." },
   challenge_invalid: { code: "challenge_invalid", message: "Unknown, used or expired ticket; start the proof again." },
   proof_pending: { code: "proof_pending", message: "The proof has not finished yet." },
+  not_invited: { code: "not_invited", message: NOT_INVITED_MESSAGE },
 } as const;
 
 type Granted = { regno: string; account: string; demo: boolean } | { refused: keyof typeof REFUSALS } | { proofFailed: string };
@@ -306,6 +308,7 @@ export const grant = internalMutation({
         const device = await deviceRow(ctx, deviceId);
         const account = device?.accountId === undefined ? null : await ctx.db.get(device.accountId);
         if (!device || !account || (grant.regno !== null && account.regno !== grant.regno)) return { refused: "device_removed" };
+        if (!(await isAccessAllowed(ctx, account.regno, device.linkedAt ?? device.createdAt))) return { refused: "not_invited" };
         await linkPhone(ctx, account, device);
         return { regno: account.regno, account: account._id, demo: false };
       }
@@ -338,6 +341,7 @@ export const grant = internalMutation({
               await deleteChain(ctx, row.chainId);
               return { refused: "device_removed" };
             }
+            if (account && !(await isAccessAllowed(ctx, account.regno, device.linkedAt ?? device.createdAt))) return { refused: "not_invited" };
             await ctx.db.delete(later[0]._id);
             if (account) await linkPhone(ctx, account, device);
             else await ctx.db.patch(device._id, { demoExpiresAt: at + DEMO_INACTIVE_SECS });
@@ -368,6 +372,7 @@ export const grant = internalMutation({
           await deleteChain(ctx, row.chainId);
           return { refused: "device_removed" };
         }
+        if (!(await isAccessAllowed(ctx, account.regno, device.linkedAt ?? device.createdAt))) return { refused: "not_invited" };
         await ctx.db.patch(row._id, { usedAt: at });
         await linkPhone(ctx, account, device);
         await store(row.chainId, account._id);
@@ -385,6 +390,9 @@ export const grant = internalMutation({
         if (row.status === "failed" || !row.regno) {
           await ctx.db.delete(row._id);
           return { proofFailed: row.code ?? "proof_failed" };
+        }
+        if (!(await isAccessAllowed(ctx, row.regno))) {
+          return { refused: "not_invited" };
         }
         // A proved ticket stays until it expires: on a weak link this call's answer may be lost,
         // and the install trades the ticket in again instead of proving again. Only the install
@@ -411,7 +419,7 @@ export const grant = internalMutation({
 export const signOut = mutation({
   args: { flow: v.string(), everywhere: v.optional(v.boolean()) },
   handler: async (ctx, { flow, everywhere }) => {
-    const me = await caller(ctx);
+    const me = await caller(ctx, { allowUninvited: true });
     // Everywhere: the other phones also come off the account (and its forwarding address), so
     // their JWTs stop at once, not when they expire.
     if (everywhere && me.account) {
