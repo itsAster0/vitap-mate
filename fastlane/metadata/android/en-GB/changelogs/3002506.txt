@@ -1,0 +1,1 @@
+Fixed a crash loop after enabling "Silence during classes and exams" on Android 15 devices missing the Modes API builder, fixed a Live updates crash on Android 16.0 devices, and hardened system-service calls against missing OEM APIs.
