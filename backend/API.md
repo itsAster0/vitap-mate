@@ -189,5 +189,5 @@ Convex deployment env (listed in `backend/.env.example`, set via `bunx convex en
   `FIREBASE_CREDENTIALS_JSON` (unset disables FCM pushes), `FCM_URL` (test
   override; unset or empty uses `https://fcm.googleapis.com`),
   `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_ADMIN_USER_ID`,
-  `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, `DISCORD_API_URL` (serverless Discord
-  invite bot).
+  `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, `DISCORD_INVITED_ROLE_ID`,
+  `DISCORD_API_URL` (serverless Discord invite bot).

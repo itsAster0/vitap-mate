@@ -135,3 +135,50 @@ export async function sendDm(
     return { ok: false, timedOut: isTimeoutError(e), error: msg };
   }
 }
+
+/** Assigns (`PUT`) or removes (`DELETE`) a guild role on a member. Never throws. */
+async function updateGuildMemberRole(
+  method: "PUT" | "DELETE",
+  guildId: string,
+  userId: string,
+  roleId: string,
+  opts?: { timeoutMs?: number },
+): Promise<DiscordApiResult> {
+  const token = botToken();
+  if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
+  if (!isDiscordSnowflake(guildId) || !isDiscordSnowflake(userId) || !isDiscordSnowflake(roleId)) {
+    return { ok: false, error: "Invalid Discord guild, user, or role id" };
+  }
+  try {
+    const res = await fetch(`${apiBase()}/guilds/${guildId}/members/${userId}/roles/${roleId}`, {
+      method,
+      headers: { authorization: `Bot ${token}` },
+      signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: `Discord role ${method} returned ${res.status}` };
+    }
+    return { ok: true, messageId: "" };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Discord role request failed";
+    return { ok: false, timedOut: isTimeoutError(e), error: msg };
+  }
+}
+
+export function addGuildMemberRole(
+  guildId: string,
+  userId: string,
+  roleId: string,
+  opts?: { timeoutMs?: number },
+): Promise<DiscordApiResult> {
+  return updateGuildMemberRole("PUT", guildId, userId, roleId, opts);
+}
+
+export function removeGuildMemberRole(
+  guildId: string,
+  userId: string,
+  roleId: string,
+  opts?: { timeoutMs?: number },
+): Promise<DiscordApiResult> {
+  return updateGuildMemberRole("DELETE", guildId, userId, roleId, opts);
+}

@@ -25,6 +25,7 @@ const REQ_CH_1 = "555555555555555555";
 const REQ_CH_2 = "666666666666666666";
 const OTHER_CH = "777777777777777777";
 const REVIEW_CH = "888888888888888888";
+const INVITED_ROLE_ID = "121212121212121212";
 
 type DiscordMockCall = { url: string; path: string; method: string; body: Record<string, unknown> | null; auth: string | null };
 
@@ -42,6 +43,9 @@ function mockDiscordApi(
     if (handler) {
       const custom = await handler(url.pathname, body, method);
       if (custom) return custom;
+    }
+    if (url.pathname.includes("/roles/")) {
+      return new Response(null, { status: 204 });
     }
     if (url.pathname === "/api/v10/users/@me/channels") {
       return Response.json({ id: "900000000000000001" });
@@ -922,6 +926,49 @@ describe("Discord admin commands, validation, pending cap, and rate limiting", (
     const bigContent = (bigAllow.data as { content: string }).content;
     expect(bigContent.length).toBeLessThanOrEqual(2000);
     expect(bigContent).toContain("Invited (200)");
+  });
+
+  it("assigns DISCORD_INVITED_ROLE_ID on approval and removes it on revoke", async () => {
+    const { t, send } = await setupDiscord();
+    vi.stubEnv("DISCORD_INVITED_ROLE_ID", INVITED_ROLE_ID);
+    const calls = mockDiscordApi();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+
+    // Submit & approve via button -> PUT invited role.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT_ID,
+        username: "alice",
+        options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+      }),
+    );
+    const [req1] = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    await send(buttonInteraction({ customId: `inv:approve:${req1._id}` }));
+    await drain(t);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "PUT" &&
+          c.path === `/api/v10/guilds/${GUILD_ID}/members/${STUDENT_ID}/roles/${INVITED_ROLE_ID}`,
+      ),
+    ).toBe(true);
+
+    // Revoke -> DELETE invited role.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [{ type: 1, name: "revoke", options: [{ type: 3, name: "regno", value: "25BCE8409" }] }],
+      }),
+    );
+    await drain(t);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "DELETE" &&
+          c.path === `/api/v10/guilds/${GUILD_ID}/members/${STUDENT_ID}/roles/${INVITED_ROLE_ID}`,
+      ),
+    ).toBe(true);
   });
 
   it("enforces invalid regno, duplicate pending, already invited, pending cap (2), and hourly rate limit (5)", async () => {

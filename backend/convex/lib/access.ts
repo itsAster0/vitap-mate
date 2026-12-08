@@ -99,6 +99,7 @@ export async function isAccessAllowed(ctx: QueryCtx, regno: string, linkedAt?: n
 
 export type AutoDecidedRequest = {
   requestId: string;
+  guildId: string;
   regno: string;
   discordUserId: string;
   discordUsername: string;
@@ -167,6 +168,7 @@ export async function allowRegnos(
       if (pendingStatus === "approved") approvedRequests += 1;
       resolvedRequests.push({
         requestId: String(req._id),
+        guildId: req.guildId,
         regno: req.regno,
         discordUserId: req.discordUserId,
         discordUsername: req.discordUsername,
@@ -189,9 +191,15 @@ export async function revokeRegno(
   ctx: MutationCtx,
   regno: string,
   opts?: { decidedBy?: string },
-): Promise<{ regno: string; removed: boolean; unlinked: number; deniedRequests: AutoDecidedRequest[] }> {
+): Promise<{
+  regno: string;
+  removed: boolean;
+  unlinked: number;
+  deniedRequests: AutoDecidedRequest[];
+  revokedDiscordUsers: Array<{ guildId: string; discordUserId: string }>;
+}> {
   const normalized = accountId(regno);
-  if (!normalized) return { regno: "", removed: false, unlinked: 0, deniedRequests: [] };
+  if (!normalized) return { regno: "", removed: false, unlinked: 0, deniedRequests: [], revokedDiscordUsers: [] };
   const at = now();
   const existing = await ctx.db
     .query("invites")
@@ -211,6 +219,7 @@ export async function revokeRegno(
     });
     deniedRequests.push({
       requestId: String(req._id),
+      guildId: req.guildId,
       regno: req.regno,
       discordUserId: req.discordUserId,
       discordUsername: req.discordUsername,
@@ -222,6 +231,18 @@ export async function revokeRegno(
       decidedBy: opts?.decidedBy ?? null,
     });
   }
+  const approved = await ctx.db
+    .query("inviteRequests")
+    .withIndex("by_regno_status", (q) => q.eq("regno", normalized).eq("status", "approved"))
+    .collect();
+  const seenUsers = new Set<string>();
+  const revokedDiscordUsers: Array<{ guildId: string; discordUserId: string }> = [];
+  for (const req of approved) {
+    const key = `${req.guildId}:${req.discordUserId}`;
+    if (seenUsers.has(key)) continue;
+    seenUsers.add(key);
+    revokedDiscordUsers.push({ guildId: req.guildId, discordUserId: req.discordUserId });
+  }
   const account = await accountByRegno(ctx, normalized);
   let unlinked = 0;
   if (account) {
@@ -231,5 +252,5 @@ export async function revokeRegno(
     }
     await scheduleMcpEvict(ctx, account._id, undefined, normalized);
   }
-  return { regno: normalized, removed: existing !== null, unlinked, deniedRequests };
+  return { regno: normalized, removed: existing !== null, unlinked, deniedRequests, revokedDiscordUsers };
 }

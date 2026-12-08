@@ -6,7 +6,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { DEMO_REGNO_ACCESS, INVITE_ONLY_FLAG, allowRegnos, revokeRegno } from "./lib/access";
-import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
+import { addGuildMemberRole, editChannelMessage, postChannelMessage, removeGuildMemberRole, sendDm } from "./lib/discordApi";
 import {
   channelMessage,
   ephemeral,
@@ -280,6 +280,12 @@ export const decideRequest = internalMutation({
           reviewMessageId: sibling.reviewMessageId,
         });
       }
+      await ctx.scheduler.runAfter(0, internal.discord.syncInvitedRole, {
+        guildId: row.guildId,
+        discordUserId: row.discordUserId,
+        action: "add",
+        regno: row.regno,
+      });
     }
 
     // Always DM the requester (Discord `UPDATE_MESSAGE` edits never trigger a ping notification).
@@ -407,6 +413,12 @@ export const adminAllow = internalMutation({
         regno: req.regno,
         discordUserId: req.discordUserId,
       });
+      await ctx.scheduler.runAfter(0, internal.discord.syncInvitedRole, {
+        guildId: req.guildId,
+        discordUserId: req.discordUserId,
+        action: "add",
+        regno: req.regno,
+      });
       if (req.reviewMessageId) {
         await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
           requestId: req.requestId,
@@ -452,6 +464,14 @@ export const adminRevoke = internalMutation({
           reviewMessageId: req.reviewMessageId,
         });
       }
+    }
+    for (const user of res.revokedDiscordUsers) {
+      await ctx.scheduler.runAfter(0, internal.discord.syncInvitedRole, {
+        guildId: user.guildId,
+        discordUserId: user.discordUserId,
+        action: "remove",
+        regno: res.regno,
+      });
     }
     return {
       regno: res.regno,
@@ -547,6 +567,26 @@ export const notifyDecision = internalAction({
       allowed_mentions: { parse: [] },
     });
     if (!res.ok) logWarn({ regno: args.regno }, `discord: could not DM ${args.decision}: ${res.error}`);
+  },
+});
+
+export const syncInvitedRole = internalAction({
+  args: {
+    guildId: v.string(),
+    discordUserId: v.string(),
+    action: v.union(v.literal("add"), v.literal("remove")),
+    regno: v.string(),
+  },
+  handler: async (_ctx, args) => {
+    const roleId = (process.env.DISCORD_INVITED_ROLE_ID ?? "").trim();
+    if (!isDiscordSnowflake(roleId)) return;
+    const res =
+      args.action === "add"
+        ? await addGuildMemberRole(args.guildId, args.discordUserId, roleId)
+        : await removeGuildMemberRole(args.guildId, args.discordUserId, roleId);
+    if (!res.ok) {
+      logWarn({ regno: args.regno }, `discord: could not ${args.action} invited role for ${args.discordUserId}: ${res.error}`);
+    }
   },
 });
 
