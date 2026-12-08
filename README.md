@@ -10,8 +10,12 @@ vitapmate is built by students and is independent of VIT-AP University. More at 
 
 ## Install
 
-- **Google Play**: install [Vitap Mate](https://play.google.com/store/apps/details?id=com.vitap_pal.app) (`com.vitap_pal.app`).
-- **Nightly APK**: download `vitapmate.apk` from the [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) (`vitapmate-32bit.apk` for phones running 32-bit Android) and open it on your phone. Every push to `main` rebuilds the nightly.
+- **APK (open to everyone)**: download `vitapmate.apk` from the [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) (`vitapmate-32bit.apk` for phones running 32-bit Android) and open it on your phone. Every push to `main` rebuilds it.
+- **Google Play (invite-only)**: [Vitap Mate](https://play.google.com/store/apps/details?id=com.vitap_pal.app) (`com.vitap_pal.app`).
+
+> [!NOTE]
+> **Why is Google Play invite-only?**
+> VIT-AP actively discourages third-party VTOP clients and sends emails asking students to uninstall them. Out of respect for that—and because the app depends on VTOP—I'm not pushing vitapmate publicly on Google Play, so the Play Store build stays invite-only. The project remains open source if you still choose to use it via the GitHub APK above or by building from source (no invite needed). If you know me, feel free to reach out with your registration number and I'll add you to the Play Store invite list for automatic updates.
 
 Requires an ARM phone running Android 9 (API 28) or newer.
 
