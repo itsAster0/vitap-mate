@@ -49,9 +49,10 @@ struct Bundle {
 
 /// Compact read-only form of [`Bundle`] keeping each page as a raw JSON slice instead of a
 /// materialized [`serde_json::Value`] tree, cached in [`crate::store::decoded::Decoded`].
-#[derive(Default, Deserialize)]
+/// Both `schema` and `pages` are required so malformed payloads are rejected identically to [`Bundle`].
+#[derive(Deserialize)]
 struct RawBundle {
-    #[serde(default)]
+    schema: u32,
     pages: BTreeMap<String, Box<RawValue>>,
 }
 
@@ -163,23 +164,17 @@ impl Core {
         _flow: &str,
         bytes: Vec<u8>,
     ) -> Result<(), CoreError> {
-        let bundle: Bundle = serde_json::from_slice(&bytes).map_err(|error| {
+        let raw_bundle: RawBundle = serde_json::from_slice(&bytes).map_err(|error| {
             warn!(%error, "unreadable demo bundle");
             CoreError::Other {
                 reason: "Couldn't load the demo account data. Try again in a moment.".into(),
             }
         })?;
-        if bundle.schema > SCHEMA {
+        if raw_bundle.schema > SCHEMA {
             return Err(CoreError::Other {
                 reason: "Update Vitap Mate to use the demo account.".into(),
             });
         }
-        let raw_bundle: RawBundle = serde_json::from_slice(&bytes).map_err(|error| {
-            warn!(%error, "unreadable demo raw bundle");
-            CoreError::Other {
-                reason: "Couldn't load the demo account data. Try again in a moment.".into(),
-            }
-        })?;
         let account = Account {
             username: USERNAME.into(),
             password: vmate_domain::foundations::secret::SecretString::from(PASSWORD.to_owned()),
@@ -191,9 +186,9 @@ impl Core {
         // `account_changed()` -> `follow_account`, so `on_account` always sees a picked semester
         // and lands directly in `AppPhase::Ready` instead of racing onto `ChooseSemester`.
         let mut files = HashMap::new();
-        if let Some(semesters_raw) = bundle.pages.get(vtop_client::spec::SEMESTERS.name)
+        if let Some(semesters_raw) = raw_bundle.pages.get(vtop_client::spec::SEMESTERS.name)
             && let Ok(list) =
-                serde_json::from_value::<vtop_client::types::SemesterData>(semesters_raw.clone())
+                serde_json::from_str::<vtop_client::types::SemesterData>(semesters_raw.get())
             && let Some(first) = list.semesters.first()
             && let (Ok(semesters_bytes), Ok(selected_bytes)) =
                 (serde_json::to_vec(&list), serde_json::to_vec(&first.id))
@@ -202,6 +197,7 @@ impl Core {
             files.insert(crate::SELECTED.to_owned(), selected_bytes);
         }
 
+        let pages = raw_bundle.pages.len();
         *self
             .shared
             .demo_preview
@@ -222,10 +218,7 @@ impl Core {
         // Never call `save` or activate shared cookies: disk credentials & real VTOP cookies stay untouched.
         // `install` notifies `account_changed()`, which wakes `follow_account` with semesters already in RAM.
         self.install(session);
-        info!(
-            pages = bundle.pages.len(),
-            "demo preview started (in-memory)"
-        );
+        info!(pages, "demo preview started (in-memory)");
         Ok(())
     }
 
@@ -300,7 +293,7 @@ impl Core {
 
     /// Signs in as the demo account on `bytes`, the downloaded sample pages.
     async fn open_demo(&self, account: Account, bytes: Vec<u8>) -> Result<SignIn, CoreError> {
-        let bundle: Bundle = serde_json::from_slice(&bytes).map_err(|error| {
+        let bundle: RawBundle = serde_json::from_slice(&bytes).map_err(|error| {
             warn!(%error, "unreadable demo bundle");
             CoreError::Other {
                 reason: "Couldn't load the demo account data. Try again in a moment.".into(),

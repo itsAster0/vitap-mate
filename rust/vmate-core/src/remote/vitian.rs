@@ -51,6 +51,18 @@ const META: &str = "vitian_attendance_meta.json";
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Reuse `studentRegisteredCourse` across a multi-page VITian fallback sweep.
+const REGISTERED_COURSES_TTL_S: i64 = 60;
+/// Throttle `ShellView` updates for `last_used_at` so a multi-page sweep pushes once.
+const LAST_USED_PUSH_INTERVAL_S: i64 = 60;
+
+/// Outcome of attempting a page read through the VITian backup path without forcing a VTOP relogin.
+pub(crate) enum SecondaryOutcome<T> {
+    Served(T),
+    UseVtop,
+    VtopNeedsRelogin { slot: Arc<Slot>, seen_logins: u64 },
+    VtopFailed(CoreError),
+}
 
 /// [`FILE`]'s JSON, sealed.
 #[derive(Serialize, Deserialize)]
@@ -127,9 +139,15 @@ pub(crate) struct State {
     loaded: bool,
     /// Bumped when the student leaves, so an answer still on its way is dropped.
     students: u64,
+    /// Bumped on every shell-visible mutation so `push_vitian` only re-reads on concurrent changes.
+    epoch: u64,
     link: Option<Link>,
     pending: Option<Pending>,
     plan: SourcePlan,
+    /// Throttled `last_used_at` reported by both `ShellView` and [`Core::vitian_backup`].
+    last_used_shown: Option<i64>,
+    /// Short-lived cache of `studentRegisteredCourse` across a multi-page fallback sweep.
+    registered_courses: Option<(i64, RegisteredCoursesResponse)>,
 }
 
 impl Shared {
@@ -145,6 +163,7 @@ pub(crate) fn forget(shared: &Shared) {
     *state = State {
         loaded: true,
         students: state.students.wrapping_add(1),
+        epoch: state.epoch.wrapping_add(1),
         ..State::default()
     };
 }
@@ -210,34 +229,11 @@ impl From<Failed> for CoreError {
 impl Core {
     /// The backup as the shell shows it.
     pub fn vitian_backup(&self) -> VitianBackup {
-        let Some(regno) = self.vitian_regno() else {
-            return VitianBackup::default();
-        };
-        self.vitian_load();
-        let state = self.shared.vitian();
-        // A link left by another student is not this one's.
-        let link = state
-            .link
-            .as_ref()
-            .filter(|link| link.reg_no.eq_ignore_ascii_case(&regno));
-        VitianBackup {
-            available: true,
-            enabled: link.is_some_and(|link| link.enabled),
-            status: match (&state.pending, link) {
-                (Some(pending), _) => VitianStatus::AwaitingOtp {
-                    issued_at: pending.issued_at,
-                    message: pending.message.clone(),
-                },
-                (None, Some(link)) if link.expired => VitianStatus::Expired {
-                    linked_at: link.linked_at,
-                },
-                (None, Some(link)) => VitianStatus::Connected {
-                    linked_at: link.linked_at,
-                },
-                (None, None) => VitianStatus::Disconnected,
-            },
-            last_used_at: state.plan.last_vitian_at(),
+        let (backup, loaded_link) = self.vitian_backup_snapshot_inner(true);
+        if loaded_link {
+            self.push_vitian_loaded(false);
         }
+        backup
     }
 
     /// Signs in to VITian with the saved VTOP password; VITian mails an OTP for
@@ -248,6 +244,7 @@ impl Core {
                 return Err(demo::unavailable());
             }
             let _turn = self.shared.locks.vitian.lock().await;
+            self.vitian_load();
             let (students, linked) = {
                 let state = self.shared.vitian();
                 let token = state.link.as_ref().map(|link| link.fcm_token.clone());
@@ -293,6 +290,7 @@ impl Core {
                     return Err(CoreError::NotSignedIn);
                 }
                 state.pending = Some(pending);
+                state.epoch = state.epoch.wrapping_add(1);
             }
             info!("vitian otp sent");
             self.push_vitian();
@@ -324,7 +322,11 @@ impl Core {
                 Err(error) => return Err(Failed::from(error).into()),
             };
             // The code is spent, whether or not the link can be saved.
-            self.shared.vitian().pending = None;
+            {
+                let mut state = self.shared.vitian();
+                state.pending = None;
+                state.epoch = state.epoch.wrapping_add(1);
+            }
             let kept = self.vitian_keep(
                 students,
                 Link {
@@ -356,8 +358,12 @@ impl Core {
             decode_ack(status, &body).map_err(Failed::from)?;
             let now = self.shared.unix_now().unsigned_abs();
             // None: cancelled meanwhile.
-            if let Some(pending) = &mut self.shared.vitian().pending {
-                pending.issued_at = now;
+            {
+                let mut state = self.shared.vitian();
+                if let Some(pending) = &mut state.pending {
+                    pending.issued_at = now;
+                    state.epoch = state.epoch.wrapping_add(1);
+                }
             }
             self.push_vitian();
             Ok(())
@@ -368,8 +374,17 @@ impl Core {
     /// Drops the open sign-in; a link from before stays.
     pub fn vitian_cancel_otp(&self, flow: String) {
         crate::span("vitian_cancel_otp", &flow).in_scope(|| {
-            self.shared.vitian().pending = None;
-            self.push_vitian();
+            let changed = {
+                let mut state = self.shared.vitian();
+                let had = state.pending.take().is_some();
+                if had {
+                    state.epoch = state.epoch.wrapping_add(1);
+                }
+                had
+            };
+            if changed {
+                self.push_vitian();
+            }
         });
     }
 
@@ -417,18 +432,114 @@ impl Core {
 }
 
 impl Core {
-    /// Puts [`Core::vitian_backup`] in the shell. Looked at again after, so of two pushes at once
-    /// the newer view stays.
+    /// Reads the current snapshot; when `load` is true, returns `true` in the second element if
+    /// `vitian_load()` just loaded a sealed link into memory (so callers can sync `ShellHub`).
+    fn vitian_backup_snapshot_inner(&self, load: bool) -> (VitianBackup, bool) {
+        let (_, _, backup, loaded_link) = self.vitian_backup_with_epochs(load);
+        (backup, loaded_link)
+    }
+
+    /// Reads `(account_epoch, vitian_epoch)` alongside the snapshot so [`Core::push_vitian_loaded`]
+    /// only re-reads when account or VITian state moved concurrently.
+    fn vitian_backup_with_epochs(&self, load: bool) -> (u64, u64, VitianBackup, bool) {
+        let account_epoch = self
+            .shared
+            .account_epoch
+            .load(std::sync::atomic::Ordering::Acquire);
+        let Some(regno) = self.vitian_regno() else {
+            let vitian_epoch = self.shared.vitian().epoch;
+            return (account_epoch, vitian_epoch, VitianBackup::default(), false);
+        };
+        let loaded_link = if load { self.vitian_load() } else { false };
+        let state = self.shared.vitian();
+        // A link left by another student is not this one's.
+        let link = state
+            .link
+            .as_ref()
+            .filter(|link| link.reg_no.eq_ignore_ascii_case(&regno));
+        let backup = VitianBackup {
+            available: true,
+            enabled: link.is_some_and(|link| link.enabled),
+            status: match (&state.pending, link) {
+                (Some(pending), _) => VitianStatus::AwaitingOtp {
+                    issued_at: pending.issued_at,
+                    message: pending.message.clone(),
+                },
+                (None, Some(link)) if link.expired => VitianStatus::Expired {
+                    linked_at: link.linked_at,
+                },
+                (None, Some(link)) => VitianStatus::Connected {
+                    linked_at: link.linked_at,
+                },
+                (None, None) => VitianStatus::Disconnected,
+            },
+            last_used_at: state.last_used_shown,
+        };
+        (account_epoch, state.epoch, backup, loaded_link)
+    }
+
+    /// Puts [`Core::vitian_backup`] in the shell, loading the sealed session if needed.
     pub(crate) fn push_vitian(&self) {
-        let mut backup = self.vitian_backup();
+        self.push_vitian_loaded(true);
+    }
+
+    /// Puts the VITian backup snapshot in the shell; retries only when account or VITian state
+    /// changed concurrently while publishing.
+    pub(crate) fn push_vitian_loaded(&self, load: bool) {
         loop {
-            self.events.shell.set_vitian(backup.clone());
-            let now = self.vitian_backup();
-            if now == backup {
+            let (account_epoch, vitian_epoch, backup, _) = self.vitian_backup_with_epochs(load);
+            self.events.shell.set_vitian(backup);
+            let now_account = self
+                .shared
+                .account_epoch
+                .load(std::sync::atomic::Ordering::Acquire);
+            let now_vitian = self.shared.vitian().epoch;
+            if now_account == account_epoch && now_vitian == vitian_epoch {
                 return;
             }
-            backup = now;
         }
+    }
+
+    /// Spawns background warmup of `vitian_session.sealed` when unloaded and eligible.
+    /// No-op during `Core::open` (before `self.me` is installed), so startup never blocks on a
+    /// second Keystore IPC or crowds the single async worker before `AppPhase::Ready`.
+    pub(crate) fn schedule_vitian_warm(&self) {
+        if self.shared.vitian().loaded || self.vitian_regno().is_none() {
+            return;
+        }
+        // No sealed file on disk means no Keystore work is needed; mark loaded without spawning.
+        if !self.shared.fs.exists(&self.at(FILE)) {
+            let mut state = self.shared.vitian();
+            if !state.loaded {
+                state.loaded = true;
+                state.epoch = state.epoch.wrapping_add(1);
+            }
+            return;
+        }
+        let Some(weak) = self.me.get().cloned() else {
+            return;
+        };
+        self.schedule
+            .runtime
+            .spawn("vitian.warm", async move {
+                if let Some(core) = weak.upgrade() {
+                    core.warm_vitian();
+                }
+            })
+            .detach();
+    }
+
+    /// Loads the sealed VITian session off the startup critical path and refreshes the shell.
+    pub(crate) fn warm_vitian(&self) {
+        if self.vitian_regno().is_some() {
+            self.vitian_load();
+            self.push_vitian();
+        }
+    }
+
+    /// Drops evictable in-memory VITian caches on OS memory pressure.
+    pub(crate) fn clear_vitian_cache(&self) {
+        self.shared.vitian().registered_courses = None;
     }
 
     /// VTOP answered or took a sign-in: it comes first again.
@@ -463,12 +574,18 @@ impl Core {
     }
 
     /// Reads [`FILE`] once; a Keystore that fails just now is asked again next time.
-    fn vitian_load(&self) {
+    /// Returns `true` if a sealed link was newly loaded into memory.
+    fn vitian_load(&self) -> bool {
         if self.shared.vitian().loaded {
-            return;
+            return false;
         }
         let Some(secrets) = &self.shared.secrets else {
-            return;
+            let mut state = self.shared.vitian();
+            if !state.loaded {
+                state.loaded = true;
+                state.epoch = state.epoch.wrapping_add(1);
+            }
+            return false;
         };
         let link = match secrets.open(SECRET_NAME.into()) {
             Ok(bytes) => bytes
@@ -476,14 +593,18 @@ impl Core {
                 .map(Link::from),
             Err(error) => {
                 warn!(%error, "vitian link not opened");
-                return;
+                return false;
             }
         };
         let mut state = self.shared.vitian();
         if !state.loaded {
+            let loaded_link = link.is_some();
             state.loaded = true;
             state.link = link;
+            state.epoch = state.epoch.wrapping_add(1);
+            return loaded_link;
         }
+        false
     }
 
     /// Seals `link`, then uses it, unless the student it is for (`students`) left meanwhile.
@@ -503,6 +624,8 @@ impl Core {
             if state.students == students {
                 state.loaded = true;
                 state.link = Some(link);
+                state.registered_courses = None;
+                state.epoch = state.epoch.wrapping_add(1);
                 return Ok(());
             }
         }
@@ -602,22 +725,41 @@ impl Core {
 /// Pages.
 impl Core {
     /// With the backup on, `spec`'s page without a new VTOP sign-in: from VTOP while its session
-    /// lives, else from VITian. None (always, with the backup off): sign in to VTOP and ask it.
+    /// lives, else from VITian. Tells [`Core::page_here`] whether VITian answered, VTOP already
+    /// failed (skipping a redundant retry), VTOP only needs a relogin (skipping a wasted
+    /// pre-relogin page fetch), or to use the normal VTOP path.
     pub(crate) async fn page_without_relogin<T: Serialize + DeserializeOwned + Send>(
         &self,
         spec: &PageSpec<T>,
         query: &Query<'_>,
         save: Option<&str>,
-    ) -> Result<Option<T>, CoreError> {
-        if !is_supported_spec(spec.name) || !self.vitian_backup().is_active() {
-            return Ok(None);
+    ) -> Result<SecondaryOutcome<T>, CoreError> {
+        if !is_supported_spec(spec.name) {
+            return Ok(SecondaryOutcome::UseVtop);
+        }
+        // Fast path: once loaded, an inactive backup skips `vitian_regno()` / account reads.
+        {
+            let state = self.shared.vitian();
+            if state.loaded
+                && (state.pending.is_some()
+                    || state
+                        .link
+                        .as_ref()
+                        .is_none_or(|link| !link.enabled || link.expired))
+            {
+                return Ok(SecondaryOutcome::UseVtop);
+            }
+        }
+        if !self.vitian_backup().is_active() {
+            return Ok(SecondaryOutcome::UseVtop);
         }
         let slot = self.current()?;
         let now = self.shared.unix_now();
         let vtop_first = self.shared.vitian().plan.should_try_vtop_first(now);
         if vtop_first {
             self.ensure_proxy(&transport::flow()).await;
-            match self.vtop_live(&slot, spec, query).await {
+            let (result, seen_logins) = self.vtop_live(&slot, spec, query).await;
+            match result {
                 Ok(data) => {
                     if !self.is_current(&slot) {
                         return Err(CoreError::NotSignedIn);
@@ -629,10 +771,18 @@ impl Core {
                         spec = spec.name,
                         "page fetched from vtop"
                     );
-                    return Ok(Some(data));
+                    return Ok(SecondaryOutcome::Served(data));
                 }
                 Err(VtopError::SessionExpired) => {
                     info!(reason = "session_expired", "vtop expired: asking vitian");
+                    let data = self.vitian_page(&slot, spec, query, save).await;
+                    if !self.is_current(&slot) {
+                        return Err(CoreError::NotSignedIn);
+                    }
+                    return Ok(match data {
+                        Some(data) => SecondaryOutcome::Served(data),
+                        None => SecondaryOutcome::VtopNeedsRelogin { slot, seen_logins },
+                    });
                 }
                 Err(error) => {
                     let error = CoreError::from(error);
@@ -640,25 +790,37 @@ impl Core {
                         return Err(error);
                     }
                     info!(error = error.kind(), "vtop failed: asking vitian");
+                    let data = self.vitian_page(&slot, spec, query, save).await;
+                    if !self.is_current(&slot) {
+                        return Err(CoreError::NotSignedIn);
+                    }
+                    return Ok(match data {
+                        Some(data) => SecondaryOutcome::Served(data),
+                        None => SecondaryOutcome::VtopFailed(error),
+                    });
                 }
             }
         }
         let data = self.vitian_page(&slot, spec, query, save).await;
-        if self.is_current(&slot) {
-            Ok(data)
-        } else {
-            Err(CoreError::NotSignedIn)
+        if !self.is_current(&slot) {
+            return Err(CoreError::NotSignedIn);
         }
+        Ok(match data {
+            Some(data) => SecondaryOutcome::Served(data),
+            None => SecondaryOutcome::UseVtop,
+        })
     }
 
-    /// One VTOP read on the session as it is, and what it says about VTOP noted.
+    /// One VTOP read on the session as it is, noting the outcome and the session's `logins`
+    /// counter so the caller can relogin directly if needed.
     async fn vtop_live<T>(
         &self,
         slot: &Arc<Slot>,
         spec: &PageSpec<T>,
         query: &Query<'_>,
-    ) -> Result<T, VtopError> {
+    ) -> (Result<T, VtopError>, u64) {
         let session = slot.read().await;
+        let seen_logins = session.logins;
         let result = if session.is_awaiting_otp() {
             // Asking VTOP now would end the sign-in the code is for (see `signed_in!`).
             Err(VtopError::SessionExpired)
@@ -674,7 +836,7 @@ impl Core {
             Err(error) if is_fallback_eligible(&error.clone().into()) => plan.on_vtop_outage(now),
             Err(_) => {}
         }
-        result
+        (result, seen_logins)
     }
 
     /// `spec`'s page from VITian; None when it has none or fails, which is only logged. A session
@@ -695,12 +857,22 @@ impl Core {
             }
             Err(Failed::Vitian(VitianError::SessionExpired)) => {
                 warn!(spec = spec.name, "vitian session expired");
-                if let Some(now) = &mut self.shared.vitian().link
-                    && now.api_key == link.api_key
-                {
-                    now.expired = true;
+                let changed = {
+                    let mut state = self.shared.vitian();
+                    if let Some(now) = &mut state.link
+                        && now.api_key == link.api_key
+                        && !now.expired
+                    {
+                        now.expired = true;
+                        state.epoch = state.epoch.wrapping_add(1);
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if changed {
+                    self.push_vitian();
                 }
-                self.push_vitian();
                 return None;
             }
             Err(error) => {
@@ -716,14 +888,59 @@ impl Core {
             return None;
         }
         let now = self.shared.unix_now();
-        self.shared.vitian().plan.on_vitian_ok(now);
-        self.push_vitian();
+        let should_push = {
+            let mut state = self.shared.vitian();
+            state.plan.on_vitian_ok(now);
+            let push = state.last_used_shown.is_none_or(|prev| {
+                now.saturating_sub(prev) >= LAST_USED_PUSH_INTERVAL_S || now < prev
+            });
+            if push {
+                state.last_used_shown = Some(now);
+                state.epoch = state.epoch.wrapping_add(1);
+            }
+            push
+        };
+        if should_push {
+            self.push_vitian();
+        }
         info!(
             source = DataSource::Vitian.log_name(),
             spec = spec.name,
             "page fetched from vitian"
         );
         Some(data)
+    }
+
+    /// `studentRegisteredCourse`, cached for [`REGISTERED_COURSES_TTL_S`] so a multi-page
+    /// VITian fallback sweep fetches it once across attendance, timetable, and marks.
+    async fn vitian_registered_courses(
+        &self,
+        link: &Link,
+    ) -> Result<RegisteredCoursesResponse, Failed> {
+        let now = self.shared.unix_now();
+        let students = {
+            let state = self.shared.vitian();
+            if let Some((at, cached)) = &state.registered_courses
+                && now >= *at
+                && now.saturating_sub(*at) < REGISTERED_COURSES_TTL_S
+            {
+                return Ok(cached.clone());
+            }
+            state.students
+        };
+        let fetched: RegisteredCoursesResponse =
+            self.vitian_get(link, Endpoint::RegisteredCourses).await?;
+        let fetched_at = self.shared.unix_now();
+        let mut state = self.shared.vitian();
+        if state.students == students
+            && state
+                .link
+                .as_ref()
+                .is_some_and(|current| current.api_key == link.api_key)
+        {
+            state.registered_courses = Some((fetched_at, fetched.clone()));
+        }
+        Ok(fetched)
     }
 
     /// The page named `name` as JSON; None when VITian has nothing for that semester. What
@@ -755,7 +972,7 @@ impl Core {
         if name == spec::ATTENDANCE.name {
             let (resp, registered) = futures::try_join!(
                 self.vitian_get::<AttendanceViewResponse>(link, Endpoint::AttendanceView),
-                self.vitian_get(link, Endpoint::RegisteredCourses),
+                self.vitian_registered_courses(link),
             )?;
             let existing = self.vitian_existing::<AttendanceData>(save);
             let mapped = map_attendance(&resp, &registered, semester, existing.as_deref(), now);
@@ -798,7 +1015,7 @@ impl Core {
             };
             let (resp, registered) = futures::try_join!(
                 self.vitian_get::<AllDayTimetableResponse>(link, Endpoint::AllDayTimetable),
-                self.vitian_get(link, Endpoint::RegisteredCourses),
+                self.vitian_registered_courses(link),
             )?;
             return Ok(json(map_timetable(
                 &resp,
@@ -816,7 +1033,7 @@ impl Core {
                 && marks.records.iter().any(|r| r.faculity.is_empty())
             {
                 // Marks without the faculty's name are still worth having.
-                match self.vitian_get(link, Endpoint::RegisteredCourses).await {
+                match self.vitian_registered_courses(link).await {
                     Ok(registered) => fill_marks_faculty(marks, &registered),
                     Err(error) => info!(%error, "faculty not named"),
                 }

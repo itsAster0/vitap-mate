@@ -600,16 +600,14 @@ impl Core {
             registration_number: Option<String>,
         }
         let student = self.student();
-        let account = self.read::<Named>(crate::ACCOUNT);
+        let account = self.saved_account_identity();
         let session = self.read::<Named>(crate::SESSION);
         let server = self.forwarding_server();
         let device = self.device();
         resolve_mail_regno(MailRegnoInput {
             student: student.as_deref(),
-            account_username: account.as_ref().map(|a| a.username.as_str()),
-            account_regno: account
-                .as_ref()
-                .and_then(|a| a.registration_number.as_deref()),
+            account_username: account.as_ref().map(|(username, _)| username.as_str()),
+            account_regno: account.as_ref().and_then(|(_, regno)| regno.as_deref()),
             session_username: session.as_ref().map(|s| s.username.as_str()),
             session_regno: session
                 .as_ref()

@@ -247,6 +247,9 @@ impl Core {
             picked,
             setup: self.setup(),
         });
+        // Warm sealed VITian state after `AppPhase` leaves `LoadingAccount` so Keystore decrypt
+        // never blocks cold startup or the single async runtime worker ahead of the first frame.
+        self.schedule_vitian_warm();
     }
 
     /// Whether `username` signing in replaces the student whose things are kept.

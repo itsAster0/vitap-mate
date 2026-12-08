@@ -138,14 +138,29 @@ pub(crate) fn forget(core: &Core) {
         .access
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    let mut stored = core.read::<StoredAccess>(FILE).unwrap_or_default();
-    if stored.verified.is_some() {
+    if let Some(cached) = core.read_access_cached()
+        && cached.verified.is_some()
+    {
+        let mut stored = Arc::unwrap_or_clone(cached);
         stored.verified = None;
         core.write_plain(FILE, &stored);
     }
 }
 
 impl Core {
+    /// Reads `access.json` through [`crate::store::decoded::Decoded`] (Level 6 leaf lock; safe
+    /// under Level 3 `locks.access`) so repeated gate/watch checks hit the stamp-validated cache
+    /// instead of re-reading and re-parsing from disk.
+    fn read_access_cached(&self) -> Option<Arc<StoredAccess>> {
+        self.shared
+            .decoded
+            .read_arc(&*self.shared.fs, &self.at(FILE), |bytes| {
+                serde_json::from_slice::<StoredAccess>(bytes)
+                    .inspect_err(|error| warn!(file = FILE, %error, "unreadable"))
+                    .ok()
+            })
+    }
+
     fn read_access(&self) -> StoredAccess {
         let _guard = self
             .shared
@@ -153,7 +168,9 @@ impl Core {
             .access
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        self.read::<StoredAccess>(FILE).unwrap_or_default()
+        self.read_access_cached()
+            .map(Arc::unwrap_or_clone)
+            .unwrap_or_default()
     }
 
     fn save_verified_access(&self, server: &str, regno: &str, proved: bool) {
@@ -165,16 +182,21 @@ impl Core {
             .access
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        let mut stored = self.read::<StoredAccess>(FILE).unwrap_or_default();
+        let cached = self.read_access_cached();
         let next = Some(VerifiedAccess {
             server,
             regno,
             proved,
         });
-        if stored.verified != next {
-            stored.verified = next;
-            self.write_plain(FILE, &stored);
+        if cached
+            .as_ref()
+            .is_some_and(|stored| stored.verified == next)
+        {
+            return;
         }
+        let mut stored = cached.map(Arc::unwrap_or_clone).unwrap_or_default();
+        stored.verified = next;
+        self.write_plain(FILE, &stored);
     }
 
     fn clear_verified_access(&self) {

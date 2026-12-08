@@ -260,3 +260,101 @@ fn demo_preview_stays_in_ram_and_preserves_saved_account() {
         Some("22BCE0001")
     );
 }
+
+#[test]
+fn open_demo_preview_rejects_future_schema_and_populates_ram_from_raw_bundle() {
+    let fs = Arc::new(crate::store::fs::InMemoryFs::new());
+    let clock = Arc::new(crate::runtime::ManualClock::at(1_750_000_000_000));
+    let runtime = Arc::new(crate::runtime::Runtime::simulated(clock));
+    let fs_dyn: Arc<dyn crate::store::fs::FileSystem> = fs;
+    let shared = crate::Shared::for_sim(fs_dyn.clone(), runtime.clone());
+    let data = std::path::PathBuf::from("/sim/data");
+    let cache = std::path::PathBuf::from("/sim/cache");
+    let core = Core::open_with_fs_and_runtime(data.clone(), cache, fs_dyn.clone(), runtime, shared)
+        .unwrap();
+
+    let future_schema = format!(
+        r#"{{"schema":{},"pages":{{"semesters":{{"semesters":[{{"id":"AP1","name":"Fall 2026"}}],"update_time":1}}}}}}"#,
+        SCHEMA + 1
+    );
+    let err =
+        futures_lite::future::block_on(core.open_demo_preview("f", future_schema.into_bytes()))
+            .unwrap_err();
+    assert_eq!(
+        err,
+        CoreError::Other {
+            reason: "Update Vitap Mate to use the demo account.".into(),
+        }
+    );
+    assert!(!core.is_demo_preview());
+    assert!(!fs_dyn.exists(&data.join(FILE)));
+    assert!(!fs_dyn.exists(&data.join(crate::SEMESTERS)));
+    assert!(!fs_dyn.exists(&data.join(crate::SELECTED)));
+
+    let valid = format!(
+        r#"{{"schema":{SCHEMA},"pages":{{
+            "semesters":{{"semesters":[{{"id":"AP1","name":"Fall 2026"}},{{"id":"AP2","name":"Winter 2027"}}],"update_time":42}}
+        }}}}"#
+    );
+    futures_lite::future::block_on(core.open_demo_preview("f", valid.into_bytes())).unwrap();
+    assert!(core.is_demo_preview());
+
+    let semesters_bytes = core
+        .demo_preview_read(crate::SEMESTERS)
+        .flatten()
+        .expect("SEMESTERS pre-populated in RAM");
+    let semesters: vtop_client::types::SemesterData =
+        serde_json::from_slice(&semesters_bytes).unwrap();
+    assert_eq!(semesters.semesters.len(), 2);
+    assert_eq!(semesters.semesters[0].id, "AP1");
+
+    let selected_bytes = core
+        .demo_preview_read(crate::SELECTED)
+        .flatten()
+        .expect("SELECTED pre-populated in RAM");
+    let selected: String = serde_json::from_slice(&selected_bytes).unwrap();
+    assert_eq!(selected, "AP1");
+
+    let cached = core.cached_semesters("f".into()).unwrap();
+    assert_eq!(cached.items.len(), 2);
+    assert!(!fs_dyn.exists(&data.join(FILE)));
+    assert!(!fs_dyn.exists(&data.join(crate::SEMESTERS)));
+    assert!(!fs_dyn.exists(&data.join(crate::SELECTED)));
+}
+
+#[test]
+fn demo_rejects_malformed_or_missing_required_bundle_fields() {
+    let fs = Arc::new(crate::store::fs::InMemoryFs::new());
+    let clock = Arc::new(crate::runtime::ManualClock::at(1_750_000_000_000));
+    let runtime = Arc::new(crate::runtime::Runtime::simulated(clock));
+    let fs_dyn: Arc<dyn crate::store::fs::FileSystem> = fs;
+    let shared = crate::Shared::for_sim(fs_dyn.clone(), runtime.clone());
+    let core =
+        Core::open_with_fs_and_runtime("/sim/data", "/sim/cache", fs_dyn, runtime, shared).unwrap();
+    let account = Account {
+        username: USERNAME.into(),
+        password: vmate_domain::foundations::secret::SecretString::from(PASSWORD.to_owned()),
+        registration_number: Some(USERNAME.into()),
+    };
+
+    for bad in [
+        "{}",
+        r#"{"schema":1}"#,
+        r#"{"pages":{}}"#,
+        r#"{"error":"bad"}"#,
+        "not json",
+    ] {
+        assert!(
+            futures_lite::future::block_on(core.open_demo_preview("f", bad.as_bytes().to_vec()))
+                .is_err(),
+            "open_demo_preview should reject {bad}"
+        );
+        assert!(
+            futures_lite::future::block_on(
+                core.open_demo(account.clone(), bad.as_bytes().to_vec())
+            )
+            .is_err(),
+            "open_demo should reject {bad}"
+        );
+    }
+}

@@ -48,7 +48,7 @@ pub trait PasswordCipher: Send + Sync {
 
 /// [`ACCOUNT`] on disk. With a cipher the password is in `sealed`; `password` is plain text
 /// only in a file from before the cipher (or in host tests, which have none).
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Stored {
     username: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,47 +148,75 @@ impl Sealed {
 }
 
 impl Core {
+    /// Reads and caches sealed `account.json` via [`crate::store::decoded::Decoded`] (Level 6) so
+    /// startup and per-fetch metadata checks cost a `stat` instead of repeated file reads and
+    /// JSON parses. Legacy plaintext-password files bypass `Decoded` so raw passwords never linger
+    /// in the general cache.
+    fn read_stored(&self) -> Option<Arc<Stored>> {
+        if let Some(cached) =
+            self.shared
+                .decoded
+                .read_arc(&*self.shared.fs, &self.at(ACCOUNT), |bytes| {
+                    serde_json::from_slice::<Stored>(bytes)
+                        .inspect_err(|error| warn!(file = ACCOUNT, %error, "unreadable"))
+                        .ok()
+                        .filter(|stored| stored.password.as_deref().is_none_or(str::is_empty))
+                })
+        {
+            return Some(cached);
+        }
+        self.read::<Stored>(ACCOUNT).map(Arc::new)
+    }
+
+    /// The saved `(username, registration_number)` without opening the password.
+    pub(crate) fn saved_account_identity(&self) -> Option<(String, Option<String>)> {
+        let stored = self.read_stored()?;
+        Some((stored.username.clone(), stored.registration_number.clone()))
+    }
+
     /// The saved account's regno, without opening its password.
     pub(crate) fn saved_regno(&self) -> Option<String> {
-        self.read::<Stored>(ACCOUNT)?.registration_number
+        self.read_stored()?.registration_number.clone()
     }
 
     /// The regno saved for `username`; None when the saved account is another's.
     pub(crate) fn saved_regno_of(&self, username: &str) -> Option<String> {
-        self.read::<Stored>(ACCOUNT)
+        self.read_stored()
             .filter(|stored| stored.username.eq_ignore_ascii_case(username))?
             .registration_number
+            .clone()
     }
 
     /// The saved account. It only reads: a plain-text password is sealed once, by
     /// [`Core::upgrade_account`].
     pub(crate) fn read_account(&self) -> Option<Saved> {
-        let stored = self.read::<Stored>(ACCOUNT)?;
+        let stored = self.read_stored()?;
         let plain = stored
             .password
+            .as_deref()
             .filter(|password| !password.is_empty())
-            .map(SecretString::from);
-        let password = match (stored.sealed, &self.shared.cipher) {
+            .map(|password| SecretString::from(password.to_owned()));
+        let password = match (stored.sealed.as_deref(), &self.shared.cipher) {
             (Some(sealed), Some(cipher)) => self.open_sealed(cipher.as_ref(), sealed),
             (Some(_), None) => SavedPassword::Gone,
             (None, _) => plain.map_or(SavedPassword::Gone, SavedPassword::Open),
         };
         Some(Saved {
-            username: stored.username,
+            username: stored.username.clone(),
             rejected: stored.rejected,
-            registration_number: stored.registration_number,
+            registration_number: stored.registration_number.clone(),
             password,
         })
     }
 
-    fn open_sealed(&self, cipher: &dyn PasswordCipher, sealed: String) -> SavedPassword {
-        if let Some(plain) = self.shared.sealed.plain_for(&sealed) {
+    fn open_sealed(&self, cipher: &dyn PasswordCipher, sealed: &str) -> SavedPassword {
+        if let Some(plain) = self.shared.sealed.plain_for(sealed) {
             return SavedPassword::Open(plain);
         }
-        match cipher.open(sealed.clone()) {
+        match cipher.open(sealed.to_owned()) {
             Opening::Opened { plain } if !plain.is_empty() => {
                 let plain = SecretString::from(plain);
-                self.shared.sealed.keep(&plain, &sealed);
+                self.shared.sealed.keep(&plain, sealed);
                 SavedPassword::Open(plain)
             }
             Opening::Opened { .. } => SavedPassword::Gone,
@@ -233,7 +261,7 @@ impl Core {
 
     /// The username currently saved in `account.json` without opening its sealed password.
     pub(crate) fn saved_username(&self) -> Option<String> {
-        self.read::<Stored>(ACCOUNT).map(|stored| stored.username)
+        self.read_stored().map(|stored| stored.username.clone())
     }
 
     /// Seals a password saved in plain text by an older version and writes it back; run once,
@@ -244,11 +272,15 @@ impl Core {
             return;
         };
         let Some(plain) = self
-            .read::<Stored>(ACCOUNT)
+            .read_stored()
             .filter(|stored| stored.sealed.is_none())
-            .and_then(|stored| stored.password)
-            .filter(|password| !password.is_empty())
-            .map(SecretString::from)
+            .and_then(|stored| {
+                stored
+                    .password
+                    .as_deref()
+                    .filter(|password| !password.is_empty())
+                    .map(|password| SecretString::from(password.to_owned()))
+            })
         else {
             return;
         };
@@ -264,12 +296,13 @@ impl Core {
             }
         };
         let _file = self.lock_account();
-        let Some(mut stored) = self.read::<Stored>(ACCOUNT) else {
+        let Some(stored) = self.read_stored() else {
             return;
         };
         if stored.sealed.is_some() || stored.password.as_deref() != Some(plain.expose()) {
             return;
         }
+        let mut stored = (*stored).clone();
         stored.password = None;
         stored.sealed = Some(sealed);
         self.write(ACCOUNT, &stored);
@@ -322,7 +355,7 @@ impl Core {
         sealed: PreparedSeal,
     ) {
         let same = self
-            .read::<Stored>(ACCOUNT)
+            .read_stored()
             .filter(|saved| saved.username.eq_ignore_ascii_case(&account.username));
         let mut account = account.clone();
         if account.registration_number.is_none() {
@@ -334,9 +367,10 @@ impl Core {
         // A plain-text password from an older version, not sealed yet: kept as it is if the
         // Keystore can't seal it now either.
         let plain = same
-            .and_then(|saved| saved.password)
-            .filter(|plain| plain == account.password.expose())
-            .map(SecretString::from);
+            .as_deref()
+            .and_then(|saved| saved.password.as_deref())
+            .filter(|plain| *plain == account.password.expose())
+            .map(|plain| SecretString::from(plain.to_owned()));
         self.write_stored(&account, rejected, server_rejected, plain, sealed);
         self.shared
             .account_epoch
@@ -347,12 +381,13 @@ impl Core {
     pub(crate) fn set_server_rejected(&self, rejected: bool) {
         {
             let _file = self.lock_account();
-            let Some(mut stored) = self.read::<Stored>(ACCOUNT) else {
+            let Some(stored) = self.read_stored() else {
                 return;
             };
             if stored.server_rejected == rejected {
                 return;
             }
+            let mut stored = (*stored).clone();
             stored.server_rejected = rejected;
             self.write(ACCOUNT, &stored);
             self.shared
@@ -399,12 +434,12 @@ impl Core {
 
     /// Reads the current slot username (L2) and matching saved account metadata (disk) outside L5
     /// `account_watch` so `account_watch` never nests `Core::slot`.
-    fn read_account_snapshot(&self) -> (Option<String>, Option<Stored>) {
+    fn read_account_snapshot(&self) -> (Option<String>, Option<Arc<Stored>>) {
         let Some(username) = self.student() else {
             return (None, None);
         };
         let stored = self
-            .read::<Stored>(ACCOUNT)
+            .read_stored()
             .filter(|stored| stored.username.eq_ignore_ascii_case(&username));
         (Some(username), stored)
     }
@@ -424,9 +459,11 @@ impl Core {
     /// Puts the status in the shell, when it changed since it last heard. Reads L2 `Core::slot`
     /// and `account.json` outside L5 `account_watch`, retrying if `account_epoch` advances
     /// concurrently so changes still reach the shell in order without inverting L5 → L2.
-    /// The VITian backup goes with the account (it is offered by its regno), so it follows here.
+    /// The VITian backup goes with the account (it is offered by its regno), so it follows here
+    /// without triggering synchronous Keystore decrypt on startup.
     pub(crate) fn account_changed(&self) {
-        self.push_vitian();
+        self.push_vitian_loaded(false);
+        self.schedule_vitian_warm();
         loop {
             let epoch = self
                 .shared
@@ -479,7 +516,7 @@ impl Core {
 /// Computes the [`AccountStatus`] from a pre-read `(student, stored)` snapshot and the last
 /// `heard` status (used while a sign-in is waiting for its first OTP before saving `account.json`).
 fn status_from(
-    (student, stored): (Option<String>, Option<Stored>),
+    (student, stored): (Option<String>, Option<Arc<Stored>>),
     heard: Option<&AccountStatus>,
 ) -> AccountStatus {
     let Some(username) = student else {

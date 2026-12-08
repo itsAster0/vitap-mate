@@ -1277,10 +1277,36 @@ impl Core {
             return page;
         }
         let query = Query { semester, args };
-        if policy == SecondaryPolicy::Allow
-            && let Some(data) = Box::pin(self.page_without_relogin(spec, &query, save)).await?
-        {
-            return Ok(data);
+        if policy == SecondaryPolicy::Allow {
+            match Box::pin(self.page_without_relogin(spec, &query, save)).await? {
+                remote::vitian::SecondaryOutcome::Served(data) => return Ok(data),
+                remote::vitian::SecondaryOutcome::VtopFailed(error) => return Err(error),
+                remote::vitian::SecondaryOutcome::VtopNeedsRelogin { slot, seen_logins } => {
+                    self.ensure_proxy(&transport::flow()).await;
+                    Box::pin(self.relogin(&slot, seen_logins)).await?;
+                    let data =
+                        {
+                            let session = slot.read().await;
+                            session.client.fetch(spec, &query).await.map_err(
+                                |error| match error {
+                                    VtopError::SessionExpired => CoreError::Other {
+                                        reason: "VTOP ended the session right after signing in"
+                                            .to_string(),
+                                    },
+                                    error => error.into(),
+                                },
+                            )?
+                        };
+                    if !self.is_current(&slot) {
+                        return Err(CoreError::NotSignedIn);
+                    }
+                    self.keep_regno(&slot).await;
+                    self.vtop_answered();
+                    self.record_demo(spec.name, semester, args, &data);
+                    return Ok(data);
+                }
+                remote::vitian::SecondaryOutcome::UseVtop => {}
+            }
         }
         self.ensure_proxy(&transport::flow()).await;
         let data = signed_in!(self, |client| client.fetch(spec, &query))?;
@@ -1328,10 +1354,12 @@ impl Core {
         self.read_kept(&format!("{PAGES}/{semester}/{file}"))
     }
 
-    /// Drops evictable in-memory caches (`Decoded` JSON copies and cached change inbox) when the
-    /// host OS signals memory pressure or backgrounding. Disk caches remain untouched.
+    /// Drops evictable in-memory caches (`Decoded` JSON copies, VITian registered-courses cache,
+    /// and cached change inbox) when the host OS signals memory pressure or backgrounding. Disk
+    /// caches remain untouched.
     pub fn trim_memory(&self) {
         self.shared.decoded.clear();
+        self.clear_vitian_cache();
         *self
             .shared
             .locks

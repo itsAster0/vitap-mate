@@ -498,3 +498,45 @@ fn sign_out_during_slow_access_check_does_not_block_follow_account() {
     runtime.step_all();
     assert_eq!(core.current_phase(), AppPhase::SignedOut);
 }
+
+#[test]
+fn read_access_caches_in_decoded_and_detects_writes_and_disk_changes() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(false, true, None);
+    let (core, _, _) = sim_core(fs.clone(), backend);
+    let path = core.at(FILE);
+
+    assert!(!core.read_access().invite_exempt);
+    assert_eq!(core.shared.decoded.kept(&path), 1);
+
+    // Writes go through write_plain -> write_bytes -> decoded.forget, so subsequent reads see updates.
+    core.save_verified_access("https://vmate.aster0.dev/", "22bce0001", true);
+    let after_save = core.read_access();
+    assert_eq!(
+        after_save.verified,
+        Some(VerifiedAccess {
+            server: "https://vmate.aster0.dev".into(),
+            regno: "22BCE0001".into(),
+            proved: true,
+        })
+    );
+    assert_eq!(core.shared.decoded.kept(&path), 1);
+
+    // Direct disk modifications invalidate the decoded cache via FileStamp.
+    fs.write_raw(
+        path.clone(),
+        br#"{"invite_exempt":true,"verified":{"server":"https://vmate.aster0.dev","regno":"22BCE0002","proved":false}}"#,
+    );
+    let after_disk = core.read_access();
+    assert!(after_disk.invite_exempt);
+    assert_eq!(
+        after_disk.verified.as_ref().map(|v| v.regno.as_str()),
+        Some("22BCE0002")
+    );
+
+    // forget clears verified while keeping invite_exempt and invalidating the old cached entry.
+    forget(&core);
+    let after_forget = core.read_access();
+    assert!(after_forget.invite_exempt);
+    assert!(after_forget.verified.is_none());
+}

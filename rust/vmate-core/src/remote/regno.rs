@@ -35,15 +35,6 @@ struct Stored {
     answers: BTreeMap<String, StoredAnswer>,
 }
 
-/// Only the fields [`Core::stored_locked`] needs from `account.json`, read without touching the
-/// Keystore cipher.
-#[derive(Deserialize)]
-struct AccountMeta {
-    username: String,
-    #[serde(default)]
-    registration_number: Option<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StoredAnswer {
@@ -153,12 +144,12 @@ impl Core {
             .shared
             .fs
             .exists(&self.at(forwarding::FILE))
-            .then(|| self.read::<AccountMeta>(crate::ACCOUNT))
+            .then(|| self.saved_account_identity())
             .flatten()
-            .and_then(|saved| {
-                saved.registration_number.or_else(|| {
+            .and_then(|(username, registration_number)| {
+                registration_number.or_else(|| {
                     self.read::<vtop_client::types::PersistedVtopSession>(crate::SESSION)
-                        .filter(|session| session.username.eq_ignore_ascii_case(&saved.username))
+                        .filter(|session| session.username.eq_ignore_ascii_case(&username))
                         .and_then(|session| session.registration_number)
                 })
             });
