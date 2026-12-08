@@ -272,6 +272,7 @@ fn stored_access_json_roundtrips() {
             proved: true,
         }),
         discord_url: Some("https://discord.gg/ENKbGUjZuT".into()),
+        discord_url_synced: true,
     };
     let text = serde_json::to_string(&original).unwrap();
     assert!(text.contains("\"invite_exempt\":true"));
@@ -831,9 +832,138 @@ fn discord_url_caches_in_access_json_and_survives_restart_and_sign_out() {
     // Fresh cold restart loads the cached link into ShellView immediately before any network call.
     let offline_backend = ReactiveBackend::new(false, true, None);
     offline_backend.set_offline(true);
-    let (restarted, _, _) = sim_core(fs, offline_backend);
+    let (restarted, _, _) = sim_core(fs.clone(), offline_backend);
     assert_eq!(
         restarted.shared.events.shell.view().discord_url.as_deref(),
         Some("https://discord.gg/rotated")
+    );
+
+    // Clearing the link on Convex sets discord_url to None and keeps it None across cold restarts
+    // (does not fall back to DEFAULT_DISCORD_INVITE_URL once synced).
+    backend.push_access_with_discord(false, true, None, None);
+    runtime.step_all();
+    assert_eq!(core.shared.events.shell.view().discord_url, None);
+    let offline_after_clear = ReactiveBackend::new(false, true, None);
+    offline_after_clear.set_offline(true);
+    let (restarted_cleared, _, _) = sim_core(fs, offline_after_clear);
+    assert_eq!(
+        restarted_cleared.shared.events.shell.view().discord_url,
+        None
+    );
+}
+
+#[test]
+fn fresh_install_uses_default_discord_url_until_server_answers() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(false, true, None);
+    backend.set_offline(true);
+    let (core, _, _) = sim_core(fs, backend);
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some(DEFAULT_DISCORD_INVITE_URL)
+    );
+}
+
+#[test]
+fn exempt_and_demo_installs_receive_live_discord_url_without_gating() {
+    let fs = Arc::new(InMemoryFs::new());
+    fs.write_raw(
+        PathBuf::from("/sim/data/account.json"),
+        br#"{"username":"22BCE0001","password":"pw","registration_number":"22BCE0001"}"#,
+    );
+    let backend = ReactiveBackend::new(true, false, Some("Invite only"));
+    let (core, runtime, _) = sim_core(fs, backend.clone());
+    assert!(core.read_access().invite_exempt);
+
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+
+    let access_watches = || -> Vec<Value> {
+        backend
+            .state
+            .lock()
+            .unwrap()
+            .watches
+            .values()
+            .filter(|w| w.path == "access:check")
+            .map(|w| w.args.clone())
+            .collect()
+    };
+
+    // Still admitted immediately with zero blocking public_calls, and subscribed flag-only `{}`.
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    assert!(backend.calls().is_empty());
+    assert_eq!(access_watches(), vec![json!({})]);
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some(DEFAULT_DISCORD_INVITE_URL)
+    );
+
+    // Server pushes, rotates, and clears the link: exempt install receives all updates without gating.
+    backend.push_access_with_discord(
+        true,
+        false,
+        Some("Invite only"),
+        Some("https://discord.gg/live-exempt"),
+    );
+    runtime.step_all();
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/live-exempt")
+    );
+    backend.push_access_with_discord(
+        true,
+        false,
+        Some("Invite only"),
+        Some("https://discord.gg/v2"),
+    );
+    runtime.step_all();
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/v2")
+    );
+    backend.push_access_with_discord(true, false, Some("Invite only"), None);
+    runtime.step_all();
+    assert_eq!(core.shared.events.shell.view().discord_url, None);
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    // Never upgraded the flag-only watch to include regno.
+    assert_eq!(access_watches(), vec![json!({})]);
+}
+
+#[test]
+fn stale_generation_access_answer_does_not_overwrite_discord_url() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(false, true, None);
+    backend.state.lock().unwrap().discord_url = Some("https://discord.gg/current".into());
+    let (core, runtime, _) = sim_core(fs, backend);
+
+    install_student(&core);
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/current")
+    );
+
+    // Feed an answer carrying an older generation: must be completely ignored.
+    core.handle_access_answer(
+        0,
+        "22BCE0001".into(),
+        AccessAnswer {
+            invite_only: false,
+            allowed: true,
+            message: None,
+            discord_url: Some("https://discord.gg/stale".into()),
+        },
+    );
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/current")
     );
 }

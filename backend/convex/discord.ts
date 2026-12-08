@@ -4,13 +4,13 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { DEMO_REGNO_ACCESS, INVITE_ONLY_FLAG, allowRegnos, revokeRegno } from "./lib/access";
-import { postChannelMessage, sendDm } from "./lib/discordApi";
+import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
 import {
   channelMessage,
   ephemeral,
+  escapeDiscordMarkdown,
   isAllowedGuild,
   isDiscordAdmin,
   isDiscordSnowflake,
@@ -30,6 +30,8 @@ import { accountId, log, logError, logWarn, now, parseObject, str } from "./lib/
 const MAX_REQUEST_CHANNELS = 20;
 const MAX_PENDING_PER_USER = 2;
 const MAX_NOTE_CHARS = 200;
+/** Short REST timeout for calls made synchronously inside an interaction handler (Discord enforces a 3 s reply deadline). */
+const INTERACTION_REST_TIMEOUT_MS = 2_000;
 
 // ---- internal queries & mutations -----------------------------------------------------------
 
@@ -137,6 +139,12 @@ export const createRequest = internalMutation({
       return { ok: false as const, reason: "invalid_regno" as const };
     }
 
+    // Rate-limit before DB membership checks so an attacker cannot probe unlimited regnos.
+    const limit = await rateLimits.limit(ctx, "discordRequestUser", { key: args.discordUserId });
+    if (!limit.ok) {
+      return { ok: false as const, reason: "rate_limited" as const };
+    }
+
     if (regno === DEMO_REGNO_ACCESS) {
       return { ok: false as const, reason: "already_invited" as const, regno };
     }
@@ -148,30 +156,22 @@ export const createRequest = internalMutation({
       return { ok: false as const, reason: "already_invited" as const, regno };
     }
 
-    const pendingForRegno = await ctx.db
-      .query("inviteRequests")
-      .withIndex("by_regno_status", (q) => q.eq("regno", regno).eq("status", "pending"))
-      .first();
-    if (pendingForRegno) {
-      return { ok: false as const, reason: "already_pending" as const, regno };
-    }
-
+    // Deduplicate per (user, regno) so another guild member cannot squat on a student's regno.
     const pendingByUser = await ctx.db
       .query("inviteRequests")
       .withIndex("by_user_status", (q) => q.eq("discordUserId", args.discordUserId).eq("status", "pending"))
       .collect();
+    if (pendingByUser.some((r) => r.regno === regno)) {
+      return { ok: false as const, reason: "already_pending" as const, regno };
+    }
     if (pendingByUser.length >= MAX_PENDING_PER_USER) {
       return { ok: false as const, reason: "too_many_pending" as const };
     }
 
-    const limit = await rateLimits.limit(ctx, "discordRequestUser", { key: args.discordUserId });
-    if (!limit.ok) {
-      return { ok: false as const, reason: "rate_limited" as const };
-    }
-
     const reviewChannelId = config?.reviewChannelId ?? args.channelId;
     const inline = reviewChannelId === args.channelId;
-    const cleanedNote = args.note?.trim().slice(0, MAX_NOTE_CHARS) || undefined;
+    const trimmedNote = args.note?.trim() ?? "";
+    const cleanedNote = trimmedNote ? [...trimmedNote].slice(0, MAX_NOTE_CHARS).join("") : undefined;
 
     const id = await ctx.db.insert("inviteRequests", {
       regno,
@@ -184,6 +184,17 @@ export const createRequest = internalMutation({
       status: "pending",
       createdAt: now(),
     });
+
+    if (!inline) {
+      await ctx.scheduler.runAfter(0, internal.discord.postReviewCard, {
+        requestId: id,
+        regno,
+        reviewChannelId,
+        discordUserId: args.discordUserId,
+        discordUsername: args.discordUsername,
+        ...(cleanedNote ? { note: cleanedNote } : {}),
+      });
+    }
 
     log({ regno }, `discord: invite request created by ${args.discordUserId} (${inline ? "inline" : "review"})`);
     return {
@@ -248,18 +259,35 @@ export const decideRequest = internalMutation({
     if (decision === "approved") {
       const baseNote = `discord:${row.discordUsername} (${row.discordUserId})`;
       const inviteNote = row.note ? `${baseNote} — ${row.note}` : baseNote;
-      await allowRegnos(ctx, [row.regno], { note: inviteNote, decidedBy, preserveExistingNote: true });
+      const { resolvedRequests } = await allowRegnos(ctx, [row.regno], {
+        note: inviteNote,
+        decidedBy,
+        preserveExistingNote: true,
+        // Close any other users' competing pending requests for the same regno without DMing them.
+        pendingStatus: "denied",
+      });
+      for (const sibling of resolvedRequests) {
+        if (!sibling.reviewMessageId) continue;
+        await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
+          requestId: sibling.requestId,
+          regno: sibling.regno,
+          discordUserId: sibling.discordUserId,
+          discordUsername: sibling.discordUsername,
+          ...(sibling.note ? { note: sibling.note } : {}),
+          status: sibling.status,
+          ...(sibling.decidedBy ? { decidedBy: sibling.decidedBy } : {}),
+          reviewChannelId: sibling.reviewChannelId,
+          reviewMessageId: sibling.reviewMessageId,
+        });
+      }
     }
 
-    if (!inline) {
-      await ctx.scheduler.runAfter(0, internal.discord.notifyDecision, {
-        decision,
-        regno: row.regno,
-        discordUserId: row.discordUserId,
-        requestChannelId: row.requestChannelId,
-        reviewChannelId: row.reviewChannelId,
-      });
-    }
+    // Always DM the requester (Discord `UPDATE_MESSAGE` edits never trigger a ping notification).
+    await ctx.scheduler.runAfter(0, internal.discord.notifyDecision, {
+      decision,
+      regno: row.regno,
+      discordUserId: row.discordUserId,
+    });
 
     log({ regno: row.regno }, `discord: invite request ${decision} by ${decidedBy}`);
     return {
@@ -372,14 +400,134 @@ export const adminAllow = internalMutation({
     decidedBy: v.string(),
   },
   handler: async (ctx, { regnos, note, decidedBy }) => {
-    return await allowRegnos(ctx, regnos, { note, decidedBy });
+    const res = await allowRegnos(ctx, regnos, { note, decidedBy });
+    for (const req of res.resolvedRequests) {
+      await ctx.scheduler.runAfter(0, internal.discord.notifyDecision, {
+        decision: "approved",
+        regno: req.regno,
+        discordUserId: req.discordUserId,
+      });
+      if (req.reviewMessageId) {
+        await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
+          requestId: req.requestId,
+          regno: req.regno,
+          discordUserId: req.discordUserId,
+          discordUsername: req.discordUsername,
+          ...(req.note ? { note: req.note } : {}),
+          status: "approved",
+          decidedBy,
+          reviewChannelId: req.reviewChannelId,
+          reviewMessageId: req.reviewMessageId,
+        });
+      }
+    }
+    return {
+      added: res.added,
+      alreadyInvited: res.alreadyInvited,
+      approvedRequests: res.approvedRequests,
+    };
   },
 });
 
 export const adminRevoke = internalMutation({
-  args: { regno: v.string() },
-  handler: async (ctx, { regno }) => {
-    return await revokeRegno(ctx, regno);
+  args: { regno: v.string(), decidedBy: v.optional(v.string()) },
+  handler: async (ctx, { regno, decidedBy }) => {
+    const res = await revokeRegno(ctx, regno, { decidedBy });
+    for (const req of res.deniedRequests) {
+      await ctx.scheduler.runAfter(0, internal.discord.notifyDecision, {
+        decision: "denied",
+        regno: req.regno,
+        discordUserId: req.discordUserId,
+      });
+      if (req.reviewMessageId) {
+        await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
+          requestId: req.requestId,
+          regno: req.regno,
+          discordUserId: req.discordUserId,
+          discordUsername: req.discordUsername,
+          ...(req.note ? { note: req.note } : {}),
+          status: "denied",
+          ...(decidedBy ? { decidedBy } : {}),
+          reviewChannelId: req.reviewChannelId,
+          reviewMessageId: req.reviewMessageId,
+        });
+      }
+    }
+    return {
+      regno: res.regno,
+      removed: res.removed,
+      unlinked: res.unlinked,
+      deniedRequests: res.deniedRequests.length,
+    };
+  },
+});
+
+export const postReviewCard = internalAction({
+  args: {
+    requestId: v.id("inviteRequests"),
+    regno: v.string(),
+    reviewChannelId: v.string(),
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const card = requestCard({
+      requestId: String(args.requestId),
+      regno: args.regno,
+      discordUserId: args.discordUserId,
+      discordUsername: args.discordUsername,
+      note: args.note ?? null,
+      status: "pending",
+    });
+    const posted = await postChannelMessage(args.reviewChannelId, card);
+    if (posted.ok) {
+      if (posted.messageId) {
+        await ctx.runMutation(internal.discord.attachReviewMessage, {
+          requestId: args.requestId,
+          reviewMessageId: posted.messageId,
+        });
+      }
+      return;
+    }
+    // On a timeout, Discord may still have posted the card — keep the row so Approve/Deny buttons work.
+    if (posted.timedOut) {
+      logWarn({ regno: args.regno }, `discord: review card post timed out; keeping pending request: ${posted.error}`);
+      return;
+    }
+    await ctx.runMutation(internal.discord.deletePendingRequest, { requestId: args.requestId });
+    logError({ regno: args.regno }, `discord: failed to post review card: ${posted.error}`);
+    await sendDm(args.discordUserId, {
+      content: `Could not forward your Vitap Mate invite request for \`${args.regno}\` to the review channel right now. Please try again later.`,
+      allowed_mentions: { parse: [] },
+    });
+  },
+});
+
+export const syncReviewMessage = internalAction({
+  args: {
+    requestId: v.string(),
+    regno: v.string(),
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    note: v.optional(v.string()),
+    status: v.union(v.literal("approved"), v.literal("denied")),
+    decidedBy: v.optional(v.string()),
+    reviewChannelId: v.string(),
+    reviewMessageId: v.string(),
+  },
+  handler: async (_ctx, args) => {
+    const card = requestCard({
+      requestId: args.requestId,
+      regno: args.regno,
+      discordUserId: args.discordUserId,
+      discordUsername: args.discordUsername,
+      note: args.note ?? null,
+      status: args.status,
+      decidedBy: args.decidedBy ?? null,
+    });
+    const res = await editChannelMessage(args.reviewChannelId, args.reviewMessageId, card);
+    if (!res.ok) logWarn({ regno: args.regno }, `discord: could not update review card: ${res.error}`);
   },
 });
 
@@ -388,11 +536,8 @@ export const notifyDecision = internalAction({
     decision: v.union(v.literal("approved"), v.literal("denied")),
     regno: v.string(),
     discordUserId: v.string(),
-    requestChannelId: v.string(),
-    reviewChannelId: v.string(),
   },
   handler: async (_ctx, args) => {
-    if (args.reviewChannelId === args.requestChannelId) return;
     const content =
       args.decision === "approved"
         ? `Your Vitap Mate invite request for \`${args.regno}\` has been approved! You can now sign in to Vitap Mate.`
@@ -445,6 +590,11 @@ function channelList(ids: string[]): string {
   return ids.length === 0 ? "none" : ids.map((id) => `<#${id}>`).join(", ");
 }
 
+function formatCodeList(items: string[], maxItems = 40): string {
+  const shown = items.slice(0, maxItems).map((item) => `\`${item.replace(/`/g, "")}\``);
+  return items.length > maxItems ? `${shown.join(", ")} …and ${items.length - maxItems} more` : shown.join(", ");
+}
+
 async function submitInviteRequest(
   ctx: ActionCtx,
   params: {
@@ -478,7 +628,7 @@ async function submitInviteRequest(
       case "already_invited":
         return ephemeral(`\`${created.regno}\` is already on the invite list! You can sign in to Vitap Mate right away.`);
       case "already_pending":
-        return ephemeral(`There is already a pending invite request for \`${created.regno}\`. Please wait for it to be reviewed.`);
+        return ephemeral(`You already have a pending invite request for \`${created.regno}\`. Please wait for it to be reviewed.`);
       case "too_many_pending":
         return ephemeral(`You already have ${MAX_PENDING_PER_USER} pending invite requests. Please wait for them to be reviewed first.`);
       case "rate_limited":
@@ -486,34 +636,20 @@ async function submitInviteRequest(
     }
   }
 
-  const card = requestCard({
-    requestId: created.requestId,
-    regno: created.regno,
-    discordUserId: params.actorUserId,
-    discordUsername: params.actorUsername,
-    note: created.note,
-    status: "pending",
-  });
-
   if (created.inline) {
+    const card = requestCard({
+      requestId: created.requestId,
+      regno: created.regno,
+      discordUserId: params.actorUserId,
+      discordUsername: params.actorUsername,
+      note: created.note,
+      status: "pending",
+    });
     return channelMessage(card);
   }
 
-  const posted = await postChannelMessage(created.reviewChannelId, card);
-  if (!posted.ok) {
-    await ctx.runMutation(internal.discord.deletePendingRequest, {
-      requestId: created.requestId as Id<"inviteRequests">,
-    });
-    logError({ regno: created.regno }, `discord: failed to post review card: ${posted.error}`);
-    return ephemeral("Could not forward your request to the review channel right now. Please try again later.");
-  }
-
-  if (posted.messageId) {
-    await ctx.runMutation(internal.discord.attachReviewMessage, {
-      requestId: created.requestId as Id<"inviteRequests">,
-      reviewMessageId: posted.messageId,
-    });
-  }
+  // Review-channel posting was scheduled atomically by `createRequest`, so reply immediately
+  // well within Discord's 3 s interaction deadline.
   return ephemeral(`Your invite request for \`${created.regno}\` has been submitted for review! You'll be notified once it's approved.`);
 }
 
@@ -539,7 +675,7 @@ async function handleInviteAdminCommand(
       if (tokens.length === 0) return ephemeral("Provide at least one registration number.");
       const invalid = tokens.filter((t) => !isStudentRequestRegno(t));
       if (invalid.length > 0) {
-        return ephemeral(`Invalid registration number(s): ${invalid.map((x) => `\`${x}\``).join(", ")}.`);
+        return ephemeral(`Invalid registration number(s): ${formatCodeList(invalid, 20)}.`);
       }
       const res = await ctx.runMutation(internal.discord.adminAllow, {
         regnos: tokens,
@@ -547,8 +683,8 @@ async function handleInviteAdminCommand(
         decidedBy: params.actorUserId,
       });
       const parts: string[] = [];
-      if (res.added.length > 0) parts.push(`Invited: ${res.added.map((r) => `\`${r}\``).join(", ")}`);
-      if (res.alreadyInvited.length > 0) parts.push(`Already invited: ${res.alreadyInvited.map((r) => `\`${r}\``).join(", ")}`);
+      if (res.added.length > 0) parts.push(`Invited (${res.added.length}): ${formatCodeList(res.added)}`);
+      if (res.alreadyInvited.length > 0) parts.push(`Already invited (${res.alreadyInvited.length}): ${formatCodeList(res.alreadyInvited)}`);
       if (res.approvedRequests > 0) parts.push(`Auto-approved ${res.approvedRequests} pending request(s).`);
       return ephemeral(parts.join("\n") || "No changes made.");
     }
@@ -556,10 +692,11 @@ async function handleInviteAdminCommand(
     case "revoke": {
       const regno = accountId(str(opts.regno) ?? "");
       if (!regno) return ephemeral("Provide a registration number to revoke.");
-      const res = await ctx.runMutation(internal.discord.adminRevoke, { regno });
+      const res = await ctx.runMutation(internal.discord.adminRevoke, { regno, decidedBy: params.actorUserId });
       const status = res.removed ? `Removed \`${res.regno}\` from the invite list.` : `\`${res.regno}\` was not on the invite list.`;
       const unlinked = res.unlinked > 0 ? ` Unlinked ${res.unlinked} phone(s).` : "";
-      return ephemeral(`${status}${unlinked}`);
+      const denied = res.deniedRequests > 0 ? ` Denied ${res.deniedRequests} pending request(s).` : "";
+      return ephemeral(`${status}${unlinked}${denied}`);
     }
 
     case "check": {
@@ -568,10 +705,10 @@ async function handleInviteAdminCommand(
       const info = await ctx.runQuery(internal.discord.checkRegno, { regno });
       const lines = [
         `**\`${info.regno}\`**`,
-        `Invited: ${info.invited ? "Yes" : "No"}${info.inviteNote ? ` (${info.inviteNote})` : ""}`,
+        `Invited: ${info.invited ? "Yes" : "No"}${info.inviteNote ? ` (${escapeDiscordMarkdown(info.inviteNote)})` : ""}`,
         `Account exists: ${info.hasAccount ? "Yes" : "No"}`,
         info.pendingRequest
-          ? `Pending request: <@${info.pendingRequest.discordUserId}> (${info.pendingRequest.discordUsername})${info.pendingRequest.note ? ` — ${info.pendingRequest.note}` : ""}`
+          ? `Pending request: <@${info.pendingRequest.discordUserId}> (${escapeDiscordMarkdown(info.pendingRequest.discordUsername)})${info.pendingRequest.note ? ` — ${escapeDiscordMarkdown(info.pendingRequest.note)}` : ""}`
           : "Pending request: None",
       ];
       return ephemeral(lines.join("\n"));
@@ -582,18 +719,10 @@ async function handleInviteAdminCommand(
       if (enabled === undefined) return ephemeral("Specify `enabled` (true/false).");
       const clearMessage = opts.clear_message === true;
       const explicitMessage = str(opts.message);
-      let messageToSet: string | undefined;
-      if (clearMessage) {
-        messageToSet = "";
-      } else if (explicitMessage !== undefined) {
-        messageToSet = explicitMessage;
-      } else {
-        const current = await ctx.runQuery(internal.discord.statusSummary, { guildId: params.guildId });
-        messageToSet = current.message ?? undefined;
-      }
+      const messageArg = clearMessage ? { message: "" } : explicitMessage !== undefined ? { message: explicitMessage } : {};
       const updated = await ctx.runMutation(internal.access.setInviteOnly, {
         enabled,
-        ...(messageToSet !== undefined ? { message: messageToSet } : {}),
+        ...messageArg,
       });
       return ephemeral(
         `Invite-only mode is now **${updated.enabled ? "ON" : "OFF"}**.` +
@@ -641,8 +770,8 @@ async function handleInviteAdminCommand(
       let len = header.length;
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        const shortNote = r.note ? (r.note.length > 60 ? `${r.note.slice(0, 59)}…` : r.note) : null;
-        const line = `${i + 1}. \`${r.regno}\` — <@${r.discordUserId}> (${r.discordUsername})${shortNote ? ` — ${shortNote}` : ""}`;
+        const shortNote = r.note ? ([...r.note].length > 60 ? `${[...r.note].slice(0, 59).join("")}…` : r.note) : null;
+        const line = `${i + 1}. \`${r.regno}\` — <@${r.discordUserId}> (${escapeDiscordMarkdown(r.discordUsername)})${shortNote ? ` — ${escapeDiscordMarkdown(shortNote)}` : ""}`;
         if (len + 1 + line.length > 1900) {
           lines.push(`…and ${rows.length - i} more.`);
           break;
@@ -712,17 +841,24 @@ async function handleInviteAdminCommand(
     case "panel": {
       const target = str(opts.channel) || params.channelId;
       if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
+      const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId: params.guildId });
+      if (!cfg.requestChannelIds.includes(target) && cfg.requestChannelIds.length >= MAX_REQUEST_CHANNELS) {
+        return ephemeral(`Maximum of ${MAX_REQUEST_CHANNELS} request channels reached.`);
+      }
+      const posted = await postChannelMessage(target, panelMessage(), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
+      if (!posted.ok) {
+        logError({}, `discord: failed to post panel to ${target}: ${posted.error}`);
+        return ephemeral(`Could not post the invite panel to <#${target}>. Check the bot's channel permissions.`);
+      }
       const added = await ctx.runMutation(internal.discord.addRequestChannel, {
         guildId: params.guildId,
         channelId: target,
       });
       if (added.limitReached) return ephemeral(`Maximum of ${MAX_REQUEST_CHANNELS} request channels reached.`);
-      const posted = await postChannelMessage(target, panelMessage());
-      if (!posted.ok) {
-        logError({}, `discord: failed to post panel to ${target}: ${posted.error}`);
-        return ephemeral(`Could not post the invite panel to <#${target}>. Check the bot's channel permissions.`);
-      }
-      return ephemeral(`Posted the invite request panel in <#${target}> and enabled requests there.`);
+      const privacyHint = cfg.reviewChannelId
+        ? ""
+        : "\nNote: no private review channel is set yet, so request cards will post inline here. Run `/invite review-channel` for private review.";
+      return ephemeral(`Posted the invite request panel in <#${target}> and enabled requests there.${privacyHint}`);
     }
 
     default:
@@ -820,7 +956,8 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
       });
       if (!decided.ok) {
         if (decided.reason === "not_found") return ephemeral("That invite request could not be found.");
-        return ephemeral(`This request for \`${decided.request.regno}\` was already ${decided.request.status}.`);
+        // Sync stale buttons on cards already resolved via `/invite allow`, `/invite revoke`, or another click.
+        return updateMessage(requestCard(decided.request));
       }
       const card = requestCard(decided.request);
       if (decided.request.inline) {

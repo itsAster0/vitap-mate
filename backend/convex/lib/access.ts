@@ -97,18 +97,39 @@ export async function isAccessAllowed(ctx: QueryCtx, regno: string, linkedAt?: n
   return invited !== null;
 }
 
+export type AutoDecidedRequest = {
+  requestId: string;
+  regno: string;
+  discordUserId: string;
+  discordUsername: string;
+  note: string | null;
+  requestChannelId: string;
+  reviewChannelId: string;
+  reviewMessageId: string | null;
+  status: "approved" | "denied";
+  decidedBy: string | null;
+};
+
 /** Shared invite-grant logic used by `access:allow`, `discord:adminAllow`, and `discord:decideRequest`:
- * inserts normalized regnos into `invites` (idempotently) and auto-approves any pending Discord
+ * inserts normalized regnos into `invites` (idempotently) and resolves any pending Discord
  * invite requests for those regnos. */
 export async function allowRegnos(
   ctx: MutationCtx,
   regnos: string[],
-  opts?: { note?: string; decidedBy?: string; preserveExistingNote?: boolean },
-): Promise<{ added: string[]; alreadyInvited: string[]; approvedRequests: number }> {
+  opts?: {
+    note?: string;
+    decidedBy?: string;
+    preserveExistingNote?: boolean;
+    /** Status applied to other pending requests for the same regno (default: `"approved"`). */
+    pendingStatus?: "approved" | "denied";
+  },
+): Promise<{ added: string[]; alreadyInvited: string[]; approvedRequests: number; resolvedRequests: AutoDecidedRequest[] }> {
   const at = now();
   const cleanedNote = opts?.note !== undefined ? opts.note.trim() : undefined;
+  const pendingStatus = opts?.pendingStatus ?? "approved";
   const added: string[] = [];
   const alreadyInvited: string[] = [];
+  const resolvedRequests: AutoDecidedRequest[] = [];
   const seen = new Set<string>();
   let approvedRequests = 0;
 
@@ -139,26 +160,68 @@ export async function allowRegnos(
       .collect();
     for (const req of pending) {
       await ctx.db.patch(req._id, {
-        status: "approved",
+        status: pendingStatus,
         ...(opts?.decidedBy ? { decidedBy: opts.decidedBy } : {}),
         decidedAt: at,
       });
-      approvedRequests += 1;
+      if (pendingStatus === "approved") approvedRequests += 1;
+      resolvedRequests.push({
+        requestId: String(req._id),
+        regno: req.regno,
+        discordUserId: req.discordUserId,
+        discordUsername: req.discordUsername,
+        note: req.note ?? null,
+        requestChannelId: req.requestChannelId,
+        reviewChannelId: req.reviewChannelId,
+        reviewMessageId: req.reviewMessageId ?? null,
+        status: pendingStatus,
+        decidedBy: opts?.decidedBy ?? null,
+      });
     }
   }
-  return { added, alreadyInvited, approvedRequests };
+  return { added, alreadyInvited, approvedRequests, resolvedRequests };
 }
 
 /** Shared revoke logic used by `access:revoke` and `discord:adminRevoke`: removes the invite row,
- * unlinks active phones immediately, and schedules MCP cache eviction. */
-export async function revokeRegno(ctx: MutationCtx, regno: string): Promise<{ regno: string; removed: boolean; unlinked: number }> {
+ * denies any pending Discord invite requests for `regno`, unlinks active phones immediately, and
+ * schedules MCP cache eviction. */
+export async function revokeRegno(
+  ctx: MutationCtx,
+  regno: string,
+  opts?: { decidedBy?: string },
+): Promise<{ regno: string; removed: boolean; unlinked: number; deniedRequests: AutoDecidedRequest[] }> {
   const normalized = accountId(regno);
-  if (!normalized) return { regno: "", removed: false, unlinked: 0 };
+  if (!normalized) return { regno: "", removed: false, unlinked: 0, deniedRequests: [] };
+  const at = now();
   const existing = await ctx.db
     .query("invites")
     .withIndex("by_regno", (q) => q.eq("regno", normalized))
     .unique();
   if (existing) await ctx.db.delete(existing._id);
+  const pending = await ctx.db
+    .query("inviteRequests")
+    .withIndex("by_regno_status", (q) => q.eq("regno", normalized).eq("status", "pending"))
+    .collect();
+  const deniedRequests: AutoDecidedRequest[] = [];
+  for (const req of pending) {
+    await ctx.db.patch(req._id, {
+      status: "denied",
+      ...(opts?.decidedBy ? { decidedBy: opts.decidedBy } : {}),
+      decidedAt: at,
+    });
+    deniedRequests.push({
+      requestId: String(req._id),
+      regno: req.regno,
+      discordUserId: req.discordUserId,
+      discordUsername: req.discordUsername,
+      note: req.note ?? null,
+      requestChannelId: req.requestChannelId,
+      reviewChannelId: req.reviewChannelId,
+      reviewMessageId: req.reviewMessageId ?? null,
+      status: "denied",
+      decidedBy: opts?.decidedBy ?? null,
+    });
+  }
   const account = await accountByRegno(ctx, normalized);
   let unlinked = 0;
   if (account) {
@@ -168,5 +231,5 @@ export async function revokeRegno(ctx: MutationCtx, regno: string): Promise<{ re
     }
     await scheduleMcpEvict(ctx, account._id, undefined, normalized);
   }
-  return { regno: normalized, removed: existing !== null, unlinked };
+  return { regno: normalized, removed: existing !== null, unlinked, deniedRequests };
 }

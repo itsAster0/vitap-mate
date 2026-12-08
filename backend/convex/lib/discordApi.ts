@@ -6,11 +6,15 @@ import { isDiscordSnowflake } from "./discordVerify";
 import { parseObject, str } from "./util";
 
 const DEFAULT_DISCORD_API_URL = "https://discord.com/api/v10";
-const DISCORD_TIMEOUT_MS = 3_000;
+const DEFAULT_DISCORD_TIMEOUT_MS = 8_000;
 
 export type DiscordApiResult =
   | { ok: true; messageId: string }
-  | { ok: false; status?: number; error: string };
+  | { ok: false; status?: number; timedOut?: boolean; error: string };
+
+function isTimeoutError(e: unknown): boolean {
+  return e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+}
 
 function apiBase(): string {
   const override = (process.env.DISCORD_API_URL ?? "").trim().replace(/\/+$/, "");
@@ -34,6 +38,7 @@ function safePayload(payload: Record<string, unknown>): Record<string, unknown> 
 export async function postChannelMessage(
   channelId: string,
   payload: Record<string, unknown>,
+  opts?: { timeoutMs?: number },
 ): Promise<DiscordApiResult> {
   const token = botToken();
   if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
@@ -46,7 +51,7 @@ export async function postChannelMessage(
         "content-type": "application/json",
       },
       body: JSON.stringify(safePayload(payload)),
-      signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
+      signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
     });
     const text = await res.text();
     if (!res.ok) {
@@ -57,7 +62,41 @@ export async function postChannelMessage(
     return { ok: true, messageId };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Discord API request failed";
-    return { ok: false, error: msg };
+    return { ok: false, timedOut: isTimeoutError(e), error: msg };
+  }
+}
+
+/** Edits an existing channel message (`PATCH /channels/{id}/messages/{msgId}`). Never throws. */
+export async function editChannelMessage(
+  channelId: string,
+  messageId: string,
+  payload: Record<string, unknown>,
+  opts?: { timeoutMs?: number },
+): Promise<DiscordApiResult> {
+  const token = botToken();
+  if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
+  if (!isDiscordSnowflake(channelId) || !isDiscordSnowflake(messageId)) {
+    return { ok: false, error: "Invalid Discord channel or message id" };
+  }
+  try {
+    const res = await fetch(`${apiBase()}/channels/${channelId}/messages/${messageId}`, {
+      method: "PATCH",
+      headers: {
+        authorization: `Bot ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(safePayload(payload)),
+      signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: `Discord API returned ${res.status}` };
+    }
+    const parsed = parseObject(text);
+    return { ok: true, messageId: str(parsed?.id) ?? messageId };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Discord API edit failed";
+    return { ok: false, timedOut: isTimeoutError(e), error: msg };
   }
 }
 
@@ -66,10 +105,12 @@ export async function postChannelMessage(
 export async function sendDm(
   userId: string,
   payload: Record<string, unknown>,
+  opts?: { timeoutMs?: number },
 ): Promise<DiscordApiResult> {
   const token = botToken();
   if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
   if (!isDiscordSnowflake(userId)) return { ok: false, error: "Invalid Discord user id" };
+  const timeoutMs = opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS;
   try {
     const dmRes = await fetch(`${apiBase()}/users/@me/channels`, {
       method: "POST",
@@ -78,7 +119,7 @@ export async function sendDm(
         "content-type": "application/json",
       },
       body: JSON.stringify({ recipient_id: userId }),
-      signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!dmRes.ok) {
       return { ok: false, status: dmRes.status, error: `Could not open DM channel (${dmRes.status})` };
@@ -88,9 +129,9 @@ export async function sendDm(
     if (!isDiscordSnowflake(dmChannelId)) {
       return { ok: false, error: "Invalid DM channel id from Discord" };
     }
-    return await postChannelMessage(dmChannelId, payload);
+    return await postChannelMessage(dmChannelId, payload, { timeoutMs });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Discord DM request failed";
-    return { ok: false, error: msg };
+    return { ok: false, timedOut: isTimeoutError(e), error: msg };
   }
 }

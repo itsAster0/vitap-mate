@@ -1,9 +1,10 @@
 // Registers the serverless Discord bot's slash commands (`/request` and `/invite`)
-// with Discord's Application Commands API (guild-scoped when `DISCORD_GUILD_ID` is set,
-// otherwise global). Reads `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`, and optional
+// with Discord's Application Commands API (guild-scoped via `DISCORD_GUILD_ID` by default;
+// pass `--global` to register globally). Reads `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`, and
 // `DISCORD_GUILD_ID` from the shell environment, falling back to `bunx convex env get`.
 //
 //   bun run discord:register
+//   bun run discord:register -- --global
 
 export type DiscordCommandOption = {
   type: number;
@@ -19,8 +20,7 @@ export type DiscordCommandOption = {
 export type DiscordCommandDef = {
   name: string;
   description: string;
-  dm_permission: boolean;
-  contexts: number[];
+  contexts?: number[];
   default_member_permissions?: string;
   options?: DiscordCommandOption[];
 };
@@ -31,7 +31,6 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
   {
     name: "request",
     description: "Request a Vitap Mate invite for your VIT-AP registration number",
-    dm_permission: false,
     contexts: [0],
     options: [
       {
@@ -55,7 +54,6 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
     name: "invite",
     description: "Manage Vitap Mate invites and bot settings (bot owner only)",
     default_member_permissions: "0",
-    dm_permission: false,
     contexts: [0],
     options: [
       {
@@ -237,6 +235,13 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
   },
 ];
 
+/** Builds the command payload for guild-scoped vs global registration. Discord's API only accepts
+ * `contexts` on globally-scoped commands and returns `50035 Invalid Form Body` on guild commands. */
+export function commandsForScope(guildScoped: boolean): DiscordCommandDef[] {
+  if (!guildScoped) return DISCORD_COMMANDS;
+  return DISCORD_COMMANDS.map(({ contexts: _contexts, ...rest }) => rest);
+}
+
 declare const Bun:
   | {
       spawnSync(
@@ -255,19 +260,26 @@ function readEnvOrConvex(name: string): string {
   return new TextDecoder().decode(proc.stdout).trim();
 }
 
-export async function registerDiscordCommands(): Promise<void> {
+export async function registerDiscordCommands(opts?: { global?: boolean }): Promise<void> {
   const appId = readEnvOrConvex("DISCORD_APP_ID");
   const botToken = readEnvOrConvex("DISCORD_BOT_TOKEN");
-  const guildId = readEnvOrConvex("DISCORD_GUILD_ID");
+  const allowGlobal = opts?.global === true;
+  const guildId = allowGlobal ? "" : readEnvOrConvex("DISCORD_GUILD_ID");
   const apiBase = (process.env.DISCORD_API_URL ?? "").trim().replace(/\/+$/, "") || "https://discord.com/api/v10";
 
   if (!appId) throw new Error("DISCORD_APP_ID is required (set in env or via `bunx convex env set`).");
   if (!botToken) throw new Error("DISCORD_BOT_TOKEN is required (set in env or via `bunx convex env set`).");
+  if (!allowGlobal && !guildId) {
+    throw new Error(
+      "DISCORD_GUILD_ID is required for guild-scoped registration (set in env / Convex env, or pass `--global` explicitly).",
+    );
+  }
 
-  const endpoint = guildId
+  const guildScoped = !allowGlobal;
+  const endpoint = guildScoped
     ? `${apiBase}/applications/${appId}/guilds/${guildId}/commands`
     : `${apiBase}/applications/${appId}/commands`;
-  const scope = guildId ? `guild ${guildId}` : "global";
+  const scope = guildScoped ? `guild ${guildId}` : "global";
 
   const res = await fetch(endpoint, {
     method: "PUT",
@@ -275,7 +287,7 @@ export async function registerDiscordCommands(): Promise<void> {
       authorization: `Bot ${botToken}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify(DISCORD_COMMANDS),
+    body: JSON.stringify(commandsForScope(guildScoped)),
   });
   if (!res.ok) {
     throw new Error(`Discord command registration failed (${res.status}): ${await res.text()}`);
@@ -285,5 +297,5 @@ export async function registerDiscordCommands(): Promise<void> {
 }
 
 if ((import.meta as { main?: boolean }).main === true) {
-  await registerDiscordCommands();
+  await registerDiscordCommands({ global: process.argv.includes("--global") });
 }

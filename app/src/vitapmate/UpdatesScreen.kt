@@ -34,10 +34,12 @@ import vitapmate.ui.Page
 import vitapmate.ui.ProblemView
 import vitapmate.ui.StatusChip
 import vitapmate.ui.Tile
+import vitapmate.ui.ToastTone
 import vitapmate.ui.UPDATES
 import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberGuide
 import vitapmate.ui.safeDiscordUrl
+import vitapmate.ui.showToast
 import vitapmate.core.GuideRelease
 import vitapmate.core.GuideSection
 import vitapmate.data.AppStore
@@ -274,21 +276,25 @@ private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Sha
 private fun Credits() {
     val uri = LocalUriHandler.current
     val discordUrl = safeDiscordUrl(AppStore.view.discordUrl)
+    fun open(url: String) {
+        runCatching { uri.openUri(url) }
+            .onFailure { showToast("Couldn't open the link", "No app on this phone can open it.", tone = ToastTone.Error) }
+    }
     ListGroup("Credits", footer = "Built by Aster0.") {
         if (discordUrl != null) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                Tile("Discord", "updates.discord", DiscordIcon, MaterialShapes.Sunny.toShape(), "Join server", false, Modifier.weight(1f), onClick = { uri.openUri(discordUrl) })
-                Tile("Instagram", "updates.instagram", Lucide.Instagram, MaterialShapes.Cookie7Sided.toShape(), "@itsaster0", false, Modifier.weight(1f), onClick = { uri.openUri(INSTAGRAM) })
+                Tile("Discord", "updates.discord", DiscordIcon, MaterialShapes.Sunny.toShape(), "Join server", false, Modifier.weight(1f), onClick = { open(discordUrl) })
+                Tile("Instagram", "updates.instagram", Lucide.Instagram, MaterialShapes.Cookie7Sided.toShape(), "@itsaster0", false, Modifier.weight(1f), onClick = { open(INSTAGRAM) })
             }
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                Tile("Website", "updates.website", Lucide.Globe, CircleShape, "aster0.dev/vitapmate", false, Modifier.weight(1f), onClick = { uri.openUri(WEBSITE) })
-                Tile("Source code", "updates.github", Lucide.Github, MaterialShapes.Clover4Leaf.toShape(), "itsAster0/vitap-mate", false, Modifier.weight(1f), onClick = { uri.openUri(GITHUB) })
+                Tile("Website", "updates.website", Lucide.Globe, CircleShape, "aster0.dev/vitapmate", false, Modifier.weight(1f), onClick = { open(WEBSITE) })
+                Tile("Source code", "updates.github", Lucide.Github, MaterialShapes.Clover4Leaf.toShape(), "itsAster0/vitap-mate", false, Modifier.weight(1f), onClick = { open(GITHUB) })
             }
         } else {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                Tile("Website", "updates.website", Lucide.Globe, CircleShape, "aster0.dev/vitapmate", false, Modifier.weight(1f), onClick = { uri.openUri(WEBSITE) })
-                Tile("Source code", "updates.github", Lucide.Github, MaterialShapes.Clover4Leaf.toShape(), "itsAster0/vitap-mate", false, Modifier.weight(1f), onClick = { uri.openUri(GITHUB) })
-                Tile("Instagram", "updates.instagram", Lucide.Instagram, MaterialShapes.Cookie7Sided.toShape(), "@itsaster0", false, Modifier.weight(1f), onClick = { uri.openUri(INSTAGRAM) })
+                Tile("Website", "updates.website", Lucide.Globe, CircleShape, "aster0.dev/vitapmate", false, Modifier.weight(1f), onClick = { open(WEBSITE) })
+                Tile("Source code", "updates.github", Lucide.Github, MaterialShapes.Clover4Leaf.toShape(), "itsAster0/vitap-mate", false, Modifier.weight(1f), onClick = { open(GITHUB) })
+                Tile("Instagram", "updates.instagram", Lucide.Instagram, MaterialShapes.Cookie7Sided.toShape(), "@itsaster0", false, Modifier.weight(1f), onClick = { open(INSTAGRAM) })
             }
         }
     }

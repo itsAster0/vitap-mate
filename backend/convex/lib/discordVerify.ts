@@ -88,6 +88,24 @@ export function isAllowedGuild(guildId: string | null | undefined): boolean {
 
 // ---- Discord interaction response builders --------------------------------------------------
 
+export const DISCORD_MAX_CONTENT_CHARS = 2000;
+
+/** Escapes Discord markdown metacharacters (including `[text](url)` masked links) in untrusted
+ * user-provided text shown inside embeds or admin summaries. */
+export function escapeDiscordMarkdown(text: string): string {
+  return text.replace(/[\\*_~`|\[\]()>#]/g, "\\$&");
+}
+
+/** Caps Discord message `content` to stay strictly within Discord's 2000-character limit without
+ * splitting UTF-16 surrogate pairs. */
+export function truncateDiscordMessage(content: string, maxChars = DISCORD_MAX_CONTENT_CHARS): string {
+  if (content.length <= maxChars) return content;
+  const suffix = "… (truncated)";
+  const budget = Math.max(0, maxChars - suffix.length);
+  const chars = [...content];
+  return `${chars.slice(0, budget).join("")}${suffix}`;
+}
+
 export function pong(): Response {
   return Response.json({ type: 1 });
 }
@@ -96,7 +114,7 @@ export function ephemeral(content: string): Response {
   return Response.json({
     type: 4,
     data: {
-      content,
+      content: truncateDiscordMessage(content),
       flags: 64,
       allowed_mentions: { parse: [] },
     },
@@ -183,12 +201,13 @@ export function requestCard(params: {
     params.status === "pending" ? "Pending" : params.status === "approved" ? "Approved" : "Denied";
   const fields: Array<{ name: string; value: string; inline?: boolean }> = [
     { name: "Registration Number", value: `\`${params.regno}\``, inline: true },
-    { name: "Student", value: `<@${params.discordUserId}> (${params.discordUsername})`, inline: true },
+    { name: "Student", value: `<@${params.discordUserId}> (${escapeDiscordMarkdown(params.discordUsername)})`, inline: true },
     { name: "Status", value: statusLabel, inline: true },
   ];
   const trimmedNote = params.note?.trim();
   if (trimmedNote) {
-    fields.push({ name: "Note", value: trimmedNote.slice(0, 200), inline: false });
+    const safeNote = escapeDiscordMarkdown([...trimmedNote].slice(0, 200).join(""));
+    fields.push({ name: "Note", value: safeNote.slice(0, 1024), inline: false });
   }
   if (params.decidedBy && params.status !== "pending") {
     fields.push({ name: "Reviewed By", value: `<@${params.decidedBy}>`, inline: true });

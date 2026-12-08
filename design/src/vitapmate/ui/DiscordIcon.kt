@@ -8,28 +8,19 @@ import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** Fallback Discord invite URL used when Convex does not push a live `discordUrl`. */
-const val DISCORD_INVITE_URL = "https://discord.gg/ENKbGUjZuT"
-
-private val DISCORD_INVITE_PREFIXES = listOf(
-    "https://discord.gg/",
-    "https://discord.com/invite/",
-    "https://discordapp.com/invite/",
-)
-
-private fun validDiscordUrl(raw: String?): String? {
-    val trimmed = raw?.trim().orEmpty()
-    if (trimmed.isEmpty() || trimmed.any(Char::isWhitespace)) return null
-    val prefix = DISCORD_INVITE_PREFIXES.firstOrNull { trimmed.startsWith(it) } ?: return null
-    return trimmed.takeIf { it.length > prefix.length }
-}
+private val DISCORD_INVITE_URL_PATTERN =
+    Regex("""^https://(?:discord\.gg|discord\.com/invite|discordapp\.com/invite)/[A-Za-z0-9_-]+/?(?:\?[^\s#]*)?$""")
 
 /**
- * Validates and trims a Discord invite URL, falling back to [fallback] (defaulting to
- * [DISCORD_INVITE_URL]) when [raw] is absent or not an HTTPS Discord invite link.
+ * Validates and trims a Discord invite URL (`https://discord.gg/...`,
+ * `https://discord.com/invite/...`, or `https://discordapp.com/invite/...`).
+ * Returns `null` when [raw] is absent, cleared by the server, or not a safe HTTPS Discord invite link.
  */
-fun safeDiscordUrl(raw: String?, fallback: String = DISCORD_INVITE_URL): String? =
-    validDiscordUrl(raw) ?: validDiscordUrl(fallback)
+fun safeDiscordUrl(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty() || !DISCORD_INVITE_URL_PATTERN.matches(trimmed)) return null
+    return trimmed
+}
 
 val DiscordIcon: ImageVector by lazy {
     ImageVector.Builder(

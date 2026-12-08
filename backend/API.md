@@ -141,8 +141,8 @@ request is verified with `DISCORD_PUBLIC_KEY` (Ed25519 over
 too_large` above 64 KiB). Answers `PING` (`type: 1`) with `{ type: 1 }`.
 Restricts interactions to `DISCORD_GUILD_ID` when set, and gates `/invite *`
 and Approve/Deny buttons strictly to `DISCORD_ADMIN_USER_ID` (fails closed when
-unset). Register slash commands with `bun run discord:register`
-(`dev/discord-register.ts`).
+unset). Register guild slash commands with `bun run discord:register` (pass
+`-- --global` explicitly for global commands, `dev/discord-register.ts`).
 
 ## Convex functions (phones & extension)
 

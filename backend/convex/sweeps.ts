@@ -11,6 +11,7 @@ import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
 import { now } from "./lib/util";
 
 const BATCH = 500;
+const INVITE_REQUEST_KEEP_SECS = 30 * 24 * 3600;
 
 /** Every 5 minutes: expired tickets, pairings, OAuth requests and codes, server sign-ins whose OTP
  * mail never came, and finished session requests (kept 10 minutes for late polls and answers). */
@@ -102,6 +103,14 @@ export const quarter = internalMutation({
       await revokeDevice(ctx, device.deviceId);
       if (device.linkedOnce) await ctx.db.patch(device._id, { demoExpiresAt: undefined });
       else await ctx.db.delete(device._id);
+    }
+    // Decided Discord invite requests past 30 days: bounded by `by_status_createdAt`.
+    for (const status of ["approved", "denied"] as const) {
+      const staleRequests = await ctx.db
+        .query("inviteRequests")
+        .withIndex("by_status_createdAt", (q) => q.eq("status", status).lte("createdAt", at - INVITE_REQUEST_KEEP_SECS))
+        .take(BATCH);
+      for (const row of staleRequests) await ctx.db.delete(row._id);
     }
   },
 });

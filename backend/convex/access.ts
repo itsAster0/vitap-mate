@@ -16,7 +16,8 @@ export const check = query({
 });
 
 /** Enables or disables the `invite_only` feature flag (with an optional custom message and
- * Discord invite link shown on the invite gate screen). Callable via Convex dashboard, Discord
+ * Discord invite link shown on the invite gate screen). Omitting `message` or `discordUrl`
+ * preserves the existing value; passing `""` clears it. Callable via Convex dashboard, Discord
  * `/invite mode`, or `bunx convex run`. */
 export const setInviteOnly = internalMutation({
   args: {
@@ -26,18 +27,18 @@ export const setInviteOnly = internalMutation({
   },
   handler: async (ctx, { enabled, message, discordUrl }) => {
     const at = now();
-    const cleaned = message?.trim();
     const existing = await ctx.db
       .query("featureFlags")
       .withIndex("by_key", (q) => q.eq("key", INVITE_ONLY_FLAG))
       .unique();
+    const nextMessage = message !== undefined ? (message.trim() || null) : (existing?.message?.trim() || null);
     const nextDiscordUrl = discordUrl !== undefined ? cleanDiscordUrl(discordUrl) : (existing?.discordUrl?.trim() || null);
     // Preserve `enabledAt` while staying enabled so updating the message doesn't grandfather newer devices.
     const enabledAt = enabled ? (existing?.enabled ? (existing.enabledAt ?? existing.updatedAt) : at) : undefined;
     if (existing) {
       await ctx.db.patch(existing._id, {
         enabled,
-        message: cleaned ? cleaned : undefined,
+        message: nextMessage ?? undefined,
         discordUrl: nextDiscordUrl ?? undefined,
         enabledAt,
         updatedAt: at,
@@ -46,13 +47,13 @@ export const setInviteOnly = internalMutation({
       await ctx.db.insert("featureFlags", {
         key: INVITE_ONLY_FLAG,
         enabled,
-        ...(cleaned ? { message: cleaned } : {}),
+        ...(nextMessage ? { message: nextMessage } : {}),
         ...(nextDiscordUrl ? { discordUrl: nextDiscordUrl } : {}),
         ...(enabledAt !== undefined ? { enabledAt } : {}),
         updatedAt: at,
       });
     }
-    return { enabled, message: cleaned || null, discordUrl: nextDiscordUrl };
+    return { enabled, message: nextMessage, discordUrl: nextDiscordUrl };
   },
 });
 
@@ -69,8 +70,12 @@ export const setDiscordUrl = internalMutation({
       .withIndex("by_key", (q) => q.eq("key", INVITE_ONLY_FLAG))
       .unique();
     if (existing) {
+      // Pin `enabledAt` when already enabled so bumping `updatedAt` never shifts the grandfathering
+      // cutoff on dashboard-edited rows that omitted `enabledAt`.
+      const enabledAt = existing.enabled ? (existing.enabledAt ?? existing.updatedAt) : existing.enabledAt;
       await ctx.db.patch(existing._id, {
         discordUrl: cleanedUrl ?? undefined,
+        ...(enabledAt !== undefined ? { enabledAt } : {}),
         updatedAt: at,
       });
     } else {

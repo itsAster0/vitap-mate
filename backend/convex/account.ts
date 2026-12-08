@@ -204,6 +204,13 @@ export const remove = mutation({
     for (const table of ACCOUNT_OWNED_TABLES) {
       await deleteOwned(ctx, table, id);
     }
+    for (const status of ["pending", "approved", "denied"] as const) {
+      const reqs = await ctx.db
+        .query("inviteRequests")
+        .withIndex("by_regno_status", (q) => q.eq("regno", me.regno).eq("status", status))
+        .collect();
+      for (const req of reqs) await ctx.db.delete(req._id);
+    }
     await ctx.db.delete(id);
     log({ flow, regno: me.regno }, "account: deleted at the user's request");
     return null;

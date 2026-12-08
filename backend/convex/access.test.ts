@@ -145,6 +145,91 @@ describe("access:check feature flag and invites", () => {
       discordUrl: null,
     });
     expect(await t.query(api.access.check, { regno: "22BCE9999" })).toMatchObject({ discordUrl: null });
+
+    // Omitting message on setInviteOnly preserves the existing message; empty string clears it.
+    expect(await t.mutation(internal.access.setInviteOnly, { enabled: true })).toMatchObject({ message: "Join Discord" });
+    expect(await t.mutation(internal.access.setInviteOnly, { enabled: true, message: "" })).toMatchObject({ message: null });
+  });
+
+  it("pins enabledAt when setDiscordUrl edits a dashboard-created flag row without enabledAt", async () => {
+    const t = await setup();
+    const firstEnableAt = Math.floor(Date.now() / 1000);
+    // Simulate a row created manually in the dashboard without `enabledAt`.
+    await t.run(async (ctx) => {
+      await ctx.db.insert("featureFlags", {
+        key: "invite_only",
+        enabled: true,
+        updatedAt: firstEnableAt,
+      });
+    });
+
+    // Invite and link a device AFTER invite_only was enabled, then delete its invite row manually.
+    advance(20);
+    await t.mutation(internal.access.allow, { regnos: [REGNO] });
+    const p = await phone(1);
+    const tokens = await prove(t, p, REGNO);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("invites").collect()) await ctx.db.delete(row._id);
+    });
+    expect(await codeOf(tokens.as.query(api.account.view, {}))).toBe("not_invited");
+
+    // Updating the Discord link later must NOT move the grandfathering cutoff forward.
+    advance(30);
+    await t.mutation(internal.access.setDiscordUrl, { url: "https://discord.gg/updated" });
+    const flag = await t.run((ctx) => ctx.db.query("featureFlags").first());
+    expect(flag?.enabledAt).toBe(firstEnableAt);
+    expect(await codeOf(tokens.as.query(api.account.view, {}))).toBe("not_invited");
+  });
+
+  it("sweeps decided inviteRequests after 30 days and deletes a student's requests on account:remove", async () => {
+    const t = await setup();
+    const p = await phone(1);
+    const tokens = await prove(t, p, REGNO);
+    const createdAt = Math.floor(Date.now() / 1000);
+
+    await t.run(async (ctx) => {
+      await ctx.db.insert("inviteRequests", {
+        regno: "22BCE9991",
+        guildId: "111111111111111111",
+        requestChannelId: "555555555555555555",
+        reviewChannelId: "888888888888888888",
+        discordUserId: "333333333333333333",
+        discordUsername: "old_approved",
+        status: "approved",
+        createdAt,
+      });
+      await ctx.db.insert("inviteRequests", {
+        regno: "22BCE9992",
+        guildId: "111111111111111111",
+        requestChannelId: "555555555555555555",
+        reviewChannelId: "888888888888888888",
+        discordUserId: "333333333333333333",
+        discordUsername: "still_pending",
+        status: "pending",
+        createdAt,
+      });
+      await ctx.db.insert("inviteRequests", {
+        regno: REGNO,
+        guildId: "111111111111111111",
+        requestChannelId: "555555555555555555",
+        reviewChannelId: "888888888888888888",
+        discordUserId: "444444444444444444",
+        discordUsername: "me",
+        status: "approved",
+        createdAt: createdAt + 1000,
+      });
+    });
+
+    // Advance past 30 days: old decided row is swept, pending row remains.
+    advance(30 * 24 * 3600 + 10);
+    await t.mutation(internal.sweeps.quarter, {});
+    const afterSweep = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    expect(afterSweep.map((r) => r.regno).sort()).toEqual(["22BCE9992", REGNO].sort());
+
+    // Deleting the student's account deletes their remaining inviteRequests too.
+    await tokens.as.mutation(api.account.remove, { flow: "delete" });
+    const afterDelete = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    expect(afterDelete.map((r) => r.regno)).toEqual(["22BCE9992"]);
   });
 });
 
