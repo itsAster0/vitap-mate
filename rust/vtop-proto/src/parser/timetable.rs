@@ -5,8 +5,8 @@ use std::borrow::Cow;
 
 use super::compact_text;
 use super::html::{
-    Tag, Tags, compact_text_cow, find_first, first_text_node, for_each_element, for_each_row_cells,
-    is_table, is_table_section_tag, is_td, is_th, is_tr, last_word, small_uint_string,
+    Tag, Tags, compact_text_cow, find_first, first_text_node, for_each_element, is_table,
+    is_table_section_tag, is_td, is_th, is_tr, last_word, small_uint_string,
 };
 use crate::types::{
     ClassKind, SemesterData, SemesterInfo, TimetableCourse, TimetableData, TimetableSlot,
@@ -23,10 +23,28 @@ struct RegEntry {
     project_credits: String,
 }
 
+#[derive(Clone, Copy)]
+struct RegColumns {
+    course: usize,
+    credits: usize,
+    faculty: usize,
+}
+
+impl Default for RegColumns {
+    fn default() -> Self {
+        Self {
+            course: 2,
+            credits: 3,
+            faculty: 8,
+        }
+    }
+}
+
 /// What the registration table says about each course.
 struct Registration {
     courses: Vec<TimetableCourse>,
     by_code: Vec<RegEntry>,
+    columns: RegColumns,
 }
 
 impl Default for Registration {
@@ -34,11 +52,44 @@ impl Default for Registration {
         Self {
             courses: Vec::with_capacity(10),
             by_code: Vec::with_capacity(8),
+            columns: RegColumns::default(),
         }
     }
 }
 
 impl Registration {
+    /// Detects the `Course`, `L T P J C` (credits) and `Faculty` column
+    /// indices from the registration table's `<th>` header row so extra
+    /// columns (such as VTOP's invoice `Select` checkbox) do not shift parses.
+    fn set_headers(&mut self, headers: &[&str]) {
+        if headers.len() < 5 {
+            return;
+        }
+        let mut course = None;
+        let mut credits = None;
+        let mut faculty = None;
+        for (idx, cell) in headers.iter().enumerate() {
+            let text = compact_text_cow(cell);
+            let h = text.trim();
+            if h.eq_ignore_ascii_case("course") {
+                course = Some(idx);
+            } else if h.eq_ignore_ascii_case("l t p j c")
+                || h.to_ascii_lowercase().contains("credit")
+            {
+                credits = Some(idx);
+            } else if h.to_ascii_lowercase().contains("faculty") {
+                faculty = Some(idx);
+            }
+        }
+        if let (Some(course), Some(credits), Some(faculty)) = (course, credits, faculty) {
+            self.columns = RegColumns {
+                course,
+                credits,
+                faculty,
+            };
+        }
+    }
+
     #[inline]
     fn lookup(&self, code: &str, kind: crate::CourseTypeKind) -> (&str, &str, &str) {
         if let Some(entry) = self.by_code.iter().find(|e| e.code == code) {
@@ -62,12 +113,15 @@ impl Registration {
         }
     }
 
-    /// Reads a "CODE - Name (Type)" row with credits in cell 3 ("L T P J C")
-    /// and faculty in cell 8.
+    /// Reads a "CODE - Name (Type)" row using the detected column indices
+    /// (defaulting to cells 2, 3, and 8 when no header row is present).
     fn add_row(&mut self, cells: &[&str]) {
-        let (Some(course), Some(credits), Some(faculty)) =
-            (cells.get(2), cells.get(3), cells.get(8))
-        else {
+        let cols = self.columns;
+        let (Some(course), Some(credits), Some(faculty)) = (
+            cells.get(cols.course),
+            cells.get(cols.credits),
+            cells.get(cols.faculty),
+        ) else {
             return;
         };
         let course = compact_text_cow(course);
@@ -339,273 +393,186 @@ impl<'a> GridBuilder<'a> {
     }
 }
 
-/// Single-pass streaming parse of the first two `<tbody>` (or `<table>` when
-/// `<tbody>` is omitted) sections.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TableKind {
+    Registration,
+    Grid,
+}
+
+#[derive(Default)]
+struct RowBuf<'a> {
+    in_row: bool,
+    cell_start: Option<usize>,
+    cell_is_th: bool,
+    has_th: bool,
+    has_td: bool,
+    cells: [&'a str; 16],
+    len: usize,
+    overflow: Vec<&'a str>,
+}
+
+impl<'a> RowBuf<'a> {
+    fn reset(&mut self, in_row: bool) {
+        self.in_row = in_row;
+        self.cell_start = None;
+        self.cell_is_th = false;
+        self.has_th = false;
+        self.has_td = false;
+        self.len = 0;
+        self.overflow.clear();
+    }
+
+    fn close_cell(&mut self, html: &'a str, end: usize) {
+        let Some(start) = self.cell_start.take() else {
+            return;
+        };
+        let slice = html.get(start..end).unwrap_or("");
+        if !self.overflow.is_empty() {
+            self.overflow.push(slice);
+        } else if let Some(slot) = self.cells.get_mut(self.len) {
+            *slot = slice;
+            self.len += 1;
+        } else {
+            self.overflow.reserve(32);
+            self.overflow.extend_from_slice(&self.cells);
+            self.overflow.push(slice);
+        }
+    }
+
+    fn flush(
+        &mut self,
+        html: &'a str,
+        end: usize,
+        kind: TableKind,
+        registration: &mut Registration,
+        grid: &mut GridBuilder<'a>,
+    ) {
+        if !self.in_row {
+            return;
+        }
+        self.close_cell(html, end);
+        let slice = if !self.overflow.is_empty() {
+            self.overflow.as_slice()
+        } else {
+            self.cells.get(..self.len).unwrap_or(&[])
+        };
+        match kind {
+            TableKind::Registration => {
+                if self.has_th && !self.has_td {
+                    registration.set_headers(slice);
+                } else if self.has_td {
+                    registration.add_row(slice);
+                }
+            }
+            TableKind::Grid => {
+                if self.has_td {
+                    grid.add_row(slice, registration);
+                }
+            }
+        }
+        self.in_row = false;
+    }
+}
+
+/// Single-pass streaming parse of the registration and weekly grid `<table>`
+/// elements, independent of whether `<thead>`/`<tbody>` wrappers are present.
 pub fn parse_timetable(html: &str, sem: &str, now_unix: u64) -> TimetableData {
     let mut registration = Registration::default();
     let mut grid = GridBuilder::default();
 
-    let has_explicit_tbody = html.contains("tbody") || html.contains("TBODY");
-    let mut section_index = 0usize; // 1 = registration, 2 = grid
-    let mut in_section = false;
-    let mut in_row = false;
-    let mut td_start: Option<usize> = None;
-    let mut cells: [&str; 16] = [""; 16];
-    let mut cell_len = 0usize;
-    let mut overflow: Vec<&str> = Vec::new();
-
-    fn push_cell<'a>(
-        slice: &'a str,
-        cells: &mut [&'a str; 16],
-        cell_len: &mut usize,
-        overflow: &mut Vec<&'a str>,
-    ) {
-        if !overflow.is_empty() {
-            overflow.push(slice);
-        } else if let Some(slot) = cells.get_mut(*cell_len) {
-            *slot = slice;
-            *cell_len += 1;
-        } else {
-            overflow.reserve(32);
-            overflow.extend_from_slice(cells);
-            overflow.push(slice);
-        }
-    }
-
-    fn flush_row<'a>(
-        section_index: usize,
-        cells: &[&'a str; 16],
-        cell_len: usize,
-        overflow: &[&'a str],
-        registration: &mut Registration,
-        grid: &mut GridBuilder<'a>,
-    ) {
-        let slice = if !overflow.is_empty() {
-            overflow
-        } else {
-            cells.get(..cell_len).unwrap_or(&[])
-        };
-        if section_index == 1 {
-            if slice.len() > 8 {
-                registration.add_row(slice);
-            }
-        } else if section_index == 2 {
-            grid.add_row(slice, registration);
-        }
-    }
+    let has_grid_id = html.contains("timeTableStyle");
+    let mut table_depth = 0usize;
+    let mut table_index = 0usize;
+    let mut current_kind: Option<TableKind> = None;
+    let mut row = RowBuf::default();
 
     for tok in Tags::new(html) {
         match tok {
             Tag::Start {
-                name, start, after, ..
+                name,
+                attrs,
+                start,
+                after,
             } => {
-                let is_section_open = if has_explicit_tbody {
-                    name.len() == 5 && name.eq_ignore_ascii_case("tbody")
-                } else {
-                    is_table(name)
+                if is_table(name) {
+                    if table_depth == 0 {
+                        table_index += 1;
+                        current_kind = if attrs.eq_attr("id", "timeTableStyle") {
+                            Some(TableKind::Grid)
+                        } else if has_grid_id {
+                            if registration.courses.is_empty() {
+                                registration.columns = RegColumns::default();
+                                Some(TableKind::Registration)
+                            } else {
+                                None
+                            }
+                        } else if table_index == 1 {
+                            Some(TableKind::Registration)
+                        } else if table_index == 2 && grid.slots.is_empty() {
+                            Some(TableKind::Grid)
+                        } else {
+                            None
+                        };
+                        row.reset(false);
+                    }
+                    table_depth += 1;
+                    continue;
+                }
+                let Some(kind) = (table_depth == 1).then_some(current_kind).flatten() else {
+                    continue;
                 };
-                if is_section_open {
-                    if in_row {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                        flush_row(
-                            section_index,
-                            &cells,
-                            cell_len,
-                            &overflow,
-                            &mut registration,
-                            &mut grid,
-                        );
-                        in_row = false;
-                    }
-                    section_index += 1;
-                    if section_index > 2 {
-                        break;
-                    }
-                    in_section = true;
-                    continue;
-                }
-                if !in_section {
-                    continue;
-                }
                 if is_tr(name) {
-                    if in_row {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                        flush_row(
-                            section_index,
-                            &cells,
-                            cell_len,
-                            &overflow,
-                            &mut registration,
-                            &mut grid,
-                        );
-                    }
-                    in_row = true;
-                    td_start = None;
-                    cell_len = 0;
-                    overflow.clear();
-                } else if in_row {
+                    row.flush(html, start, kind, &mut registration, &mut grid);
+                    row.reset(true);
+                } else if row.in_row {
                     if is_td(name) {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                        td_start = Some(after);
+                        row.close_cell(html, start);
+                        row.cell_start = Some(after);
+                        row.cell_is_th = false;
+                        row.has_td = true;
                     } else if is_th(name) {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
+                        row.close_cell(html, start);
+                        if kind == TableKind::Registration {
+                            row.cell_start = Some(after);
+                            row.cell_is_th = true;
+                            row.has_th = true;
                         }
                     } else if is_table_section_tag(name) {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                        flush_row(
-                            section_index,
-                            &cells,
-                            cell_len,
-                            &overflow,
-                            &mut registration,
-                            &mut grid,
-                        );
-                        in_row = false;
-                        in_section = false;
+                        row.flush(html, start, kind, &mut registration, &mut grid);
                     }
                 }
             }
             Tag::End { name, start, .. } => {
-                if !in_section {
+                if is_table(name) {
+                    if table_depth == 1
+                        && let Some(kind) = current_kind.take()
+                    {
+                        row.flush(html, start, kind, &mut registration, &mut grid);
+                        if kind == TableKind::Grid && !grid.slots.is_empty() {
+                            break;
+                        }
+                    }
+                    table_depth = table_depth.saturating_sub(1);
                     continue;
                 }
-                let is_section_close = if has_explicit_tbody {
-                    (name.len() == 5 && name.eq_ignore_ascii_case("tbody")) || is_table(name)
-                } else {
-                    is_table(name)
+                let Some(kind) = (table_depth == 1).then_some(current_kind).flatten() else {
+                    continue;
                 };
-                if is_section_close {
-                    if in_row {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                        flush_row(
-                            section_index,
-                            &cells,
-                            cell_len,
-                            &overflow,
-                            &mut registration,
-                            &mut grid,
-                        );
-                        in_row = false;
-                    }
-                    in_section = false;
-                    if section_index >= 2 {
-                        break;
-                    }
-                } else if in_row {
-                    if is_td(name) {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                    } else if is_tr(name) {
-                        if let Some(s) = td_start.take() {
-                            push_cell(
-                                html.get(s..start).unwrap_or(""),
-                                &mut cells,
-                                &mut cell_len,
-                                &mut overflow,
-                            );
-                        }
-                        flush_row(
-                            section_index,
-                            &cells,
-                            cell_len,
-                            &overflow,
-                            &mut registration,
-                            &mut grid,
-                        );
-                        in_row = false;
+                if row.in_row {
+                    if (is_td(name) && !row.cell_is_th) || (is_th(name) && row.cell_is_th) {
+                        row.close_cell(html, start);
+                    } else if is_tr(name) || is_table_section_tag(name) {
+                        row.flush(html, start, kind, &mut registration, &mut grid);
                     }
                 }
             }
         }
     }
 
-    if in_section && in_row {
-        if let Some(s) = td_start.take() {
-            push_cell(
-                html.get(s..html.len()).unwrap_or(""),
-                &mut cells,
-                &mut cell_len,
-                &mut overflow,
-            );
-        }
-        flush_row(
-            section_index,
-            &cells,
-            cell_len,
-            &overflow,
-            &mut registration,
-            &mut grid,
-        );
-    }
-
-    // Fallback when `html` contained "tbody" only in text/comments, not as a tag.
-    if has_explicit_tbody && section_index == 0 {
-        let mut table_idx = 0usize;
-        for_each_element(
-            html,
-            |tag, _| is_table(tag),
-            |table| {
-                table_idx += 1;
-                if table_idx == 1 {
-                    for_each_row_cells(table.inner, |_, row_cells| {
-                        if row_cells.len() > 8 {
-                            registration.add_row(row_cells);
-                        }
-                    });
-                } else if table_idx == 2 {
-                    for_each_row_cells(table.inner, |_, row_cells| {
-                        grid.add_row(row_cells, &registration);
-                    });
-                }
-            },
-        );
+    if table_depth == 1
+        && let Some(kind) = current_kind
+    {
+        row.flush(html, html.len(), kind, &mut registration, &mut grid);
     }
 
     TimetableData {
@@ -751,5 +718,99 @@ mod tests {
         assert_eq!(timetable.courses.len(), 1);
         assert_eq!(timetable.courses[0].name, "Programming (Python)");
         assert_eq!(timetable.courses[0].course_type, "Embedded Theory");
+    }
+
+    #[test]
+    fn timetable_handles_select_column_and_tbody_only_in_registration_table() {
+        let cells = |first: &str, second: &str, third: &str| {
+            format!(
+                "<tr><td>{first}</td><td>{second}</td><td>{third}</td><td>09:00</td><td></td><td></td><td></td><td></td></tr>"
+            )
+        };
+        let html = format!(
+            concat!(
+                "<table class=\"table tt-table\">",
+                "<thead><tr>",
+                "<th>Select</th><th>Sl.No</th><th>Class Group</th><th>Course</th>",
+                "<th>L T P J C</th><th>Category</th><th>Course Option</th><th>Class Nbr</th>",
+                "<th>Slot - Venue</th><th>Faculty Details</th><th>Status</th>",
+                "</tr></thead>",
+                "<tbody>",
+                "<tr><td><input type=\"checkbox\" disabled></td><td>1</td><td>General (Semester)</td>",
+                "<td><p>CSE1006 - Foundations for Data Analytics</p><p>( Embedded Theory )</p></td>",
+                "<td>3 0 0 0 3.0</td><td>-</td><td>Regular</td><td>AP2026275000851</td>",
+                "<td>C1+TC1 - 407-CB</td><td>Palacharla Ravi Kumar - SCOPE</td><td>Active</td></tr>",
+                "<tr><td><input type=\"checkbox\" disabled></td><td>2</td><td>General (Semester)</td>",
+                "<td><p>CSE1006 - Foundations for Data Analytics</p><p>( Embedded Lab )</p></td>",
+                "<td>0 0 2 0 1.0</td><td>-</td><td>Regular</td><td>AP2026275000894</td>",
+                "<td>L45+L46 - 409-CB</td><td>Prashanth Rajam - SCOPE</td><td>Active</td></tr>",
+                "</tbody></table>",
+                "<table id=\"timeTableStyle\" class=\"w3-table-all\">",
+                "{}{}{}{}",
+                "<tr><td>THU</td><td>THEORY</td><td>TEE1</td><td>C1-CSE1006-ETH-407-CB-ALL</td><td></td><td></td><td></td><td></td></tr>",
+                "<tr><td>LAB</td><td>L45-CSE1006-ELA-409-CB-ALL</td><td></td><td></td><td></td><td></td><td></td></tr>",
+                "</table>",
+            ),
+            cells("THEORY", "Start", "08:00"),
+            "<tr><td>End</td><td>08:50</td><td>09:50</td><td></td><td></td><td></td><td></td></tr>",
+            cells("LAB", "Start", "08:00"),
+            "<tr><td>End</td><td>08:50</td><td>09:40</td><td></td><td></td><td></td><td></td></tr>",
+        );
+
+        let timetable = parse_timetable(&html, "AP2026275", 42);
+        assert_eq!(timetable.courses.len(), 2);
+        assert_eq!(timetable.courses[0].course_code, "CSE1006");
+        assert_eq!(timetable.courses[0].name, "Foundations for Data Analytics");
+        assert_eq!(timetable.courses[0].course_type, "Embedded Theory");
+        assert_eq!(timetable.courses[0].credits, "3.0");
+        assert_eq!(timetable.courses[1].course_type, "Embedded Lab");
+        assert_eq!(timetable.courses[1].credits, "1.0");
+
+        assert_eq!(timetable.slots.len(), 2);
+        let theory = timetable
+            .slots
+            .iter()
+            .find(|s| s.kind == ClassKind::Theory)
+            .expect("theory slot");
+        assert_eq!(theory.course_code, "CSE1006");
+        assert_eq!(theory.name, "Foundations for Data Analytics");
+        assert_eq!(theory.faculty, "Palacharla Ravi Kumar - SCOPE");
+        assert_eq!(theory.credits, "3.0");
+        assert_eq!(theory.start_time, "09:00");
+        assert_eq!(theory.end_time, "09:50");
+
+        let lab = timetable
+            .slots
+            .iter()
+            .find(|s| s.kind == ClassKind::Lab)
+            .expect("lab slot");
+        assert_eq!(lab.course_code, "CSE1006");
+        assert_eq!(lab.faculty, "Prashanth Rajam - SCOPE");
+        assert_eq!(lab.credits, "1.0");
+    }
+
+    #[test]
+    fn timetable_skips_unrelated_tables_when_grid_id_present() {
+        let html = concat!(
+            "<table class=\"notice\"><tbody><tr><td>Invoice notice</td></tr></tbody></table>",
+            "<table><thead><tr><th>Select</th><th>Sl.No</th><th>Course</th><th>L T P J C</th><th>Faculty Details</th></tr></thead>",
+            "<tbody><tr><td></td><td>1</td><td>CSE3008 - Machine Learning (Embedded Theory)</td><td>3 0 0 0 3.0</td><td>Dr. ML - SCOPE</td></tr></tbody></table>",
+            "<table class=\"summary\"><tr><td>Total credits: 3.0</td></tr></table>",
+            "<table id=\"timeTableStyle\">",
+            "<tr><td>THEORY</td><td>Start</td><td>08:00</td><td>09:00</td><td>10:00</td><td>11:00</td><td>12:00</td><td>14:00</td></tr>",
+            "<tr><td>End</td><td>08:50</td><td>09:50</td><td>10:50</td><td>11:50</td><td>12:50</td><td>14:50</td></tr>",
+            "<tr><td>LAB</td><td>Start</td><td>08:00</td><td>08:50</td><td>09:50</td><td>10:50</td><td>11:50</td><td>14:00</td></tr>",
+            "<tr><td>End</td><td>08:50</td><td>09:40</td><td>10:40</td><td>11:40</td><td>12:40</td><td>14:50</td></tr>",
+            "<tr><td>WED</td><td>THEORY</td><td>F1-CSE3008-ETH-407-CB-ALL</td><td></td><td></td><td></td><td></td><td></td></tr>",
+            "<tr><td>LAB</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>",
+            "</table>",
+        );
+
+        let timetable = parse_timetable(html, "AP2026275", 0);
+        assert_eq!(timetable.courses.len(), 1);
+        assert_eq!(timetable.slots.len(), 1);
+        assert_eq!(timetable.slots[0].name, "Machine Learning");
+        assert_eq!(timetable.slots[0].faculty, "Dr. ML - SCOPE");
+        assert_eq!(timetable.slots[0].credits, "3.0");
     }
 }
