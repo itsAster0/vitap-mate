@@ -1,0 +1,1 @@
+Fixed timetable credits for embedded project courses and made live class countdowns and clocks refresh immediately when returning to the app.
