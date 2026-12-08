@@ -141,6 +141,10 @@ pub fn format_utc_timestamp(unix_ms: i64) -> String {
     )
 }
 
+/// Default `User-Agent` of Dart's `dart:io` HTTP client, matching VITian's Flutter runtime so
+/// requests never fall back to the host HTTP stack's default (e.g. `packageName/versionName`).
+pub const USER_AGENT: &str = "Dart/3.10 (dart:io)";
+
 /// The headers of every request. `api_key` is empty and `reg_no` none until `submitOtp` succeeds.
 pub fn build_headers(
     now_ms: i64,
@@ -157,6 +161,7 @@ pub fn build_headers(
             "content-type".into(),
             "application/json; charset=UTF-8".into(),
         ),
+        ("user-agent".into(), USER_AGENT.into()),
         ("S-API-KEY".into(), api_key.into()),
         ("S-KEY-USER".into(), rsa_encrypt_pkcs1v15(user.as_bytes())?),
     ])
@@ -265,9 +270,13 @@ mod tests {
     fn headers_and_credentials() {
         let headers = build_headers(0, "key", Some("23BCE0000")).unwrap();
         let names: Vec<&str> = headers.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["content-type", "S-API-KEY", "S-KEY-USER"]);
-        assert_eq!(headers[1].1, "key");
-        assert_eq!(STANDARD.decode(&headers[2].1).unwrap().len(), RSA_BYTES);
+        assert_eq!(
+            names,
+            ["content-type", "user-agent", "S-API-KEY", "S-KEY-USER"]
+        );
+        assert_eq!(headers[1].1, USER_AGENT);
+        assert_eq!(headers[2].1, "key");
+        assert_eq!(STANDARD.decode(&headers[3].1).unwrap().len(), RSA_BYTES);
 
         assert_eq!(credentials(" aster.23bce \n", "pA:s "), "ASTER.23BCE:pA:s ");
         assert!(encrypt_credentials("a", "b").is_ok());

@@ -47,6 +47,7 @@ import vitapmate.observability.Log
 class AndroidHttpEngine(context: Context) : HttpClient {
     private val engine by lazy {
         HttpEngine.Builder(context)
+            .setUserAgent(DEFAULT_USER_AGENT)
             .setEnableQuic(true)
             .setEnableHttp2(true)
             .setEnableBrotli(true)

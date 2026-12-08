@@ -335,7 +335,7 @@ struct QueuedSnapshot {
 
 struct Watching {
     generation: u64,
-    flow: String,
+    ticket_id: u64,
     user: bool,
 }
 
@@ -765,37 +765,33 @@ impl PageWatch {
         trigger: &str,
         user: bool,
     ) -> Result<(), CoreError> {
-        let has_cache = {
-            let state = self.lock();
-            if state.closed {
-                return Ok(());
-            }
-            matches!(state.status, PageStatus::Ready { .. })
-        };
-        let opts = RunOpts {
-            source: RunSource::Screen,
-            user,
-            has_cache,
-            priority: None,
-        };
         let got: FetchedSlot = Arc::default();
         let flight = &self.fetcher.schedule().flight;
-        let run = flight.start(
-            self.key.clone(),
-            flow,
-            opts,
-            self.download(flow.to_owned(), got.clone()),
-        );
-        // Either this watch is already driving status updates for `run.flow` (a second refresh on
-        // the same screen), or this call becomes the driver for `run.flow`.
-        let started_line = {
+        // Register with `Flight` and update `watching_flow` in one `WatchState` critical section
+        // so a concurrent join cannot race with `finish_driver` (missing `user` promotion or
+        // re-driving a completed run), while keeping task wakeup and queue logging outside locks.
+        let (run, acts, started_line) = {
             let mut state = self.lock();
             if state.closed {
                 return Ok(());
             }
-            if let Some(active) = &mut state.watching_flow
-                && run.joined
-                && active.flow == run.flow
+            let has_cache = matches!(state.status, PageStatus::Ready { .. });
+            let opts = RunOpts {
+                source: RunSource::Screen,
+                user,
+                has_cache,
+                priority: None,
+            };
+            let (run, acts) = flight.prepare(
+                self.key.clone(),
+                flow,
+                opts,
+                self.download(flow.to_owned(), got.clone()),
+            );
+            // Either this watch is already driving status updates for `run` (a second refresh on
+            // the same screen), or this call becomes the driver for `run`.
+            let started_line = if let Some(active) = &mut state.watching_flow
+                && active.ticket_id == run.ticket_id
             {
                 active.user |= user;
                 None
@@ -804,7 +800,7 @@ impl PageWatch {
                 let generation = state.watching_gen;
                 state.watching_flow = Some(Watching {
                     generation,
-                    flow: run.flow.clone(),
+                    ticket_id: run.ticket_id,
                     user,
                 });
                 let what = if matches!(state.status, PageStatus::Ready { .. }) {
@@ -816,8 +812,10 @@ impl PageWatch {
                 let status = state.status.clone();
                 self.enqueue(&mut state, status.clone(), None, None);
                 Some((generation, what, status))
-            }
+            };
+            (run, acts, started_line)
         };
+        acts.perform();
         let Some((watching_gen, what, status)) = started_line else {
             self.log(
                 "join",

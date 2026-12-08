@@ -169,10 +169,25 @@ impl<T: Clone + 'static> Future for RunResult<T> {
 /// The run for a key, started in `flow`; `joined` when it was already running or waiting;
 /// `started` ends true when it gets a lane, false when it is dropped or cancelled first.
 pub(crate) struct Run<T: Clone> {
+    pub(crate) ticket_id: u64,
     pub(crate) result: RunResult<T>,
     pub(crate) flow: String,
     pub(crate) joined: bool,
     pub(crate) started: Shared<BoxFuture<'static, bool>>,
+}
+
+/// Side effects produced by [`Flight::prepare`] (waking a started task, logging queue lines,
+/// notifying test join watchers); run outside caller locks via [`PendingActs::perform`].
+#[must_use]
+pub(crate) struct PendingActs {
+    inner: Arc<Inner>,
+    acts: Vec<Act>,
+}
+
+impl PendingActs {
+    pub(crate) fn perform(self) {
+        self.inner.perform(self.acts);
+    }
 }
 
 /// Writes one `fetch.queue` line: message, flow and fields.
@@ -221,6 +236,8 @@ enum Act {
         Option<async_executor::Task<()>>,
     ),
     Log(&'static str, String, Vec<(&'static str, String)>),
+    #[cfg(test)]
+    Joined(Vec<async_channel::Sender<()>>),
 }
 
 impl Flight {
@@ -239,14 +256,17 @@ impl Flight {
         }
     }
 
-    /// The running or waiting run of `key`, else `work` queued now in `flow`.
-    pub(crate) fn start<T: Clone + Send + Sync + 'static>(
+    /// Registers a run under `key` (joining an active run or enqueueing `work`) purely in memory,
+    /// returning the [`Run`] and its deferred side effects ([`PendingActs`]). Callers that must
+    /// update their own state atomically with queue registration call `prepare` under their lock
+    /// and [`PendingActs::perform`] after releasing it.
+    pub(crate) fn prepare<T: Clone + Send + Sync + 'static>(
         &self,
         key: RunKey,
         flow: &str,
         opts: RunOpts,
         work: impl Future<Output = Result<T, CoreError>> + Send + 'static,
-    ) -> Run<T> {
+    ) -> (Run<T>, PendingActs) {
         let inner = &self.inner;
         let (ticket_id, outcome, started, run_flow, joined, acts) = {
             let mut state = inner.lock();
@@ -256,7 +276,11 @@ impl Flight {
                     .get(&t.id)
                     .map(|handle| (handle.result.clone(), handle.started.clone()));
                 if let Some((outcome, started)) = existing {
-                    let acts = inner.step(
+                    #[cfg_attr(
+                        not(test),
+                        expect(unused_mut, reason = "test join watchers append Act::Joined")
+                    )]
+                    let mut acts = inner.step(
                         &mut state,
                         QueueEvent::Join {
                             key: key.clone(),
@@ -267,12 +291,10 @@ impl Flight {
                     );
                     #[cfg(test)]
                     if let Some(watchers) = state.join_watchers.get_mut(&key) {
-                        watchers.retain(|watcher| {
-                            !matches!(
-                                watcher.try_send(()),
-                                Err(async_channel::TrySendError::Closed(()))
-                            )
-                        });
+                        watchers.retain(|watcher| !watcher.is_closed());
+                        if !watchers.is_empty() {
+                            acts.push(Act::Joined(watchers.clone()));
+                        }
                     }
                     (t.id, outcome, started, t.flow, true, acts)
                 } else {
@@ -282,13 +304,32 @@ impl Flight {
                 Self::enqueue(inner, &mut state, key.clone(), flow, opts, work)
             }
         };
-        inner.perform(acts);
-        Run {
-            result: RunResult::new(outcome, Arc::downgrade(inner), ticket_id, key),
-            flow: run_flow,
-            joined,
-            started,
-        }
+        (
+            Run {
+                ticket_id,
+                result: RunResult::new(outcome, Arc::downgrade(inner), ticket_id, key),
+                flow: run_flow,
+                joined,
+                started,
+            },
+            PendingActs {
+                inner: inner.clone(),
+                acts,
+            },
+        )
+    }
+
+    /// The running or waiting run of `key`, else `work` queued now in `flow`.
+    pub(crate) fn start<T: Clone + Send + Sync + 'static>(
+        &self,
+        key: RunKey,
+        flow: &str,
+        opts: RunOpts,
+        work: impl Future<Output = Result<T, CoreError>> + Send + 'static,
+    ) -> Run<T> {
+        let (run, acts) = self.prepare(key, flow, opts, work);
+        acts.perform();
+        run
     }
 
     /// `make()`'s value under `key`: run in the run this task is in when that is `key`'s or
@@ -629,6 +670,16 @@ impl Inner {
                     drop(go);
                 }
                 Act::Log(msg, flow, fields) => (self.log)(msg, &flow, &fields),
+                #[cfg(test)]
+                Act::Joined(watchers) => {
+                    for watcher in watchers {
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "bounded(1) test signal: Full means already notified, Closed means dropped"
+                        )]
+                        let _ = watcher.try_send(());
+                    }
+                }
             }
         }
     }

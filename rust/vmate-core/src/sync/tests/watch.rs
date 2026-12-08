@@ -589,7 +589,12 @@ fn page_watch_and_history_sync_share_one_in_flight_request_and_refetch_after() {
     // 3) Immediately after that finishes, another user reload makes a third request.
     lab.fake.answer(300);
     *lab.fake.gate.lock().unwrap() = None;
-    block_on(watch.refresh("f.btn2".into(), "button".into(), true)).unwrap();
+    block_on(
+        watch
+            .clone()
+            .refresh("f.btn2".into(), "button".into(), true),
+    )
+    .unwrap();
     until(&statuses, is_ready_at(300));
     assert_eq!(lab.fake.fetches(), 3);
 }

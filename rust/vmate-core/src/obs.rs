@@ -202,8 +202,13 @@ pub fn obs_init(data_dir: String) {
             .with(Pipeline::new(Arc::new(DynamicSink)))
             .try_init();
         // The release build unwinds, so the FFI boundary hands the host an exception for the one
-        // call; this keeps the message and file:line in app.jsonl.
-        std::panic::set_hook(Box::new(|info| tracing::error!(target: "panic", "{info}")));
+        // call; this keeps the message and file:line in app.jsonl while chaining the previous hook
+        // so test runners still capture and display panic output.
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            tracing::error!(target: "panic", "{info}");
+            previous(info);
+        }));
     });
     let mut log = locked(&LOG);
     if log.is_some() {

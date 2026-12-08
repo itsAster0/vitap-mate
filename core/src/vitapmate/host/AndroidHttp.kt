@@ -41,6 +41,13 @@ internal const val MAX_IN_MEMORY_BODY_BYTES = 16 * 1024 * 1024
 /** Default per-read socket timeout when Rust leaves `timeoutMs == 0u`. */
 internal const val DEFAULT_READ_TIMEOUT_MS = 30_000
 
+/**
+ * Generic fallback User-Agent so neither [AndroidHttpEngine] nor [AndroidHttp] leaks
+ * `packageName/versionName` or device details when a request omits `User-Agent`.
+ */
+internal const val DEFAULT_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Mobile Safari/537.36"
+
 internal interface HttpClient {
     suspend fun send(request: HttpRequest): HttpResponse
 }
@@ -123,6 +130,9 @@ class AndroidHttp(private val inspectProxy: String?, private val inspectCas: Lis
         conn.readTimeout = if (request.timeoutMs == 0u) DEFAULT_READ_TIMEOUT_MS else request.timeoutMs.coerceAtMost(Int.MAX_VALUE.toUInt()).toInt()
         conn.requestMethod = request.method
         request.headers.forEach { conn.addRequestProperty(it.name, it.value) }
+        if (request.headers.none { it.name.equals("user-agent", ignoreCase = true) }) {
+            conn.setRequestProperty("User-Agent", DEFAULT_USER_AGENT)
+        }
         request.body.takeUnless { request.method == "GET" || request.method == "HEAD" }?.let { body ->
             conn.doOutput = true
             conn.setFixedLengthStreamingMode(body.size)
