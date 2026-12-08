@@ -957,6 +957,219 @@ impl<'a> CellBuf<'a> {
     }
 }
 
+/// Single-pass streaming table-row scanner over both `<td>` and `<th>` cells.
+///
+/// Walks `html` once, invoking `f(row_attrs, &cells, is_th_only)` for every
+/// `<tr>` at table depth 0 (`is_th_only` is `true` when the row has `<th>`
+/// cells and no `<td>` cells). Nested `<table>`s stay intact inside their
+/// enclosing cell slice.
+#[inline]
+pub(crate) fn for_each_row_all_cells<'a>(
+    html: &'a str,
+    mut f: impl FnMut(Attrs<'a>, &[&'a str], bool),
+) {
+    let mut cells = CellBuf::new();
+    let mut in_row = false;
+    let mut row_attrs = Attrs::default();
+    let mut cell_start: Option<usize> = None;
+    let mut cell_is_th = false;
+    let mut has_th = false;
+    let mut has_td = false;
+    let mut nested_table = 0usize;
+
+    for tok in Tags::new(html) {
+        match tok {
+            Tag::Start {
+                name,
+                attrs,
+                start,
+                after,
+            } => {
+                if !in_row {
+                    if is_tr(name) {
+                        in_row = true;
+                        row_attrs = attrs;
+                        cells.clear();
+                        cell_start = None;
+                        cell_is_th = false;
+                        has_th = false;
+                        has_td = false;
+                        nested_table = 0;
+                    }
+                    continue;
+                }
+                match name.len() {
+                    2 if nested_table == 0 => {
+                        if is_td(name) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                            cell_start = Some(after);
+                            cell_is_th = false;
+                            has_td = true;
+                        } else if is_th(name) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                            cell_start = Some(after);
+                            cell_is_th = true;
+                            has_th = true;
+                        } else if is_tr(name) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                            f(row_attrs, cells.as_slice(), has_th && !has_td);
+                            row_attrs = attrs;
+                            cells.clear();
+                            cell_is_th = false;
+                            has_th = false;
+                            has_td = false;
+                        }
+                    }
+                    5 => {
+                        if is_table(name) {
+                            nested_table += 1;
+                        } else if nested_table == 0 && is_table_section_tag(name) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                            f(row_attrs, cells.as_slice(), has_th && !has_td);
+                            in_row = false;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Tag::End { name, start, .. } => {
+                if !in_row {
+                    continue;
+                }
+                match name.len() {
+                    2 if nested_table == 0 => {
+                        if (is_td(name) && !cell_is_th) || (is_th(name) && cell_is_th) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                        } else if is_tr(name) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                            f(row_attrs, cells.as_slice(), has_th && !has_td);
+                            in_row = false;
+                        }
+                    }
+                    5 => {
+                        if is_table(name) {
+                            if nested_table > 0 {
+                                nested_table -= 1;
+                            } else {
+                                if let Some(s) = cell_start.take() {
+                                    cells.push(html.get(s..start).unwrap_or(""));
+                                }
+                                f(row_attrs, cells.as_slice(), has_th && !has_td);
+                                in_row = false;
+                            }
+                        } else if nested_table == 0 && is_table_section_tag(name) {
+                            if let Some(s) = cell_start.take() {
+                                cells.push(html.get(s..start).unwrap_or(""));
+                            }
+                            f(row_attrs, cells.as_slice(), has_th && !has_td);
+                            in_row = false;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    if in_row {
+        if let Some(s) = cell_start.take() {
+            cells.push(html.get(s..html.len()).unwrap_or(""));
+        }
+        f(row_attrs, cells.as_slice(), has_th && !has_td);
+    }
+}
+
+/// Normalizes a table header cell's HTML into a lower-cased, whitespace-collapsed
+/// string with trailing `.` and `:` stripped (e.g. `"Sl.No."` -> `"sl.no"`).
+pub(crate) fn normalize_header(raw_html: &str) -> String {
+    let text = word_text_cow(raw_html);
+    text.trim()
+        .trim_end_matches(['.', ':'])
+        .trim()
+        .to_ascii_lowercase()
+}
+
+/// Finds a column index in normalized `headers` by trying `exact` matches first,
+/// then `contains` substring matches.
+pub(crate) fn find_header(headers: &[String], exact: &[&str], contains: &[&str]) -> Option<usize> {
+    if let Some(pos) = headers
+        .iter()
+        .position(|h| exact.iter().any(|alias| h == alias))
+    {
+        return Some(pos);
+    }
+    headers
+        .iter()
+        .position(|h| contains.iter().any(|needle| h.contains(needle)))
+}
+
+/// Extracts the argument list of a JS function call such as
+/// `processViewAttendanceDetail('AP2026271','22BCE0000','C1','ETH')`,
+/// decoding HTML entities first and respecting single/double quotes so commas
+/// elsewhere in the attribute or HTML never shift arguments.
+pub(crate) fn js_call_args(text: &str, fn_name: &str) -> Option<Vec<String>> {
+    let decoded = decode_entities(text);
+    let needle_owned;
+    let needle = if fn_name.ends_with('(') {
+        fn_name
+    } else {
+        needle_owned = format!("{fn_name}(");
+        &needle_owned
+    };
+    let (_, after) = decoded.split_once(needle)?;
+    let mut args = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    let mut closed = false;
+
+    for ch in after.chars() {
+        if let Some(q) = quote {
+            if escaped {
+                cur.push(ch);
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == q {
+                quote = None;
+            } else {
+                cur.push(ch);
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            ',' => {
+                args.push(cur.trim().to_owned());
+                cur.clear();
+            }
+            ')' => {
+                let tail = cur.trim();
+                if !tail.is_empty() || !args.is_empty() {
+                    args.push(tail.to_owned());
+                }
+                closed = true;
+                break;
+            }
+            _ => cur.push(ch),
+        }
+    }
+
+    closed.then_some(args)
+}
+
 /// Single-pass streaming table-row scanner.
 ///
 /// Walks `html` once, invoking `f(row_attrs, &td_cells)` for every `<tr>` at
@@ -1666,6 +1879,45 @@ mod tests {
         assert_eq!(compact_text(rows[0].2[1]), "B");
         assert_eq!(rows[1].1, 1);
         assert!(rows[1].2[0].contains("inner1"));
+    }
+
+    #[test]
+    fn row_all_cells_and_header_helpers() {
+        let html = r#"<table>
+            <thead><tr><th>Sl.No.</th><th>Course Code:</th><th>Faculty Detail</th></tr></thead>
+            <tbody><tr><td>1</td><td>CSE1001</td><td>Dr. A</td></tr></tbody>
+        </table>"#;
+        let mut seen = Vec::new();
+        for_each_row_all_cells(html, |_, cells, is_th_only| {
+            let norm: Vec<String> = cells.iter().map(|c| normalize_header(c)).collect();
+            seen.push((is_th_only, norm));
+        });
+        assert_eq!(seen.len(), 2);
+        assert!(seen[0].0);
+        assert_eq!(seen[0].1, vec!["sl.no", "course code", "faculty detail"]);
+        assert!(!seen[1].0);
+        assert_eq!(find_header(&seen[0].1, &["course code"], &[]), Some(1));
+        assert_eq!(find_header(&seen[0].1, &["faculty"], &["faculty"]), Some(2));
+        assert_eq!(find_header(&seen[0].1, &["missing"], &["absent"]), None);
+    }
+
+    #[test]
+    fn js_call_args_ignores_commas_outside_and_inside_quotes() {
+        let html = r#"<a title="a, b, c" onclick="javascript:processViewAttendanceDetail(&#39;AP2026&#39;, &#39;22BCE&#39;, &#39;C1&#39;, &#39;ETH&#39;);">View</a>"#;
+        assert_eq!(
+            js_call_args(html, "processViewAttendanceDetail"),
+            Some(vec![
+                "AP2026".to_string(),
+                "22BCE".to_string(),
+                "C1".to_string(),
+                "ETH".to_string(),
+            ])
+        );
+        assert_eq!(
+            js_call_args(r#"foo("a, b", 'c)d')"#, "foo("),
+            Some(vec!["a, b".to_string(), "c)d".to_string()])
+        );
+        assert_eq!(js_call_args("no call here", "foo"), None);
     }
 
     #[test]
