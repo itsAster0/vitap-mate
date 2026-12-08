@@ -1,0 +1,1 @@
+Moved VITian backup right above Notifications in Settings and added it to onboarding, plus showed VITian backup fetches and fallbacks in Activity and the Log Inspector.
