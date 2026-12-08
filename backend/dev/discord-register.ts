@@ -1,0 +1,289 @@
+// Registers the serverless Discord bot's slash commands (`/request` and `/invite`)
+// with Discord's Application Commands API (guild-scoped when `DISCORD_GUILD_ID` is set,
+// otherwise global). Reads `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`, and optional
+// `DISCORD_GUILD_ID` from the shell environment, falling back to `bunx convex env get`.
+//
+//   bun run discord:register
+
+export type DiscordCommandOption = {
+  type: number;
+  name: string;
+  description: string;
+  required?: boolean;
+  min_length?: number;
+  max_length?: number;
+  channel_types?: number[];
+  options?: DiscordCommandOption[];
+};
+
+export type DiscordCommandDef = {
+  name: string;
+  description: string;
+  dm_permission: boolean;
+  contexts: number[];
+  default_member_permissions?: string;
+  options?: DiscordCommandOption[];
+};
+
+const TEXT_CHANNEL_TYPES = [0, 5]; // GUILD_TEXT, GUILD_ANNOUNCEMENT
+
+export const DISCORD_COMMANDS: DiscordCommandDef[] = [
+  {
+    name: "request",
+    description: "Request a Vitap Mate invite for your VIT-AP registration number",
+    dm_permission: false,
+    contexts: [0],
+    options: [
+      {
+        type: 3,
+        name: "regno",
+        description: "Your VIT-AP registration number (e.g. 22BCE0001)",
+        required: true,
+        min_length: 6,
+        max_length: 20,
+      },
+      {
+        type: 3,
+        name: "note",
+        description: "Optional note for the reviewer",
+        required: false,
+        max_length: 200,
+      },
+    ],
+  },
+  {
+    name: "invite",
+    description: "Manage Vitap Mate invites and bot settings (bot owner only)",
+    default_member_permissions: "0",
+    dm_permission: false,
+    contexts: [0],
+    options: [
+      {
+        type: 1,
+        name: "allow",
+        description: "Add one or more registration numbers to the invite list",
+        options: [
+          {
+            type: 3,
+            name: "regnos",
+            description: "Registration number(s) separated by spaces or commas",
+            required: true,
+          },
+          {
+            type: 3,
+            name: "note",
+            description: "Optional note stored on the invite row(s)",
+            required: false,
+            max_length: 200,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "revoke",
+        description: "Remove a registration number from the invite list and unlink its phones",
+        options: [
+          {
+            type: 3,
+            name: "regno",
+            description: "Registration number to revoke",
+            required: true,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "check",
+        description: "Check invite, account, and pending request status for a registration number",
+        options: [
+          {
+            type: 3,
+            name: "regno",
+            description: "Registration number to look up",
+            required: true,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "mode",
+        description: "Turn invite-only mode on or off and optionally set the gate message",
+        options: [
+          {
+            type: 5,
+            name: "enabled",
+            description: "Enable or disable invite-only mode",
+            required: true,
+          },
+          {
+            type: 3,
+            name: "message",
+            description: "Custom message shown on the invite gate screen",
+            required: false,
+            max_length: 300,
+          },
+          {
+            type: 5,
+            name: "clear_message",
+            description: "Clear any custom message and revert to the default",
+            required: false,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "link",
+        description: "View, update, or clear the Discord invite link shown in the app",
+        options: [
+          {
+            type: 3,
+            name: "url",
+            description: "Discord invite URL (https://discord.gg/... or https://discord.com/invite/...)",
+            required: false,
+          },
+          {
+            type: 5,
+            name: "clear",
+            description: "Clear the configured Discord invite link",
+            required: false,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "status",
+        description: "Show invite-only mode, counts, and channel configuration",
+      },
+      {
+        type: 1,
+        name: "pending",
+        description: "List up to 25 pending invite requests",
+      },
+      {
+        type: 2,
+        name: "channels",
+        description: "Configure channels where students can submit invite requests",
+        options: [
+          {
+            type: 1,
+            name: "add",
+            description: "Allow invite requests in a channel",
+            options: [
+              {
+                type: 7,
+                name: "channel",
+                description: "Channel to add",
+                channel_types: TEXT_CHANNEL_TYPES,
+                required: true,
+              },
+            ],
+          },
+          {
+            type: 1,
+            name: "remove",
+            description: "Stop allowing invite requests in a channel",
+            options: [
+              {
+                type: 7,
+                name: "channel",
+                description: "Channel to remove",
+                channel_types: TEXT_CHANNEL_TYPES,
+                required: true,
+              },
+            ],
+          },
+          {
+            type: 1,
+            name: "list",
+            description: "List configured request channels",
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "review-channel",
+        description: "Set or clear the private channel where Approve/Deny cards are posted",
+        options: [
+          {
+            type: 7,
+            name: "channel",
+            description: "Private review channel",
+            channel_types: TEXT_CHANNEL_TYPES,
+            required: false,
+          },
+          {
+            type: 5,
+            name: "clear",
+            description: "Clear review channel (post cards inline instead)",
+            required: false,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "panel",
+        description: "Post the Request Invite button panel and enable requests in the channel",
+        options: [
+          {
+            type: 7,
+            name: "channel",
+            description: "Target channel (defaults to the current channel)",
+            channel_types: TEXT_CHANNEL_TYPES,
+            required: false,
+          },
+        ],
+      },
+    ],
+  },
+];
+
+declare const Bun:
+  | {
+      spawnSync(
+        cmd: string[],
+        opts?: { stdout?: "pipe"; stderr?: "pipe" },
+      ): { exitCode: number; stdout: Uint8Array; stderr: Uint8Array };
+    }
+  | undefined;
+
+function readEnvOrConvex(name: string): string {
+  const fromShell = (process.env[name] ?? "").trim();
+  if (fromShell) return fromShell;
+  if (typeof Bun === "undefined") return "";
+  const proc = Bun.spawnSync(["bunx", "convex", "env", "get", name], { stdout: "pipe", stderr: "pipe" });
+  if (proc.exitCode !== 0) return "";
+  return new TextDecoder().decode(proc.stdout).trim();
+}
+
+export async function registerDiscordCommands(): Promise<void> {
+  const appId = readEnvOrConvex("DISCORD_APP_ID");
+  const botToken = readEnvOrConvex("DISCORD_BOT_TOKEN");
+  const guildId = readEnvOrConvex("DISCORD_GUILD_ID");
+  const apiBase = (process.env.DISCORD_API_URL ?? "").trim().replace(/\/+$/, "") || "https://discord.com/api/v10";
+
+  if (!appId) throw new Error("DISCORD_APP_ID is required (set in env or via `bunx convex env set`).");
+  if (!botToken) throw new Error("DISCORD_BOT_TOKEN is required (set in env or via `bunx convex env set`).");
+
+  const endpoint = guildId
+    ? `${apiBase}/applications/${appId}/guilds/${guildId}/commands`
+    : `${apiBase}/applications/${appId}/commands`;
+  const scope = guildId ? `guild ${guildId}` : "global";
+
+  const res = await fetch(endpoint, {
+    method: "PUT",
+    headers: {
+      authorization: `Bot ${botToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(DISCORD_COMMANDS),
+  });
+  if (!res.ok) {
+    throw new Error(`Discord command registration failed (${res.status}): ${await res.text()}`);
+  }
+  const registered = (await res.json()) as Array<{ name: string }>;
+  console.log(`discord: registered ${registered.length} command(s) (${scope}): ${registered.map((c) => `/${c.name}`).join(", ")}`);
+}
+
+if ((import.meta as { main?: boolean }).main === true) {
+  await registerDiscordCommands();
+}

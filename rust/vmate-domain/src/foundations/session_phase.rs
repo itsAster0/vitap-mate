@@ -23,6 +23,7 @@ pub enum InviteStatus {
     NotInvited {
         regno: String,
         message: Option<String>,
+        discord_url: Option<String>,
     },
     /// Student is allowed; running Burn-After-Proving account verification with the server.
     Verifying { regno: String },
@@ -490,6 +491,7 @@ mod tests {
                 status: InviteStatus::NotInvited {
                     regno: "22BCE1".into(),
                     message: Some("Closed beta".into()),
+                    discord_url: Some("https://discord.gg/vitapmate".into()),
                 },
             },
         );
@@ -514,6 +516,7 @@ mod tests {
                 status: InviteStatus::NotInvited {
                     regno: "22BCE1".into(),
                     message: None,
+                    discord_url: None,
                 },
             },
         );

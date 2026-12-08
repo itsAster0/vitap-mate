@@ -20,6 +20,7 @@ RFC 3339.
 |---|---|
 | **key** | Access key (extension, MCP): `Authorization: Bearer vtm_…` (or `/mcp/<key>`). |
 | **internal** | Per-caller bearer token: `VERIFIER_TOKEN` (`/internal/proof-ticket`, `/internal/proof-done`), `MAIL_TOKEN` (`/internal/mail`). |
+| **discord** | Discord Ed25519 signature (`X-Signature-Ed25519` + `X-Signature-Timestamp` verified with `DISCORD_PUBLIC_KEY`, ±300 s skew). |
 | **none** | Public. |
 
 Client IP for per-IP rate limits and `/mcp` forwarding is taken from
@@ -48,6 +49,7 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | `POST` | `/internal/proof-done` | `VERIFIER_TOKEN` | Verifier reports a proof verdict (`204`). |
 | `POST` | `/internal/mail` | `MAIL_TOKEN` | Mail Worker delivers a forwarded OTP or Gmail confirmation. |
 | `GET` | `/guides/{path}` | none | Bundled help JSON and WebP images, with `ETag` and `304`. |
+| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, modal & Approve/Deny buttons). |
 
 Every other `GET`, `POST`, `DELETE`, `PUT` or `PATCH` answers `404 not_found`.
 
@@ -131,6 +133,17 @@ Serves the files bundled from `backend/guides/` by `bun dev/gen-guides.ts`
 honors `If-None-Match` with `304`. JSON files carry `"schema": 1` and are also
 readable as Convex queries (`guides:updates`, `guides:forwarding`, `guides:demo`).
 
+## Discord invite bot (`POST /discord/interactions`)
+
+Serverless Discord HTTP Interactions endpoint (`convex/discord.ts`). Every
+request is verified with `DISCORD_PUBLIC_KEY` (Ed25519 over
+`timestamp || rawBody`, ±300 s skew; `401 invalid_signature` on failure, `413
+too_large` above 64 KiB). Answers `PING` (`type: 1`) with `{ type: 1 }`.
+Restricts interactions to `DISCORD_GUILD_ID` when set, and gates `/invite *`
+and Approve/Deny buttons strictly to `DISCORD_ADMIN_USER_ID` (fails closed when
+unset). Register slash commands with `bun run discord:register`
+(`dev/discord-register.ts`).
+
 ## Convex functions (phones & extension)
 
 Phones talk to Convex over `/api/*` using signed `vm1` calls (`auth:proveStart`,
@@ -174,4 +187,7 @@ Convex deployment env (listed in `backend/.env.example`, set via `bunx convex en
 - **Optional (unset or empty turns off / uses default):** `ALLOWED_ORIGINS`
   (empty allows `*`), `PROXY_URL` (unset disables the Proxy route),
   `FIREBASE_CREDENTIALS_JSON` (unset disables FCM pushes), `FCM_URL` (test
-  override; unset or empty uses `https://fcm.googleapis.com`).
+  override; unset or empty uses `https://fcm.googleapis.com`),
+  `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_ADMIN_USER_ID`,
+  `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, `DISCORD_API_URL` (serverless Discord
+  invite bot).

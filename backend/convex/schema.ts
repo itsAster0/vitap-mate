@@ -312,6 +312,7 @@ export default defineSchema({
     key: v.string(),
     enabled: v.boolean(),
     message: v.optional(v.string()),
+    discordUrl: v.optional(v.string()),
     /** Unix seconds when `enabled` transitioned to true; devices linked earlier keep working. */
     enabledAt: v.optional(v.number()),
     updatedAt: v.number(),
@@ -323,4 +324,31 @@ export default defineSchema({
     note: v.optional(v.string()),
     createdAt: v.number(),
   }).index("by_regno", ["regno"]),
+
+  /** Per-guild channel configuration for the serverless Discord invite bot. */
+  discordConfig: defineTable({
+    guildId: v.string(),
+    requestChannelIds: v.array(v.string()),
+    reviewChannelId: v.optional(v.string()),
+    updatedAt: v.number(),
+  }).index("by_guild", ["guildId"]),
+
+  /** Student invite requests submitted via Discord (`/request` or the invite panel modal). */
+  inviteRequests: defineTable({
+    regno: v.string(),
+    guildId: v.string(),
+    requestChannelId: v.string(),
+    reviewChannelId: v.string(),
+    reviewMessageId: v.optional(v.string()),
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    note: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("approved"), v.literal("denied")),
+    decidedBy: v.optional(v.string()),
+    decidedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_regno_status", ["regno", "status"])
+    .index("by_user_status", ["discordUserId", "status"])
+    .index("by_status_createdAt", ["status", "createdAt"]),
 });

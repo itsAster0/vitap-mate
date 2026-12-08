@@ -290,7 +290,12 @@ fn answer(edge: &mut Edge, path: &str, body: &Value) -> Result<Value, CallError>
         ))
     };
     match path {
-        "access:check" => Ok(json!({ "inviteOnly": false, "allowed": true, "message": null })),
+        "access:check" => Ok(json!({
+            "inviteOnly": false,
+            "allowed": true,
+            "message": null,
+            "discordUrl": null,
+        })),
         "auth:proveStart" => Ok(json!({ "ticket": CHALLENGE, "expiresAt": 0 })),
         "auth:token" => {
             if let Some(seal) = body["device"]["sealKey"].as_str() {

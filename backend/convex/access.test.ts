@@ -15,11 +15,11 @@ afterEach(() => {
 describe("access:check feature flag and invites", () => {
   it("allows everyone when invite_only is absent or disabled", async () => {
     const t = await setup();
-    expect(await t.query(api.access.check, {})).toEqual({ inviteOnly: false, allowed: true, message: null });
-    expect(await t.query(api.access.check, { regno: "22bce0001" })).toEqual({ inviteOnly: false, allowed: true, message: null });
+    expect(await t.query(api.access.check, {})).toEqual({ inviteOnly: false, allowed: true, message: null, discordUrl: null });
+    expect(await t.query(api.access.check, { regno: "22bce0001" })).toEqual({ inviteOnly: false, allowed: true, message: null, discordUrl: null });
 
     await t.mutation(internal.access.setInviteOnly, { enabled: false, message: "ignored while off" });
-    expect(await t.query(api.access.check, { regno: "22bce0001" })).toEqual({ inviteOnly: false, allowed: true, message: null });
+    expect(await t.query(api.access.check, { regno: "22bce0001" })).toEqual({ inviteOnly: false, allowed: true, message: null, discordUrl: null });
   });
 
   it("gates uninvited students, normalizes regnos, and always allows demo", async () => {
@@ -31,17 +31,20 @@ describe("access:check feature flag and invites", () => {
       inviteOnly: true,
       allowed: false,
       message: "Ask for an invite in Discord.",
+      discordUrl: null,
     });
     expect(await t.query(api.access.check, { regno: "22bce0001" })).toEqual({
       inviteOnly: true,
       allowed: false,
       message: "Ask for an invite in Discord.",
+      discordUrl: null,
     });
     // Demo account always passes so Play Store review works.
     expect(await t.query(api.access.check, { regno: "demo2026" })).toEqual({
       inviteOnly: true,
       allowed: true,
       message: null,
+      discordUrl: null,
     });
 
     // Adding to invites (lowercase + whitespace) allows immediately and is idempotent.
@@ -52,6 +55,7 @@ describe("access:check feature flag and invites", () => {
       inviteOnly: true,
       allowed: true,
       message: null,
+      discordUrl: null,
     });
 
     // Turning the flag off opens access without deleting invites.
@@ -60,7 +64,87 @@ describe("access:check feature flag and invites", () => {
       inviteOnly: false,
       allowed: true,
       message: null,
+      discordUrl: null,
     });
+  });
+
+  it("validates, pre-configures, preserves, and always exposes discordUrl for client caching", async () => {
+    const t = await setup();
+    // Pre-configure Discord link before invite_only is enabled.
+    expect(await t.mutation(internal.access.setDiscordUrl, { url: "  https://discord.gg/vitapmate/  " })).toEqual({
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+    // Exposed even while invite_only is off so clients can cache the live link.
+    expect(await t.query(api.access.check, {})).toEqual({
+      inviteOnly: false,
+      allowed: true,
+      message: null,
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+
+    // Turning invite_only on without passing discordUrl preserves the pre-configured link.
+    expect(await t.mutation(internal.access.setInviteOnly, { enabled: true, message: "Join Discord" })).toEqual({
+      enabled: true,
+      message: "Join Discord",
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+    expect(await t.query(api.access.check, {})).toEqual({
+      inviteOnly: true,
+      allowed: false,
+      message: "Join Discord",
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+    expect(await t.query(api.access.check, { regno: "demo2026" })).toEqual({
+      inviteOnly: true,
+      allowed: true,
+      message: null,
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+
+    // Allowed students also receive discordUrl so About/Credits stays up to date.
+    await t.mutation(internal.access.allow, { regnos: ["22BCE0001"] });
+    expect(await t.query(api.access.check, { regno: "22BCE0001" })).toEqual({
+      inviteOnly: true,
+      allowed: true,
+      message: null,
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+
+    // Updating discordUrl via setDiscordUrl preserves enabled, enabledAt, and message.
+    const before = await t.run((ctx) => ctx.db.query("featureFlags").first());
+    advance(15);
+    expect(await t.mutation(internal.access.setDiscordUrl, { url: "https://discord.com/invite/vitap-2" })).toEqual({
+      discordUrl: "https://discord.com/invite/vitap-2",
+    });
+    const after = await t.run((ctx) => ctx.db.query("featureFlags").first());
+    expect(after?.enabled).toBe(true);
+    expect(after?.enabledAt).toBe(before?.enabledAt);
+    expect(after?.message).toBe("Join Discord");
+    expect(await t.query(api.access.check, { regno: "22BCE9999" })).toMatchObject({
+      discordUrl: "https://discord.com/invite/vitap-2",
+    });
+
+    // discordapp.com/invite is accepted; non-https / non-Discord URLs are rejected.
+    expect(await t.mutation(internal.access.setDiscordUrl, { url: "https://discordapp.com/invite/legacy" })).toEqual({
+      discordUrl: "https://discordapp.com/invite/legacy",
+    });
+    for (const bad of [
+      "http://discord.gg/vitapmate",
+      "https://evil.test/vitapmate",
+      "https://discord.com/channels/123",
+      "https://discord.gg/",
+      "not-a-url",
+    ]) {
+      expect(await codeOf(t.mutation(internal.access.setDiscordUrl, { url: bad }))).toBe("bad_request");
+    }
+
+    // Empty string clears discordUrl via setInviteOnly or setDiscordUrl.
+    expect(await t.mutation(internal.access.setInviteOnly, { enabled: true, message: "Join Discord", discordUrl: "" })).toEqual({
+      enabled: true,
+      message: "Join Discord",
+      discordUrl: null,
+    });
+    expect(await t.query(api.access.check, { regno: "22BCE9999" })).toMatchObject({ discordUrl: null });
   });
 });
 

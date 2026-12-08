@@ -42,6 +42,10 @@ struct StoredAccess {
     /// by offline / transient network errors.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     verified: Option<VerifiedAccess>,
+    /// Last live Discord invite URL pushed by Convex `access:check`. Preserved across sign-out
+    /// and restarts so both the invite gate and About screen work offline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    discord_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +65,8 @@ pub(crate) struct AccessAnswer {
     pub(crate) allowed: bool,
     #[serde(default)]
     pub(crate) message: Option<String>,
+    #[serde(default)]
+    pub(crate) discord_url: Option<String>,
 }
 
 struct ActiveWatch {
@@ -129,24 +135,33 @@ fn verification_failure(error: &CoreError, flow: &str) -> (InviteFailureKind, St
 /// invite gate. Brand-new Play Store installs write `invite_exempt: false` immediately so a later
 /// sign-in isn't mistaken for an old install.
 pub(crate) fn init(core: &Core) {
-    let _guard = core
-        .shared
-        .locks
-        .access
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    if core.shared.fs.exists(&core.at(FILE)) {
-        return;
-    }
-    let invite_exempt = core.shared.invite_exempt
-        || core.shared.fs.exists(&core.at(crate::ACCOUNT))
-        || core.shared.fs.exists(&core.at(crate::device::FILE));
-    let stored = StoredAccess {
-        invite_exempt,
-        verified: None,
+    let cached_discord_url = {
+        let _guard = core
+            .shared
+            .locks
+            .access
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if core.shared.fs.exists(&core.at(FILE)) {
+            core.read_access_cached()
+                .and_then(|stored| stored.discord_url.clone())
+        } else {
+            let invite_exempt = core.shared.invite_exempt
+                || core.shared.fs.exists(&core.at(crate::ACCOUNT))
+                || core.shared.fs.exists(&core.at(crate::device::FILE));
+            let stored = StoredAccess {
+                invite_exempt,
+                verified: None,
+                discord_url: None,
+            };
+            info!(invite_exempt, "access state initialized");
+            core.write_plain(FILE, &stored);
+            None
+        }
     };
-    info!(invite_exempt, "access state initialized");
-    core.write_plain(FILE, &stored);
+    if cached_discord_url.is_some() {
+        core.shared.events.shell.set_discord_url(cached_discord_url);
+    }
 }
 
 /// Clears cached per-student access on sign-out or student switch while preserving
@@ -221,6 +236,31 @@ impl Core {
 
     fn clear_verified_access(&self) {
         forget(self);
+    }
+
+    fn save_discord_url(&self, url: Option<String>) {
+        let next = url.and_then(|raw| {
+            let trimmed = raw.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_owned())
+        });
+        {
+            let _guard = self
+                .shared
+                .locks
+                .access
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let cached = self.read_access_cached();
+            if cached
+                .as_ref()
+                .is_none_or(|stored| stored.discord_url != next)
+            {
+                let mut stored = cached.map(Arc::unwrap_or_clone).unwrap_or_default();
+                stored.discord_url = next.clone();
+                self.write_plain(FILE, &stored);
+            }
+        }
+        self.shared.events.shell.set_discord_url(next);
     }
 
     /// Stops any live `access:check` subscription and invalidates in-flight access work.
@@ -331,7 +371,9 @@ impl Core {
         let regno = self
             .signed_in_regno()
             .await
-            .unwrap_or_else(|| student.to_ascii_uppercase());
+            .unwrap_or_else(|| student.clone())
+            .trim()
+            .to_ascii_uppercase();
         let server = auth::normalize_server(&self.forwarding_server());
 
         let (generation, cached_proved) = {
@@ -432,6 +474,8 @@ impl Core {
         if !self.is_access_generation(generation) {
             return;
         }
+
+        self.save_discord_url(flag.discord_url.clone());
 
         if !flag.invite_only {
             self.save_verified_access(&server, &regno, false);
@@ -631,6 +675,7 @@ impl Core {
         // We were watching `{}` (flag-only while invite_only was off) and invite_only just flipped
         // ON: upgrade the subscription to `{ regno }` so we learn whether this student is invited.
         if watched_regno.is_none() && answer.invite_only {
+            self.save_discord_url(answer.discord_url.clone());
             info!("invite_only flipped on: upgrading access watch to include regno");
             self.subscribe_access_watch(generation, Some(regno));
             return;
@@ -647,6 +692,7 @@ impl Core {
         answer: AccessAnswer,
     ) {
         let server = auth::normalize_server(&self.forwarding_server());
+        self.save_discord_url(answer.discord_url.clone());
 
         // Case 1: invite_only is OFF — everyone is allowed.
         if !answer.invite_only {
@@ -704,6 +750,7 @@ impl Core {
                 status: InviteStatus::NotInvited {
                     regno,
                     message: answer.message,
+                    discord_url: answer.discord_url,
                 },
             });
             return;
@@ -844,6 +891,7 @@ impl Core {
                         regno: regno.clone(),
                         // The server's reason only repeats the gate's own headline.
                         message: None,
+                        discord_url: self.read_access().discord_url,
                     },
                 });
                 self.subscribe_access_watch(generation, Some(regno));

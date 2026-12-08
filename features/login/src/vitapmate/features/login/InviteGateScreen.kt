@@ -47,12 +47,14 @@ import vitapmate.data.signOut
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
+import vitapmate.ui.DiscordIcon
 import vitapmate.ui.IconAction
 import vitapmate.ui.Space
 import vitapmate.ui.ThemeBadge
 import vitapmate.ui.ToastTone
 import vitapmate.ui.copyText
 import vitapmate.ui.rememberHaptics
+import vitapmate.ui.safeDiscordUrl
 import vitapmate.ui.showToast
 import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.system.IconActionKind
@@ -109,7 +111,7 @@ fun InviteGateScreen(status: InviteStatus) {
                 AnimatedContent(status, label = "invite-gate-status") { current ->
                     when (current) {
                         InviteStatus.Checking -> CheckingContent()
-                        is InviteStatus.NotInvited -> NotInvitedContent(current.regno, current.message)
+                        is InviteStatus.NotInvited -> NotInvitedContent(current.regno, current.message, safeDiscordUrl(current.discordUrl))
                         is InviteStatus.Verifying -> VerifyingContent(current.regno)
                         is InviteStatus.Failed -> FailedContent(current.regno, current.message, current.kind)
                     }
@@ -117,7 +119,7 @@ fun InviteGateScreen(status: InviteStatus) {
             }
             Spacer(Modifier.height(Space.lg))
             if (status is InviteStatus.NotInvited) {
-                ContactLinks()
+                ContactLinks(safeDiscordUrl(status.discordUrl))
                 Spacer(Modifier.height(Space.md))
                 Button(
                     if (openingDemo) null else ::openDemo,
@@ -163,7 +165,7 @@ fun InviteGateScreen(status: InviteStatus) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ContactLinks() {
+private fun ContactLinks(discordUrl: String?) {
     val uri = LocalUriHandler.current
     fun open(url: String) {
         runCatching { uri.openUri(url) }
@@ -173,6 +175,26 @@ private fun ContactLinks() {
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
         horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
+        if (discordUrl != null) {
+            ContactLinkLogo(
+                label = "Join Discord for invites",
+                icon = DiscordIcon,
+                badgeShape = MaterialShapes.Sunny.toShape(),
+                tag = "invite.link.discord",
+                pinned = true,
+                modifier = Modifier.weight(1f),
+                onClick = { open(discordUrl) },
+            )
+        }
+        ContactLinkLogo(
+            label = "Instagram, itsaster0",
+            icon = Lucide.Instagram,
+            badgeShape = MaterialShapes.Cookie7Sided.toShape(),
+            tag = "invite.link.instagram",
+            pinned = discordUrl == null,
+            modifier = Modifier.weight(1f),
+            onClick = { open(INSTAGRAM_URL) },
+        )
         ContactLinkLogo(
             label = "Vitap Mate website",
             icon = Lucide.Globe,
@@ -180,15 +202,6 @@ private fun ContactLinks() {
             tag = "invite.link.website",
             modifier = Modifier.weight(1f),
             onClick = { open(WEBSITE_URL) },
-        )
-        ContactLinkLogo(
-            label = "Instagram, itsaster0",
-            icon = Lucide.Instagram,
-            badgeShape = MaterialShapes.Cookie7Sided.toShape(),
-            tag = "invite.link.instagram",
-            pinned = true,
-            modifier = Modifier.weight(1f),
-            onClick = { open(INSTAGRAM_URL) },
         )
         ContactLinkLogo(
             label = "GitHub, source code",
@@ -283,7 +296,7 @@ private fun CheckingContent() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NotInvitedContent(regno: String, message: String?) {
+private fun NotInvitedContent(regno: String, message: String?, discordUrl: String?) {
     val scheme = MaterialTheme.colorScheme
     val cardColor = AppTheme.colors.card
     val context = LocalContext.current
@@ -330,7 +343,11 @@ private fun NotInvitedContent(regno: String, message: String?) {
         }
         Spacer(Modifier.height(Space.md))
         Text(
-            "Only contact me if I've already given you access and it's still not working — include your registration number.",
+            if (discordUrl != null) {
+                "You can request an invite in Discord with your registration number. Once approved, this screen unlocks automatically."
+            } else {
+                "Only contact me if I've already given you access and it's still not working — include your registration number."
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
         )

@@ -6,7 +6,8 @@
     "check": "tsc -p .",
     "test": "vitest run",
     "deploy": "convex deploy",
-    "smoke": "bun dev/smoke.ts"
+    "smoke": "bun dev/smoke.ts",
+    "discord:register": "bun dev/discord-register.ts"
   },
   "dependencies": {
     "@convex-dev/rate-limiter": "0.4.3",

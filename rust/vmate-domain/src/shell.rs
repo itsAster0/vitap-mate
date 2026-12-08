@@ -114,6 +114,8 @@ pub struct ShellView {
     pub autofill: AutofillState,
     /// Optional VITian-AP secondary backup source status.
     pub vitian: VitianBackup,
+    /// Live Discord invite URL pushed by Convex `access:check` and cached in `access.json`.
+    pub discord_url: Option<String>,
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
@@ -138,6 +140,7 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         forwarding: Forwarding::default(),
         autofill: AutofillState::default(),
         vitian: VitianBackup::default(),
+        discord_url: None,
     };
     view.set_settings(settings);
     view

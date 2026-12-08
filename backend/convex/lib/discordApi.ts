@@ -1,0 +1,96 @@
+// Thin Discord REST API wrapper for posting review/panel messages and DMs.
+// Uses a short 3 s timeout and always restricts `allowed_mentions` so no
+// `@everyone` or role ping can ever be triggered.
+
+import { isDiscordSnowflake } from "./discordVerify";
+import { parseObject, str } from "./util";
+
+const DEFAULT_DISCORD_API_URL = "https://discord.com/api/v10";
+const DISCORD_TIMEOUT_MS = 3_000;
+
+export type DiscordApiResult =
+  | { ok: true; messageId: string }
+  | { ok: false; status?: number; error: string };
+
+function apiBase(): string {
+  const override = (process.env.DISCORD_API_URL ?? "").trim().replace(/\/+$/, "");
+  return override || DEFAULT_DISCORD_API_URL;
+}
+
+function botToken(): string {
+  return (process.env.DISCORD_BOT_TOKEN ?? "").trim();
+}
+
+function safePayload(payload: Record<string, unknown>): Record<string, unknown> {
+  const existing = payload.allowed_mentions;
+  const allowedMentions =
+    existing && typeof existing === "object" && !Array.isArray(existing)
+      ? { ...(existing as Record<string, unknown>), parse: [] }
+      : { parse: [] };
+  return { ...payload, allowed_mentions: allowedMentions };
+}
+
+/** Posts a message to a Discord channel (`POST /channels/{id}/messages`). Never throws. */
+export async function postChannelMessage(
+  channelId: string,
+  payload: Record<string, unknown>,
+): Promise<DiscordApiResult> {
+  const token = botToken();
+  if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
+  if (!isDiscordSnowflake(channelId)) return { ok: false, error: "Invalid Discord channel id" };
+  try {
+    const res = await fetch(`${apiBase()}/channels/${channelId}/messages`, {
+      method: "POST",
+      headers: {
+        authorization: `Bot ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(safePayload(payload)),
+      signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
+    });
+    const text = await res.text();
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: `Discord API returned ${res.status}` };
+    }
+    const parsed = parseObject(text);
+    const messageId = str(parsed?.id) ?? "";
+    return { ok: true, messageId };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Discord API request failed";
+    return { ok: false, error: msg };
+  }
+}
+
+/** Opens a DM channel with `userId` and sends `payload`. Fails gracefully without throwing when
+ * the user has DMs closed or the bot token is absent. */
+export async function sendDm(
+  userId: string,
+  payload: Record<string, unknown>,
+): Promise<DiscordApiResult> {
+  const token = botToken();
+  if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
+  if (!isDiscordSnowflake(userId)) return { ok: false, error: "Invalid Discord user id" };
+  try {
+    const dmRes = await fetch(`${apiBase()}/users/@me/channels`, {
+      method: "POST",
+      headers: {
+        authorization: `Bot ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ recipient_id: userId }),
+      signal: AbortSignal.timeout(DISCORD_TIMEOUT_MS),
+    });
+    if (!dmRes.ok) {
+      return { ok: false, status: dmRes.status, error: `Could not open DM channel (${dmRes.status})` };
+    }
+    const parsed = parseObject(await dmRes.text());
+    const dmChannelId = str(parsed?.id) ?? "";
+    if (!isDiscordSnowflake(dmChannelId)) {
+      return { ok: false, error: "Invalid DM channel id from Discord" };
+    }
+    return await postChannelMessage(dmChannelId, payload);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Discord DM request failed";
+    return { ok: false, error: msg };
+  }
+}

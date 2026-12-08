@@ -22,6 +22,9 @@ struct ReactiveState {
     invite_only: bool,
     allowed: bool,
     message: Option<String>,
+    discord_url: Option<String>,
+    /// When true, omits `discordUrl` from `access:check` JSON to exercise backward compatibility.
+    omit_discord_url: bool,
     calls: Vec<(String, Value)>,
     next_id: u64,
     watches: HashMap<u64, Watched>,
@@ -48,6 +51,8 @@ impl ReactiveBackend {
                 invite_only,
                 allowed,
                 message: message.map(str::to_owned),
+                discord_url: None,
+                omit_discord_url: false,
                 calls: Vec::new(),
                 next_id: 1,
                 watches: HashMap::new(),
@@ -59,15 +64,22 @@ impl ReactiveBackend {
     }
 
     fn access_reply(state: &ReactiveState, args: &Value) -> Value {
-        if !state.invite_only {
-            return json!({ "inviteOnly": false, "allowed": true, "message": null });
-        }
-        let has_regno = args.get("regno").and_then(Value::as_str).is_some();
-        if has_regno && state.allowed {
-            json!({ "inviteOnly": true, "allowed": true, "message": null })
+        let mut reply = if !state.invite_only {
+            json!({ "inviteOnly": false, "allowed": true, "message": null })
         } else {
-            json!({ "inviteOnly": true, "allowed": false, "message": state.message })
+            let has_regno = args.get("regno").and_then(Value::as_str).is_some();
+            if has_regno && state.allowed {
+                json!({ "inviteOnly": true, "allowed": true, "message": null })
+            } else {
+                json!({ "inviteOnly": true, "allowed": false, "message": state.message })
+            }
+        };
+        if !state.omit_discord_url
+            && let Some(obj) = reply.as_object_mut()
+        {
+            obj.insert("discordUrl".into(), json!(state.discord_url));
         }
+        reply
     }
 
     fn set_offline(&self, offline: bool) {
@@ -75,11 +87,22 @@ impl ReactiveBackend {
     }
 
     fn push_access(&self, invite_only: bool, allowed: bool, message: Option<&str>) {
+        self.push_access_with_discord(invite_only, allowed, message, None);
+    }
+
+    fn push_access_with_discord(
+        &self,
+        invite_only: bool,
+        allowed: bool,
+        message: Option<&str>,
+        discord_url: Option<&str>,
+    ) {
         let taken: Vec<(u64, Watched)> = {
             let mut state = self.state.lock().unwrap();
             state.invite_only = invite_only;
             state.allowed = allowed;
             state.message = message.map(str::to_owned);
+            state.discord_url = discord_url.map(str::to_owned);
             state.watches.drain().collect()
         };
         for (id, mut watched) in taken {
@@ -248,6 +271,7 @@ fn stored_access_json_roundtrips() {
             regno: "22BCE0001".into(),
             proved: true,
         }),
+        discord_url: Some("https://discord.gg/ENKbGUjZuT".into()),
     };
     let text = serde_json::to_string(&original).unwrap();
     assert!(text.contains("\"invite_exempt\":true"));
@@ -404,6 +428,7 @@ fn not_invited_blocks_then_live_invite_and_live_revocation_react() {
             status: InviteStatus::NotInvited {
                 regno: "22BCE0001".into(),
                 message: Some("Closed beta".into()),
+                discord_url: None,
             },
         }
     );
@@ -449,6 +474,7 @@ fn not_invited_blocks_then_live_invite_and_live_revocation_react() {
             status: InviteStatus::NotInvited {
                 regno: "22BCE0001".into(),
                 message: Some("Access removed".into()),
+                discord_url: None,
             },
         }
     );
@@ -678,7 +704,136 @@ fn refusal_during_verification_leaves_the_message_to_the_gate() {
             status: InviteStatus::NotInvited {
                 regno: "22BCE0001".into(),
                 message: None,
+                discord_url: None,
             },
         }
+    );
+}
+
+#[test]
+fn discord_url_defaults_when_omitted_and_updates_live() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(true, false, Some("Closed beta"));
+    backend.state.lock().unwrap().omit_discord_url = true;
+    let (core, runtime, _) = sim_core(fs, backend.clone());
+
+    install_student(&core);
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+
+    // Omitted `discordUrl` in older server payloads defaults cleanly to None.
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: Some("Closed beta".into()),
+                discord_url: None,
+            },
+        }
+    );
+
+    // Live server push with a Discord invite URL flows straight into NotInvited.
+    backend.state.lock().unwrap().omit_discord_url = false;
+    backend.push_access_with_discord(
+        true,
+        false,
+        Some("Closed beta"),
+        Some("https://discord.gg/first"),
+    );
+    runtime.step_all();
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: Some("Closed beta".into()),
+                discord_url: Some("https://discord.gg/first".into()),
+            },
+        }
+    );
+
+    // Updating the URL on the server updates the live gate state immediately.
+    backend.push_access_with_discord(
+        true,
+        false,
+        Some("Closed beta"),
+        Some("https://discord.gg/second"),
+    );
+    runtime.step_all();
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: Some("Closed beta".into()),
+                discord_url: Some("https://discord.gg/second".into()),
+            },
+        }
+    );
+
+    // Clearing discordUrl back to null clears it on the gate.
+    backend.push_access_with_discord(true, false, Some("Closed beta"), None);
+    runtime.step_all();
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: Some("Closed beta".into()),
+                discord_url: None,
+            },
+        }
+    );
+    assert_eq!(core.shared.events.shell.view().discord_url, None);
+}
+
+#[test]
+fn discord_url_caches_in_access_json_and_survives_restart_and_sign_out() {
+    let fs = Arc::new(InMemoryFs::new());
+    let backend = ReactiveBackend::new(false, true, None);
+    backend.state.lock().unwrap().discord_url = Some("https://discord.gg/ENKbGUjZuT".into());
+    let (core, runtime, _) = sim_core(fs.clone(), backend.clone());
+
+    install_student(&core);
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+
+    // Cached to access.json and exposed on ShellView even when invite_only is off.
+    assert_eq!(
+        core.read_access().discord_url.as_deref(),
+        Some("https://discord.gg/ENKbGUjZuT")
+    );
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/ENKbGUjZuT")
+    );
+
+    // Live update while invite_only is off updates both cache and ShellView.
+    backend.push_access_with_discord(false, true, None, Some("https://discord.gg/rotated"));
+    runtime.step_all();
+    assert_eq!(
+        core.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/rotated")
+    );
+
+    // Sign-out preserves the cached Discord link.
+    forget(&core);
+    assert_eq!(
+        core.read_access().discord_url.as_deref(),
+        Some("https://discord.gg/rotated")
+    );
+
+    // Fresh cold restart loads the cached link into ShellView immediately before any network call.
+    let offline_backend = ReactiveBackend::new(false, true, None);
+    offline_backend.set_offline(true);
+    let (restarted, _, _) = sim_core(fs, offline_backend);
+    assert_eq!(
+        restarted.shared.events.shell.view().discord_url.as_deref(),
+        Some("https://discord.gg/rotated")
     );
 }

@@ -43,4 +43,6 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
   tokenRefresh: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
   /** Proof ticket `auth:token` exchanges, per install. */
   tokenTicket: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
+  /** Student invite requests via Discord, per Discord user id. */
+  discordRequestUser: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
 });

@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Slider as M3Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface as M3Surface
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchDefaults
@@ -492,12 +493,14 @@ object ExpressiveControlRenderer : ControlRenderer {
         enabled: Boolean,
         onValueChangeFinished: (() -> Unit)?,
     ) {
+        val state = remember(valueRange) { SliderState(value = value, trackRange = valueRange) }
+        val coerced = value.coerceIn(valueRange.start, valueRange.endInclusive)
+        if (state.value != coerced) state.value = coerced
         M3Slider(
-            value = value,
+            state = state,
             onValueChange = onValueChange,
             modifier = modifier,
             enabled = enabled,
-            valueRange = valueRange,
             onValueChangeFinished = onValueChangeFinished,
         )
     }

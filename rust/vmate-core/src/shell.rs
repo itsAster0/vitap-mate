@@ -100,6 +100,10 @@ impl ShellHub {
         self.update(|view| view.vitian = vitian);
     }
 
+    pub(crate) fn set_discord_url(&self, discord_url: Option<String>) {
+        self.update(|view| view.discord_url = discord_url);
+    }
+
     /// Puts the OTP prompt in the view.
     pub(crate) fn otp_listener(self: &Arc<Self>) -> crate::otp::OtpListener {
         let shell = self.clone();

@@ -165,6 +165,7 @@ private fun initialBootView(): ShellView = ShellView(
     forwarding = Forwarding.Off("", ForwardingReadiness.OFF, ForwardingUses(usableForAutofill = false, readyForSync = false)),
     autofill = AutofillState(null, ForwardingAutofill.OFF, GmailAutofill.DISCONNECTED),
     vitian = VitianBackup(available = false, enabled = false, status = VitianStatus.Disconnected, lastUsedAt = null),
+    discordUrl = null,
 )
 
 val AccountStatus.username: String? get() = (this as? AccountStatus.SignedIn)?.username

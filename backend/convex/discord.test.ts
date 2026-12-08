@@ -1,0 +1,826 @@
+// Serverless Discord invite bot: Ed25519 verification, single-admin guard, multi-channel
+// configuration, modal panel, inline & private-review approval flows, rollback, admin commands,
+// duplicate/validation guards, pending cap, and rate limits.
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DISCORD_COMMANDS } from "../dev/discord-register";
+import { T0, advance, phone, prove, setup, type T } from "../test/kit";
+import { api, internal } from "./_generated/api";
+import { bytesToHex } from "./lib/crypto";
+import { DISCORD_COLOR, isStudentRequestRegno } from "./lib/discordVerify";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+const GUILD_ID = "111111111111111111";
+const OTHER_GUILD_ID = "999999999999999999";
+const ADMIN_ID = "222222222222222222";
+const STUDENT_ID = "333333333333333333";
+const STUDENT2_ID = "444444444444444444";
+const REQ_CH_1 = "555555555555555555";
+const REQ_CH_2 = "666666666666666666";
+const OTHER_CH = "777777777777777777";
+const REVIEW_CH = "888888888888888888";
+
+type DiscordMockCall = { url: string; path: string; method: string; body: Record<string, unknown> | null; auth: string | null };
+
+function mockDiscordApi(
+  handler?: (path: string, body: Record<string, unknown> | null) => Response | undefined,
+): DiscordMockCall[] {
+  const calls: DiscordMockCall[] = [];
+  let seq = 1;
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : null;
+    const headers = new Headers(init?.headers);
+    calls.push({ url: url.href, path: url.pathname, method: init?.method ?? "GET", body, auth: headers.get("authorization") });
+    if (handler) {
+      const custom = handler(url.pathname, body);
+      if (custom) return custom;
+    }
+    if (url.pathname === "/api/v10/users/@me/channels") {
+      return Response.json({ id: "900000000000000001" });
+    }
+    if (url.pathname.endsWith("/messages")) {
+      return Response.json({ id: `91000000000000000${seq++}` });
+    }
+    return Response.json({ message: "not mocked" }, { status: 404 });
+  });
+  return calls;
+}
+
+/** Runs immediate scheduled jobs (`runAfter(0)`), keeping the fake clock where it is. */
+async function drain(t: T) {
+  const at = Date.now();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(at);
+  await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(0));
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(at);
+}
+
+async function setupDiscord(opts?: { adminId?: string; guildId?: string; botToken?: string }) {
+  const t = await setup();
+  const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+  const publicKeyHex = bytesToHex(new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)));
+  vi.stubEnv("DISCORD_PUBLIC_KEY", publicKeyHex);
+  vi.stubEnv("DISCORD_BOT_TOKEN", opts?.botToken ?? "bot-test-token");
+  vi.stubEnv("DISCORD_ADMIN_USER_ID", opts?.adminId ?? ADMIN_ID);
+  vi.stubEnv("DISCORD_GUILD_ID", opts?.guildId ?? GUILD_ID);
+  vi.stubEnv("DISCORD_API_URL", "https://discord.test/api/v10");
+
+  const sign = async (rawBody: string, ts = String(Math.floor(Date.now() / 1000))) => {
+    const msg = new TextEncoder().encode(`${ts}${rawBody}`);
+    const sigBytes = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, msg));
+    return {
+      "x-signature-ed25519": bytesToHex(sigBytes),
+      "x-signature-timestamp": ts,
+    };
+  };
+
+  const send = async (payload: object, overrides?: { headers?: Record<string, string>; timestamp?: string }) => {
+    const rawBody = JSON.stringify(payload);
+    const sigHeaders = await sign(rawBody, overrides?.timestamp);
+    return await t.fetch("/discord/interactions", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...sigHeaders, ...overrides?.headers },
+      body: rawBody,
+    });
+  };
+
+  return { t, publicKeyHex, sign, send };
+}
+
+function cmdInteraction(params: {
+  name: string;
+  options?: unknown[];
+  userId?: string;
+  username?: string;
+  channelId?: string;
+  guildId?: string;
+}) {
+  return {
+    type: 2,
+    guild_id: params.guildId ?? GUILD_ID,
+    channel_id: params.channelId ?? REQ_CH_1,
+    member: { user: { id: params.userId ?? ADMIN_ID, username: params.username ?? "owner" } },
+    data: { name: params.name, ...(params.options ? { options: params.options } : {}) },
+  };
+}
+
+function buttonInteraction(params: { customId: string; userId?: string; username?: string; channelId?: string; guildId?: string }) {
+  return {
+    type: 3,
+    guild_id: params.guildId ?? GUILD_ID,
+    channel_id: params.channelId ?? REQ_CH_1,
+    member: { user: { id: params.userId ?? ADMIN_ID, username: params.username ?? "owner" } },
+    data: { custom_id: params.customId, component_type: 2 },
+  };
+}
+
+function modalInteraction(params: {
+  regno: string;
+  note?: string;
+  userId?: string;
+  username?: string;
+  channelId?: string;
+  guildId?: string;
+}) {
+  return {
+    type: 5,
+    guild_id: params.guildId ?? GUILD_ID,
+    channel_id: params.channelId ?? REQ_CH_1,
+    member: { user: { id: params.userId ?? STUDENT_ID, username: params.username ?? "alice" } },
+    data: {
+      custom_id: "inv:submit_modal",
+      components: [
+        { type: 1, components: [{ type: 4, custom_id: "regno", value: params.regno }] },
+        { type: 1, components: [{ type: 4, custom_id: "note", value: params.note ?? "" }] },
+      ],
+    },
+  };
+}
+
+const json = async (r: Response) => (await r.json()) as Record<string, unknown>;
+
+describe("Discord verification, PING, and command registry", () => {
+  it("verifies Ed25519 signatures, rejects bad/stale/missing/unconfigured requests, and answers PING", async () => {
+    const { t, send } = await setupDiscord();
+
+    // Valid PING -> { type: 1 }.
+    const ping = await send({ type: 1 });
+    expect(ping.status).toBe(200);
+    expect(await json(ping)).toEqual({ type: 1 });
+
+    // Bad signature -> 401.
+    const badSig = await send({ type: 1 }, { headers: { "x-signature-ed25519": "00".repeat(64) } });
+    expect(badSig.status).toBe(401);
+
+    // Stale timestamp (> 300 s) -> 401.
+    const stale = await send({ type: 1 }, { timestamp: String(T0 - 301) });
+    expect(stale.status).toBe(401);
+
+    // Missing headers -> 401.
+    const missing = await t.fetch("/discord/interactions", { method: "POST", body: JSON.stringify({ type: 1 }) });
+    expect(missing.status).toBe(401);
+
+    // Oversized body -> 413.
+    const big = await t.fetch("/discord/interactions", { method: "POST", body: "x".repeat(65 * 1024) });
+    expect(big.status).toBe(413);
+
+    // Unconfigured public key -> 401.
+    vi.stubEnv("DISCORD_PUBLIC_KEY", "");
+    expect((await send({ type: 1 })).status).toBe(401);
+  });
+
+  it("exports valid /request and admin-locked /invite command definitions", () => {
+    expect(DISCORD_COMMANDS.map((c) => c.name)).toEqual(["request", "invite"]);
+    const [reqCmd, invCmd] = DISCORD_COMMANDS;
+    expect(reqCmd.dm_permission).toBe(false);
+    expect(reqCmd.contexts).toEqual([0]);
+    expect(invCmd.default_member_permissions).toBe("0");
+    expect(invCmd.dm_permission).toBe(false);
+    expect(invCmd.contexts).toEqual([0]);
+    expect(invCmd.options?.map((o) => o.name)).toEqual([
+      "allow",
+      "revoke",
+      "check",
+      "mode",
+      "link",
+      "status",
+      "pending",
+      "channels",
+      "review-channel",
+      "panel",
+    ]);
+  });
+
+  it("validates student regnos strictly and rejects casual chat words", () => {
+    for (const ok of ["25BCE8409", "22mis7223", "25BES7083", "21PHD7001", " 22BCE0001 "]) {
+      expect(isStudentRequestRegno(ok)).toBe(true);
+    }
+    for (const bad of ["hello", "please", "12345678", "ABCDEFGH", "22B1", "22BCE 8409", ""]) {
+      expect(isStudentRequestRegno(bad)).toBe(false);
+    }
+  });
+});
+
+describe("Discord single-admin enforcement and guild guard", () => {
+  it("blocks non-admin users on /invite and Approve/Deny buttons with zero DB writes", async () => {
+    const { t, send } = await setupDiscord();
+
+    // Non-admin trying `/invite allow` -> ephemeral rejection, DB untouched.
+    const denyAllow = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          userId: STUDENT_ID,
+          username: "student",
+          options: [{ type: 1, name: "allow", options: [{ type: 3, name: "regnos", value: "25BCE8409" }] }],
+        }),
+      ),
+    );
+    expect(denyAllow).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((denyAllow.data as { content: string }).content).toContain("Only the bot owner");
+    expect(await t.run((ctx) => ctx.db.query("invites").collect())).toHaveLength(0);
+
+    // Admin adds request channel, student submits inline request.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [
+          {
+            type: 2,
+            name: "channels",
+            options: [{ type: 1, name: "add", options: [{ type: 7, name: "channel", value: REQ_CH_1 }] }],
+          },
+        ],
+      }),
+    );
+    const created = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          username: "alice",
+          options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+        }),
+      ),
+    );
+    const rows = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    expect(rows).toHaveLength(1);
+    expect(created.type).toBe(4);
+
+    // Non-admin clicking Approve or Deny is rejected and leaves request pending + no invite.
+    for (const prefix of ["inv:approve:", "inv:deny:"]) {
+      const clicked = await json(
+        await send(buttonInteraction({ customId: `${prefix}${rows[0]._id}`, userId: STUDENT_ID, username: "alice" })),
+      );
+      expect(clicked).toMatchObject({ type: 4, data: { flags: 64 } });
+      expect((clicked.data as { content: string }).content).toContain("Only the bot owner");
+    }
+    expect((await t.run((ctx) => ctx.db.query("inviteRequests").first()))?.status).toBe("pending");
+    expect(await t.run((ctx) => ctx.db.query("invites").collect())).toHaveLength(0);
+
+    // Unset DISCORD_ADMIN_USER_ID fails closed even for the previous admin.
+    vi.stubEnv("DISCORD_ADMIN_USER_ID", "");
+    const closed = await json(
+      await send(cmdInteraction({ name: "invite", userId: ADMIN_ID, options: [{ type: 1, name: "status" }] })),
+    );
+    expect(closed).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((closed.data as { content: string }).content).toContain("Only the bot owner");
+
+    // Wrong guild is rejected ephemerally.
+    vi.stubEnv("DISCORD_ADMIN_USER_ID", ADMIN_ID);
+    const wrongGuild = await json(
+      await send(cmdInteraction({ name: "request", guildId: OTHER_GUILD_ID, userId: STUDENT_ID, options: [{ type: 3, name: "regno", value: "25BCE8409" }] })),
+    );
+    expect(wrongGuild).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((wrongGuild.data as { content: string }).content).toContain("configured Discord server");
+  });
+});
+
+describe("Discord channel config, panel, modal, inline and private review flows", () => {
+  it("supports multiple request channels and rejects /request outside configured channels", async () => {
+    const { send } = await setupDiscord();
+
+    // No channels configured yet -> rejected.
+    const noCh = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          channelId: OTHER_CH,
+          options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+        }),
+      ),
+    );
+    expect(noCh).toMatchObject({ type: 4, data: { flags: 64 } });
+
+    // Add two request channels.
+    for (const ch of [REQ_CH_1, REQ_CH_2]) {
+      const added = await json(
+        await send(
+          cmdInteraction({
+            name: "invite",
+            options: [{ type: 2, name: "channels", options: [{ type: 1, name: "add", options: [{ type: 7, name: "channel", value: ch }] }] }],
+          }),
+        ),
+      );
+      expect((added.data as { content: string }).content).toContain(`<#${ch}>`);
+    }
+
+    // List channels shows both.
+    const listed = await json(
+      await send(cmdInteraction({ name: "invite", options: [{ type: 2, name: "channels", options: [{ type: 1, name: "list" }] }] })),
+    );
+    const listText = (listed.data as { content: string }).content;
+    expect(listText).toContain(`<#${REQ_CH_1}>`);
+    expect(listText).toContain(`<#${REQ_CH_2}>`);
+
+    // Disallowed channel lists the allowed ones.
+    const wrongCh = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          channelId: OTHER_CH,
+          options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+        }),
+      ),
+    );
+    expect(wrongCh).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((wrongCh.data as { content: string }).content).toContain(`<#${REQ_CH_1}>`);
+
+    // Allowed in both configured channels.
+    const ok1 = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          channelId: REQ_CH_1,
+          options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+        }),
+      ),
+    );
+    expect((ok1.data as { embeds: unknown[] }).embeds).toHaveLength(1);
+    const ok2 = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          channelId: REQ_CH_2,
+          options: [{ type: 3, name: "regno", value: "22MIS7223" }],
+        }),
+      ),
+    );
+    expect((ok2.data as { embeds: unknown[] }).embeds).toHaveLength(1);
+
+    // Removing REQ_CH_2 stops requests there.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [{ type: 2, name: "channels", options: [{ type: 1, name: "remove", options: [{ type: 7, name: "channel", value: REQ_CH_2 }] }] }],
+      }),
+    );
+    const afterRemove = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT2_ID,
+          channelId: REQ_CH_2,
+          options: [{ type: 3, name: "regno", value: "25BES7083" }],
+        }),
+      ),
+    );
+    expect(afterRemove).toMatchObject({ type: 4, data: { flags: 64 } });
+  });
+
+  it("posts panel via /invite panel, opens modal only in allowed channels, and creates request on submit", async () => {
+    const { t, send } = await setupDiscord();
+    const calls = mockDiscordApi();
+
+    const panelRes = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          channelId: REQ_CH_1,
+          options: [{ type: 1, name: "panel" }],
+        }),
+      ),
+    );
+    expect(panelRes).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].path).toBe(`/api/v10/channels/${REQ_CH_1}/messages`);
+    expect(calls[0].auth).toBe("Bot bot-test-token");
+    expect(calls[0].body).toMatchObject({
+      allowed_mentions: { parse: [] },
+      components: [{ type: 1, components: [{ custom_id: "inv:open_modal" }] }],
+    });
+
+    // Clicking button in disallowed channel returns ephemeral error.
+    const badBtn = await json(
+      await send(buttonInteraction({ customId: "inv:open_modal", userId: STUDENT_ID, channelId: OTHER_CH })),
+    );
+    expect(badBtn).toMatchObject({ type: 4, data: { flags: 64 } });
+
+    // Clicking button in allowed channel opens modal (type 9).
+    const modal = await json(
+      await send(buttonInteraction({ customId: "inv:open_modal", userId: STUDENT_ID, channelId: REQ_CH_1 })),
+    );
+    expect(modal).toMatchObject({ type: 9, data: { custom_id: "inv:submit_modal" } });
+
+    // Submitting modal creates the request and posts inline card.
+    const submitted = await json(
+      await send(modalInteraction({ regno: "25bes7083", note: "CSE 2nd year", channelId: REQ_CH_1 })),
+    );
+    expect(submitted.type).toBe(4);
+    expect((submitted.data as { allowed_mentions: { parse: string[] } }).allowed_mentions).toEqual({ parse: [] });
+    const rows = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ regno: "25BES7083", note: "CSE 2nd year", status: "pending" });
+  });
+
+  it("handles inline Approve and Deny flows and prevents double-clicks", async () => {
+    const { t, send } = await setupDiscord();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+
+    // Student 1 submits request.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT_ID,
+        username: "alice",
+        options: [
+          { type: 3, name: "regno", value: "25BCE8409" },
+          { type: 3, name: "note", value: "hostel block 2" },
+        ],
+      }),
+    );
+    const [req1] = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+
+    // Admin approves -> UPDATE_MESSAGE (type 7), green embed, no buttons, pings student.
+    const approved = await json(await send(buttonInteraction({ customId: `inv:approve:${req1._id}` })));
+    expect(approved).toMatchObject({
+      type: 7,
+      data: {
+        components: [],
+        allowed_mentions: { parse: [], users: [STUDENT_ID] },
+        embeds: [{ title: "Invite Approved", color: DISCORD_COLOR.approved }],
+      },
+    });
+    expect((approved.data as { content: string }).content).toContain(`<@${STUDENT_ID}>`);
+
+    // Invite row created with discord attribution + student note.
+    const invites = await t.run((ctx) => ctx.db.query("invites").collect());
+    expect(invites).toHaveLength(1);
+    expect(invites[0]).toMatchObject({
+      regno: "25BCE8409",
+      note: `discord:alice (${STUDENT_ID}) — hostel block 2`,
+    });
+
+    // Double-clicking Approve does nothing and returns ephemeral notice.
+    const doubleClick = await json(await send(buttonInteraction({ customId: `inv:approve:${req1._id}` })));
+    expect(doubleClick).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((doubleClick.data as { content: string }).content).toContain("already approved");
+
+    // Student 2 submits request -> Admin denies -> red embed, no buttons, NOT invited.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT2_ID,
+        username: "bob",
+        options: [{ type: 3, name: "regno", value: "21PHD7001" }],
+      }),
+    );
+    const req2 = (await t.run((ctx) => ctx.db.query("inviteRequests").collect())).find((r) => r.regno === "21PHD7001")!;
+    const denied = await json(await send(buttonInteraction({ customId: `inv:deny:${req2._id}` })));
+    expect(denied).toMatchObject({
+      type: 7,
+      data: {
+        components: [],
+        embeds: [{ title: "Invite Denied", color: DISCORD_COLOR.denied }],
+      },
+    });
+    const allInvites = await t.run((ctx) => ctx.db.query("invites").collect());
+    expect(allInvites.map((i) => i.regno)).toEqual(["25BCE8409"]);
+  });
+
+  it("handles private review channel flow, scheduled notifications, and rollback on Discord REST failure", async () => {
+    const { t, send } = await setupDiscord();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+
+    // Configure separate review channel via `/invite review-channel`.
+    const setReview = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          options: [{ type: 1, name: "review-channel", options: [{ type: 7, name: "channel", value: REVIEW_CH }] }],
+        }),
+      ),
+    );
+    expect((setReview.data as { content: string }).content).toContain(`<#${REVIEW_CH}>`);
+
+    // Rollback when Discord REST fails while posting the review card.
+    mockDiscordApi(() => Response.json({ message: "Missing Access" }, { status: 403 }));
+    const failedReq = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          username: "alice",
+          options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+        }),
+      ),
+    );
+    expect(failedReq).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((failedReq.data as { content: string }).content).toContain("Could not forward");
+    expect(await t.run((ctx) => ctx.db.query("inviteRequests").collect())).toHaveLength(0);
+
+    // Normal review-channel submission posts card to REVIEW_CH, stores reviewMessageId, replies ephemerally.
+    const calls = mockDiscordApi();
+    const submitted = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          username: "alice",
+          options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+        }),
+      ),
+    );
+    expect(submitted).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].path).toBe(`/api/v10/channels/${REVIEW_CH}/messages`);
+    const [req1] = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    expect(req1.reviewMessageId).toBe("910000000000000001");
+
+    // Admin approves in REVIEW_CH -> updates review card AND scheduled notifyDecision DMs student (never posts in REQ_CH_1).
+    const approved = await json(
+      await send(buttonInteraction({ customId: `inv:approve:${req1._id}`, channelId: REVIEW_CH })),
+    );
+    expect(approved).toMatchObject({ type: 7, data: { components: [] } });
+    await drain(t);
+    expect(calls.some((c) => c.path === `/api/v10/channels/${REQ_CH_1}/messages`)).toBe(false);
+    expect(calls.some((c) => c.path === "/api/v10/users/@me/channels" && c.body?.recipient_id === STUDENT_ID)).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.path === "/api/v10/channels/900000000000000001/messages" &&
+          String(c.body?.content).includes("25BCE8409") &&
+          String(c.body?.content).includes("approved"),
+      ),
+    ).toBe(true);
+
+    // Second request denied in REVIEW_CH -> scheduled notifyDecision opens DM and sends notice gracefully.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT2_ID,
+        username: "bob",
+        options: [{ type: 3, name: "regno", value: "22MIS7223" }],
+      }),
+    );
+    const req2 = (await t.run((ctx) => ctx.db.query("inviteRequests").collect())).find((r) => r.regno === "22MIS7223")!;
+    await send(buttonInteraction({ customId: `inv:deny:${req2._id}`, channelId: REVIEW_CH }));
+    await drain(t);
+    expect(calls.some((c) => c.path === "/api/v10/users/@me/channels" && c.body?.recipient_id === STUDENT2_ID)).toBe(true);
+    expect(calls.some((c) => c.path === "/api/v10/channels/900000000000000001/messages")).toBe(true);
+
+    // Clearing review channel returns to inline mode.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [{ type: 1, name: "review-channel", options: [{ type: 5, name: "clear", value: true }] }],
+      }),
+    );
+    const cfg = await t.query(internal.discord.getConfig, { guildId: GUILD_ID });
+    expect(cfg.reviewChannelId).toBeNull();
+  });
+});
+
+describe("Discord admin commands, validation, pending cap, and rate limiting", () => {
+  it("runs /invite allow, revoke, check, mode, link, status, and pending end to end", async () => {
+    const { t, send } = await setupDiscord();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+
+    // Create a pending request first so `/invite pending`, `/invite check`, and `/invite allow` auto-approve can be verified.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT_ID,
+        username: "alice",
+        options: [{ type: 3, name: "regno", value: "25BCE8409" }],
+      }),
+    );
+
+    const pendingRes = await json(
+      await send(cmdInteraction({ name: "invite", options: [{ type: 1, name: "pending" }] })),
+    );
+    expect((pendingRes.data as { content: string }).content).toContain("25BCE8409");
+
+    const checkBefore = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          options: [{ type: 1, name: "check", options: [{ type: 3, name: "regno", value: "25bce8409" }] }],
+        }),
+      ),
+    );
+    expect((checkBefore.data as { content: string }).content).toContain("Invited: No");
+    expect((checkBefore.data as { content: string }).content).toContain("Pending request:");
+
+    // `/invite allow` accepts comma/space-separated regnos and auto-approves the pending request.
+    const allowRes = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          options: [
+            {
+              type: 1,
+              name: "allow",
+              options: [
+                { type: 3, name: "regnos", value: "25bce8409, 22BCE0001" },
+                { type: 3, name: "note", value: "manual batch" },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    expect((allowRes.data as { content: string }).content).toContain("25BCE8409");
+    expect((allowRes.data as { content: string }).content).toContain("22BCE0001");
+    expect((allowRes.data as { content: string }).content).toContain("Auto-approved 1 pending");
+    expect((await t.run((ctx) => ctx.db.query("inviteRequests").first()))?.status).toBe("approved");
+
+    // Link a phone on 22BCE0001 and verify `/invite revoke` removes invite + unlinks phone.
+    await prove(t, await phone(1), "22BCE0001");
+    const checkAcct = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          options: [{ type: 1, name: "check", options: [{ type: 3, name: "regno", value: "22BCE0001" }] }],
+        }),
+      ),
+    );
+    expect((checkAcct.data as { content: string }).content).toContain("Account exists: Yes");
+
+    const revokeRes = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          options: [{ type: 1, name: "revoke", options: [{ type: 3, name: "regno", value: "22BCE0001" }] }],
+        }),
+      ),
+    );
+    expect((revokeRes.data as { content: string }).content).toContain("Removed `22BCE0001`");
+    expect((revokeRes.data as { content: string }).content).toContain("Unlinked 1 phone");
+
+    // `/invite link` sets, rejects invalid URLs, views, and clears.
+    const badLink = await json(
+      await send(
+        cmdInteraction({
+          name: "invite",
+          options: [{ type: 1, name: "link", options: [{ type: 3, name: "url", value: "http://evil.test/x" }] }],
+        }),
+      ),
+    );
+    expect((badLink.data as { content: string }).content).toContain("Discord link must be");
+
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [{ type: 1, name: "link", options: [{ type: 3, name: "url", value: "https://discord.gg/vitapmate" }] }],
+      }),
+    );
+
+    // `/invite mode` enables with message, preserves message when toggling without message, and clears with clear_message.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [
+          {
+            type: 1,
+            name: "mode",
+            options: [
+              { type: 5, name: "enabled", value: true },
+              { type: 3, name: "message", value: "Beta invites via Discord" },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(await t.query(api.access.check, {})).toEqual({
+      inviteOnly: true,
+      allowed: false,
+      message: "Beta invites via Discord",
+      discordUrl: "https://discord.gg/vitapmate",
+    });
+
+    // Toggling without `message` preserves the existing message.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [{ type: 1, name: "mode", options: [{ type: 5, name: "enabled", value: true }] }],
+      }),
+    );
+    expect((await t.query(api.access.check, {})).message).toBe("Beta invites via Discord");
+
+    // `/invite status` reports all fields accurately.
+    const statusRes = await json(
+      await send(cmdInteraction({ name: "invite", options: [{ type: 1, name: "status" }] })),
+    );
+    const statusText = (statusRes.data as { content: string }).content;
+    expect(statusText).toContain("Invite-only: **ON**");
+    expect(statusText).toContain("https://discord.gg/vitapmate");
+    expect(statusText).toContain("Invited students: **1**");
+    expect(statusText).toContain("Pending requests: **0**");
+
+    // Clear message and clear link.
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [
+          {
+            type: 1,
+            name: "mode",
+            options: [
+              { type: 5, name: "enabled", value: true },
+              { type: 5, name: "clear_message", value: true },
+            ],
+          },
+        ],
+      }),
+    );
+    await send(
+      cmdInteraction({
+        name: "invite",
+        options: [{ type: 1, name: "link", options: [{ type: 5, name: "clear", value: true }] }],
+      }),
+    );
+    expect(await t.query(api.access.check, {})).toEqual({
+      inviteOnly: true,
+      allowed: false,
+      message: null,
+      discordUrl: null,
+    });
+  });
+
+  it("enforces invalid regno, duplicate pending, already invited, pending cap (2), and hourly rate limit (5)", async () => {
+    const { t, send } = await setupDiscord();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+    await t.mutation(internal.access.allow, { regnos: ["22BCE0001"] });
+
+    const req = (regno: string, userId = STUDENT_ID) =>
+      send(
+        cmdInteraction({
+          name: "request",
+          userId,
+          username: "student",
+          options: [{ type: 3, name: "regno", value: regno }],
+        }),
+      );
+
+    // Invalid regno rejected.
+    const bad = await json(await req("hello"));
+    expect(bad).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((bad.data as { content: string }).content).toContain("valid VIT-AP registration number");
+
+    // Already invited short-circuits.
+    const alreadyInv = await json(await req("22bce0001"));
+    expect(alreadyInv).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((alreadyInv.data as { content: string }).content).toContain("already on the invite list");
+
+    // Demo account short-circuits as already invited.
+    const demoReq = await json(await req("DEMO2026"));
+    expect(demoReq).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((demoReq.data as { content: string }).content).toContain("already on the invite list");
+
+    // First request succeeds; duplicate pending for same regno (even from another user) is rejected.
+    expect((await json(await req("25BCE1001"))).type).toBe(4);
+    const dup = await json(await req("25BCE1001", STUDENT2_ID));
+    expect(dup).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((dup.data as { content: string }).content).toContain("already a pending invite request");
+
+    // Second pending request for STUDENT_ID succeeds; third hits max 2 pending cap.
+    expect((await json(await req("25BCE1002"))).type).toBe(4);
+    const thirdPending = await json(await req("25BCE1003"));
+    expect(thirdPending).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((thirdPending.data as { content: string }).content).toContain("already have 2 pending");
+
+    // Deny the 2 pending requests so we can exercise the 5/hour token-bucket rate limit.
+    const denyAllPending = async () => {
+      const pending = await t.run(async (ctx) =>
+        (await ctx.db.query("inviteRequests").collect()).filter((r) => r.status === "pending"),
+      );
+      for (const row of pending) {
+        await t.mutation(internal.discord.decideRequest, {
+          requestId: String(row._id),
+          decision: "denied",
+          decidedBy: ADMIN_ID,
+        });
+      }
+    };
+    await denyAllPending();
+
+    // Requests #3, #4, #5 succeed (total 5 in the hour).
+    expect(((await json(await req("25BCE1003"))).data as { embeds?: unknown[] }).embeds).toHaveLength(1);
+    expect(((await json(await req("25BCE1004"))).data as { embeds?: unknown[] }).embeds).toHaveLength(1);
+    await denyAllPending();
+    expect(((await json(await req("25BCE1005"))).data as { embeds?: unknown[] }).embeds).toHaveLength(1);
+    await denyAllPending();
+
+    // Request #6 within the hour hits rate limit!
+    const limited = await json(await req("25BCE1006"));
+    expect(limited).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((limited.data as { content: string }).content).toContain("too many requests");
+
+    // After an hour, bucket refills and succeeds again.
+    advance(3600);
+    expect(((await json(await req("25BCE1006"))).data as { embeds?: unknown[] }).embeds).toHaveLength(1);
+  });
+});

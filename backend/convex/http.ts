@@ -22,6 +22,7 @@ import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
 import { POLL_AFTER_MS, generatePairCode, pairCode } from "./lib/pairing";
 import { accountId, env, logError, logWarn, now, parseObject, str } from "./lib/util";
+import { handleDiscordInteraction } from "./discord";
 import { hostOf, redirectMatches, redirectUriOk, s256 } from "./oauth";
 import { begin, cachedCookies } from "./sessions";
 
@@ -514,6 +515,9 @@ http.route({
     return new Response(new Uint8Array(fromBase64(file.body)!), { headers: { ...headers, "content-type": file.type } });
   }),
 });
+
+// Serverless Discord Interactions endpoint (Ed25519-signed by Discord).
+post("/discord/interactions", handleDiscordInteraction);
 
 // Return JSON `not_found` instead of Convex's default page for unknown paths.
 for (const method of ["GET", "POST", "DELETE", "PUT", "PATCH"] as const) {
