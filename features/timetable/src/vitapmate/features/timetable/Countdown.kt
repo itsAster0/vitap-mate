@@ -3,6 +3,9 @@ package vitapmate.features.timetable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -17,8 +20,12 @@ import vitapmate.ui.rememberNow
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun Countdown(targetMinute: Int, ends: Boolean, modifier: Modifier = Modifier) {
+fun Countdown(targetMinute: Int, ends: Boolean, modifier: Modifier = Modifier, onReached: () -> Unit = {}) {
+    val latestOnReached by rememberUpdatedState(onReached)
     val seconds = (targetMinute * 60 - istSecond(rememberNow(1_000).value)).coerceAtLeast(0)
+    LaunchedEffect(targetMinute, ends, seconds == 0) {
+        if (seconds == 0) latestOnReached()
+    }
     val h = seconds / 3600
     val m = seconds % 3600 / 60
     val s = seconds % 60

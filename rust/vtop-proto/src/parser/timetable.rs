@@ -17,8 +17,10 @@ struct RegEntry {
     name: String,
     theory_faculty: Option<String>,
     lab_faculty: Option<String>,
+    project_faculty: Option<String>,
     theory_credits: String,
     lab_credits: String,
+    project_credits: String,
 }
 
 /// What the registration table says about each course.
@@ -38,18 +40,21 @@ impl Default for Registration {
 
 impl Registration {
     #[inline]
-    fn lookup(&self, code: &str, is_lab: bool) -> (&str, &str, &str) {
+    fn lookup(&self, code: &str, kind: crate::CourseTypeKind) -> (&str, &str, &str) {
         if let Some(entry) = self.by_code.iter().find(|e| e.code == code) {
-            let (faculty, credits) = if is_lab {
-                (
+            let (faculty, credits) = match kind {
+                crate::CourseTypeKind::Lab => (
                     entry.lab_faculty.as_deref().unwrap_or(""),
                     entry.lab_credits.as_str(),
-                )
-            } else {
-                (
+                ),
+                crate::CourseTypeKind::Project => (
+                    entry.project_faculty.as_deref().unwrap_or(""),
+                    entry.project_credits.as_str(),
+                ),
+                crate::CourseTypeKind::Theory => (
                     entry.theory_faculty.as_deref().unwrap_or(""),
                     entry.theory_credits.as_str(),
-                )
+                ),
             };
             (entry.name.as_str(), faculty, credits)
         } else {
@@ -76,42 +81,57 @@ impl Registration {
         let (name_raw, type_raw) = rest.rsplit_once('(').unwrap_or(("", ""));
         let name_str = name_raw.trim();
         let type_str = type_raw.trim().trim_end_matches(')').trim();
-        let is_lab = crate::classify_course_type(type_str) == crate::CourseTypeKind::Lab;
+        let course_kind = crate::classify_course_type(type_str);
         let credits = last_word(credits);
 
         if let Some(entry) = self.by_code.iter_mut().find(|e| e.code == code_str) {
-            if is_lab {
-                entry.lab_credits.clone_from(&credits);
-                if entry.lab_faculty.is_none() {
-                    entry.lab_faculty = Some(compact_text(faculty));
+            match course_kind {
+                crate::CourseTypeKind::Lab => {
+                    entry.lab_credits.clone_from(&credits);
+                    if entry.lab_faculty.is_none() {
+                        entry.lab_faculty = Some(compact_text(faculty));
+                    }
                 }
-            } else {
-                entry.theory_credits.clone_from(&credits);
-                if entry.theory_faculty.is_none() {
-                    entry.theory_faculty = Some(compact_text(faculty));
+                crate::CourseTypeKind::Project => {
+                    entry.project_credits.clone_from(&credits);
+                    if entry.project_faculty.is_none() {
+                        entry.project_faculty = Some(compact_text(faculty));
+                    }
+                }
+                crate::CourseTypeKind::Theory => {
+                    entry.theory_credits.clone_from(&credits);
+                    if entry.theory_faculty.is_none() {
+                        entry.theory_faculty = Some(compact_text(faculty));
+                    }
                 }
             }
         } else {
             let fac = compact_text(faculty);
-            self.by_code.push(if is_lab {
-                RegEntry {
-                    code: code_str.to_owned(),
-                    name: name_str.to_owned(),
-                    theory_faculty: None,
-                    lab_faculty: Some(fac),
-                    theory_credits: String::new(),
-                    lab_credits: credits.clone(),
+            let mut entry = RegEntry {
+                code: code_str.to_owned(),
+                name: name_str.to_owned(),
+                theory_faculty: None,
+                lab_faculty: None,
+                project_faculty: None,
+                theory_credits: String::new(),
+                lab_credits: String::new(),
+                project_credits: String::new(),
+            };
+            match course_kind {
+                crate::CourseTypeKind::Lab => {
+                    entry.lab_faculty = Some(fac);
+                    entry.lab_credits.clone_from(&credits);
                 }
-            } else {
-                RegEntry {
-                    code: code_str.to_owned(),
-                    name: name_str.to_owned(),
-                    theory_faculty: Some(fac),
-                    lab_faculty: None,
-                    theory_credits: credits.clone(),
-                    lab_credits: String::new(),
+                crate::CourseTypeKind::Project => {
+                    entry.project_faculty = Some(fac);
+                    entry.project_credits.clone_from(&credits);
                 }
-            });
+                crate::CourseTypeKind::Theory => {
+                    entry.theory_faculty = Some(fac);
+                    entry.theory_credits.clone_from(&credits);
+                }
+            }
+            self.by_code.push(entry);
         }
 
         if !self
@@ -193,7 +213,6 @@ fn grid_slot(
             return None;
         }
     }
-    let is_lab = kind == ClassKind::Lab;
     let slot = p0.unwrap_or("").trim().to_owned();
     let course_code_raw = p1.unwrap_or("").trim();
     let course_type = p2.unwrap_or("").trim().to_owned();
@@ -213,7 +232,12 @@ fn grid_slot(
         || (String::new(), String::new()),
         |(s, e)| (s.as_ref().to_owned(), e.as_ref().to_owned()),
     );
-    let (name, faculty, credits) = registration.lookup(course_code_raw, is_lab);
+    let slot_kind = if kind == ClassKind::Lab {
+        crate::CourseTypeKind::Lab
+    } else {
+        crate::classify_course_type(&course_type)
+    };
+    let (name, faculty, credits) = registration.lookup(course_code_raw, slot_kind);
 
     Some(TimetableSlot {
         serial: small_uint_string(column),
@@ -674,6 +698,50 @@ mod tests {
         assert_eq!(timetable.courses.len(), 2);
         assert_eq!(timetable.courses[0].credits, "3.0");
         assert_eq!(timetable.courses[1].credits, "1.0");
+    }
+
+    #[test]
+    fn embedded_project_row_does_not_overwrite_theory_credits_or_faculty() {
+        let registration_row = |course_type: &str, credit_line: &str, faculty: &str| {
+            format!(
+                "<tr><td>1</td><td>General</td><td>CSE4006 - Deep Learning ({course_type})</td><td>{credit_line}</td><td>-</td><td>Regular</td><td>1</td><td>D1</td><td>{faculty}</td><td>Active</td></tr>"
+            )
+        };
+        let cells = |first: &str| {
+            format!(
+                "<tr><td>{first}</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>"
+            )
+        };
+        for project_first in [false, true] {
+            let theory_row =
+                registration_row("Embedded Theory", "3 0 0 0 3.0", "Bileesh P Babu - SCOPE");
+            let project_row =
+                registration_row("Embedded Project", "0 0 0 4 1.0", "Project Guide - SCOPE");
+            let (first_row, second_row) = if project_first {
+                (&project_row, &theory_row)
+            } else {
+                (&theory_row, &project_row)
+            };
+            let html = format!(
+                "<table><tbody>{first_row}{second_row}</tbody></table><table><tbody>{}{}{}{}<tr><td>TUE</td><td></td><td>D1-CSE4006-ETH-526-CB-ALL</td><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td>TUE</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>",
+                cells("12:00"),
+                cells("12:50"),
+                cells("14:00"),
+                cells("15:40"),
+            );
+            let timetable = parse_timetable(&html, "AP2026", 0);
+            let theory = timetable
+                .slots
+                .iter()
+                .find(|slot| slot.course_code == "CSE4006" && slot.kind == ClassKind::Theory)
+                .expect("theory slot");
+            assert_eq!(theory.credits, "3.0", "project_first={project_first}");
+            assert_eq!(
+                theory.faculty, "Bileesh P Babu - SCOPE",
+                "project_first={project_first}"
+            );
+            assert_eq!(timetable.courses.len(), 2);
+        }
     }
 
     #[test]

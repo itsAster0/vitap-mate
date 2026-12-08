@@ -90,6 +90,7 @@ fun App() {
             refreshLiveUpdates = { ctx, trigger -> LiveUpdates.refresh(ctx, trigger); LiveUpdates.outings(ctx, trigger) },
             syncAvailable = BackgroundSync::available,
             applySync = BackgroundSync::apply,
+            refreshWidgets = Widgets::refresh,
             onInsightsChanged = { ctx ->
                 Widgets.refresh(ctx)
                 LiveUpdates.refresh(ctx, "settings.insights")
@@ -147,6 +148,7 @@ fun App() {
                 is AppPhase.Ready -> Shell(nav)
             }
             FetchOtpOverlay()
+            VitianExpiredPrompt(nav)
             UpdatePillHost()
             ToastHost()
             DownloadFolderPrompt()

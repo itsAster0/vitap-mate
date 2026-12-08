@@ -204,6 +204,22 @@ impl From<TimetableData> for Timetable {
             .slots
             .into_iter()
             .filter_map(|slot| {
+                let slot_kind = if slot.kind == vtop_proto::types::ClassKind::Lab {
+                    vtop_proto::CourseTypeKind::Lab
+                } else {
+                    vtop_proto::classify_course_type(&slot.course_type)
+                };
+                // Prefer the matching component's credits from `data.courses` so already-cached
+                // timetables where an Embedded Project row overwrote Theory's slot credits heal immediately.
+                let slot_credits = data
+                    .courses
+                    .iter()
+                    .find(|course| {
+                        course.course_code == slot.course_code
+                            && vtop_proto::classify_course_type(&course.course_type) == slot_kind
+                    })
+                    .and_then(|course| credits(&course.credits))
+                    .or_else(|| credits(&slot.credits));
                 Some(ClassSlot {
                     day: i32::from(Weekday::parse_short_ascii_ci(slot.day.trim())?.mon0()),
                     start: minutes(&slot.start_time)?,
@@ -215,7 +231,7 @@ impl From<TimetableData> for Timetable {
                     block: slot.block,
                     slot: slot.slot,
                     faculty: person_name(&slot.faculty),
-                    credits: credits(&slot.credits),
+                    credits: slot_credits,
                 })
             })
             .collect();

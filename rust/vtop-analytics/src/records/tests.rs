@@ -739,6 +739,43 @@ fn timetable_calendar_shaping_day_order_and_lab_merge() {
         (0, 840, 940, "L1+L2")
     );
     assert_eq!((merged[1].day, merged[1].credits), (1, Some(1.0)));
+
+    // An already-cached ETH slot whose credits were overwritten by an Embedded Project row heals
+    // from `courses` on load without requiring a fresh VTOP fetch.
+    let healed = Timetable::from(TimetableData {
+        slots: vec![raw::TimetableSlot {
+            serial: "1".into(),
+            day: "TUE".into(),
+            slot: "D1".into(),
+            course_code: "CSE4006".into(),
+            course_type: "ETH".into(),
+            room_no: "526".into(),
+            block: "CB ALL".into(),
+            start_time: "12:00".into(),
+            end_time: "12:50".into(),
+            name: "Deep Learning".into(),
+            kind: raw::ClassKind::Theory,
+            faculty: "Bileesh P Babu - SCOPE".into(),
+            credits: "1.0".into(),
+        }],
+        courses: vec![
+            raw::TimetableCourse {
+                course_code: "CSE4006".into(),
+                name: "Deep Learning".into(),
+                course_type: "Embedded Theory".into(),
+                credits: "3.0".into(),
+            },
+            raw::TimetableCourse {
+                course_code: "CSE4006".into(),
+                name: "Deep Learning".into(),
+                course_type: "Embedded Project".into(),
+                credits: "1.0".into(),
+            },
+        ],
+        semester_id: "AP2026".into(),
+        update_time: 1,
+    });
+    assert_eq!(healed.slots[0].credits, Some(3.0));
 }
 
 #[test]

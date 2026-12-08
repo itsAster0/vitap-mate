@@ -32,15 +32,17 @@ object TimetableWidget : GlanceAppWidget() {
     override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Widgets.loadSettings(context)
         val agenda = load(context)
         val h24 = DateFormat.is24HourFormat(context)
-        provideContent { GlanceTheme { Widget(agenda, h24) } }
+        provideContent { WidgetTheme { Widget(agenda, h24) } }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadSettings(context)
         fun slot(start: Int, name: String, room: String) = ClassSlot(0, start, start + 50, "", name, ClassKind.THEORY, room, "", "", "", null)
         val today = listOf(slot(540, "Data Structures", "AB1 204"), slot(600, "Operating Systems", "CB 312"), slot(840, "Computer Networks", "AB2 107"))
-        provideContent { GlanceTheme { Widget(Agenda(today, today[0], true, null), h24 = false) } }
+        provideContent { WidgetTheme { Widget(Agenda(today, today[0], true, null), h24 = false) } }
     }
 
     private suspend fun load(context: Context): Agenda? = Widgets.cached(context, "timetable") { c, f ->

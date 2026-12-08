@@ -101,7 +101,9 @@ impl LogLine {
             || msg.starts_with(ROUTE_FAILED)
             || msg == VITIAN_USED
             || msg == VITIAN_FROM_OUTAGE
-            || msg == VITIAN_FROM_EXPIRED;
+            || msg == VITIAN_FROM_EXPIRED
+            || msg == VITIAN_EXPIRED
+            || msg == VITIAN_FAILED;
         let fields = obj
             .iter()
             .filter_map(|(key, value)| Some((key.clone(), as_text(value)?)))
@@ -594,6 +596,8 @@ const ROUTE_FAILED: &str = "route failed";
 const VITIAN_USED: &str = "page fetched from vitian";
 const VITIAN_FROM_OUTAGE: &str = "vtop failed: asking vitian";
 const VITIAN_FROM_EXPIRED: &str = "vtop expired: asking vitian";
+const VITIAN_EXPIRED: &str = "vitian session expired";
+const VITIAN_FAILED: &str = "vitian failed";
 const VITIAN_HOST: &str = "mobileapp.vitap.ac.in/";
 const AUTH: &str = "rust.auth";
 const QUEUE: &str = "fetch.queue";
@@ -1191,7 +1195,10 @@ fn segment(lines: &[&LogLine], call: Option<&str>, label: &str) -> Vec<MStep> {
 
 fn is_vitian_route_line(line: &LogLine) -> bool {
     line.msg == VITIAN_USED
-        || (line.src == NET && line.msg.starts_with("response ") && line.msg.contains(VITIAN_HOST))
+        || (line.src == NET
+            && line.msg.starts_with("response ")
+            && line.msg.contains(VITIAN_HOST)
+            && hit_of(&line.msg).is_some_and(|hit| hit.ok))
 }
 
 /// The route or backup source of the lines' last route/VITian event, in words.
@@ -1235,26 +1242,39 @@ pub fn source_of(lines: &[LogLine]) -> Option<DataSource> {
     }
 }
 
-/// "Data saver failed — switched to Direct", "VTOP failed — switched to VITian", or
-/// "VTOP expired — used VITian": the last fallback event in `lines`.
+/// "Data saver failed — switched to Direct", "VTOP failed — switched to VITian",
+/// "VTOP expired — used VITian", or "VITian expired — fell back to VTOP": the last fallback
+/// event in `lines`.
 pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
     let at = lines.iter().rposition(|line| {
         line.msg.starts_with(ROUTE_FAILED)
             || line.msg == VITIAN_FROM_OUTAGE
             || line.msg == VITIAN_FROM_EXPIRED
+            || line.msg == VITIAN_EXPIRED
     })?;
     let (event, after) = lines.get(at..)?.split_first()?;
+    if event.msg == VITIAN_EXPIRED {
+        return Some("VITian expired — fell back to VTOP".to_owned());
+    }
     if event.msg == VITIAN_FROM_OUTAGE {
-        return after
-            .iter()
-            .any(is_vitian_route_line)
-            .then(|| "VTOP failed — switched to VITian".to_owned());
+        return if after.iter().any(|line| line.msg == VITIAN_USED) {
+            Some("VTOP failed — switched to VITian".to_owned())
+        } else if after.iter().any(|line| line.msg == VITIAN_EXPIRED) {
+            Some("VITian expired — fell back to VTOP".to_owned())
+        } else {
+            None
+        };
     }
     if event.msg == VITIAN_FROM_EXPIRED {
-        return after
-            .iter()
-            .any(is_vitian_route_line)
-            .then(|| "VTOP expired — used VITian".to_owned());
+        return if after.iter().any(|line| line.msg == VITIAN_USED) {
+            Some("VTOP expired — used VITian".to_owned())
+        } else if after.iter().any(|line| line.msg == VITIAN_EXPIRED) {
+            Some("VITian expired — fell back to VTOP".to_owned())
+        } else if after.iter().any(|line| line.msg == VITIAN_FAILED) {
+            Some("VITian failed — fell back to VTOP".to_owned())
+        } else {
+            None
+        };
     }
     let failed = route_name(event.field("route")?);
     let then = route_of(after).unwrap_or_else(|| Route::Direct.display_name().into());

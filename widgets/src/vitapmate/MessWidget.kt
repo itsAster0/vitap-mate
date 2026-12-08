@@ -39,15 +39,17 @@ object MessWidget : GlanceAppWidget() {
     override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Widgets.loadSettings(context)
         val menu = load(context)
         val h24 = DateFormat.is24HourFormat(context)
-        provideContent { GlanceTheme { Widget(menu, h24) } }
+        provideContent { WidgetTheme { Widget(menu, h24) } }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadSettings(context)
         val items = mapOf(Meal.BREAKFAST to "Idli, Sambar, Coconut Chutney", Meal.LUNCH to "Jeera Rice, Dal Tadka, Paneer Butter Masala", Meal.SNACKS to "Samosa, Tea", Meal.DINNER to "Chapati, Veg Kurma, Curd Rice")
         val lines = Meal.entries.map { Line(it, MessTimings.windows[it.ordinal], items.getValue(it)) }
-        provideContent { GlanceTheme { Widget(Result.success(Menu(lines, Meal.LUNCH, true, false)), h24 = false) } }
+        provideContent { WidgetTheme { Widget(Result.success(Menu(lines, Meal.LUNCH, true, false)), h24 = false) } }
     }
 
     private suspend fun load(context: Context): Result<Menu>? = Widgets.cached(context, "mess") { c, f ->

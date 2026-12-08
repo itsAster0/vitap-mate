@@ -25,7 +25,15 @@ import vitapmate.ui.rememberNow
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24: Boolean, onOpen: (DayClass) -> Unit, insights: Boolean = true) {
+fun FocusCard(
+    d: AgendaDay,
+    today: Int,
+    attendance: List<AttendanceCourse>,
+    h24: Boolean,
+    onOpen: (DayClass) -> Unit,
+    insights: Boolean = true,
+    onBoundary: () -> Unit = {},
+) {
     val c = d.current ?: d.next ?: return
     val s = c.slot
     val live = d.current != null
@@ -100,7 +108,7 @@ fun FocusCard(d: AgendaDay, today: Int, attendance: List<AttendanceCourse>, h24:
             }
             if (d.isToday) {
                 Spacer(Modifier.height(16.dp))
-                Countdown(if (live) s.end else s.start, ends = live)
+                Countdown(if (live) s.end else s.start, ends = live, onReached = onBoundary)
             }
             if (live) {
                 Spacer(Modifier.height(12.dp))

@@ -3,9 +3,12 @@ package vitapmate
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import androidx.collection.intSetOf
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.*
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
@@ -23,6 +26,10 @@ import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
+import androidx.glance.color.ColorProvider as dayNightColorProvider
+import androidx.glance.color.ColorProviders
+import androidx.glance.color.DynamicThemeColorProviders
+import androidx.glance.color.colorProviders
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -42,7 +49,9 @@ import androidx.glance.unit.ColorProvider
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 import vitapmate.core.Core
+import vitapmate.core.ThemeMode
 import vitapmate.data.AppCore
+import vitapmate.data.AppStore
 import vitapmate.data.Settings
 import vitapmate.data.attempt
 import vitapmate.data.offMain
@@ -84,12 +93,107 @@ object Widgets {
         }
     }
 
+    /** Loads persisted settings before reading them during cold widget updates or previews. */
+    suspend fun loadSettings(context: Context) {
+        attempt { Settings.ensureLoaded(context.applicationContext) }
+            .onFailure { Log.warn("widget", "settings unavailable: ${it::class.simpleName}") }
+    }
+
     suspend fun <T> cached(context: Context, name: String, block: suspend (Core, String) -> T): T? {
         Settings.load(context.applicationContext)
         AppCore.start(context)
         return attempt { coreFlow("widget.$name", block) }
             .onFailure { Log.warn("widget", "$name unavailable: ${it::class.simpleName}") }.getOrNull()
     }
+}
+
+/** Subtle elevated surface for rows/cards on a pure-black OLED widget background. */
+internal val PureBlackSurfaceVariant = Color(0xFF141414)
+
+@Composable
+fun WidgetTheme(
+    // Read AppStore.flow directly so updates right after Settings.ensureLoaded/apply never see a stale Main post.
+    themeMode: ThemeMode = AppStore.flow.value.settings.themeMode,
+    pureBlack: Boolean = AppStore.flow.value.settings.pureBlack,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val colors = remember(context, themeMode, pureBlack) { widgetColors(context, themeMode, pureBlack) }
+    GlanceTheme(colors = colors, content = content)
+}
+
+internal fun widgetColors(context: Context, themeMode: ThemeMode, pureBlack: Boolean): ColorProviders {
+    if (themeMode == ThemeMode.SYSTEM && !pureBlack) return DynamicThemeColorProviders
+    val lightCtx by lazy { context.withNightMode(night = false) }
+    val darkCtx by lazy { context.withNightMode(night = true) }
+    return resolveWidgetColors(
+        base = DynamicThemeColorProviders,
+        themeMode = themeMode,
+        pureBlack = pureBlack,
+        dayOf = { it.getColor(lightCtx) },
+        nightOf = { it.getColor(darkCtx) },
+    )
+}
+
+internal fun resolveWidgetColors(
+    base: ColorProviders,
+    themeMode: ThemeMode,
+    pureBlack: Boolean,
+    dayOf: (ColorProvider) -> Color,
+    nightOf: (ColorProvider) -> Color,
+): ColorProviders {
+    if (themeMode == ThemeMode.SYSTEM && !pureBlack) return base
+
+    fun pick(provider: ColorProvider): ColorProvider = when (themeMode) {
+        ThemeMode.SYSTEM -> provider
+        ThemeMode.LIGHT -> ColorProvider(dayOf(provider))
+        ThemeMode.DARK -> ColorProvider(nightOf(provider))
+    }
+
+    fun surface(provider: ColorProvider, blackColor: Color): ColorProvider = when (themeMode) {
+        // Override night only so system light mode keeps its dynamic light surface.
+        ThemeMode.SYSTEM -> dayNightColorProvider(day = dayOf(provider), night = blackColor)
+        ThemeMode.LIGHT -> ColorProvider(dayOf(provider))
+        ThemeMode.DARK -> ColorProvider(if (pureBlack) blackColor else nightOf(provider))
+    }
+
+    return colorProviders(
+        primary = pick(base.primary),
+        onPrimary = pick(base.onPrimary),
+        primaryContainer = pick(base.primaryContainer),
+        onPrimaryContainer = pick(base.onPrimaryContainer),
+        secondary = pick(base.secondary),
+        onSecondary = pick(base.onSecondary),
+        secondaryContainer = pick(base.secondaryContainer),
+        onSecondaryContainer = pick(base.onSecondaryContainer),
+        tertiary = pick(base.tertiary),
+        onTertiary = pick(base.onTertiary),
+        tertiaryContainer = pick(base.tertiaryContainer),
+        onTertiaryContainer = pick(base.onTertiaryContainer),
+        error = pick(base.error),
+        errorContainer = pick(base.errorContainer),
+        onError = pick(base.onError),
+        onErrorContainer = pick(base.onErrorContainer),
+        background = surface(base.background, Color.Black),
+        onBackground = surface(base.onBackground, Color.White),
+        surface = surface(base.surface, Color.Black),
+        onSurface = surface(base.onSurface, Color.White),
+        surfaceVariant = surface(base.surfaceVariant, PureBlackSurfaceVariant),
+        onSurfaceVariant = pick(base.onSurfaceVariant),
+        outline = pick(base.outline),
+        inverseOnSurface = pick(base.inverseOnSurface),
+        inverseSurface = pick(base.inverseSurface),
+        inversePrimary = pick(base.inversePrimary),
+        widgetBackground = surface(base.widgetBackground, Color.Black),
+    )
+}
+
+private fun Context.withNightMode(night: Boolean): Context {
+    val flag = if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+    val config = Configuration(resources.configuration).apply {
+        uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or flag
+    }
+    return createConfigurationContext(config)
 }
 
 @Composable

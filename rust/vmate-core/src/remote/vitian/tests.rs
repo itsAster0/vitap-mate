@@ -649,6 +649,24 @@ fn an_expired_link_shows_and_vtop_answers() {
     phone.net.set(|net| net.vtop = Vtop::Expired);
     phone.marks(SEM).unwrap();
     assert_eq!((phone.net.logins(), phone.net.vitian()), (2, vec![]));
+
+    // Expiry survives a restart so the shell can ask the student to renew without another 401.
+    let restarted = Phone::boot(phone.fs.clone(), phone.net.clone());
+    let after_restart = restarted.backup();
+    assert_eq!(
+        after_restart.status,
+        VitianStatus::Expired { linked_at: NOW }
+    );
+    assert!(after_restart.enabled);
+    assert!(!after_restart.is_active());
+    restarted.net.set(|net| net.vtop = Vtop::Expired);
+    restarted.marks(SEM).unwrap();
+    assert_eq!(restarted.net.vitian(), Vec::<String>::new());
+
+    // Disconnecting an already-expired link skips the redundant logOut call.
+    restarted.run(|core| async move { core.vitian_disconnect("f".into()).await });
+    assert_eq!(restarted.net.vitian(), Vec::<String>::new());
+    assert_eq!(restarted.backup().status, VitianStatus::Disconnected);
 }
 
 #[test]

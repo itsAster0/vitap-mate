@@ -30,21 +30,22 @@ object AttendanceWidget : GlanceAppWidget() {
     override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Widgets.loadSettings(context)
         val lines = load(context)
-        provideContent { GlanceTheme { Widget(lines) } }
+        provideContent { WidgetTheme { Widget(lines) } }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadSettings(context)
         val lines = listOf(
             Line("71%", "Operating Systems", false, "CSE3003", "Attend 3", false),
             Line("78%", "Computer Networks", true, "CSE3001", "Don't skip", true),
             Line("84%", "Data Structures", false, "CSE2001", "Can skip 4", true),
         )
-        provideContent { GlanceTheme { Widget(lines) } }
+        provideContent { WidgetTheme { Widget(lines) } }
     }
 
     private suspend fun load(context: Context): List<Line>? = Widgets.cached(context, "attendance") { c, f ->
-        Settings.load(context)
         val courses = c.cachedAttendance(f)?.courses ?: return@cached null
         val insights = Settings.current.calculatedInsights
         val skips = Settings.current.effectiveSkipAdvice()

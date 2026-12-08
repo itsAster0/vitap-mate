@@ -32,18 +32,20 @@ object ExamsWidget : GlanceAppWidget() {
     override val previewSizeMode = SizeMode.Responsive(setOf(DpSize(250.dp, 180.dp)))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
+        Widgets.loadSettings(context)
         val schedule = load(context, DateFormat.is24HourFormat(context))
-        provideContent { GlanceTheme { Widget(schedule) } }
+        provideContent { WidgetTheme { Widget(schedule) } }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        Widgets.loadSettings(context)
         val today = istDay(System.currentTimeMillis())
         val papers = listOf(
             Paper("CAT-II", "Operating Systems", today + 4, "9:30 AM", "AB1 204", "R6 · C6"),
             Paper("CAT-II", "Computer Networks", today + 5, "2:00 PM", "CB 312", ""),
             Paper("CAT-II", "Data Structures", today + 7, "9:30 AM", "AB2 107", ""),
         )
-        provideContent { GlanceTheme { Widget(Schedule(today, papers)) } }
+        provideContent { WidgetTheme { Widget(Schedule(today, papers)) } }
     }
 
     private suspend fun load(context: Context, h24: Boolean): Schedule? = Widgets.cached(context, "exams") { c, f ->

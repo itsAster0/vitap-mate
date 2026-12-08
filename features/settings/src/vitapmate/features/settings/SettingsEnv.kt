@@ -21,6 +21,7 @@ class SettingsEnv(
     val refreshLiveUpdates: suspend (Context, String) -> Unit,
     val syncAvailable: () -> Boolean,
     val applySync: (Context) -> Unit,
+    val refreshWidgets: suspend (Context) -> Unit,
     val onInsightsChanged: suspend (Context) -> Unit,
     val otpAutofillSheet: @Composable (onDismiss: () -> Unit) -> Unit,
     val messTimingsSummary: @Composable () -> String,

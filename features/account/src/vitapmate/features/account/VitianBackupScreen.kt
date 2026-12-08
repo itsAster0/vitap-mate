@@ -82,7 +82,7 @@ fun VitianBackupScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VitianBackupSheet(onDismiss: () -> Unit) {
+fun VitianBackupSheet(autoConnect: Boolean = false, onDismiss: () -> Unit) {
     AppSheet(onDismiss, "vitian.sheet") {
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
@@ -93,13 +93,23 @@ fun VitianBackupSheet(onDismiss: () -> Unit) {
                 Text("Done")
             }
         }
-        VitianBackupBody(PaddingValues(bottom = 24.dp), Modifier.heightIn(max = 620.dp))
+        VitianBackupBody(
+            PaddingValues(bottom = 24.dp),
+            Modifier.heightIn(max = 620.dp),
+            autoConnect = autoConnect,
+            onConnected = if (autoConnect) onDismiss else null,
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun VitianBackupBody(padding: PaddingValues, modifier: Modifier = Modifier) {
+private fun VitianBackupBody(
+    padding: PaddingValues,
+    modifier: Modifier = Modifier,
+    autoConnect: Boolean = false,
+    onConnected: (() -> Unit)? = null,
+) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val haptics = rememberHaptics()
@@ -110,11 +120,14 @@ private fun VitianBackupBody(padding: PaddingValues, modifier: Modifier = Modifi
     var error by remember { mutableStateOf<String?>(null) }
     var code by remember { mutableStateOf("") }
     var confirmingDisconnect by remember { mutableStateOf(false) }
+    var renewing by remember { mutableStateOf(status is VitianStatus.Expired) }
 
     // Clear stale code/error when moving between status stages (e.g. AwaitingOtp -> Connected),
     // while keeping them intact on OtpRejected where status stays AwaitingOtp.
     LaunchedEffect(status::class) {
         if (status !is VitianStatus.AwaitingOtp) code = ""
+        if (status is VitianStatus.Expired) renewing = true
+        if (status is VitianStatus.Disconnected) renewing = false
         error = null
     }
 
@@ -153,12 +166,21 @@ private fun VitianBackupBody(padding: PaddingValues, modifier: Modifier = Modifi
         runAction(BusyAction.CONNECT, "vitian.connect", VitianAction.Connect)
     }
 
+    LaunchedEffect(autoConnect) {
+        if (autoConnect && status is VitianStatus.Expired && busy == null) connect()
+    }
+
     fun submitOtp() {
         if (code.length != OTP_LENGTH || busy != null) return
         focus.clearFocus()
         scope.logAction("vitian.submit_otp", "ui.vitian", "submit otp")
         runAction(BusyAction.SUBMIT_OTP, "vitian.submit_otp", VitianAction.SubmitOtp(code)) {
-            showToast("Backup session connected", "VITian will step in when VTOP expires.")
+            showToast(
+                if (renewing) "Backup session renewed" else "Backup session connected",
+                "VITian will step in when VTOP expires.",
+            )
+            renewing = false
+            onConnected?.invoke()
         }
     }
 
@@ -198,6 +220,7 @@ private fun VitianBackupBody(padding: PaddingValues, modifier: Modifier = Modifi
                     connecting = busy == BusyAction.CONNECT,
                     error = error,
                     onConnect = ::connect,
+                    onDisconnectClick = { confirmingDisconnect = true },
                     modifier = Modifier.animateItem(),
                 )
                 is VitianStatus.AwaitingOtp -> OtpGroup(
@@ -287,8 +310,8 @@ private fun VitianHero(vitian: VitianBackup, modifier: Modifier = Modifier) {
         }
         is VitianStatus.Expired -> when {
             linkedAgo != null && usedAgo != null -> "Linked $linkedAgo · Last used $usedAgo"
-            linkedAgo != null -> "Linked $linkedAgo · Reconnect to resume"
-            else -> "Reconnect to resume backup refreshes"
+            linkedAgo != null -> "Linked $linkedAgo · Renew to resume"
+            else -> "Renew to resume backup refreshes"
         }
     }
 
@@ -333,10 +356,11 @@ private fun SetupGroup(
     connecting: Boolean,
     error: String?,
     onConnect: () -> Unit,
+    onDisconnectClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     ListGroup(
-        if (expired) "Reconnect" else "Set up",
+        if (expired) "Renew" else "Set up",
         modifier,
         footer = "Uses your saved VTOP credentials and sends a one-time email code. Signing in here may sign out the official VITian-AP app on your phone.",
     ) {
@@ -351,10 +375,19 @@ private fun SetupGroup(
                             LoadingIndicator(Modifier.size(24.dp))
                         } else {
                             Text(
-                                if (expired) "Reconnect" else "Set up backup session",
+                                if (expired) "Renew backup session" else "Set up backup session",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
+                    }
+                }
+                if (expired) {
+                    Button(
+                        if (busy) null else onDisconnectClick,
+                        Modifier.fillMaxWidth().testTag("vitian.disconnect"),
+                        variant = ButtonVariant.Ghost,
+                    ) {
+                        Text("Disconnect", color = AppTheme.tones.danger.base)
                     }
                 }
                 error?.let {

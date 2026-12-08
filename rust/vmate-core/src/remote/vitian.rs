@@ -75,6 +75,9 @@ struct Stored {
     /// Unix seconds.
     linked_at: i64,
     enabled: bool,
+    /// VITian ended the session; persisted so restarts don't burn another 401 before asking to renew.
+    #[serde(default)]
+    expired: bool,
 }
 
 /// A linked VITian session.
@@ -87,7 +90,7 @@ struct Link {
     fcm_token: SecretString,
     linked_at: i64,
     enabled: bool,
-    /// VITian ended it. Not saved: the first request after a restart finds out again.
+    /// VITian ended it; persisted in [`Stored`] until renewed or disconnected.
     expired: bool,
 }
 
@@ -101,7 +104,7 @@ impl From<Stored> for Link {
             fcm_token: stored.fcm_token.into(),
             linked_at: stored.linked_at,
             enabled: stored.enabled,
-            expired: false,
+            expired: stored.expired,
         }
     }
 }
@@ -116,6 +119,7 @@ impl From<&Link> for Stored {
             fcm_token: link.fcm_token.expose().to_owned(),
             linked_at: link.linked_at,
             enabled: link.enabled,
+            expired: link.expired,
         }
     }
 }
@@ -551,7 +555,13 @@ impl Core {
     /// Ends the link's session on VITian's server, best effort. The phone's copy stays.
     pub(crate) async fn vitian_log_out(&self) {
         self.vitian_load();
-        let Some(link) = self.shared.vitian().link.clone() else {
+        let Some(link) = self
+            .shared
+            .vitian()
+            .link
+            .clone()
+            .filter(|link| !link.expired)
+        else {
             return;
         };
         let done = async {
@@ -632,6 +642,31 @@ impl Core {
         // Their sign-out removed the file before it was sealed again.
         self.remove_file(FILE);
         Err(CoreError::NotSignedIn)
+    }
+
+    /// Persists `expired = true` to [`FILE`] without clobbering a concurrent renew or sign-out.
+    async fn vitian_persist_expired(&self, students: u64, expired_link: Link) {
+        let _turn = self.shared.locks.vitian.lock().await;
+        let still_same = {
+            let state = self.shared.vitian();
+            state.students == students
+                && state
+                    .link
+                    .as_ref()
+                    .is_some_and(|now| now.api_key == expired_link.api_key && now.expired)
+        };
+        if !still_same {
+            return;
+        }
+        let Some(secrets) = self.shared.secrets.as_ref() else {
+            return;
+        };
+        let Ok(bytes) = serde_json::to_vec(&Stored::from(&expired_link)) else {
+            return;
+        };
+        if let Err(error) = secrets.seal(SECRET_NAME.into(), bytes) {
+            warn!(%error, "vitian expired state not sealed");
+        }
     }
 
     fn vitian_pending(&self) -> Result<(u64, Pending), CoreError> {
@@ -857,21 +892,23 @@ impl Core {
             }
             Err(Failed::Vitian(VitianError::SessionExpired)) => {
                 warn!(spec = spec.name, "vitian session expired");
-                let changed = {
+                let expired_link = {
                     let mut state = self.shared.vitian();
                     if let Some(now) = &mut state.link
                         && now.api_key == link.api_key
                         && !now.expired
                     {
                         now.expired = true;
+                        let snapshot = now.clone();
                         state.epoch = state.epoch.wrapping_add(1);
-                        true
+                        Some((state.students, snapshot))
                     } else {
-                        false
+                        None
                     }
                 };
-                if changed {
+                if let Some((students, expired_link)) = expired_link {
                     self.push_vitian();
+                    self.vitian_persist_expired(students, expired_link).await;
                 }
                 return None;
             }

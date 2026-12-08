@@ -19,9 +19,12 @@ import com.composables.icons.lucide.Lucide
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import vitapmate.core.VitianStatus
 import vitapmate.data.Activity
+import vitapmate.data.AppStore
 import vitapmate.data.OtpPrompt
 import vitapmate.data.SemesterChoice
+import vitapmate.data.demo
 import vitapmate.data.isRunning
 import vitapmate.data.problem
 import vitapmate.features.developer.ActivitySheet
@@ -112,9 +115,11 @@ fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val pdf = feature?.pdf
     val otp by OtpPrompt.challenge.collectAsState()
+    val vitian = AppStore.view.vitian
+    val vitianExpired = vitian.available && !AppStore.view.account.demo && vitian.enabled && vitian.status is VitianStatus.Expired
     val dot = when {
         otp != null -> tones.accentTone.base
-        Activity.latestFinished?.problem != null -> tones.warning.base
+        vitianExpired || Activity.latestFinished?.problem != null -> tones.warning.base
         else -> null
     }
     Box {

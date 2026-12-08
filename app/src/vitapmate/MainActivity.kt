@@ -193,6 +193,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Push.onForeground(applicationContext)
         AppScope.launch { CalendarSync.sync(applicationContext) }
+        AppScope.launch { LiveUpdates.refresh(applicationContext, "live.start") }
     }
 
     override fun onResume() {

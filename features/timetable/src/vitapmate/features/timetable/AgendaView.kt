@@ -40,6 +40,7 @@ fun AgendaView(
     now: State<Long>,
     h24: Boolean,
     modifier: Modifier = Modifier,
+    onBoundary: () -> Unit = {},
 ) {
     val ms = now.value // statuses change on minute boundaries
     val today = istDay(ms)
@@ -142,6 +143,7 @@ fun AgendaView(
                     timeWidth = timeWidth,
                     onOpen = { onOpen(it, "agenda") },
                     onGo = { date -> goTo(date, "next_class_day") },
+                    onBoundary = onBoundary,
                 )
                 if (zone != null) {
                     item("zone") {
@@ -174,13 +176,14 @@ private fun LazyListScope.dayContent(
     timeWidth: Dp,
     onOpen: (DayClass) -> Unit,
     onGo: (Int) -> (() -> Unit)?,
+    onBoundary: () -> Unit,
 ) {
     val date = d.day.day
     val minuteNow = d.minuteNow
     item("hero") {
         when {
             d.done -> DaySummary(d.slots, d.labFats, d.isToday, showPosted = insights)
-            d.current != null || d.next != null -> FocusCard(d, today, attendance, h24, onOpen, insights = insights)
+            d.current != null || d.next != null -> FocusCard(d, today, attendance, h24, onOpen, insights = insights, onBoundary = onBoundary)
             else -> FreeDayCard(
                 d,
                 countdown = if (insights) listOfNotNull(

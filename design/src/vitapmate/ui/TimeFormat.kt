@@ -12,6 +12,7 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.delay
 import vitapmate.data.DAY_MS
+import vitapmate.data.Foreground
 
 // Dates are local epoch days (no java.time on minSdk 24); times are minutes since midnight.
 
@@ -102,9 +103,19 @@ fun dayLabel(day: Int, today: Int): String = when (day - today) {
 
 /** Wall clock in ms, ticking on each [periodMs] boundary (minute: status; second: countdowns). */
 @Composable
-fun rememberNow(periodMs: Long = 60_000): State<Long> = produceState(System.currentTimeMillis()) {
-    while (true) {
-        delay(periodMs - System.currentTimeMillis() % periodMs)
+fun rememberNow(periodMs: Long = 60_000, refreshKey: Any? = null): State<Long> =
+    produceState(System.currentTimeMillis(), periodMs, Foreground.resumes, refreshKey) {
         value = System.currentTimeMillis()
+        while (true) {
+            val target = nextTickMs(System.currentTimeMillis(), periodMs)
+            while (true) {
+                val remaining = target - System.currentTimeMillis()
+                if (remaining <= 0L) break
+                delay(remaining)
+            }
+            value = System.currentTimeMillis()
+        }
     }
-}
+
+internal fun nextTickMs(nowMs: Long, periodMs: Long): Long =
+    (Math.floorDiv(nowMs, periodMs) + 1L) * periodMs

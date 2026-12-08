@@ -30,5 +30,5 @@ private fun vitianStatusSummary(vitian: VitianBackup): String = when (vitian.sta
     VitianStatus.Disconnected -> "Off · keeps refreshing without VTOP OTP"
     is VitianStatus.AwaitingOtp -> "Waiting for email code"
     is VitianStatus.Connected -> if (vitian.enabled) "Connected · backup active" else "Connected · paused"
-    is VitianStatus.Expired -> "Session expired · tap to reconnect"
+    is VitianStatus.Expired -> "Session expired · tap to renew"
 }

@@ -291,7 +291,16 @@ object LiveUpdates {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, LiveUpdateReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val wake = now.wakeAtMs
-        if (wake == null) alarms.cancel(intent) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wall(wake, at), intent)
+        if (wake == null) {
+            alarms.cancel(intent)
+        } else {
+            val triggerAt = wall(wake, at)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarms.canScheduleExactAlarms()) {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, intent)
+            } else {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, intent)
+            }
+        }
     }
 
     /** The wall clock at [ms] of the timetable's clock read at [at] (they differ by the debug clock shift). */
@@ -330,6 +339,7 @@ class LiveUpdateReceiver : BroadcastReceiver() {
                 AppCore.start(app)
                 LiveUpdates.refresh(app, "live.alarm")
                 ClassMode.refresh(app, "classmode.alarm")
+                Widgets.refresh(app)
             } finally {
                 pending.finish()
             }

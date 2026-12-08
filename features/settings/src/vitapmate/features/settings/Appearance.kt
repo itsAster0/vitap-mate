@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.toPath
 import vitapmate.ui.AppTheme
+import vitapmate.data.AppScope
 import vitapmate.data.Settings
 import kotlinx.coroutines.launch
 import vitapmate.core.SettingChange
@@ -63,6 +64,7 @@ import vitapmate.ui.system.BadgeRole
 @Composable
 fun AppearanceGroup() {
     val nav = LocalNav.current
+    val context = LocalContext.current
     val env = LocalSettingsEnv.current
     val haptics = rememberHaptics()
     val s = Settings.current
@@ -108,7 +110,6 @@ fun AppearanceGroup() {
         )
         GroupSegment(Modifier.testTag("settings.theme.row")) {
             Label("Theme", Lucide.SunMoon)
-            val context = LocalContext.current
             val palette = Palette.entries.firstOrNull { it.name == s.colorChoice } ?: Palette.Default
             val wallpaper = s.colorChoice == Settings.WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val light = if (wallpaper) dynamicLightColorScheme(context) else remember(palette) { appColorScheme(false, palette) }
@@ -124,7 +125,11 @@ fun AppearanceGroup() {
                                 .border(2.dp, if (selected) scheme.primary else Color.Transparent, Corners.inset)
                                 .selectable(selected, role = Role.RadioButton) {
                                     haptics.tick()
-                                    Settings.set(SettingChange.ThemeMode(mode))
+                                    val appContext = context.applicationContext
+                                    AppScope.launch {
+                                        Settings.apply(SettingChange.ThemeMode(mode))
+                                        env.refreshWidgets(appContext)
+                                    }
                                     Log.info("ui.settings", "theme ${mode.name.lowercase()}")
                                 }
                                 .semantics { contentDescription = if (mode == ThemeMode.SYSTEM) "Follow the system" else label }
@@ -152,14 +157,22 @@ fun AppearanceGroup() {
             }
         }
         val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val setPureBlack: (Boolean) -> Unit = { next ->
+            haptics.toggle(next)
+            val appContext = context.applicationContext
+            AppScope.launch {
+                Settings.apply(SettingChange.PureBlack(next))
+                env.refreshWidgets(appContext)
+            }
+        }
         GroupItem(
             "Pure black",
             "settings.pure_black",
             Lucide.Moon,
             if (dark) "Black backgrounds, for OLED screens" else "Only in dark theme",
             enabled = dark,
-            onClick = { val next = !s.pureBlack; Settings.set(SettingChange.PureBlack(next)); haptics.toggle(next) },
-            trailing = { ItemSwitch(s.pureBlack, { Settings.set(SettingChange.PureBlack(it)); haptics.toggle(it) }, enabled = dark) },
+            onClick = { setPureBlack(!s.pureBlack) },
+            trailing = { ItemSwitch(s.pureBlack, setPureBlack, enabled = dark) },
             on = s.pureBlack,
         )
         GroupItem(
@@ -212,7 +225,6 @@ fun AppearanceGroup() {
         }
         GroupSegment {
             Label("App icon", Lucide.Smile)
-            val context = LocalContext.current
             val scope = rememberCoroutineScope()
             var icon by remember { mutableStateOf<AppIcon?>(null) }
             LaunchedEffect(Unit) { icon = AppIcon.current(context) }

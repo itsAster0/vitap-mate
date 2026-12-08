@@ -65,7 +65,8 @@ fun TimetableScreen() {
 
 @Composable
 private fun TimetableContent(tt: Timetable) {
-    val now = rememberNow()
+    var nowRefresh by remember { mutableIntStateOf(0) }
+    val now = rememberNow(refreshKey = nowRefresh)
     val today by remember { derivedStateOf { istDay(now.value) } }
     val semester = SemesterChoice.selected
     val insights = Settings.current.calculatedInsights
@@ -169,7 +170,18 @@ private fun TimetableContent(tt: Timetable) {
     Column(Modifier.fillMaxSize()) {
         Crossfade(mode, Modifier.weight(1f), label = "timetable-view") { m ->
             if (m == TimetableViewMode.AGENDA) {
-                AgendaView(ext.days, ext.attendance, selectedWeek, selectedDay, ::select, ::open, now, h24, Modifier.testTag("timetable.agenda"))
+                AgendaView(
+                    ext.days,
+                    ext.attendance,
+                    selectedWeek,
+                    selectedDay,
+                    ::select,
+                    ::open,
+                    now,
+                    h24,
+                    Modifier.testTag("timetable.agenda"),
+                    onBoundary = { nowRefresh++ },
+                )
             } else {
                 val classDays = remember(tt.slots) { tt.slots.map { it.day + 1 }.distinct().sorted() }
                 WeeklyGrid(

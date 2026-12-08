@@ -534,3 +534,54 @@ fn vitian_outage_fallback_and_direct_vitian_fetch_are_distinguished() {
     assert_eq!(source_of(&direct_vitian), Some(DataSource::Vitian));
     assert_eq!(fallback_of(&direct_vitian), None);
 }
+
+#[test]
+fn vitian_expired_401_fallback_reports_expiry_not_vitian_used() {
+    let raw = r#"
+{"t":1000,"l":"INFO","src":"flow","flow":"e1","msg":"timetable.refresh start","ev":"start","step":"timetable.refresh","origin":"kotlin"}
+{"t":1010,"l":"INFO","src":"core.fetch_timetable","flow":"e1","msg":"start"}
+{"t":1020,"l":"INFO","src":"rust.network","flow":"e1","msg":"response vtop.vitap.ac.in/vtop/processViewTimeTable 404 100B 1600ms"}
+{"t":1030,"l":"INFO","src":"core.fetch_timetable","flow":"e1","msg":"vtop expired: asking vitian","reason":"session_expired"}
+{"t":1040,"l":"INFO","src":"rust.network","flow":"e1","msg":"response mobileapp.vitap.ac.in/api/vitian/studentRegisteredCourse 401 42B 600ms"}
+{"t":1045,"l":"WARN","src":"core.fetch_timetable","flow":"e1","msg":"vitian session expired","spec":"timetable"}
+{"t":1050,"l":"INFO","src":"core.fetch_timetable","flow":"e1","msg":"route used","route":"proxy"}
+{"t":1060,"l":"INFO","src":"rust.network","flow":"e1","msg":"response vtop.vitap.ac.in/vtop/processViewTimeTable 200 1200B 850ms"}
+{"t":1070,"l":"INFO","src":"core.fetch_timetable","flow":"e1","msg":"done","ms":70,"outcome":"ok"}
+{"t":1075,"l":"INFO","src":"flow","flow":"e1","msg":"timetable.refresh done","ev":"done","step":"timetable.refresh","ms":"75","outcome":"ok","origin":"kotlin"}
+"#;
+    let lines = parse(raw);
+    assert!(lines.iter().any(|l| l.msg == VITIAN_EXPIRED && l.route));
+
+    let flows = group_flows(&lines);
+    let summary = flows[0].summary(0);
+    assert_eq!(summary.route.as_deref(), Some("Data saver"));
+    assert_eq!(summary.source, Some(DataSource::Vtop));
+    assert_eq!(
+        summary.fallback.as_deref(),
+        Some("VITian expired — fell back to VTOP")
+    );
+
+    let runs = runs_of(&flows, 0);
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].route.as_deref(), Some("Data saver"));
+    assert_eq!(runs[0].source, Some(DataSource::Vtop));
+    assert_eq!(
+        runs[0].fallback.as_deref(),
+        Some("VITian expired — fell back to VTOP")
+    );
+
+    // Even if VTOP never logged a subsequent route, a 401 from VITian must not label the route "VITian".
+    let only_401 = parse(
+        r#"
+{"t":200,"l":"INFO","src":"core.fetch_marks","flow":"e2","msg":"vtop expired: asking vitian","reason":"session_expired"}
+{"t":210,"l":"INFO","src":"rust.network","flow":"e2","msg":"response mobileapp.vitap.ac.in/api/vitian/activeSemMarkView 401 42B 100ms"}
+{"t":215,"l":"WARN","src":"core.fetch_marks","flow":"e2","msg":"vitian session expired","spec":"marks"}
+"#,
+    );
+    assert_eq!(route_of(&only_401), None);
+    assert_eq!(source_of(&only_401), None);
+    assert_eq!(
+        fallback_of(&only_401).as_deref(),
+        Some("VITian expired — fell back to VTOP")
+    );
+}

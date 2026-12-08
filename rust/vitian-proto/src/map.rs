@@ -401,17 +401,15 @@ pub fn map_timetable(
                             course.map_or("", |c| &c.emp_name),
                             was.map_or("", |s| &s.faculty),
                         ),
-                        credits: was.map_or_else(
-                            || {
-                                courses
-                                    .iter()
-                                    .find(|c| {
-                                        c.course_code == **code && c.course_type == course_type
-                                    })
-                                    .map_or_default(|c| c.credits.clone())
-                            },
-                            |s| s.credits.clone(),
-                        ),
+                        credits: courses
+                            .iter()
+                            .find(|c| {
+                                c.course_code == **code
+                                    && c.course_type == course_type
+                                    && !c.credits.is_empty()
+                            })
+                            .map(|c| c.credits.clone())
+                            .unwrap_or_else(|| was.map_or_default(|s| s.credits.clone())),
                     },
                 ));
             }
