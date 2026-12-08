@@ -111,7 +111,7 @@ fun InviteGateScreen(status: InviteStatus) {
                 AnimatedContent(status, label = "invite-gate-status") { current ->
                     when (current) {
                         InviteStatus.Checking -> CheckingContent()
-                        is InviteStatus.NotInvited -> NotInvitedContent(current.regno, current.message, safeDiscordUrl(current.discordUrl))
+                        is InviteStatus.NotInvited -> NotInvitedContent(current.regno, current.message)
                         is InviteStatus.Verifying -> VerifyingContent(current.regno)
                         is InviteStatus.Failed -> FailedContent(current.regno, current.message, current.kind)
                     }
@@ -177,7 +177,7 @@ private fun ContactLinks(discordUrl: String?) {
     ) {
         if (discordUrl != null) {
             ContactLinkLogo(
-                label = "Join Discord for invites",
+                label = "Vitap Mate Discord",
                 icon = DiscordIcon,
                 badgeShape = MaterialShapes.Sunny.toShape(),
                 tag = "invite.link.discord",
@@ -296,7 +296,7 @@ private fun CheckingContent() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun NotInvitedContent(regno: String, message: String?, discordUrl: String?) {
+private fun NotInvitedContent(regno: String, message: String?) {
     val scheme = MaterialTheme.colorScheme
     val cardColor = AppTheme.colors.card
     val context = LocalContext.current
@@ -343,11 +343,7 @@ private fun NotInvitedContent(regno: String, message: String?, discordUrl: Strin
         }
         Spacer(Modifier.height(Space.md))
         Text(
-            if (discordUrl != null) {
-                "You can request an invite in Discord with your registration number. Once approved, this screen unlocks automatically."
-            } else {
-                "Only contact me if I've already given you access and it's still not working — include your registration number."
-            },
+            "If your registration number is in the test group, this screen unlocks automatically.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
         )
