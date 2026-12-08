@@ -18,14 +18,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Copy
-import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Github
 import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.Info
@@ -33,10 +33,12 @@ import com.composables.icons.lucide.Instagram
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.launch
+import vitapmate.core.InviteFailureKind
 import vitapmate.core.InviteStatus
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
@@ -47,9 +49,12 @@ import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.IconAction
 import vitapmate.ui.Space
+import vitapmate.ui.ThemeBadge
+import vitapmate.ui.ToastTone
 import vitapmate.ui.copyText
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
+import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.system.IconActionKind
 import vitapmate.ui.tappable
 
@@ -106,7 +111,7 @@ fun InviteGateScreen(status: InviteStatus) {
                         InviteStatus.Checking -> CheckingContent()
                         is InviteStatus.NotInvited -> NotInvitedContent(current.regno, current.message)
                         is InviteStatus.Verifying -> VerifyingContent(current.regno)
-                        is InviteStatus.Failed -> FailedContent(current.regno, current.message, current.offline)
+                        is InviteStatus.Failed -> FailedContent(current.regno, current.message, current.kind)
                     }
                 }
             }
@@ -128,7 +133,8 @@ fun InviteGateScreen(status: InviteStatus) {
                 }
                 Spacer(Modifier.height(Space.sm))
             }
-            if (status is InviteStatus.Failed) {
+            val signInAgain = (status as? InviteStatus.Failed)?.kind == InviteFailureKind.SIGN_IN_AGAIN
+            if (status is InviteStatus.Failed && !signInAgain) {
                 Button(
                     if (retrying) null else ::retry,
                     Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("invite.retry"),
@@ -145,11 +151,11 @@ fun InviteGateScreen(status: InviteStatus) {
             }
             Button(
                 { signOut() },
-                Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("invite.sign_out"),
-                variant = ButtonVariant.Tonal,
+                Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag(if (signInAgain) "invite.sign_in_again" else "invite.sign_out"),
+                variant = if (signInAgain) ButtonVariant.Primary else ButtonVariant.Tonal,
                 prefix = Lucide.LogOut,
             ) {
-                Text("Sign out", style = MaterialTheme.typography.titleSmall)
+                Text(if (signInAgain) "Sign in again" else "Sign out", style = MaterialTheme.typography.titleSmall)
             }
         }
     }
@@ -159,83 +165,78 @@ fun InviteGateScreen(status: InviteStatus) {
 @Composable
 private fun ContactLinks() {
     val uri = LocalUriHandler.current
-    val gap = ListItemDefaults.SegmentedGap
-    Column(
+    fun open(url: String) {
+        runCatching { uri.openUri(url) }
+            .onFailure { showToast("Couldn't open the link", "No app on this phone can open it.", tone = ToastTone.Error) }
+    }
+    Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
-        verticalArrangement = Arrangement.spacedBy(gap),
+        horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        ContactLinkTile(
-            title = "Instagram",
-            subtitle = "@itsaster0",
+        ContactLinkLogo(
+            label = "Vitap Mate website",
+            icon = Lucide.Globe,
+            badgeShape = CircleShape,
+            tag = "invite.link.website",
+            modifier = Modifier.weight(1f),
+            onClick = { open(WEBSITE_URL) },
+        )
+        ContactLinkLogo(
+            label = "Instagram, itsaster0",
             icon = Lucide.Instagram,
             badgeShape = MaterialShapes.Cookie7Sided.toShape(),
             tag = "invite.link.instagram",
-            trailing = true,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { uri.openUri(INSTAGRAM_URL) },
+            pinned = true,
+            modifier = Modifier.weight(1f),
+            onClick = { open(INSTAGRAM_URL) },
         )
-        Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-        ) {
-            ContactLinkTile(
-                title = "Website",
-                subtitle = "aster0.dev",
-                icon = Lucide.Globe,
-                badgeShape = CircleShape,
-                tag = "invite.link.website",
-                trailing = false,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                onClick = { uri.openUri(WEBSITE_URL) },
-            )
-            ContactLinkTile(
-                title = "GitHub",
-                subtitle = "vitap-mate",
-                icon = Lucide.Github,
-                badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-                tag = "invite.link.github",
-                trailing = false,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                onClick = { uri.openUri(GITHUB_URL) },
-            )
-        }
+        ContactLinkLogo(
+            label = "GitHub, source code",
+            icon = Lucide.Github,
+            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
+            tag = "invite.link.github",
+            modifier = Modifier.weight(1f),
+            onClick = { open(GITHUB_URL) },
+        )
     }
 }
 
 @Composable
-private fun ContactLinkTile(
-    title: String,
-    subtitle: String,
+private fun ContactLinkLogo(
+    label: String,
     icon: ImageVector,
     badgeShape: Shape,
     tag: String,
-    trailing: Boolean,
+    pinned: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    Row(
+    val tones = AppTheme.tones
+    Box(
         modifier
+            .height(56.dp)
             .clip(MaterialTheme.shapes.small)
             .background(AppTheme.colors.card)
-            .tappable(onClick, title, Role.Button)
-            .testTag(tag)
-            .padding(horizontal = Space.md, vertical = Space.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            .tappable(onClick, label, Role.Button)
+            .semantics { contentDescription = label }
+            .testTag(tag),
+        contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(38.dp).background(scheme.secondaryContainer, badgeShape),
+            Modifier.size(38.dp).background(if (pinned) scheme.primary else scheme.secondaryContainer, badgeShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, Modifier.size(18.dp), tint = scheme.onSecondaryContainer)
+            Icon(icon, null, Modifier.size(18.dp), tint = if (pinned) scheme.onPrimary else scheme.onSecondaryContainer)
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (trailing) {
-            Icon(Lucide.ExternalLink, null, Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
+        if (pinned) {
+            ThemeBadge(
+                BadgeRole.Avatar,
+                tones.accentTone.subtle,
+                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(20.dp),
+            ) {
+                Icon(Lucide.Pin, null, Modifier.size(12.dp), tint = tones.accentTone.onSubtle)
+            }
         }
     }
 }
@@ -329,7 +330,7 @@ private fun NotInvitedContent(regno: String, message: String?) {
         }
         Spacer(Modifier.height(Space.md))
         Text(
-            "If you believe you already have access or were invited by me, contact me with your registration number.",
+            "Only contact me if I've already given you access and it's still not working — include your registration number.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
         )
@@ -358,9 +359,10 @@ private fun VerifyingContent(regno: String) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FailedContent(regno: String?, message: String, offline: Boolean) {
+private fun FailedContent(regno: String?, message: String, kind: InviteFailureKind) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
+    val offline = kind == InviteFailureKind.OFFLINE
     Column(Modifier.fillMaxWidth().testTag("invite.failed")) {
         GateBadge(
             tones.danger.subtle,
@@ -368,7 +370,11 @@ private fun FailedContent(regno: String?, message: String, offline: Boolean) {
             icon = if (offline) Lucide.CloudOff else Lucide.TriangleAlert,
         )
         Text(
-            if (offline) "No internet connection" else "Couldn't verify your account",
+            when (kind) {
+                InviteFailureKind.OFFLINE -> "No internet connection"
+                InviteFailureKind.RETRY -> "Couldn't check your access"
+                InviteFailureKind.SIGN_IN_AGAIN -> "Sign in again"
+            },
             style = MaterialTheme.typography.displaySmallEmphasized.copy(lineHeight = 1.06.em),
         )
         Text(
@@ -387,7 +393,7 @@ private fun FailedContent(regno: String?, message: String, offline: Boolean) {
             ) {
                 Icon(Lucide.Info, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
                 Text(
-                    "Signed in as $regno. Once connected, tap Try again to continue.",
+                    "Signed in as $regno",
                     style = MaterialTheme.typography.bodySmall,
                     color = scheme.onSurfaceVariant,
                     textAlign = TextAlign.Start,

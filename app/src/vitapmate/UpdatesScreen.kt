@@ -106,7 +106,7 @@ private fun Hero(version: String?) {
 
 @Composable
 private fun HeroLink(label: String, tag: String, icon: ImageVector, onClick: () -> Unit) =
-    Box(Modifier.size(40.dp).clip(CircleShape).background(AppTheme.colors.card).tappable(onClick, label, Role.Button).testTag(tag), Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(CircleShape).background(AppTheme.colors.card).tappable(onClick, label, Role.Button).semantics { contentDescription = label }.testTag(tag), Alignment.Center) {
         Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
     }
 

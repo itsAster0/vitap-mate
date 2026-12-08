@@ -11,7 +11,7 @@ use crate::remote::backend::{Backend, Kind, OnUpdate};
 use crate::runtime::{ManualClock, Runtime};
 use crate::store::fs::InMemoryFs;
 use convex_client::{CallError, Served};
-use vmate_domain::foundations::session_phase::{AppPhase, InviteStatus};
+use vmate_domain::foundations::session_phase::{AppPhase, InviteFailureKind, InviteStatus};
 
 struct ReactiveBackend {
     state: Mutex<ReactiveState>,
@@ -24,9 +24,20 @@ struct ReactiveState {
     message: Option<String>,
     calls: Vec<(String, Value)>,
     next_id: u64,
-    watches: HashMap<u64, (String, Value, OnUpdate)>,
+    watches: HashMap<u64, Watched>,
     auth: Option<String>,
-    token_not_invited: bool,
+    /// What `auth:token` fails with; None: it issues a token.
+    token_error: Option<CallError>,
+    /// `access:check` with a regno (true) or without (false) answers a shape the app can't read.
+    unreadable: Option<bool>,
+}
+
+struct Watched {
+    path: String,
+    args: Value,
+    on_update: OnUpdate,
+    /// Like the Convex client, a watch hears an answer only when it changed.
+    last: Option<Value>,
 }
 
 impl ReactiveBackend {
@@ -41,7 +52,8 @@ impl ReactiveBackend {
                 next_id: 1,
                 watches: HashMap::new(),
                 auth: None,
-                token_not_invited: false,
+                token_error: None,
+                unreadable: None,
             }),
         })
     }
@@ -63,43 +75,45 @@ impl ReactiveBackend {
     }
 
     fn push_access(&self, invite_only: bool, allowed: bool, message: Option<&str>) {
-        let taken: Vec<(u64, String, Value, OnUpdate)> = {
+        let taken: Vec<(u64, Watched)> = {
             let mut state = self.state.lock().unwrap();
             state.invite_only = invite_only;
             state.allowed = allowed;
             state.message = message.map(str::to_owned);
-            state
-                .watches
-                .drain()
-                .map(|(id, (p, a, cb))| (id, p, a, cb))
-                .collect()
+            state.watches.drain().collect()
         };
-        for (id, path, args, cb) in taken {
-            let reply = {
-                let state = self.state.lock().unwrap();
-                if path == "access:check" {
-                    Some(if state.offline {
-                        Err(CallError::Closed)
-                    } else {
-                        Ok(Self::access_reply(&state, &args))
-                    })
-                } else {
-                    None
+        for (id, mut watched) in taken {
+            if watched.path == "access:check" {
+                let reply = {
+                    let state = self.state.lock().unwrap();
+                    (!state.offline).then(|| Self::access_reply(&state, &watched.args))
+                };
+                match reply {
+                    None => (watched.on_update)(Err(CallError::Closed)),
+                    Some(reply) if watched.last.as_ref() != Some(&reply) => {
+                        watched.last = Some(reply.clone());
+                        (watched.on_update)(Ok(reply));
+                    }
+                    Some(_) => {}
                 }
-            };
-            if let Some(reply) = reply {
-                cb(reply);
             }
-            self.state
-                .lock()
-                .unwrap()
-                .watches
-                .insert(id, (path, args, cb));
+            self.state.lock().unwrap().watches.insert(id, watched);
         }
     }
 
     fn watch_count(&self) -> usize {
         self.state.lock().unwrap().watches.len()
+    }
+
+    fn token_calls(&self) -> usize {
+        self.calls()
+            .iter()
+            .filter(|(p, _)| p == "auth:token")
+            .count()
+    }
+
+    fn fail_tokens(&self, error: Option<CallError>) {
+        self.state.lock().unwrap().token_error = error;
     }
 
     fn calls(&self) -> Vec<(String, Value)> {
@@ -119,13 +133,14 @@ impl Backend for ReactiveBackend {
         let reply = if state.offline {
             Err(CallError::Closed)
         } else if path == "access:check" {
-            Ok(Self::access_reply(&state, &args))
+            if state.unreadable == Some(args.get("regno").is_some()) {
+                Ok(json!({ "unexpected": true }))
+            } else {
+                Ok(Self::access_reply(&state, &args))
+            }
         } else if path == "auth:token" {
-            if state.token_not_invited {
-                Err(CallError::Convex {
-                    message: "not_invited".into(),
-                    data: json!({ "code": "not_invited", "error": "Not on invite list." }),
-                })
+            if let Some(error) = &state.token_error {
+                Err(error.clone())
             } else {
                 Ok(json!({
                     "jwt": "jwt-verified",
@@ -149,7 +164,15 @@ impl Backend for ReactiveBackend {
         let mut state = self.state.lock().unwrap();
         let id = state.next_id;
         state.next_id += 1;
-        state.watches.insert(id, (path.to_owned(), args, on_update));
+        state.watches.insert(
+            id,
+            Watched {
+                path: path.to_owned(),
+                args,
+                on_update,
+                last: None,
+            },
+        );
         id
     }
 
@@ -177,6 +200,43 @@ fn sim_core(
     .unwrap();
     core.app_shown("f".into(), true);
     (core, runtime, clock)
+}
+
+/// Installs a signed-in session for 22BCE0001 (just like `Core::sign_in` does after init).
+fn install_student(core: &Core) -> Arc<crate::Slot> {
+    let client = vtop_client::VtopClient::builder()
+        .with_credentials(
+            vtop_client::inputs::Username::parse("22BCE0001").unwrap(),
+            vtop_client::inputs::Password::parse("pw").unwrap(),
+        )
+        .unwrap();
+    let account = crate::Account {
+        username: "22BCE0001".into(),
+        password: vmate_domain::foundations::secret::SecretString::from("pw".to_owned()),
+        registration_number: Some("22BCE0001".into()),
+    };
+    core.install(crate::Session::for_test(client, account))
+}
+
+/// A ticket proved earlier, so `verify_invited_account` goes to `auth:token` without a real VTOP
+/// TLS relay.
+fn preseed_proof(core: &Core) {
+    core.shared.backend.lock().unwrap().set_proved_for_test(
+        &core.forwarding_server(),
+        "22BCE0001",
+        "00112233445566778899aabbccddeeff",
+        1_750_000_000_000,
+    );
+}
+
+fn failure_kind(core: &Core) -> Option<InviteFailureKind> {
+    match core.current_phase() {
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { kind, .. },
+            ..
+        } => Some(kind),
+        _ => None,
+    }
 }
 
 #[test]
@@ -308,7 +368,10 @@ fn offline_first_login_fails_closed_and_recovers_reactively() {
     assert!(matches!(
         core.current_phase(),
         AppPhase::InviteGate {
-            status: InviteStatus::Failed { offline: true, .. },
+            status: InviteStatus::Failed {
+                kind: InviteFailureKind::Offline,
+                ..
+            },
             ..
         }
     ));
@@ -330,20 +393,7 @@ fn not_invited_blocks_then_live_invite_and_live_revocation_react() {
     let backend = ReactiveBackend::new(true, false, Some("Closed beta"));
     let (core, runtime, _) = sim_core(fs.clone(), backend.clone());
 
-    // Install a signed-in session for 22BCE0001 (just like Core::sign_in does after init).
-    let client = vtop_client::VtopClient::builder()
-        .with_credentials(
-            vtop_client::inputs::Username::parse("22BCE0001").unwrap(),
-            vtop_client::inputs::Password::parse("pw").unwrap(),
-        )
-        .unwrap();
-    let account = crate::Account {
-        username: "22BCE0001".into(),
-        password: vmate_domain::foundations::secret::SecretString::from("pw".to_owned()),
-        registration_number: Some("22BCE0001".into()),
-    };
-    core.install(crate::Session::for_test(client, account));
-
+    install_student(&core);
     futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
     runtime.step_all();
 
@@ -359,14 +409,7 @@ fn not_invited_blocks_then_live_invite_and_live_revocation_react() {
     );
     assert_eq!(backend.watch_count(), 1);
 
-    // Pre-seed a proved ticket in AuthMachine so verify_invited_account exercises `auth:token`
-    // without needing a real VTOP TLS relay in this unit test.
-    core.shared.backend.lock().unwrap().set_proved_for_test(
-        &core.forwarding_server(),
-        "22BCE0001",
-        "00112233445566778899aabbccddeeff",
-        1_750_000_000_000,
-    );
+    preseed_proof(&core);
 
     // Admin adds the student to `invites` -> live push triggers verification -> admits!
     backend.push_access(true, true, None);
@@ -468,18 +511,7 @@ fn sign_out_during_slow_access_check_does_not_block_follow_account() {
     runtime.step_all();
 
     // Sign in: `follow_account` moves to Checking and returns immediately even while `access:check` hangs.
-    let client = vtop_client::VtopClient::builder()
-        .with_credentials(
-            vtop_client::inputs::Username::parse("22BCE0001").unwrap(),
-            vtop_client::inputs::Password::parse("pw").unwrap(),
-        )
-        .unwrap();
-    let account = crate::Account {
-        username: "22BCE0001".into(),
-        password: vmate_domain::foundations::secret::SecretString::from("pw".to_owned()),
-        registration_number: Some("22BCE0001".into()),
-    };
-    let slot = core.install(crate::Session::for_test(client, account));
+    let slot = install_student(&core);
     futures_lite::future::block_on(async {
         let session = slot.read().await;
         core.save(&slot, &session);
@@ -539,4 +571,114 @@ fn read_access_caches_in_decoded_and_detects_writes_and_disk_changes() {
     let after_forget = core.read_access();
     assert!(after_forget.invite_exempt);
     assert!(after_forget.verified.is_none());
+}
+
+#[test]
+fn verification_failures_say_what_the_student_can_do() {
+    use InviteFailureKind::{Offline, Retry, SignInAgain};
+    let cases = [
+        (CoreError::Offline, Offline),
+        (CoreError::InvalidCredentials, SignInAgain),
+        (CoreError::NotSignedIn, SignInAgain),
+        (CoreError::PasswordLocked, Retry),
+        (
+            CoreError::VtopUnavailable {
+                reason: "502".into(),
+            },
+            Retry,
+        ),
+        (
+            CoreError::Other {
+                reason: "Busy.".into(),
+            },
+            Retry,
+        ),
+    ];
+    for (error, expected) in cases {
+        let (kind, message) = verification_failure(&error, "f");
+        assert_eq!(kind, expected, "{error:?}");
+        assert!(!message.contains("Settings"), "{message}");
+    }
+    assert_eq!(
+        verification_failure(&CoreError::InvalidCredentials, "f").1,
+        "VTOP didn't accept your saved password."
+    );
+}
+
+#[test]
+fn unreadable_access_answer_fails_with_retry_and_recovers_live() {
+    for with_regno in [false, true] {
+        let backend = ReactiveBackend::new(true, false, None);
+        backend.state.lock().unwrap().unreadable = Some(with_regno);
+        let (core, runtime, _) = sim_core(Arc::new(InMemoryFs::new()), backend.clone());
+        futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+        runtime.step_all();
+        assert_eq!(failure_kind(&core), Some(InviteFailureKind::Retry));
+        assert_eq!(backend.watch_count(), 1);
+
+        backend.push_access(false, true, None);
+        runtime.step_all();
+        assert!(matches!(
+            core.current_phase(),
+            AppPhase::PickingSemester { .. }
+        ));
+    }
+}
+
+#[test]
+fn offline_verification_retries_once_when_the_server_answers_again() {
+    let backend = ReactiveBackend::new(true, true, None);
+    backend.fail_tokens(Some(CallError::Closed));
+    let (core, runtime, _) = sim_core(Arc::new(InMemoryFs::new()), backend.clone());
+    install_student(&core);
+    preseed_proof(&core);
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+    assert_eq!(failure_kind(&core), Some(InviteFailureKind::Offline));
+    assert_eq!((backend.token_calls(), backend.watch_count()), (1, 1));
+
+    // The server answers: one more try, and no loop while it keeps failing.
+    for _ in 0..3 {
+        backend.push_access(true, true, None);
+        runtime.step_all();
+        assert_eq!(failure_kind(&core), Some(InviteFailureKind::Offline));
+        assert_eq!((backend.token_calls(), backend.watch_count()), (2, 1));
+    }
+
+    // Try again gives the next offline failure its own retry, which gets through.
+    futures_lite::future::block_on(core.clone().run_access_gate("22BCE0001".into()));
+    runtime.step_all();
+    assert_eq!(failure_kind(&core), Some(InviteFailureKind::Offline));
+    backend.fail_tokens(None);
+    backend.push_access(true, true, None);
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::PickingSemester { .. }
+    ));
+    assert_eq!(backend.token_calls(), 4);
+}
+
+#[test]
+fn refusal_during_verification_leaves_the_message_to_the_gate() {
+    let backend = ReactiveBackend::new(true, true, None);
+    backend.fail_tokens(Some(CallError::Convex {
+        message: "not_invited".into(),
+        data: json!({ "code": "not_invited", "error": "Not on invite list." }),
+    }));
+    let (core, runtime, _) = sim_core(Arc::new(InMemoryFs::new()), backend);
+    install_student(&core);
+    preseed_proof(&core);
+    futures_lite::future::block_on(core.clone().on_account(Some("22BCE0001".into())));
+    runtime.step_all();
+    assert_eq!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            user: "22BCE0001".into(),
+            status: InviteStatus::NotInvited {
+                regno: "22BCE0001".into(),
+                message: None,
+            },
+        }
+    );
 }

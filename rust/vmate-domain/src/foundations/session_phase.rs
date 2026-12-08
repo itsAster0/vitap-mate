@@ -1,6 +1,18 @@
 //! Pure app session phase state machine: where the app is between launch and the shell,
 //! moved only by [`next`].
 
+/// What the student can do about an [`InviteStatus::Failed`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum InviteFailureKind {
+    /// No connection: checked again once it is back.
+    Offline,
+    /// Trying again may work.
+    Retry,
+    /// Only a new VTOP sign-in helps: the saved one no longer works.
+    SignInAgain,
+}
+
 /// Why the app is paused on the invite-only access gate before entering the shell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -14,11 +26,11 @@ pub enum InviteStatus {
     },
     /// Student is allowed; running Burn-After-Proving account verification with the server.
     Verifying { regno: String },
-    /// Could not reach Convex or complete account verification (retryable).
+    /// Could not reach Convex or complete account verification.
     Failed {
         regno: Option<String>,
         message: String,
-        offline: bool,
+        kind: InviteFailureKind,
     },
 }
 

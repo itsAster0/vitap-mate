@@ -13,6 +13,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -41,14 +42,12 @@ var accountVersion by mutableIntStateOf(0)
  * Rust's sign-out, which also lets go of what was kept for the student; the app follows Rust's
  * status back to the login screen. Runs on [AppScope], so leaving the screen can't half-finish it.
  */
-fun signOut(everywhere: Boolean = false) {
-    AppScope.launch {
-        Histories.clear()
-        TimetablePrefetch.clear()
-        coreFlow("sign_out") { core, f ->
-            Log.info("ui.settings", "sign out", f, mapOf("everywhere" to "$everywhere"))
-            core.signOut(f, everywhere)
-        }
+fun signOut(everywhere: Boolean = false): Job = AppScope.launch {
+    Histories.clear()
+    TimetablePrefetch.clear()
+    coreFlow("sign_out") { core, f ->
+        Log.info("ui.settings", "sign out", f, mapOf("everywhere" to "$everywhere"))
+        core.signOut(f, everywhere)
     }
 }
 

@@ -22,8 +22,10 @@ use crate::device::EdgeError;
 use crate::obs::mint_flow_id;
 use crate::remote::backend::{Backend, Kind, auth, identity::PROOF_BUDGET};
 use crate::{Core, demo, traced};
-use vmate_domain::foundations::session_phase::{AppPhase, InviteStatus, SessionEvent};
-use vmate_domain::policy::problem::{CoreError, Problem};
+use vmate_domain::foundations::session_phase::{
+    AppPhase, InviteFailureKind, InviteStatus, SessionEvent,
+};
+use vmate_domain::policy::problem::{CoreError, Problem, ProblemKind};
 use vmate_domain::policy::queue::{RunKey, RunSource};
 
 pub(crate) const FILE: &str = "access.json";
@@ -89,6 +91,8 @@ pub(crate) struct State {
     /// True once the student has been admitted past `LoadingAccount` / `InviteGate` for this
     /// `generation`.
     admitted: bool,
+    /// This `generation` already had its one automatic retry after an offline verification.
+    offline_retried: bool,
 }
 
 impl State {
@@ -101,6 +105,22 @@ fn unwatch(active: Option<ActiveWatch>) {
     if let Some(active) = active {
         active.backend.unwatch(active.id);
     }
+}
+
+/// What the gate shows for a verification that ended in `error`. The gate can't open Settings, so
+/// a rejected password doesn't point there.
+fn verification_failure(error: &CoreError, flow: &str) -> (InviteFailureKind, String) {
+    let problem = Problem::of(error, flow, true);
+    let kind = match problem.kind {
+        ProblemKind::Offline => InviteFailureKind::Offline,
+        ProblemKind::SignInNeeded => InviteFailureKind::SignInAgain,
+        _ => InviteFailureKind::Retry,
+    };
+    let message = match error {
+        CoreError::InvalidCredentials => "VTOP didn't accept your saved password.".into(),
+        _ => problem.message,
+    };
+    (kind, message)
 }
 
 /// One-time migration on `Core::open`: if `access.json` does not exist yet, sideloaded builds
@@ -326,6 +346,7 @@ impl Core {
             state.student = Some(student.clone());
             state.regno = Some(regno.clone());
             state.verifying = false;
+            state.offline_retried = false;
 
             let matching = stored.verified.as_ref().filter(|v| {
                 auth::normalize_server(&v.server) == server && v.regno.eq_ignore_ascii_case(&regno)
@@ -366,6 +387,30 @@ impl Core {
             .detach();
     }
 
+    async fn ask_access(
+        &self,
+        flow: &str,
+        args: Value,
+    ) -> Result<AccessAnswer, (InviteFailureKind, String)> {
+        let raw = self
+            .public_call(flow, Kind::Query, "access:check", args)
+            .await
+            .map_err(|error| {
+                let kind = match error {
+                    EdgeError::Offline => InviteFailureKind::Offline,
+                    EdgeError::Status { .. } => InviteFailureKind::Retry,
+                };
+                (kind, error.message().to_owned())
+            })?;
+        serde_json::from_value(raw).map_err(|error| {
+            warn!(%error, "unexpected access:check payload");
+            (
+                InviteFailureKind::Retry,
+                "Couldn't check access right now. Try again in a moment.".into(),
+            )
+        })
+    }
+
     async fn check_access_network(
         self: Arc<Self>,
         flow: String,
@@ -374,32 +419,11 @@ impl Core {
         server: String,
     ) {
         // Check flag without sending regno first: if invite_only is off, no regno leaves the phone.
-        let flag = match self
-            .public_call(&flow, Kind::Query, "access:check", json!({}))
-            .await
-        {
-            Ok(raw) => match serde_json::from_value::<AccessAnswer>(raw) {
-                Ok(answer) => answer,
-                Err(error) => {
-                    warn!(%error, "unexpected access:check payload");
-                    self.fail_gate(
-                        generation,
-                        Some(regno),
-                        "Couldn't check access right now. Try again in a moment.".into(),
-                        false,
-                    );
-                    return;
-                }
-            },
-            Err(error) => {
-                self.fail_gate(
-                    generation,
-                    Some(regno),
-                    error.message().into(),
-                    matches!(error, EdgeError::Offline),
-                );
-                // Subscribe to the flag watch so coming back online auto-recovers without
-                // requiring a manual tap on Try again.
+        // A failure still subscribes, so the gate recovers without a tap on Try again.
+        let flag = match self.ask_access(&flow, json!({})).await {
+            Ok(answer) => answer,
+            Err((kind, message)) => {
+                self.fail_gate(generation, regno, kind, message);
                 self.subscribe_access_watch(generation, None);
                 return;
             }
@@ -418,35 +442,10 @@ impl Core {
         }
 
         // invite_only is ON: check this student's regno and keep watching live.
-        let answer = match self
-            .public_call(
-                &flow,
-                Kind::Query,
-                "access:check",
-                json!({ "regno": regno }),
-            )
-            .await
-        {
-            Ok(raw) => match serde_json::from_value::<AccessAnswer>(raw) {
-                Ok(answer) => answer,
-                Err(error) => {
-                    warn!(%error, "unexpected access:check regno payload");
-                    self.fail_gate(
-                        generation,
-                        Some(regno),
-                        "Couldn't check access right now. Try again in a moment.".into(),
-                        false,
-                    );
-                    return;
-                }
-            },
-            Err(error) => {
-                self.fail_gate(
-                    generation,
-                    Some(regno.clone()),
-                    error.message().into(),
-                    matches!(error, EdgeError::Offline),
-                );
+        let answer = match self.ask_access(&flow, json!({ "regno": regno })).await {
+            Ok(answer) => answer,
+            Err((kind, message)) => {
+                self.fail_gate(generation, regno.clone(), kind, message);
                 self.subscribe_access_watch(generation, Some(regno));
                 return;
             }
@@ -500,7 +499,7 @@ impl Core {
         true
     }
 
-    fn fail_gate(&self, generation: u64, regno: Option<String>, message: String, offline: bool) {
+    fn fail_gate(&self, generation: u64, regno: String, kind: InviteFailureKind, message: String) {
         let should_gate = {
             let mut state = self
                 .shared
@@ -517,9 +516,9 @@ impl Core {
         if should_gate {
             self.step_phase(SessionEvent::AccessGate {
                 status: InviteStatus::Failed {
-                    regno,
+                    regno: Some(regno),
                     message,
-                    offline,
+                    kind,
                 },
             });
         }
@@ -825,7 +824,7 @@ impl Core {
                     self.subscribe_access_watch(generation, Some(regno));
                 }
             }
-            Err(CoreError::NotInvited { reason }) => {
+            Err(CoreError::NotInvited { .. }) => {
                 info!("server refused proved ticket: not invited");
                 self.clear_verified_access();
                 {
@@ -843,16 +842,16 @@ impl Core {
                 self.step_phase(SessionEvent::AccessGate {
                     status: InviteStatus::NotInvited {
                         regno: regno.clone(),
-                        message: Some(reason),
+                        // The server's reason only repeats the gate's own headline.
+                        message: None,
                     },
                 });
                 self.subscribe_access_watch(generation, Some(regno));
             }
             Err(error) => {
                 warn!(error = error.kind(), "invite account verification failed");
-                let offline = matches!(error, CoreError::Offline);
-                let problem = Problem::of(&error, &flow, true);
-                {
+                let (kind, message) = verification_failure(&error, &flow);
+                let (retry_online, old) = {
                     let mut state = self
                         .shared
                         .access
@@ -862,7 +861,10 @@ impl Core {
                         return;
                     }
                     state.verifying = false;
-                }
+                    let retry = kind == InviteFailureKind::Offline
+                        && !std::mem::replace(&mut state.offline_retried, true);
+                    (retry, if retry { state.take_watch() } else { None })
+                };
                 // Only block if not already admitted (or if currently on InviteGate).
                 let on_gate = matches!(
                     self.current_phase(),
@@ -871,11 +873,18 @@ impl Core {
                 if on_gate {
                     self.step_phase(SessionEvent::AccessGate {
                         status: InviteStatus::Failed {
-                            regno: Some(regno),
-                            message: problem.message,
-                            offline,
+                            regno: Some(regno.clone()),
+                            message,
+                            kind,
                         },
                     });
+                }
+                if retry_online {
+                    // A live watch says nothing when it reconnects to an unchanged answer, but a
+                    // new one always hears its first: that answer, once the server is reached,
+                    // verifies again. Once only, as VTOP alone may be out of reach.
+                    unwatch(old);
+                    self.subscribe_access_watch(generation, Some(regno));
                 }
             }
         }
