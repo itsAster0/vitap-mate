@@ -1,0 +1,1 @@
+Fixed VTOP timetable parsing for the new Select column and mixed table markup, hardened access and page-watch reliability, and refined the access screen copy.
