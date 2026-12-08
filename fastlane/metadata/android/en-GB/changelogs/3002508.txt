@@ -1,0 +1,1 @@
+Added an optional VITian backup session in Connection settings to keep attendance, timetable, marks, exams, semesters, and mentor refreshing when VTOP expires, plus invite-only access verification and demo preview updates.
