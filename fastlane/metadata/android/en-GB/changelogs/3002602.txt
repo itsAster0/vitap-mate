@@ -1,0 +1,1 @@
+Fixed VTOP timetable parsing for the new Select column and mixed table markup so classes load reliably again, added a live Discord invite link to the invite gate and Updates screen, and hardened invite access and page-watch reliability.

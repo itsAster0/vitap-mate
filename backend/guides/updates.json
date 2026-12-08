@@ -162,13 +162,13 @@
           "items": [
             "Faster cold startup when VITian backup is enabled by deferring Keystore decryption until after the app opens, plus lighter page refreshes with cached account and access reads and 60-second VITian course caching.",
             "Eliminated redundant VTOP retries when both VTOP and VITian backup are unreachable.",
-            "Cleaner invite gate screen with compact Website, pinned Instagram, and GitHub links, TalkBack accessibility labels, and clearer credential recovery."
+            "Cleaner invite gate and Credits screens with a live Discord invite link, Website, Instagram, and GitHub links, TalkBack accessibility labels, and clearer credential recovery."
           ]
         },
         {
           "title": "Fixed",
           "items": [
-            "Fixed timetable slot credits for embedded project courses and made live class countdowns and clocks refresh immediately when returning to the app.",
+            "Fixed VTOP timetable parsing for the new Select column and mixed tbody markup, fixed timetable slot credits for embedded project courses, and made live class countdowns and clocks refresh immediately when returning to the app.",
             "Guarded In class mode and Live updates against missing Android 15 and 16 OEM platform APIs so affected devices no longer crash.",
             "Fixed invite verification rejecting saved VTOP credentials cleanly with a Sign in again path and auto-recovering after offline verification errors."
           ]

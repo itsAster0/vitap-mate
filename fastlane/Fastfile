@@ -9,7 +9,8 @@ UPDATE_PRIORITIES = {
   # 3001000 => 5,
   3_002_000 => 5, # the new server: older versions stop syncing
   3_002_100 => 3, # hung OTP sign-ins, Keystore password, no stored session: ask once on start
-  3_002_503 => 5 # VTOP's new alphanumeric+symbol OTP codes break older builds
+  3_002_503 => 5, # VTOP's new alphanumeric+symbol OTP codes break older builds
+  3_002_602 => 4 # VTOP timetable parser fix for Select column / mixed tbody markup + live Discord link
 }.freeze
 
 # The versionCode the AAB is built with, from app/module.yaml.
