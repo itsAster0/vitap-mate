@@ -195,7 +195,6 @@ impl<'a> Iterator for AttrIter<'a> {
 /// offsets within the slice that was scanned.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Element<'a> {
-    pub(crate) name: &'a str,
     pub(crate) attrs: Attrs<'a>,
     pub(crate) inner: &'a str,
     pub(crate) start: usize,
@@ -803,7 +802,6 @@ pub(crate) fn for_each_element<'a>(
             let (inner_end, elem_end) = find_element_end(html, name, after);
             let inner = html.get(after..inner_end).unwrap_or("");
             f(Element {
-                name,
                 attrs,
                 inner,
                 start,
@@ -834,7 +832,6 @@ pub(crate) fn for_each_element_while<'a>(
             let (inner_end, elem_end) = find_element_end(html, name, after);
             let inner = html.get(after..inner_end).unwrap_or("");
             if !f(Element {
-                name,
                 attrs,
                 inner,
                 start,
@@ -868,7 +865,6 @@ pub(crate) fn for_each_descendant<'a>(
             let (inner_end, elem_end) = find_element_end(html, name, after);
             let inner = html.get(after..inner_end).unwrap_or("");
             f(Element {
-                name,
                 attrs,
                 inner,
                 start,
@@ -896,7 +892,6 @@ pub(crate) fn find_first<'a>(
             let (inner_end, elem_end) = find_element_end(html, name, after);
             let inner = html.get(after..inner_end).unwrap_or("");
             return Some(Element {
-                name,
                 attrs,
                 inner,
                 start,

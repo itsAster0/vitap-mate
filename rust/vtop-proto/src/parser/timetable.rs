@@ -5,8 +5,9 @@ use std::borrow::Cow;
 
 use super::compact_text;
 use super::html::{
-    Tag, Tags, compact_text_cow, find_first, first_text_node, for_each_element, is_table,
-    is_table_section_tag, is_td, is_th, is_tr, last_word, small_uint_string,
+    Tag, Tags, compact_text_cow, find_first, find_header, first_text_node, for_each_element,
+    is_table, is_table_section_tag, is_td, is_th, is_tr, last_word, normalize_header,
+    small_uint_string,
 };
 use crate::types::{
     ClassKind, SemesterData, SemesterInfo, TimetableCourse, TimetableData, TimetableSlot,
@@ -65,23 +66,12 @@ impl Registration {
         if headers.len() < 5 {
             return;
         }
-        let mut course = None;
-        let mut credits = None;
-        let mut faculty = None;
-        for (idx, cell) in headers.iter().enumerate() {
-            let text = compact_text_cow(cell);
-            let h = text.trim();
-            if h.eq_ignore_ascii_case("course") {
-                course = Some(idx);
-            } else if h.eq_ignore_ascii_case("l t p j c")
-                || h.to_ascii_lowercase().contains("credit")
-            {
-                credits = Some(idx);
-            } else if h.to_ascii_lowercase().contains("faculty") {
-                faculty = Some(idx);
-            }
-        }
-        if let (Some(course), Some(credits), Some(faculty)) = (course, credits, faculty) {
+        let headers: Vec<String> = headers.iter().map(|cell| normalize_header(cell)).collect();
+        if let (Some(course), Some(credits), Some(faculty)) = (
+            find_header(&headers, &["course"], &[]),
+            find_header(&headers, &["l t p j c"], &["credit"]),
+            find_header(&headers, &[], &["faculty"]),
+        ) {
             self.columns = RegColumns {
                 course,
                 credits,
@@ -226,6 +216,13 @@ impl<'a> ColumnTimes<'a> {
             ClassKind::Lab => &self.lab,
         }
     }
+
+    fn for_kind_mut(&mut self, kind: ClassKind) -> &mut Vec<(Cow<'a, str>, Cow<'a, str>)> {
+        match kind {
+            ClassKind::Theory => &mut self.theory,
+            ClassKind::Lab => &mut self.lab,
+        }
+    }
 }
 
 /// Reads one grid cell such as `A1-CSE2001-ETH-107-AB1-ALL`
@@ -315,7 +312,14 @@ struct GridBuilder<'a> {
     times: ColumnTimes<'a>,
     slots: Vec<TimetableSlot>,
     day: Cow<'a, str>,
+    /// Rows read so far; places the rows of a grid without labels.
     row_index: usize,
+    /// The section of the last labelled `Start` row, which a bare `End` row
+    /// closes.
+    header: Option<ClassKind>,
+    /// Whether a `THEORY` / `LAB` class row was seen. From then on a row
+    /// without a label is a divider, not classes.
+    labelled_days: bool,
 }
 
 impl Default for GridBuilder<'_> {
@@ -325,57 +329,130 @@ impl Default for GridBuilder<'_> {
             slots: Vec::with_capacity(32),
             day: Cow::Borrowed(""),
             row_index: 0,
+            header: None,
+            labelled_days: false,
         }
     }
 }
 
+/// What a grid row holds.
+#[derive(Clone, Copy)]
+enum GridRow {
+    Starts(ClassKind),
+    Ends(ClassKind),
+    Classes(ClassKind),
+}
+
+fn kind_label(text: &str) -> Option<ClassKind> {
+    if text.eq_ignore_ascii_case("theory") {
+        Some(ClassKind::Theory)
+    } else if text.eq_ignore_ascii_case("lab") {
+        Some(ClassKind::Lab)
+    } else {
+        None
+    }
+}
+
+/// `MON`, or a longer form of it such as `THURS` or `Monday`.
+fn is_weekday(text: &str) -> bool {
+    const DAYS: [&str; 7] = [
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY",
+        "SATURDAY",
+        "SUNDAY",
+    ];
+    text.len() >= 3
+        && DAYS.iter().any(|day| {
+            day.get(..text.len())
+                .is_some_and(|prefix| prefix.eq_ignore_ascii_case(text))
+        })
+}
+
 impl<'a> GridBuilder<'a> {
+    /// Reads a row's kind from its labels, and whether its first cell (the
+    /// section or weekday) sits before the columns.
+    fn labelled_row(&self, first: &str, second: &str) -> Option<(GridRow, bool)> {
+        if let Some(kind) = kind_label(first) {
+            return if second.eq_ignore_ascii_case("start") {
+                Some((GridRow::Starts(kind), true))
+            } else if second.eq_ignore_ascii_case("end") {
+                Some((GridRow::Ends(kind), true))
+            } else {
+                is_weekday(&self.day).then_some((GridRow::Classes(kind), false))
+            };
+        }
+        if first.eq_ignore_ascii_case("end") {
+            return self.header.map(|kind| (GridRow::Ends(kind), false));
+        }
+        if !is_weekday(first) {
+            return None;
+        }
+        // A day opens with its theory row, so that is what a day row missing
+        // its label is, once the grid is known to have labels.
+        kind_label(second)
+            .or(self.labelled_days.then_some(ClassKind::Theory))
+            .map(|kind| (GridRow::Classes(kind), true))
+    }
+
+    /// The row's kind by position alone: four time rows, then a theory and a
+    /// lab row per day, the first row of each pair led by an extra cell.
+    fn positional_row(&self) -> (GridRow, bool) {
+        let leads_pair = self.row_index.is_multiple_of(2);
+        let kind = match self.row_index {
+            0 => GridRow::Starts(ClassKind::Theory),
+            1 => GridRow::Ends(ClassKind::Theory),
+            2 => GridRow::Starts(ClassKind::Lab),
+            3 => GridRow::Ends(ClassKind::Lab),
+            _ if leads_pair => GridRow::Classes(ClassKind::Theory),
+            _ => GridRow::Classes(ClassKind::Lab),
+        };
+        (kind, leads_pair)
+    }
+
     fn add_row(&mut self, all: &[&'a str], registration: &Registration) {
         if all.len() <= 6 {
             return;
         }
-        let mut cells = all;
-        if self.row_index.is_multiple_of(2)
-            && let Some((first, rest)) = cells.split_first()
+        let [first, rest @ ..] = all else {
+            return;
+        };
+        let lead = compact_text_cow(first);
+        let second = rest.first().map_or_default(|cell| compact_text_cow(cell));
+        let labelled = self.labelled_row(&lead, &second);
+        if labelled.is_none()
+            && (self.labelled_days || (self.row_index < 4 && self.header.is_some()))
         {
-            self.day = compact_text_cow(first);
-            cells = rest;
+            return;
         }
-        match self.row_index {
-            0 => {
-                for cell in cells {
-                    self.times
-                        .theory
-                        .push((compact_text_cow(cell), Cow::Borrowed("")));
+        let (row, has_lead) = labelled.unwrap_or_else(|| self.positional_row());
+        let cells = if has_lead { rest } else { all };
+        match row {
+            GridRow::Starts(kind) => {
+                if labelled.is_some() {
+                    self.header = Some(kind);
+                }
+                let times = self.times.for_kind_mut(kind);
+                // A divider above the header may have been read as times.
+                times.clear();
+                times.extend(
+                    cells
+                        .iter()
+                        .map(|cell| (compact_text_cow(cell), Cow::Borrowed(""))),
+                );
+            }
+            GridRow::Ends(kind) => {
+                for (entry, cell) in self.times.for_kind_mut(kind).iter_mut().zip(cells) {
+                    entry.1 = compact_text_cow(cell);
                 }
             }
-            1 => {
-                for (column, cell) in cells.iter().enumerate() {
-                    if let Some(entry) = self.times.theory.get_mut(column) {
-                        entry.1 = compact_text_cow(cell);
-                    }
+            GridRow::Classes(kind) => {
+                self.labelled_days |= labelled.is_some();
+                if has_lead {
+                    self.day = lead;
                 }
-            }
-            2 => {
-                for cell in cells {
-                    self.times
-                        .lab
-                        .push((compact_text_cow(cell), Cow::Borrowed("")));
-                }
-            }
-            3 => {
-                for (column, cell) in cells.iter().enumerate() {
-                    if let Some(entry) = self.times.lab.get_mut(column) {
-                        entry.1 = compact_text_cow(cell);
-                    }
-                }
-            }
-            _ => {
-                let kind = if !self.row_index.is_multiple_of(2) {
-                    ClassKind::Lab
-                } else {
-                    ClassKind::Theory
-                };
                 for (column, cell) in cells.iter().enumerate().skip(1) {
                     if cell.len() <= 5 {
                         continue;
@@ -583,33 +660,29 @@ pub fn parse_timetable(html: &str, sem: &str, now_unix: u64) -> TimetableData {
     }
 }
 
-/// The semester picker on the timetable page. The first option is the
-/// "choose" placeholder.
+/// The semester picker on the timetable page, without its "choose"
+/// placeholder, which has no value.
 pub fn parse_semid_timetable(html: &str, now_unix: u64) -> SemesterData {
     let mut semesters = Vec::new();
     if let Some(select) = find_first(html, |tag, attrs| {
         tag.len() == 6
             && tag.eq_ignore_ascii_case("select")
-            && attrs.eq_attr("name", "semesterSubId")
+            && (attrs.eq_attr("name", "semesterSubId") || attrs.eq_attr("id", "semesterSubId"))
     }) {
-        let mut option_index = 0usize;
         for_each_element(
             select.inner,
             |tag, _| tag.len() == 6 && tag.eq_ignore_ascii_case("option"),
             |option| {
-                let current = option_index;
-                option_index += 1;
-                if current == 0 {
+                let id = option.attrs.get("value").unwrap_or_default();
+                let id = id.trim();
+                if id.is_empty() {
                     return;
                 }
-                let Some(id) = option.attrs.get("value") else {
-                    return;
-                };
                 let Some(name) = first_text_node(option.inner) else {
                     return;
                 };
                 semesters.push(SemesterInfo {
-                    id: id.trim().to_string(),
+                    id: id.to_string(),
                     name: name.trim().replace("- AMR", ""),
                 });
             },
@@ -623,8 +696,146 @@ pub fn parse_semid_timetable(html: &str, now_unix: u64) -> SemesterData {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_timetable;
+    use super::{parse_semid_timetable, parse_timetable};
     use crate::types::ClassKind;
+
+    const THEORY_START: &str = "<tr><td rowspan=2>THEORY</td><td>Start</td><td>08:00</td><td>09:00</td><td>10:00</td><td>11:00</td><td>12:00</td></tr>";
+    const THEORY_END: &str = "<tr><td>End</td><td>08:50</td><td>09:50</td><td>10:50</td><td>11:50</td><td>12:50</td><td></td></tr>";
+    const LAB_START: &str = "<tr><td rowspan=2>LAB</td><td>Start</td><td>08:01</td><td>08:51</td><td>10:01</td><td>10:51</td><td>12:01</td></tr>";
+    const LAB_END: &str = "<tr><td>End</td><td>08:49</td><td>09:40</td><td>10:49</td><td>11:40</td><td>12:49</td><td></td></tr>";
+    const MON_THEORY: &str = "<tr><td rowspan=2>MON</td><td>THEORY</td><td>A1-CSE1001-ETH-101-CB-ALL</td><td></td><td></td><td></td><td></td></tr>";
+    const MON_LAB: &str = "<tr><td>LAB</td><td></td><td>L2-CSE1001-ELA-102-CB-ALL</td><td></td><td></td><td></td><td></td></tr>";
+    const TUE_THEORY: &str = "<tr><td rowspan=2>TUE</td><td>THEORY</td><td></td><td>B1-CSE1002-ETH-103-CB-ALL</td><td></td><td></td><td></td></tr>";
+    const TUE_LAB: &str = "<tr><td>LAB</td><td>L7-CSE1002-ELA-104-CB-ALL</td><td></td><td></td><td></td><td></td><td></td></tr>";
+    const GRID: [&str; 8] = [
+        THEORY_START,
+        THEORY_END,
+        LAB_START,
+        LAB_END,
+        MON_THEORY,
+        MON_LAB,
+        TUE_THEORY,
+        TUE_LAB,
+    ];
+
+    /// Each class as "day kind slot start-end".
+    fn grid_classes(rows: &[&str]) -> Vec<String> {
+        let html = format!("<table id=\"timeTableStyle\">{}</table>", rows.concat());
+        parse_timetable(&html, "AP2026", 0)
+            .slots
+            .iter()
+            .map(|s| {
+                format!(
+                    "{} {:?} {} {}-{}",
+                    s.day, s.kind, s.slot, s.start_time, s.end_time
+                )
+            })
+            .collect()
+    }
+
+    const GRID_CLASSES: [&str; 4] = [
+        "MON Theory A1 08:00-08:50",
+        "MON Lab L2 08:51-09:40",
+        "TUE Theory B1 09:00-09:50",
+        "TUE Lab L7 08:01-08:49",
+    ];
+
+    #[test]
+    fn divider_rows_anywhere_do_not_shift_the_grid() {
+        assert_eq!(grid_classes(&GRID), GRID_CLASSES);
+        for divider in [
+            "<tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>",
+            "<tr><td>Note</td><td>x</td><td>x</td><td>Lunch</td><td>x</td><td>x</td><td>x</td></tr>",
+        ] {
+            for at in 0..=GRID.len() {
+                for count in 1..=5 {
+                    let mut rows = GRID.to_vec();
+                    rows.splice(at..at, std::iter::repeat_n(divider, count));
+                    assert_eq!(grid_classes(&rows), GRID_CLASSES, "{count} at {at}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grid_sections_are_read_by_label_not_order() {
+        let lab_first = [
+            LAB_START,
+            LAB_END,
+            THEORY_START,
+            THEORY_END,
+            MON_THEORY,
+            MON_LAB,
+            TUE_THEORY,
+            TUE_LAB,
+        ];
+        assert_eq!(grid_classes(&lab_first), GRID_CLASSES);
+
+        // A day with only a lab row, and one that repeats its day cell.
+        let mon_lab = MON_LAB.replace("<td>LAB</td>", "<td>Mon</td><td>Lab</td>");
+        let rows = [
+            THEORY_START,
+            THEORY_END,
+            LAB_START,
+            LAB_END,
+            &mon_lab,
+            TUE_THEORY,
+            TUE_LAB,
+        ];
+        assert_eq!(
+            grid_classes(&rows),
+            [
+                "Mon Lab L2 08:51-09:40",
+                "TUE Theory B1 09:00-09:50",
+                "TUE Lab L7 08:01-08:49",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_day_row_without_its_label_still_moves_the_day() {
+        let tue_theory = TUE_THEORY.replace("<td>THEORY</td>", "<td></td>");
+        let mut rows = GRID;
+        rows[6] = &tue_theory;
+        assert_eq!(grid_classes(&rows), GRID_CLASSES);
+    }
+
+    #[test]
+    fn weekdays_match_short_and_long_names() {
+        for day in ["MON", "tue", "THURS", "Saturday", "SUN"] {
+            assert!(super::is_weekday(day), "{day}");
+        }
+        for text in ["", "MO", "MONTH", "08:00", "THEORY", "MONDAYS", "सोम"] {
+            assert!(!super::is_weekday(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn registration_headers_ignore_case_spacing_and_punctuation() {
+        let html = "<table><tr><th>Select</th><th>Sl.No.</th><th> COURSE : </th><th>Credits.</th><th>Faculty\n Details:</th></tr>\
+            <tr><td></td><td>1</td><td>CSE3008 - Machine Learning (Theory Only)</td><td>3.0</td><td>Dr. ML - SCOPE</td></tr></table>";
+        let timetable = parse_timetable(html, "AP2026", 0);
+        assert_eq!(timetable.courses.len(), 1);
+        assert_eq!(timetable.courses[0].course_code, "CSE3008");
+        assert_eq!(timetable.courses[0].credits, "3.0");
+    }
+
+    #[test]
+    fn semesters_match_by_name_or_id_and_skip_only_empty_values() {
+        for attr in ["name", "id"] {
+            let html = format!(
+                "<select {attr}=\"semesterSubId\"><option value=\"AP2026271\">Fall 2026-27 - AMR</option>\
+                 <option value=\" \">--Choose--</option><option>No value</option>\
+                 <option value=\" AP2025264 \">Winter 2025-26</option></select>"
+            );
+            let ids: Vec<String> = parse_semid_timetable(&html, 0)
+                .semesters
+                .into_iter()
+                .map(|semester| semester.id)
+                .collect();
+            assert_eq!(ids, ["AP2026271", "AP2025264"], "{attr}");
+        }
+    }
 
     #[test]
     fn timetable_keeps_component_credit_values() {

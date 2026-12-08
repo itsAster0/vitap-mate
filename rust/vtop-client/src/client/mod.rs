@@ -379,25 +379,45 @@ impl VtopClient {
     /// Read page `spec` for `query`: the arguments checked, then signed in if
     /// needed and fetched and parsed.
     pub async fn fetch<T>(&self, spec: &PageSpec<T>, query: &Query<'_>) -> VtopResult<T> {
+        const LARGE_EMPTY_PAGE_BYTES: usize = 12 * 1024;
         let start = (spec.build)(query)?;
         let signed = self.signed(spec.name).await?;
-        self.run(spec.name, start(signed, self.clock.now_unix()))
-            .await
+        let (output, max_body_bytes) = self
+            .run_measured(spec.name, start(signed, self.clock.now_unix()))
+            .await?;
+        if max_body_bytes >= LARGE_EMPTY_PAGE_BYTES && (spec.is_empty)(&output) {
+            warn!(
+                target: NETWORK,
+                "{}: large VTOP page ({max_body_bytes}B) parsed empty (possible VTOP layout change)",
+                spec.name
+            );
+        }
+        Ok(output)
     }
 
     /// Runs a `vtop-proto` machine over the transport. Each request goes through
     /// [`Self::send_retrying`] (redirects followed, cookies kept), or once
     /// when the request says so; a dead session resets the session.
-    async fn run<M: Machine>(&self, context: &str, mut machine: M) -> VtopResult<M::Output> {
+    async fn run<M: Machine>(&self, context: &str, machine: M) -> VtopResult<M::Output> {
+        let (output, _) = self.run_measured(context, machine).await?;
+        Ok(output)
+    }
+
+    async fn run_measured<M: Machine>(
+        &self,
+        context: &str,
+        mut machine: M,
+    ) -> VtopResult<(M::Output, usize)> {
         let mut step = machine.start();
         // The last answer's status: a VTOP error after a 5xx resets the
         // session, as it always has; one the machine found in a page does
         // not.
         let mut last_status = 0;
+        let mut max_body_bytes = 0usize;
         loop {
             let request = match step {
                 Step::Send(request) => request,
-                Step::Done(Ok(output)) => return Ok(output),
+                Step::Done(Ok(output)) => return Ok((output, max_body_bytes)),
                 Step::Done(Err(error)) => {
                     let expired = matches!(error, VtopError::SessionExpired)
                         || (matches!(error, VtopError::VtopServerError(_)) && last_status >= 500);
@@ -427,6 +447,9 @@ impl VtopClient {
                 .read()
                 .await
                 .map_err(|error| network_error(&format!("{context}.body"), error))?;
+            if response.status == 200 {
+                max_body_bytes = max_body_bytes.max(response.body.len());
+            }
             step = machine.feed(response);
         }
     }

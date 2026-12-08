@@ -73,6 +73,9 @@ pub struct PageSpec<T> {
     pub file: &'static str,
     /// Checks the arguments (before any sign-in), then gives the machine.
     pub build: fn(&Query) -> VtopResult<Start<T>>,
+    /// True when the parsed result holds no meaningful data (used to warn on
+    /// large 200 OK HTML responses that parse empty after a VTOP layout change).
+    pub is_empty: fn(&T) -> bool,
 }
 
 /// Each [`PageSpec`] in turn, for a list of every page (the engine's). Pages are read back too
@@ -132,6 +135,7 @@ pub const SEMESTERS: PageSpec<SemesterData> = PageSpec {
             |page, _, now| timetable::parse_semid_timetable(page, now),
         ))
     },
+    is_empty: |d| d.semesters.is_empty(),
 };
 
 pub const ATTENDANCE: PageSpec<AttendanceData> = PageSpec {
@@ -145,6 +149,7 @@ pub const ATTENDANCE: PageSpec<AttendanceData> = PageSpec {
             |page, sem, now| attendance::parse_attendance(page, sem.as_str(), now),
         ))
     },
+    is_empty: |d| d.records.is_empty(),
 };
 
 pub const FULL_ATTENDANCE: PageSpec<FullAttendanceData> = PageSpec {
@@ -171,6 +176,7 @@ pub const FULL_ATTENDANCE: PageSpec<FullAttendanceData> = PageSpec {
             },
         ))
     },
+    is_empty: |d| d.records.is_empty(),
 };
 
 pub const TIMETABLE: PageSpec<TimetableData> = PageSpec {
@@ -182,6 +188,7 @@ pub const TIMETABLE: PageSpec<TimetableData> = PageSpec {
             timetable::parse_timetable(page, sem.as_str(), now)
         }))
     },
+    is_empty: |d| d.slots.is_empty(),
 };
 
 pub const MARKS: PageSpec<MarksData> = PageSpec {
@@ -193,6 +200,7 @@ pub const MARKS: PageSpec<MarksData> = PageSpec {
             marks::parse_marks(page, sem.as_str(), now)
         }))
     },
+    is_empty: |d| d.records.is_empty(),
 };
 
 pub const EXAM_SCHEDULE: PageSpec<ExamScheduleData> = PageSpec {
@@ -206,6 +214,7 @@ pub const EXAM_SCHEDULE: PageSpec<ExamScheduleData> = PageSpec {
             |page, sem, now| exam_schedule::parse_schedule(page, sem.as_str(), now),
         ))
     },
+    is_empty: |d| d.exams.is_empty(),
 };
 
 pub const GRADES: PageSpec<GradeViewData> = PageSpec {
@@ -219,6 +228,7 @@ pub const GRADES: PageSpec<GradeViewData> = PageSpec {
             |page, sem, now| grades::parse_grade_view(page, sem.as_str(), now),
         ))
     },
+    is_empty: |d| d.courses.is_empty() && d.semesters.is_empty(),
 };
 
 /// The month list, then one request per month.
@@ -232,6 +242,7 @@ pub const ACADEMIC_CALENDAR: PageSpec<AcademicCalendarData> = PageSpec {
             Box::new(pages::AcademicCalendar::new(s, semester, now))
         }))
     },
+    is_empty: |d| d.entries.is_empty(),
 };
 
 pub const GRADE_DETAILS: PageSpec<GradeDetailsData> = PageSpec {
@@ -248,6 +259,7 @@ pub const GRADE_DETAILS: PageSpec<GradeDetailsData> = PageSpec {
             },
         ))
     },
+    is_empty: |d| d.marks.is_empty() && d.grade_ranges.is_empty(),
 };
 
 pub const GRADE_HISTORY: PageSpec<GradeHistoryData> = PageSpec {
@@ -261,6 +273,7 @@ pub const GRADE_HISTORY: PageSpec<GradeHistoryData> = PageSpec {
             |page, _, now| grade_history::parse_grade_history(page, now),
         ))
     },
+    is_empty: |d| d.records.is_empty() && d.student.reg_no.is_empty(),
 };
 
 pub const BIOMETRIC: PageSpec<BiometricData> = PageSpec {
@@ -274,6 +287,7 @@ pub const BIOMETRIC: PageSpec<BiometricData> = PageSpec {
             |page, date, now| biometric::parse_biometric(page, date.as_str(), now),
         ))
     },
+    is_empty: |d| d.records.is_empty(),
 };
 
 pub const PROFILE: PageSpec<StudentProfile> = PageSpec {
@@ -287,6 +301,7 @@ pub const PROFILE: PageSpec<StudentProfile> = PageSpec {
             |page, _, now| profile::parse_profile(page, now),
         ))
     },
+    is_empty: |d| d.name.is_empty() && d.sections.is_empty(),
 };
 
 /// The mentor's details, then their messages.
@@ -302,6 +317,7 @@ pub const MENTOR: PageSpec<MentorData> = PageSpec {
             )
         }))
     },
+    is_empty: |d| d.details.is_empty() && d.messages.is_empty(),
 };
 
 pub const GENERAL_OUTING: PageSpec<GeneralOutingData> = PageSpec {
@@ -314,6 +330,7 @@ pub const GENERAL_OUTING: PageSpec<GeneralOutingData> = PageSpec {
             hostel::parse_general_outing,
         ))
     },
+    is_empty: |d| d.records.is_empty() && d.student.is_none() && d.notice.is_empty(),
 };
 
 pub const WEEKEND_OUTING: PageSpec<WeekendOutingData> = PageSpec {
@@ -326,6 +343,7 @@ pub const WEEKEND_OUTING: PageSpec<WeekendOutingData> = PageSpec {
             hostel::parse_weekend_outing,
         ))
     },
+    is_empty: |d| d.records.is_empty() && d.student.is_none() && d.notice.is_empty(),
 };
 
 /// VTOP's "Vacation Request": the general outing's page with longer stays.
@@ -339,6 +357,7 @@ pub const VACATION_OUTING: PageSpec<GeneralOutingData> = PageSpec {
             hostel::parse_vacation_outing,
         ))
     },
+    is_empty: |d| d.records.is_empty() && d.student.is_none() && d.notice.is_empty(),
 };
 
 pub const COURSE_PAGE_COURSES: PageSpec<CoursePageCourses> = PageSpec {
@@ -352,6 +371,7 @@ pub const COURSE_PAGE_COURSES: PageSpec<CoursePageCourses> = PageSpec {
             |page, sem, now| course_page::parse_courses(page, sem.as_str(), now),
         ))
     },
+    is_empty: |d| d.courses.is_empty(),
 };
 
 pub const COURSE_PAGE_CLASSES: PageSpec<CoursePageClasses> = PageSpec {
@@ -369,6 +389,7 @@ pub const COURSE_PAGE_CLASSES: PageSpec<CoursePageClasses> = PageSpec {
             |page, (sem, course), now| course_page::parse_classes(page, sem.as_str(), course, now),
         ))
     },
+    is_empty: |d| d.classes.is_empty(),
 };
 
 pub const COURSE_PAGE_DETAIL: PageSpec<CoursePageDetail> = PageSpec {
@@ -387,6 +408,7 @@ pub const COURSE_PAGE_DETAIL: PageSpec<CoursePageDetail> = PageSpec {
             |page, (sem, erp, _), now| course_page::parse_detail(page, sem.as_str(), erp, now),
         ))
     },
+    is_empty: |d| d.lectures.is_empty() && d.class.course_code.is_empty(),
 };
 
 /// A page of one request, `parse`d with the checked arguments `input`.

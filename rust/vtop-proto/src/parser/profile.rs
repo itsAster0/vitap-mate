@@ -5,7 +5,10 @@
 //! educational, family, proctor and hostel information. The tables are read
 //! generically, so their rows stay in VTOP's order and wording.
 
-use super::html::{Tag, Tags, find_first, for_each_element, for_each_row_cells};
+use super::html::{
+    Attrs, Tag, Tags, decode_entities, find_element_end, find_first, for_each_element,
+    for_each_row_cells,
+};
 use super::word_text;
 use crate::types::{ProfileField, ProfileGroup, ProfileSection, StudentProfile};
 
@@ -14,7 +17,7 @@ pub fn parse_profile(html: &str, now_unix: u64) -> StudentProfile {
     let header_value = |key: &str| {
         header
             .iter()
-            .find(|(label, _)| label == key)
+            .find(|(label, _)| label.eq_ignore_ascii_case(key))
             .map_or_default(|(_, value)| value.clone())
     };
     let mut sections = Vec::new();
@@ -35,19 +38,7 @@ pub fn parse_profile(html: &str, now_unix: u64) -> StudentProfile {
         },
     );
 
-    let mut name = String::new();
-    for_each_element(
-        html,
-        |tag, _| tag.eq_ignore_ascii_case("p"),
-        |p| {
-            if name.is_empty() {
-                let text = word_text(p.inner);
-                if !text.is_empty() {
-                    name = text;
-                }
-            }
-        },
-    );
+    let mut name = header_name(html);
     if name.is_empty() {
         name = field(&sections, "STUDENT NAME");
     }
@@ -66,6 +57,66 @@ pub fn parse_profile(html: &str, now_unix: u64) -> StudentProfile {
         sections,
         update_time: now_unix,
     }
+}
+
+fn is_alert_or_notice(attrs: Attrs<'_>) -> bool {
+    attrs.eq_attr("role", "alert")
+        || attrs.get_raw("class").is_some_and(|raw| {
+            let decoded = decode_entities(raw);
+            decoded.split_whitespace().any(|cls| {
+                cls.eq_ignore_ascii_case("alert")
+                    || cls.eq_ignore_ascii_case("notice")
+                    || cls.eq_ignore_ascii_case("banner")
+                    || cls
+                        .get(..6)
+                        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("alert-"))
+            })
+        })
+}
+
+fn looks_like_student_name(text: &str) -> bool {
+    if text.is_empty() || text.len() > 100 {
+        return false;
+    }
+    if text.contains(':') || text.contains('!') || text.contains('?') {
+        return false;
+    }
+    if text.split_whitespace().count() > 10 {
+        return false;
+    }
+    let first_word = text.split_whitespace().next().unwrap_or("");
+    !(first_word.eq_ignore_ascii_case("note")
+        || first_word.eq_ignore_ascii_case("notice")
+        || first_word.eq_ignore_ascii_case("important"))
+}
+
+/// First short name `<p>` in the header area, skipping alerts, notices, and
+/// accordion bodies so banners never mask the student's name.
+fn header_name(html: &str) -> String {
+    let mut tags = Tags::new(html);
+    while let Some(tok) = tags.next() {
+        let Tag::Start {
+            name, attrs, after, ..
+        } = tok
+        else {
+            continue;
+        };
+        if is_alert_or_notice(attrs) || attrs.has_class("accordion-item") {
+            let (_, elem_end) = find_element_end(html, name, after);
+            tags.set_pos(elem_end);
+            continue;
+        }
+        if name.eq_ignore_ascii_case("p") {
+            let (inner_end, elem_end) = find_element_end(html, name, after);
+            let inner = html.get(after..inner_end).unwrap_or("");
+            tags.set_pos(elem_end);
+            let text = word_text(inner);
+            if looks_like_student_name(&text) {
+                return text;
+            }
+        }
+    }
+    String::new()
 }
 
 /// The header card's `LABEL:` / value label pairs, keys without the colon.
@@ -176,5 +227,48 @@ mod tests {
         assert_eq!(section.groups[0].fields[0].value, "O+");
         assert_eq!(section.groups[1].title, "CURRENT ADDRESS");
         assert_eq!(section.groups[1].fields[0].label, "CITY");
+    }
+
+    #[test]
+    fn ignores_alert_and_note_paragraphs_when_finding_student_name() {
+        let with_banners = r#"
+            <div class="alert alert-info"><p>Please verify your details.</p></div>
+            <p class="notice">Scheduled maintenance tonight</p>
+            <p>Note: Contact your proctor if any detail is wrong.</p>
+            <p>This is a very long informational paragraph explaining the university profile update policy and how students should contact their mentors for corrections.</p>
+            <div><p>ALICE SMITH</p></div>
+        "#;
+        let profile = parse_profile(with_banners, 0);
+        assert_eq!(profile.name, "ALICE SMITH");
+
+        let fallback_to_table = r#"
+            <div class="alert alert-warning"><p>Update your phone number</p></div>
+            <p>NOTE: Profile editing closes Friday.</p>
+            <div class="accordion-item">
+                <h2 class="accordion-header">PERSONAL INFORMATION</h2>
+                <p>Table intro text</p>
+                <table><tr><td>STUDENT NAME</td><td>BOB JONES</td></tr></table>
+            </div>
+        "#;
+        let profile = parse_profile(fallback_to_table, 0);
+        assert_eq!(profile.name, "BOB JONES");
+    }
+
+    #[test]
+    fn header_value_lookup_is_case_insensitive() {
+        let html = r#"
+            <div>
+                <p>JANE DOE</p>
+                <label>Register Number:</label><label>24ABC0001</label>
+                <label>Vit Email:</label><label>jane@vitapstudent.ac.in</label>
+                <label>Program &amp; Branch:</label><label>BTECH - CSE</label>
+                <label>School Name:</label><label>SCOPE</label>
+            </div>
+        "#;
+        let profile = parse_profile(html, 0);
+        assert_eq!(profile.registration_number, "24ABC0001");
+        assert_eq!(profile.vit_email, "jane@vitapstudent.ac.in");
+        assert_eq!(profile.program, "BTECH - CSE");
+        assert_eq!(profile.school, "SCOPE");
     }
 }

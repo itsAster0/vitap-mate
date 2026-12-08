@@ -8,6 +8,7 @@
 
 use super::html::{
     Element, Tag, Tags, collapse_whitespace, find_first, for_each_descendant, for_each_element,
+    normalize_header,
 };
 use super::word_text;
 use crate::types::{
@@ -58,7 +59,7 @@ fn leave_page(html: &str, now_unix: u64) -> GeneralOutingData {
         .unwrap_or_default()
         .into_iter()
         .map(|row| GeneralOutingRecord {
-            serial: row.cell("s.no"),
+            serial: row.serial(),
             place: row.cell("place of visit"),
             purpose: row.cell("purpose of visit"),
             from_date: date_part(&row.cell("from date")),
@@ -92,7 +93,7 @@ pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
         .unwrap_or_default()
         .into_iter()
         .map(|row| WeekendOutingRecord {
-            serial: row.cell("s.no"),
+            serial: row.serial(),
             hostel_block: row.cell("hostel block"),
             room_number: row.cell("room number"),
             place: row.cell("place of visit"),
@@ -197,7 +198,7 @@ fn booking_table(html: &str) -> Option<Element<'_>> {
     })
 }
 
-/// One row of `#BookingRequests`, its cells keyed by lower-cased header.
+/// One row of `#BookingRequests`, its cells keyed by normalized header.
 struct RequestRow {
     cells: Vec<(String, String)>,
     pass_id: String,
@@ -211,6 +212,13 @@ impl RequestRow {
             .find(|(name, _)| name == header)
             .map_or_default(|(_, value)| value.clone())
     }
+
+    fn serial(&self) -> String {
+        self.cells
+            .iter()
+            .find(|(name, _)| name == "s.no" || name == "sl.no")
+            .map_or_default(|(_, value)| value.clone())
+    }
 }
 
 fn request_rows(table: Element<'_>) -> Vec<RequestRow> {
@@ -218,7 +226,7 @@ fn request_rows(table: Element<'_>) -> Vec<RequestRow> {
     for_each_element(
         table.inner,
         |tag, _| tag.eq_ignore_ascii_case("th"),
-        |th| headers.push(word_text(th.inner).to_lowercase()),
+        |th| headers.push(normalize_header(th.inner)),
     );
 
     let mut rows = Vec::new();
@@ -244,10 +252,16 @@ fn request_rows(table: Element<'_>) -> Vec<RequestRow> {
                 let Tag::Start { name, attrs, .. } = tok else {
                     continue;
                 };
-                if pass_id.is_empty() && name.eq_ignore_ascii_case("a") {
-                    if let Some(url) = attrs
-                        .get("data-url")
-                        .or_else(|| attrs.get("data-leave-url"))
+                let is_link = name.eq_ignore_ascii_case("a");
+                let delete_call = (is_link || name.eq_ignore_ascii_case("button"))
+                    .then(|| attrs.get("onclick"))
+                    .flatten()
+                    .filter(|call| call.contains("deleteStudentBookingInfo"));
+                if is_link && delete_call.is_none() {
+                    if pass_id.is_empty()
+                        && let Some(url) = attrs
+                            .get("data-url")
+                            .or_else(|| attrs.get("data-leave-url"))
                         && let Some(id) = url
                             .split('?')
                             .next()
@@ -256,9 +270,7 @@ fn request_rows(table: Element<'_>) -> Vec<RequestRow> {
                         pass_id = id.to_string();
                     }
                 } else if cancel_id.is_empty()
-                    && name.eq_ignore_ascii_case("button")
-                    && let Some(call) = attrs.get("onclick")
-                    && call.contains("deleteStudentBookingInfo")
+                    && let Some(call) = delete_call
                 {
                     // `deleteStudentBookingInfo(this.getAttribute('data-bookingId'))`
                     // with the id in `data-bookingId` (matched case-insensitively),
@@ -332,7 +344,7 @@ fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
                 return;
             }
             let style = span.attrs.get("style").unwrap_or_default().replace(' ', "");
-            if style.contains("color:red") {
+            if style.to_ascii_lowercase().contains("color:red") {
                 let text = word_text(span.inner);
                 if !text.is_empty() {
                     found = text;
@@ -808,5 +820,58 @@ mod tests {
         assert_eq!(data.max_days_away, 20);
         assert_eq!(data.records.len(), 1);
         assert_eq!(data.records[0].pass_id, "L999_01");
+    }
+
+    #[test]
+    fn request_headers_accept_aliases_case_and_punctuation() {
+        for serial in ["S.No", "S.No.", "Sl.No", "SL.NO.:"] {
+            let general = cancellable_page(true)
+                .replace("<th>S.No</th>", &format!("<th>{serial}</th>"))
+                .replace("<th>Status</th>", "<th> STATUS : </th>");
+            let data = parse_general_outing(&general, 0);
+            assert_eq!(data.records[0].serial, "1", "{serial}");
+            assert_eq!(data.records[0].status, "Waiting for Mentor's Approval");
+
+            let weekend = WEEKEND_PAGE.replace("<th>S.No</th>", &format!("<th>{serial}</th>"));
+            let data = parse_weekend_outing(&weekend, 0);
+            assert_eq!(data.records[0].serial, "1", "{serial}");
+        }
+    }
+
+    #[test]
+    fn red_notice_matches_any_case() {
+        for style in ["color:red", "Color: Red", "font-size: 20px; COLOR : RED;"] {
+            let html = format!(r##"<span style="{style}">Form is closed</span>"##);
+            assert_eq!(
+                parse_general_outing(&html, 0).notice,
+                "Form is closed",
+                "{style}"
+            );
+        }
+        let green = r##"<span style="COLOR: GREEN">Saved</span>"##;
+        assert_eq!(parse_general_outing(green, 0).notice, "");
+    }
+
+    #[test]
+    fn cancel_link_works_like_the_button() {
+        for delete in [
+            r##"<a data-bookingId="L1" onclick="deleteStudentBookingInfo(this.getAttribute('data-bookingId'));">x</a>"##,
+            r##"<a onclick="deleteStudentBookingInfo('L1')">x</a>"##,
+            r##"<a data-url="/vtop/hostel/delete/L1" onclick="deleteStudentBookingInfo(&#39;L1&#39;)">x</a>"##,
+            r##"<button onclick="deleteStudentBookingInfo('L1')">x</button>"##,
+        ] {
+            let pass = r##"<a data-url="/vtop/hostel/downloadLeavePass/P9">PDF</a>"##;
+            // The cancel control is found on either side of the pass link.
+            for (action, download) in [(delete, pass), (pass, delete)] {
+                let html = format!(
+                    r##"<table id="BookingRequests"><tr><th>S.No</th><th>Action</th><th>Download</th></tr>
+                    <tr><td>1</td><td>{action}</td><td>{download}</td></tr></table>"##
+                );
+                let data = parse_general_outing(&html, 0);
+                assert_eq!(data.records[0].cancel_id, "L1", "{html}");
+                assert_eq!(data.records[0].pass_id, "P9", "{html}");
+                assert!(!parse_cancel_response(&html, "L1").cancelled);
+            }
+        }
     }
 }

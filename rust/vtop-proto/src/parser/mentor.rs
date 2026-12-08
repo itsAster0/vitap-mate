@@ -2,7 +2,7 @@
 //! label/value rows, and `proctor/viewMessagesSendByProctor`, the messages
 //! of the last week.
 
-use super::html::for_each_element;
+use super::html::{for_each_element, for_each_row_all_cells};
 use super::profile::groups;
 use super::word_text;
 use crate::types::{MentorData, MentorMessage, ProfileField};
@@ -18,7 +18,7 @@ pub fn parse_mentor(details_html: &str, messages_html: &str, now_unix: u64) -> M
     }
 }
 
-/// Each table's first row names the columns; every later row is a
+/// Each table's first non-empty row names the columns; every later row is a
 /// message, kept as heading/cell pairs since VTOP's columns are not fixed.
 /// With no messages the page has no table.
 pub fn parse_messages(html: &str) -> Vec<MentorMessage> {
@@ -28,50 +28,28 @@ pub fn parse_messages(html: &str) -> Vec<MentorMessage> {
         |tag, _| tag.eq_ignore_ascii_case("table"),
         |table| {
             let mut headings: Option<Vec<String>> = None;
-            for_each_element(
-                table.inner,
-                |tag, _| tag.eq_ignore_ascii_case("tr"),
-                |row| {
-                    let values = cells(row.inner);
-                    let Some(ref heading_row) = headings else {
-                        headings = Some(values);
-                        return;
-                    };
-                    if values.iter().all(String::is_empty) {
-                        return;
-                    }
-                    let fields = values
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, value)| ProfileField {
-                            label: heading_row.get(index).cloned().unwrap_or_default(),
-                            value,
-                        })
-                        .collect();
-                    messages.push(MentorMessage { fields });
-                },
-            );
+            for_each_row_all_cells(table.inner, |_, cells, _| {
+                let values: Vec<String> = cells.iter().map(|cell| word_text(cell)).collect();
+                if values.iter().all(String::is_empty) {
+                    return;
+                }
+                let Some(ref heading_row) = headings else {
+                    headings = Some(values);
+                    return;
+                };
+                let fields = values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| ProfileField {
+                        label: heading_row.get(index).cloned().unwrap_or_default(),
+                        value,
+                    })
+                    .collect();
+                messages.push(MentorMessage { fields });
+            });
         },
     );
     messages
-}
-
-fn cells(row_html: &str) -> Vec<String> {
-    let mut headings = Vec::new();
-    let mut data_cells = Vec::new();
-    for_each_element(
-        row_html,
-        |tag, _| tag.eq_ignore_ascii_case("th") || tag.eq_ignore_ascii_case("td"),
-        |cell| {
-            if cell.name.eq_ignore_ascii_case("th") {
-                headings.push(word_text(cell.inner));
-            } else {
-                data_cells.push(word_text(cell.inner));
-            }
-        },
-    );
-    headings.extend(data_cells);
-    headings
 }
 
 #[cfg(test)]
@@ -97,5 +75,41 @@ mod tests {
     fn no_messages_is_empty() {
         let html = "<h3>No Messages Sent by Mentee/Faculty Adviser</h3>";
         assert!(parse_messages(html).is_empty());
+    }
+
+    fn pairs(html: &str) -> Vec<Vec<(String, String)>> {
+        parse_messages(html)
+            .into_iter()
+            .map(|message| {
+                message
+                    .fields
+                    .into_iter()
+                    .map(|field| (field.label, field.value))
+                    .collect()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn mixed_th_and_td_cells_keep_document_order() {
+        let html = "<table><tr><td>Sl.No</td><th>Message</th><td>Sent On</td></tr>\
+            <tr><td>1</td><td>Hello</td><th>27-Oct-2026</th></tr></table>";
+        let expected = [
+            ("Sl.No", "1"),
+            ("Message", "Hello"),
+            ("Sent On", "27-Oct-2026"),
+        ]
+        .map(|(label, value)| (label.to_string(), value.to_string()));
+        assert_eq!(pairs(html), [expected]);
+    }
+
+    #[test]
+    fn empty_rows_before_the_header_are_skipped() {
+        let html = "<table><tr></tr><tr><td> </td><td>&nbsp;</td></tr>\
+            <tr><th>Message</th><th>Sent On</th></tr><tr><td></td><td></td></tr>\
+            <tr><td>Hello</td><td>27-Oct-2026</td></tr></table>";
+        let expected = [("Message", "Hello"), ("Sent On", "27-Oct-2026")]
+            .map(|(label, value)| (label.to_string(), value.to_string()));
+        assert_eq!(pairs(html), [expected]);
     }
 }

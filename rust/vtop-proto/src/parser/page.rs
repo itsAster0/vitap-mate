@@ -1,7 +1,7 @@
 //! Small extractors for the login and landing pages: CSRF token,
 //! registration number, CAPTCHA image and login error banner.
 
-use super::html::{Tag, Tags, find_first};
+use super::html::{Attrs, Tag, Tags, find_first, for_each_element_while};
 use super::word_text;
 
 const CAPTCHA_CLASSES: [&str; 4] = ["form-control", "img-fluid", "bg-light", "border-0"];
@@ -51,16 +51,19 @@ pub fn extract_javascript_var(page: &str, name: &str) -> Option<String> {
     None
 }
 
+fn non_empty_value(attrs: Attrs<'_>) -> Option<String> {
+    let value = attrs.get("value")?;
+    (!value.trim().is_empty()).then(|| value.into_owned())
+}
+
 pub fn extract_csrf_token(page: &str) -> Option<String> {
     for tok in Tags::new(page) {
         if let Tag::Start { name, attrs, .. } = tok
             && name.eq_ignore_ascii_case("input")
             && attrs.eq_attr("name", "_csrf")
+            && let Some(value) = non_empty_value(attrs)
         {
-            if let Some(value) = attrs.get("value") {
-                return Some(value.into_owned());
-            }
-            break;
+            return Some(value);
         }
     }
     extract_javascript_var(page, "csrfValue")
@@ -72,11 +75,9 @@ pub fn extract_registration_number(page: &str) -> Option<String> {
             && name.eq_ignore_ascii_case("input")
             && attrs.eq_attr("type", "hidden")
             && attrs.eq_attr("name", "authorizedIDX")
+            && let Some(value) = non_empty_value(attrs)
         {
-            if let Some(value) = attrs.get("value") {
-                return Some(value.into_owned());
-            }
-            break;
+            return Some(value);
         }
     }
     extract_javascript_var(page, "id")
@@ -86,23 +87,21 @@ pub fn extract_registration_number(page: &str) -> Option<String> {
 pub fn extract_session_fields(page: &str) -> (Option<String>, Option<String>) {
     let mut csrf: Option<String> = None;
     let mut registration: Option<String> = None;
-    let mut saw_csrf = false;
-    let mut saw_reg = false;
 
     for tok in Tags::new(page) {
         if let Tag::Start { name, attrs, .. } = tok
             && name.eq_ignore_ascii_case("input")
         {
-            if !saw_csrf && attrs.eq_attr("name", "_csrf") {
-                saw_csrf = true;
-                csrf = attrs.get("value").map(|v| v.into_owned());
+            if csrf.is_none() && attrs.eq_attr("name", "_csrf") {
+                csrf = non_empty_value(attrs);
             }
-            if !saw_reg && attrs.eq_attr("type", "hidden") && attrs.eq_attr("name", "authorizedIDX")
+            if registration.is_none()
+                && attrs.eq_attr("type", "hidden")
+                && attrs.eq_attr("name", "authorizedIDX")
             {
-                saw_reg = true;
-                registration = attrs.get("value").map(|v| v.into_owned());
+                registration = non_empty_value(attrs);
             }
-            if saw_csrf && saw_reg {
+            if csrf.is_some() && registration.is_some() {
                 break;
             }
         }
@@ -137,12 +136,35 @@ pub fn extract_captcha_data(page: &str) -> Option<String> {
 
 /// Text of the red alert banner on the login page, whitespace-collapsed.
 pub fn login_alert_message(page: &str) -> Option<String> {
-    find_first(page, |tag, attrs| {
+    if let Some(element) = find_first(page, |tag, attrs| {
         tag.eq_ignore_ascii_case("span")
             && attrs.has_all_classes(&ALERT_CLASSES)
             && attrs.eq_attr("role", "alert")
-    })
-    .map(|element| word_text(element.inner))
+    }) {
+        return Some(word_text(element.inner));
+    }
+
+    let mut fallback: Option<String> = None;
+    for_each_element_while(
+        page,
+        |tag, attrs| {
+            (tag.eq_ignore_ascii_case("span") || tag.eq_ignore_ascii_case("div"))
+                && attrs.eq_attr("role", "alert")
+                && (attrs.has_class("text-danger") || attrs.has_class("alert-danger"))
+        },
+        |element| {
+            let text = word_text(element.inner);
+            if !text.is_empty() {
+                fallback = Some(text);
+                return false;
+            }
+            if fallback.is_none() {
+                fallback = Some(text);
+            }
+            true
+        },
+    );
+    fallback
 }
 
 pub fn login_page_error(page: &str) -> String {
@@ -161,9 +183,18 @@ pub fn is_invalid_credentials_response(page: &str) -> bool {
     message.contains("invalid username/password") || message.contains("invalid loginid/password")
 }
 
+fn contains_ascii_case_insensitive(haystack: &str, needle: &str) -> bool {
+    let h = haystack.as_bytes();
+    let n = needle.as_bytes();
+    if n.is_empty() {
+        return true;
+    }
+    h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+}
+
 pub fn is_security_otp_required_response(page: &str) -> bool {
-    page.to_lowercase()
-        .contains("otp sent to your registered email")
+    contains_ascii_case_insensitive(page, "otp sent to your registered")
+        || contains_ascii_case_insensitive(page, "security otp")
 }
 
 #[cfg(test)]
@@ -248,5 +279,88 @@ mod tests {
             login_page_error("<p></p>"),
             "We could not sign you in because VTOP returned an unexpected response."
         );
+    }
+
+    #[test]
+    fn skips_empty_and_valueless_inputs_before_js_fallback() {
+        let csrf_later = r#"<input name="_csrf"><input name="_csrf" value=""><input name="_csrf" value="   "><input name="_csrf" value="tok-2">"#;
+        assert_eq!(extract_csrf_token(csrf_later).as_deref(), Some("tok-2"));
+
+        let csrf_js = r#"<input name="_csrf" value=""><script>var csrfValue = "js-tok";</script>"#;
+        assert_eq!(extract_csrf_token(csrf_js).as_deref(), Some("js-tok"));
+
+        let reg_later = r#"<input type="hidden" name="authorizedIDX"><input type="hidden" name="authorizedIDX" value=""><input type="hidden" name="authorizedIDX" value="24BCE9999">"#;
+        assert_eq!(
+            extract_registration_number(reg_later).as_deref(),
+            Some("24BCE9999")
+        );
+
+        let reg_js = r#"<input type="hidden" name="authorizedIDX" value=""><script>const id = '24BCE8888';</script>"#;
+        assert_eq!(
+            extract_registration_number(reg_js).as_deref(),
+            Some("24BCE8888")
+        );
+
+        let session_mixed = r#"
+            <input name="_csrf">
+            <input type="hidden" name="authorizedIDX" value="">
+            <input name="_csrf" value="real-csrf">
+            <input type="hidden" name="authorizedIDX" value="24BCE7777">
+        "#;
+        assert_eq!(
+            extract_session_fields(session_mixed),
+            (Some("real-csrf".into()), Some("24BCE7777".into()))
+        );
+
+        let session_js_fallback = r#"
+            <input name="_csrf" value="">
+            <input type="hidden" name="authorizedIDX">
+            <script>var csrfValue = "c1"; var id = "24BCE6666";</script>
+        "#;
+        assert_eq!(
+            extract_session_fields(session_js_fallback),
+            (Some("c1".into()), Some("24BCE6666".into()))
+        );
+    }
+
+    #[test]
+    fn login_alert_prefers_exact_span_and_falls_back_to_danger_alert() {
+        let both = r#"
+            <div class="alert alert-danger" role="alert">Generic banner</div>
+            <span class="text-danger text-center" role="alert">Invalid Captcha</span>
+        "#;
+        assert_eq!(
+            login_alert_message(both).as_deref(),
+            Some("Invalid Captcha")
+        );
+
+        let div_fallback =
+            r#"<div class="alert alert-danger" role="alert"> Invalid  Username/Password </div>"#;
+        assert_eq!(
+            login_alert_message(div_fallback).as_deref(),
+            Some("Invalid Username/Password")
+        );
+        assert!(is_invalid_credentials_response(div_fallback));
+
+        let span_fallback = r#"<span class="text-danger" role="alert">Account locked</span>"#;
+        assert_eq!(
+            login_alert_message(span_fallback).as_deref(),
+            Some("Account locked")
+        );
+
+        let non_danger = r#"<div class="alert alert-info" role="alert">Maintenance notice</div>"#;
+        assert_eq!(login_alert_message(non_danger), None);
+    }
+
+    #[test]
+    fn security_otp_detection_matches_case_insensitively() {
+        assert!(is_security_otp_required_response(
+            "<div>OTP Sent To Your Registered Mobile</div>"
+        ));
+        assert!(is_security_otp_required_response(
+            "<h4>Enter SECURITY OTP to continue</h4>"
+        ));
+        assert!(!is_security_otp_required_response("<div>Sign in</div>"));
+        assert!(!is_security_otp_required_response(""));
     }
 }

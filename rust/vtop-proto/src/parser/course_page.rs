@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use super::html::{Tag, Tags, find_first, for_each_element};
+use super::html::{Tag, Tags, find_first, for_each_element, js_call_args, normalize_header};
 use super::word_text;
 use crate::types::{
     CourseLecture, CourseMaterial, CoursePageClass, CoursePageClasses, CoursePageCourse,
@@ -168,7 +168,7 @@ pub fn parse_detail(
         .flatten()
         .filter(|row| row.has("lecture topic"))
         .filter_map(|row| {
-            let serial = row.cell("sl.no.");
+            let serial = row.cell("sl.no");
             serial.parse::<u32>().ok()?;
             let date_cell = row.raw("lecture date")?;
             Some(CourseLecture {
@@ -194,10 +194,7 @@ pub fn parse_detail(
             if !has_course_plan && text.eq_ignore_ascii_case("Download Course Plan") {
                 has_course_plan = true;
             }
-            if let Some(href) = link.attrs.get("href")
-                && href.contains("vtopDownload")
-                && let Some(path) = download_path_from_href(&href)
-            {
+            if let Some(path) = link.attrs.get_raw("href").and_then(download_path) {
                 if all_materials_path.is_empty()
                     && text.eq_ignore_ascii_case("Download ALL Materials")
                 {
@@ -229,11 +226,11 @@ pub fn parse_detail(
 }
 
 /// A body row of a table whose first row is the header, keyed by
-/// lower-cased header text.
+/// [`header_key`].
 struct HeaderRow<'a> {
     headers: Rc<Vec<String>>,
     cells: Vec<&'a str>,
-    /// The arguments of the row's View button, if it has one.
+    /// The arguments of the row's View button or link, if it has one.
     view_args: Option<Vec<String>>,
 }
 
@@ -249,6 +246,17 @@ impl<'a> HeaderRow<'a> {
 
     fn cell(&self, header: &str) -> String {
         self.raw(header).map_or_default(word_text)
+    }
+}
+
+/// The normalized header text, with VTOP's other names for a column folded
+/// into the one this parser looks up.
+fn header_key(cell_html: &str) -> String {
+    let header = normalize_header(cell_html);
+    match header.as_str() {
+        "class nbr" => "class id".to_string(),
+        "s.no" => "sl.no".to_string(),
+        _ => header,
     }
 }
 
@@ -273,12 +281,7 @@ fn header_rows(table_html: &str) -> Vec<HeaderRow<'_>> {
                 return;
             }
             let Some(ref headers_rc) = headers else {
-                headers = Some(Rc::new(
-                    cells
-                        .into_iter()
-                        .map(|cell| word_text(cell).to_lowercase())
-                        .collect(),
-                ));
+                headers = Some(Rc::new(cells.into_iter().map(header_key).collect()));
                 return;
             };
             if cells.len() < headers_rc.len() {
@@ -287,9 +290,10 @@ fn header_rows(table_html: &str) -> Vec<HeaderRow<'_>> {
             let mut view_args = None;
             for tok in Tags::new(row.inner) {
                 if let Tag::Start { name, attrs, .. } = tok
-                    && name.eq_ignore_ascii_case("button")
-                    && let Some(call) = attrs.get("onclick")
-                    && let Some(args) = call_args(&call, "processViewStudentCourseDetail(")
+                    && (name.eq_ignore_ascii_case("button") || name.eq_ignore_ascii_case("a"))
+                    && let Some(args) = ["onclick", "href"].into_iter().find_map(|attr| {
+                        js_call_args(attrs.get_raw(attr)?, "processViewStudentCourseDetail(")
+                    })
                 {
                     view_args = Some(args);
                     break;
@@ -303,17 +307,6 @@ fn header_rows(table_html: &str) -> Vec<HeaderRow<'_>> {
         },
     );
     result
-}
-
-/// The quoted arguments of `name(...)` in `script`.
-fn call_args(script: &str, name: &str) -> Option<Vec<String>> {
-    let (inner, _) = script.split_once(name)?.1.split_once(')')?;
-    Some(
-        inner
-            .split(',')
-            .map(|arg| arg.trim().trim_matches('\'').trim().to_string())
-            .collect(),
-    )
 }
 
 /// "70435 - Sucharitha M - SENSE" → ("Sucharitha M", "SENSE").
@@ -343,10 +336,7 @@ fn materials(cell_html: &str) -> Vec<CourseMaterial> {
         cell_html,
         |tag, _| tag.eq_ignore_ascii_case("a"),
         |link| {
-            if let Some(href) = link.attrs.get("href")
-                && href.contains("vtopDownload")
-                && let Some(path) = download_path_from_href(&href)
-            {
+            if let Some(path) = link.attrs.get_raw("href").and_then(download_path) {
                 items.push(CourseMaterial {
                     label: word_text(link.inner),
                     path,
@@ -358,8 +348,8 @@ fn materials(cell_html: &str) -> Vec<CourseMaterial> {
 }
 
 /// `javascript:vtopDownload('downloadPdf/…')` → `downloadPdf/…`.
-fn download_path_from_href(href: &str) -> Option<String> {
-    call_args(href, "vtopDownload(")?
+fn download_path(raw_href: &str) -> Option<String> {
+    js_call_args(raw_href, "vtopDownload(")?
         .into_iter()
         .next()
         .filter(|path| !path.is_empty())
@@ -475,5 +465,52 @@ mod tests {
         let data = parse_detail(html, "AP2026272", "70435", 0);
         assert_eq!(data.lectures.len(), 1);
         assert_eq!(data.lectures[0].topic, "Intro");
+    }
+
+    #[test]
+    fn classes_accept_header_aliases_and_view_links() {
+        let call = "processViewStudentCourseDetail(&#39;AP2026272&#39;, &#39;70435&#39;, &#39;AP2026272000042&#39;)";
+        for view in [
+            format!(r##"<button onclick="{call};">View</button>"##),
+            format!(r##"<a href="javascript:void(0)" onclick="{call};">View</a>"##),
+            format!(r##"<a href="javascript:{call}">View</a>"##),
+        ] {
+            for class_id in ["Class Id", "Class Nbr", "CLASS  NBR.", "Class Id:"] {
+                let html = format!(
+                    r##"<table><tr><th>S.No</th><th>{class_id}</th><th>Slot:</th><th>Faculty.</th><th>Action</th></tr>
+                    <tr><td>1</td><td>AP2026272000042</td><td>A1</td><td>70435 - Test Person - SENSE</td><td>{view}</td></tr></table>"##
+                );
+                let data = parse_classes(&html, "AP2026272", "C", 0);
+                assert_eq!(data.classes.len(), 1, "{class_id} {view}");
+                let class = &data.classes[0];
+                assert_eq!(class.class_id, "AP2026272000042");
+                assert_eq!(class.erp_id, "70435");
+                assert_eq!(class.slot, "A1");
+                assert_eq!(class.faculty, "Test Person");
+            }
+        }
+    }
+
+    #[test]
+    fn lectures_accept_serial_header_aliases() {
+        for serial in ["Sl.No.", "Sl.No", "S.No", "S.No.", "SL.NO:"] {
+            let html = format!(
+                "<table><tr><td>{serial}</td><td>Lecture Date</td><td>Lecture Topic.</td></tr>\
+                 <tr><td>1</td><td>17-07-2026</td><td>Intro</td></tr></table>"
+            );
+            let data = parse_detail(&html, "AP2026272", "70435", 0);
+            assert_eq!(data.lectures.len(), 1, "{serial}");
+            assert_eq!(data.lectures[0].topic, "Intro");
+        }
+    }
+
+    #[test]
+    fn download_paths_keep_brackets_and_commas() {
+        assert_eq!(
+            download_path("javascript:vtopDownload(&#39;downloadPdf/a (1), b&amp;c&#39;)"),
+            Some("downloadPdf/a (1), b&c".to_string())
+        );
+        assert_eq!(download_path("javascript:vtopDownload('')"), None);
+        assert_eq!(download_path("javascript:void(0)"), None);
     }
 }
