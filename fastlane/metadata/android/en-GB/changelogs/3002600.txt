@@ -1,0 +1,1 @@
+Theme Studio with 6 full theme packs (Liquid Glass, Retro Pixel, Holiday, Notebook, Nothing, Cyberpunk), optional VITian backup fallback with expiry prompts & Activity/Inspector tracking, pure-black dark widgets, faster cold startup and refreshes, timetable credit & live countdown fixes, and Android 15/16 OEM stability guards.

@@ -134,11 +134,47 @@
         {
           "text": "Theme Studio in Settings → Appearance adds six complete theme packs (Liquid Glass, Retro Pixel, Holiday, Notebook, Nothing, and Cyberpunk) with custom icons, shapes, effects, live tuning sliders, custom seed colours, saved mixes, and JSON export/import.",
           "since": 3002505
+        },
+        {
+          "text": "Optional VITian backup session (in Settings and during setup) steps in automatically when VTOP is unreachable for timetable, attendance, marks, exams, semesters, and mentor, with Activity & Inspector tracking and renewal prompts when the session expires.",
+          "since": 3002508
         }
       ]
     }
   ],
   "releases": [
+    {
+      "version": "3.2.6",
+      "code": 3002600,
+      "summary": "3.2.6 introduces Theme Studio with six full theme packs, adds optional VITian backup session fallback with expiry prompts, brings pure-black dark styling to all home-screen widgets, speeds up cold startup and refreshes, and fixes timetable credits, live countdowns, and Android 15/16 OEM crashes.",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Theme Studio & six complete theme packs in Settings → Appearance: Liquid Glass, Retro Pixel, Holiday (Xmas & NY), Notebook (Campus Paper & Chalkboard), Nothing (Dot-Matrix), and Cyberpunk (Neon HUD)—each with custom icons, shapes, atmospheres, Light & Dark palettes, tuning sliders, saved mixes, and JSON export/import.",
+            "Optional VITian backup session fallback (in Settings above Notifications and during setup) keeps attendance, timetable, marks, exams, semesters, and mentor refreshing when VTOP is down, with renewal prompts when the session expires and fallback badges in Activity and Inspector.",
+            "Pure-black dark theme setting now applies to all four home-screen widgets (Timetable, Attendance, Exams, and Mess).",
+            "Invite-only access gate for Play Store installs with an instant in-memory Demo preview."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Faster cold startup when VITian backup is enabled by deferring Keystore decryption until after the app opens, plus lighter page refreshes with cached account and access reads and 60-second VITian course caching.",
+            "Eliminated redundant VTOP retries when both VTOP and VITian backup are unreachable.",
+            "Cleaner invite gate screen with compact Website, pinned Instagram, and GitHub links, TalkBack accessibility labels, and clearer credential recovery."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Fixed timetable slot credits for embedded project courses and made live class countdowns and clocks refresh immediately when returning to the app.",
+            "Guarded In class mode and Live updates against missing Android 15 and 16 OEM platform APIs so affected devices no longer crash.",
+            "Fixed invite verification rejecting saved VTOP credentials cleanly with a Sign in again path and auto-recovering after offline verification errors."
+          ]
+        }
+      ]
+    },
     {
       "version": "3.2.5",
       "code": 3002500,
@@ -147,10 +183,6 @@
         {
           "title": "New",
           "items": [
-            {
-              "text": "Theme Studio & six complete theme packs in Settings → Appearance: Liquid Glass, Retro Pixel, Holiday (Xmas & NY), Notebook (Campus Paper & Chalkboard), Nothing (Dot-Matrix), and Cyberpunk (Neon HUD)—each with custom icons, shapes, atmospheres, Light & Dark palettes, tuning sliders, saved mixes, and JSON export/import.",
-              "since": 3002505
-            },
             {
               "text": "Vacation tab in Outing: apply for VTOP's vacation requests up to 30 days ahead with no 24 h notice, cancel pending requests, and open the pass.",
               "since": 3002501
