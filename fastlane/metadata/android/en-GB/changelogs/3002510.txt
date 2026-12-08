@@ -1,0 +1,1 @@
+Faster cold startup when VITian backup is enabled, reduced duplicate VTOP retries during outages, and lighter caching for page refreshes and demo previews.
