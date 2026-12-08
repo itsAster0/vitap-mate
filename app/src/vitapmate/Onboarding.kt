@@ -6,6 +6,10 @@ import vitapmate.data.demo
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
@@ -14,11 +18,13 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
+import vitapmate.features.account.VitianBackupSheet
 import vitapmate.features.settings.BackgroundSyncSetting
 import vitapmate.features.settings.InsightsSetting
 import vitapmate.features.settings.LiveUpdatesSetting
 import vitapmate.features.settings.OtpAutofillSetting
 import vitapmate.features.settings.SyncOptions
+import vitapmate.features.settings.VitianBackupSetting
 import vitapmate.ui.ListGroup
 import vitapmate.ui.Space
 import vitapmate.ui.shortSemesterName
@@ -28,6 +34,7 @@ import vitapmate.ui.shortSemesterName
 fun Onboarding(onDone: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val semester = SemesterChoice.semesters?.let { list -> list.items.firstOrNull { it.id == list.selected } }
+    var vitianSheet by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(scheme.background).systemBarsPadding().testTag("onboarding.screen"), Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 480.dp).fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -55,6 +62,11 @@ fun Onboarding(onDone: () -> Unit) {
                 if (!AppStore.view.account.demo) {
                     ListGroup("OTP auto-fill", footer = "Fills in VTOP's login OTP for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
                 }
+                if (AppStore.view.vitian.available && !AppStore.view.account.demo) {
+                    ListGroup("Backup session", footer = "Stays signed in longer so attendance, timetable, marks, and exams keep refreshing without VTOP OTP prompts.") {
+                        VitianBackupSetting { vitianSheet = true }
+                    }
+                }
                 BackgroundSyncSetting {}
                 if (Settings.current.backgroundSync) SyncOptions()
                 CalendarSync.Setting()
@@ -70,4 +82,5 @@ fun Onboarding(onDone: () -> Unit) {
             }
         }
     }
+    if (vitianSheet) VitianBackupSheet { vitianSheet = false }
 }

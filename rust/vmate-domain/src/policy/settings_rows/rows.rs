@@ -50,6 +50,8 @@ pub struct SettingsHost {
     pub live_promoted: bool,
     /// The semester pages show, short ("Fall 2026-27").
     pub semester: Option<String>,
+    /// Whether the VITian backup session option is available for this account.
+    pub vitian_available: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,6 +137,7 @@ pub enum SettingAction {
 pub enum CustomRow {
     Semester,
     OtpAutofill,
+    VitianBackup,
     /// "Check for changes": its card, how often and what it tells about.
     BackgroundSync,
     Connection,
@@ -490,6 +493,9 @@ fn account(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     ));
     if !host.demo {
         rows.push(custom(CustomRow::OtpAutofill));
+        if host.vitian_available {
+            rows.push(custom(CustomRow::VitianBackup));
+        }
     }
 }
 

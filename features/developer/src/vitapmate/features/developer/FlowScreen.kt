@@ -33,6 +33,7 @@ import com.composables.icons.lucide.Route
 import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Split
 import kotlinx.coroutines.launch
+import vitapmate.core.DataSource
 import vitapmate.core.FlowDetail
 import vitapmate.core.FlowState
 import vitapmate.core.FlowTick
@@ -143,7 +144,15 @@ private fun SummaryCard(detail: FlowDetail, modifier: Modifier) {
         }
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val route = s.route
-            if (route != null) FlowPill(route, icon = routeIcon(s.routeKind)) else FlowPill("No VTOP call")
+            if (route != null) {
+                FlowPill(
+                    route,
+                    tone = if (s.source == DataSource.VITIAN) tones.accentTone else null,
+                    icon = routeIcon(s.routeKind, s.source),
+                )
+            } else {
+                FlowPill("No VTOP call")
+            }
             s.fallback?.let { FlowPill(it, tones.warning, Lucide.Split) }
             FlowPill("${s.lines} lines")
             if (running) FlowPill("Live", tones.accentTone, lead = { LivePulse(tones.accentTone.base, Modifier.size(6.dp)) })

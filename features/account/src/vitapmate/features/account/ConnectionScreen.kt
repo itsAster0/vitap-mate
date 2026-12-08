@@ -18,7 +18,6 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minimize2
 import com.composables.icons.lucide.School
 import com.composables.icons.lucide.Server
-import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.TriangleAlert
 import java.text.DateFormat
@@ -28,24 +27,16 @@ import kotlinx.coroutines.launch
 import vitapmate.core.Route as VtopRoute
 import vitapmate.core.RouteStatus
 import vitapmate.core.SkippedRoute
-import vitapmate.core.VitianBackup
-import vitapmate.core.VitianStatus
 import vitapmate.data.Activity
-import vitapmate.data.AppStore
 import vitapmate.data.coreFlow
-import vitapmate.data.demo
 import vitapmate.data.orNull
 import vitapmate.observability.logAction
 import vitapmate.ui.AppTheme
 import vitapmate.ui.CONNECTION
-import vitapmate.ui.Chevron
 import vitapmate.ui.Dot
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ListGroup
-import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
-import vitapmate.ui.Route
-import vitapmate.ui.VITIAN_BACKUP
 import vitapmate.ui.ago
 import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberHaptics
@@ -64,12 +55,9 @@ private val CHOICES = listOf(
 
 @Composable
 fun ConnectionScreen() {
-    val nav = LocalNav.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     var status by remember { mutableStateOf(lastRouteStatus) }
-    val vitian = AppStore.view.vitian
-    val isDemo = AppStore.view.account.demo
     suspend fun load() {
         val loaded = orNull { coreFlow("connection.status") { c, f -> c.routeStatus(f) } }
         if (loaded != null) {
@@ -120,31 +108,8 @@ fun ConnectionScreen() {
                     }
                 }
             }
-            if (vitian.available && !isDemo) {
-                item(key = "vitian") {
-                    ListGroup("Backup session", Modifier.animateItem()) {
-                        GroupItem(
-                            "VITian backup",
-                            "connection.vitian",
-                            Lucide.ShieldCheck,
-                            vitianStatusLabel(vitian),
-                            onClick = { nav.push(Route.Screen(VITIAN_BACKUP)) },
-                            trailing = { Chevron() },
-                            tone = if (vitian.status is VitianStatus.Expired) AppTheme.tones.warning else null,
-                            on = vitian.enabled && vitian.status is VitianStatus.Connected,
-                        )
-                    }
-                }
-            }
         }
     }
-}
-
-private fun vitianStatusLabel(vitian: VitianBackup): String = when (vitian.status) {
-    VitianStatus.Disconnected -> "Off"
-    is VitianStatus.AwaitingOtp -> "Waiting for code"
-    is VitianStatus.Connected -> if (vitian.enabled) "Connected" else "Paused"
-    is VitianStatus.Expired -> "Session expired"
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

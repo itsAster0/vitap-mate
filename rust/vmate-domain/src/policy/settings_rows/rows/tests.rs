@@ -287,3 +287,64 @@ fn a_changed_tunable_shows_its_default_and_counts() {
         .collect();
     assert_eq!(defaults.len(), 1);
 }
+
+#[test]
+fn vitian_backup_row_sits_above_notifications_only_when_available() {
+    let s = Settings::default();
+    let hidden = settings_rows(SettingsPage::Main, s.clone(), phone());
+    assert!(!hidden.iter().any(|row| matches!(
+        row,
+        SettingRow::Custom {
+            id: CustomRow::VitianBackup
+        }
+    )));
+
+    let shown = settings_rows(
+        SettingsPage::Main,
+        s.clone(),
+        SettingsHost {
+            vitian_available: true,
+            ..phone()
+        },
+    );
+    let vitian_pos = shown
+        .iter()
+        .position(|row| {
+            matches!(
+                row,
+                SettingRow::Custom {
+                    id: CustomRow::VitianBackup
+                }
+            )
+        })
+        .expect("vitian backup row present");
+    let notif_pos = shown
+        .iter()
+        .position(|row| {
+            matches!(
+                row,
+                SettingRow::Page {
+                    page: SettingsPage::Notifications,
+                    ..
+                }
+            )
+        })
+        .expect("notifications row present");
+    assert!(vitian_pos < notif_pos);
+
+    let demo = settings_rows(
+        SettingsPage::Main,
+        s,
+        SettingsHost {
+            demo: true,
+            vitian_available: true,
+            ..phone()
+        },
+    );
+    assert!(!demo.iter().any(|row| matches!(
+        row,
+        SettingRow::Custom {
+            id: CustomRow::VitianBackup
+        }
+    )));
+}

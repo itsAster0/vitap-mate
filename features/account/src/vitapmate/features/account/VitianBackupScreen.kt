@@ -39,6 +39,7 @@ import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.logAction
 import vitapmate.ui.AppDialog
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -74,6 +75,31 @@ private enum class BusyAction { CONNECT, SUBMIT_OTP, RESEND_OTP, CANCEL_OTP, TOG
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VitianBackupScreen() {
+    Page("VITian backup", VITIAN_BACKUP) { padding ->
+        VitianBackupBody(padding)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VitianBackupSheet(onDismiss: () -> Unit) {
+    AppSheet(onDismiss, "vitian.sheet") {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("VITian backup", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Button(onDismiss, Modifier.testTag("vitian.sheet.done"), variant = ButtonVariant.Ghost) {
+                Text("Done")
+            }
+        }
+        VitianBackupBody(PaddingValues(bottom = 24.dp), Modifier.heightIn(max = 620.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun VitianBackupBody(padding: PaddingValues, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val haptics = rememberHaptics()
@@ -162,45 +188,43 @@ fun VitianBackupScreen() {
         }
     }
 
-    Page("VITian backup", VITIAN_BACKUP) { padding ->
-        LazyColumn(contentPadding = padding) {
-            item(key = "hero") { VitianHero(vitian, Modifier.animateItem()) }
-            item(key = "controls") {
-                when (status) {
-                    VitianStatus.Disconnected, is VitianStatus.Expired -> SetupGroup(
-                        expired = status is VitianStatus.Expired,
-                        busy = busy != null,
-                        connecting = busy == BusyAction.CONNECT,
-                        error = error,
-                        onConnect = ::connect,
-                        modifier = Modifier.animateItem(),
-                    )
-                    is VitianStatus.AwaitingOtp -> OtpGroup(
-                        message = status.message,
-                        code = code,
-                        onCodeChange = { next ->
-                            code = next
-                            error = null
-                        },
-                        busy = busy,
-                        error = error,
-                        onSubmit = ::submitOtp,
-                        onResend = ::resendOtp,
-                        onCancel = ::cancelOtp,
-                        modifier = Modifier.animateItem(),
-                    )
-                    is VitianStatus.Connected -> ConnectedGroup(
-                        enabled = vitian.enabled,
-                        busy = busy != null,
-                        error = error,
-                        onToggle = ::setEnabled,
-                        onDisconnectClick = { confirmingDisconnect = true },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
+    LazyColumn(modifier, contentPadding = padding) {
+        item(key = "hero") { VitianHero(vitian, Modifier.animateItem()) }
+        item(key = "controls") {
+            when (status) {
+                VitianStatus.Disconnected, is VitianStatus.Expired -> SetupGroup(
+                    expired = status is VitianStatus.Expired,
+                    busy = busy != null,
+                    connecting = busy == BusyAction.CONNECT,
+                    error = error,
+                    onConnect = ::connect,
+                    modifier = Modifier.animateItem(),
+                )
+                is VitianStatus.AwaitingOtp -> OtpGroup(
+                    message = status.message,
+                    code = code,
+                    onCodeChange = { next ->
+                        code = next
+                        error = null
+                    },
+                    busy = busy,
+                    error = error,
+                    onSubmit = ::submitOtp,
+                    onResend = ::resendOtp,
+                    onCancel = ::cancelOtp,
+                    modifier = Modifier.animateItem(),
+                )
+                is VitianStatus.Connected -> ConnectedGroup(
+                    enabled = vitian.enabled,
+                    busy = busy != null,
+                    error = error,
+                    onToggle = ::setEnabled,
+                    onDisconnectClick = { confirmingDisconnect = true },
+                    modifier = Modifier.animateItem(),
+                )
             }
-            item(key = "coverage") { CoverageGroup(Modifier.animateItem()) }
         }
+        item(key = "coverage") { CoverageGroup(Modifier.animateItem()) }
     }
 
     if (confirmingDisconnect) {

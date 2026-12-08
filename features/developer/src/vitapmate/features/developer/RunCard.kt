@@ -23,8 +23,10 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Leaf
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Mail
+import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.X
 import com.composables.icons.lucide.Zap
+import vitapmate.core.DataSource
 import vitapmate.core.Route as VtopRoute
 import vitapmate.core.Run
 import vitapmate.core.RunStep
@@ -65,7 +67,7 @@ internal fun RunCard(run: Run, container: Color, shape: Shape, modifier: Modifie
                         MiniTrack(run, now)
                         val (text, color) = summaryOf(run, now)
                         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall.nums(), color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        RouteGlyph(run.route, run.routeKind, run.fallback, container)
+                        RouteGlyph(run.route, run.routeKind, run.source, run.fallback, container)
                     }
                 }
             }
@@ -128,20 +130,25 @@ private fun MiniTrack(run: Run, now: Long) {
     }
 }
 
-/** Zap for Direct, leaf for Data saver; a warning dot after the run fell back. */
+/** Zap for Direct, leaf for Data saver, shield for VITian; a warning dot after a fallback. */
 @Composable
-private fun RouteGlyph(route: String?, routeKind: VtopRoute?, fallback: String?, ring: Color) {
+private fun RouteGlyph(route: String?, routeKind: VtopRoute?, source: DataSource?, fallback: String?, ring: Color) {
     if (route == null && fallback == null) return
     val label = listOfNotNull(route, fallback).joinToString(". ")
+    val tint = if (source == DataSource.VITIAN) AppTheme.tones.accentTone.base else MaterialTheme.colorScheme.onSurfaceVariant
     Box(Modifier.size(20.dp).testTag("route.chip"), Alignment.Center) {
-        Icon(routeIcon(routeKind), label, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(routeIcon(routeKind, source), label, Modifier.size(14.dp), tint = tint)
         if (fallback != null) {
             Box(Modifier.align(Alignment.TopEnd).size(8.dp).background(ring, CircleShape).padding(1.dp).background(AppTheme.tones.warning.base, CircleShape))
         }
     }
 }
 
-internal fun routeIcon(route: VtopRoute?): ImageVector = if (route == VtopRoute.PROXY) Lucide.Leaf else Lucide.Zap
+internal fun routeIcon(route: VtopRoute?, source: DataSource? = null): ImageVector = when {
+    source == DataSource.VITIAN -> Lucide.ShieldCheck
+    route == VtopRoute.PROXY -> Lucide.Leaf
+    else -> Lucide.Zap
+}
 
 /** What came of a run in a few words, and its colour: danger on failure, success on news. */
 @Composable

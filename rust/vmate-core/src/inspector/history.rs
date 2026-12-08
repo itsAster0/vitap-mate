@@ -131,6 +131,7 @@ impl From<StoredRun> for Run {
                 .collect(),
             route: stored.route,
             route_kind: None,
+            source: None,
             fallback: stored.fallback,
             live: false,
             running: false,

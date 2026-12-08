@@ -25,6 +25,7 @@ import com.composables.icons.lucide.Pointer
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Timer
 import com.composables.icons.lucide.TriangleAlert
+import vitapmate.core.DataSource
 import vitapmate.core.PageHit
 import vitapmate.core.Run
 import vitapmate.core.RunKind
@@ -57,7 +58,10 @@ internal fun RunDetails(run: Run, now: Long, background: Color) {
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().background(background, AppTheme.shapes.inset).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             StatusChip(triggerText(run.trigger), neutralTone, icon = if (run.kind == RunKind.BACKGROUND) Lucide.Bot else Lucide.Pointer)
-            run.route?.let { StatusChip(it, neutralTone, Modifier.testTag("route.chip"), icon = routeIcon(run.routeKind)) }
+            run.route?.let {
+                val tone = if (run.source == DataSource.VITIAN) AppTheme.tones.accentTone else neutralTone
+                StatusChip(it, tone, Modifier.testTag("route.chip"), icon = routeIcon(run.routeKind, run.source))
+            }
             StatusChip(clock(minuteOf(run.startT), is24Hour()), neutralTone, icon = Lucide.Clock)
             if (!run.running && !run.waiting) StatusChip(durationText(total), neutralTone, icon = Lucide.Timer)
         }

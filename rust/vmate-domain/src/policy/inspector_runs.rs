@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::policy::route_plan::Route;
+use crate::policy::source_plan::DataSource;
 
 /// A line's level, lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -96,7 +97,11 @@ impl LogLine {
         } else {
             LogOrigin::Rust
         };
-        let route = msg == ROUTE_USED || msg.starts_with(ROUTE_FAILED);
+        let route = msg == ROUTE_USED
+            || msg.starts_with(ROUTE_FAILED)
+            || msg == VITIAN_USED
+            || msg == VITIAN_FROM_OUTAGE
+            || msg == VITIAN_FROM_EXPIRED;
         let fields = obj
             .iter()
             .filter_map(|(key, value)| Some((key.clone(), as_text(value)?)))
@@ -189,6 +194,7 @@ impl Flow {
             last_warning: warning.map(|line| format!("{}: {}", line.src, line.msg)),
             route: route_of(&self.lines),
             route_kind: route_kind_of(&self.lines),
+            source: source_of(&self.lines),
             fallback: fallback_of(&self.lines),
             state,
             slow: self.ms.is_some_and(|ms| ms >= SLOW_MS),
@@ -223,11 +229,13 @@ pub struct FlowSummary {
     pub lines: u32,
     /// "src: msg" of its last warning or error.
     pub last_warning: Option<String>,
-    /// "Direct" or "Data saver": its last route used; None when it never asked VTOP.
+    /// "Direct", "Data saver" or "VITian": its last source/route used; None when no call ran.
     pub route: Option<String>,
-    /// Typed route corresponding to [`Self::route`]; None when unknown or when it never asked VTOP.
+    /// Typed VTOP route corresponding to [`Self::route`]; None when VITian or no VTOP call.
     pub route_kind: Option<Route>,
-    /// "Data saver failed — switched to Direct" after a fallback.
+    /// Typed upstream source (`Vtop` or `Vitian`); None when no network source answered.
+    pub source: Option<DataSource>,
+    /// "Data saver failed — switched to Direct" or "VTOP expired — used VITian" after a fallback.
     pub fallback: Option<String>,
     pub state: FlowState,
     /// It took [`SLOW_MS`] or more.
@@ -497,11 +505,13 @@ pub struct Run {
     pub trigger: RunTrigger,
     pub start_t: i64,
     pub steps: Vec<RunStep>,
-    /// How VTOP's answers came: "Direct" or "Data saver"; None before any did.
+    /// How answers came: "Direct", "Data saver" or "VITian"; None before any did.
     pub route: Option<String>,
-    /// Typed route corresponding to [`Self::route`]; None before any did or if unrecognized.
+    /// Typed VTOP route corresponding to [`Self::route`]; None for VITian or before any did.
     pub route_kind: Option<Route>,
-    /// "Data saver failed — switched to Direct" when a route failed and the run fell back.
+    /// Typed upstream source (`Vtop` or `Vitian`); None before any answered.
+    pub source: Option<DataSource>,
+    /// "Data saver failed — switched to Direct" or "VTOP expired — used VITian" after a fallback.
     pub fallback: Option<String>,
     /// A flow of it started in this process and hasn't ended: running even between its calls.
     pub live: bool,
@@ -551,6 +561,15 @@ impl Run {
         if self.route_kind.is_none() {
             self.route_kind = self.route.as_deref().and_then(Route::parse_log);
         }
+        if self.source.is_none() {
+            self.source = match self.route.as_deref() {
+                Some(route) if route.eq_ignore_ascii_case(DataSource::Vitian.display_name()) => {
+                    Some(DataSource::Vitian)
+                }
+                Some(_) => Some(DataSource::Vtop),
+                None => None,
+            };
+        }
         // Saved runs from before background pages were `Automatic` still carry `Tapped`.
         self.kind = if self.trigger == RunTrigger::Automatic || self.is_background_sync {
             RunKind::Background
@@ -572,6 +591,10 @@ const NOT_SOLVED: &str = "otp not solved: ";
 const NET: &str = "rust.network";
 const ROUTE_USED: &str = "route used";
 const ROUTE_FAILED: &str = "route failed";
+const VITIAN_USED: &str = "page fetched from vitian";
+const VITIAN_FROM_OUTAGE: &str = "vtop failed: asking vitian";
+const VITIAN_FROM_EXPIRED: &str = "vtop expired: asking vitian";
+const VITIAN_HOST: &str = "mobileapp.vitap.ac.in/";
 const AUTH: &str = "rust.auth";
 const QUEUE: &str = "fetch.queue";
 /// A running step's note while its page waits for a lane.
@@ -639,6 +662,7 @@ struct MRun {
     steps: Vec<MStep>,
     route: Option<String>,
     route_kind: Option<Route>,
+    source: Option<DataSource>,
     fallback: Option<String>,
     otp_accepted_at: Option<i64>,
     signed_in_at: Option<i64>,
@@ -656,6 +680,7 @@ impl MRun {
             steps,
             route: None,
             route_kind: None,
+            source: None,
             fallback: None,
             otp_accepted_at: None,
             signed_in_at: None,
@@ -689,6 +714,7 @@ impl MRun {
             steps: folded,
             route: self.route,
             route_kind: self.route_kind,
+            source: self.source,
             fallback: self.fallback,
             live: self.live,
             running: false,
@@ -772,7 +798,7 @@ pub fn runs_of(flows: &[Flow], since: i64) -> Vec<Run> {
             }
             continue;
         }
-        if name.ends_with(".submit_otp") {
+        if name.ends_with(".submit_otp") && !name.starts_with("vitian.") {
             for run in &mut runs {
                 let mut accepted = false;
                 for step in run
@@ -800,7 +826,7 @@ pub fn runs_of(flows: &[Flow], since: i64) -> Vec<Run> {
             }
             continue;
         }
-        if name.ends_with(".resend_otp") {
+        if name.ends_with(".resend_otp") && !name.starts_with("vitian.") {
             if f.outcome.as_deref() == Some("ok") {
                 for step in waiting_at(&mut runs, f.start_t) {
                     step.reason = Some("New code sent".into());
@@ -808,7 +834,7 @@ pub fn runs_of(flows: &[Flow], since: i64) -> Vec<Run> {
             }
             continue;
         }
-        if name == "otp.cancel" || name.ends_with(".cancel_otp") {
+        if (name == "otp.cancel" || name.ends_with(".cancel_otp")) && !name.starts_with("vitian.") {
             for step in waiting_at(&mut runs, f.start_t) {
                 step.state = StepState::Skipped;
                 step.end_t = Some(f.start_t);
@@ -872,6 +898,7 @@ pub fn runs_of(flows: &[Flow], since: i64) -> Vec<Run> {
         if let Some(route) = route_of(&f.lines) {
             run.route = Some(route);
             run.route_kind = route_kind_of(&f.lines);
+            run.source = source_of(&f.lines);
         }
         if let Some(fallback) = fallback_of(&f.lines) {
             run.fallback = Some(fallback);
@@ -1162,33 +1189,74 @@ fn segment(lines: &[&LogLine], call: Option<&str>, label: &str) -> Vec<MStep> {
     done
 }
 
-/// The route of the lines' last `route used` line, in words.
+fn is_vitian_route_line(line: &LogLine) -> bool {
+    line.msg == VITIAN_USED
+        || (line.src == NET && line.msg.starts_with("response ") && line.msg.contains(VITIAN_HOST))
+}
+
+/// The route or backup source of the lines' last route/VITian event, in words.
 pub fn route_of(lines: &[LogLine]) -> Option<String> {
-    lines
+    let line = lines
         .iter()
         .rev()
-        .find(|line| line.msg == ROUTE_USED)?
-        .field("route")
-        .map(route_name)
+        .find(|line| line.msg == ROUTE_USED || is_vitian_route_line(line))?;
+    if is_vitian_route_line(line) {
+        Some(DataSource::Vitian.display_name().to_owned())
+    } else {
+        line.field("route").map(route_name)
+    }
 }
 
-/// The typed [`Route`] of the lines' last `route used` line.
+/// The typed VTOP [`Route`] of the lines' last route/VITian event; None when VITian answered last.
 pub fn route_kind_of(lines: &[LogLine]) -> Option<Route> {
-    lines
+    let line = lines
         .iter()
         .rev()
-        .find(|line| line.msg == ROUTE_USED)?
-        .field("route")
-        .and_then(Route::parse_log)
+        .find(|line| line.msg == ROUTE_USED || is_vitian_route_line(line))?;
+    if is_vitian_route_line(line) {
+        None
+    } else {
+        line.field("route").and_then(Route::parse_log)
+    }
 }
 
-/// "Data saver failed — switched to Direct": the last failed route and the one used after it.
-pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
-    let at = lines
+/// The typed [`DataSource`] of the lines' last route/VITian event.
+pub fn source_of(lines: &[LogLine]) -> Option<DataSource> {
+    let line = lines
         .iter()
-        .rposition(|line| line.msg.starts_with(ROUTE_FAILED))?;
-    let (failed, after) = lines.get(at..)?.split_first()?;
-    let failed = route_name(failed.field("route")?);
+        .rev()
+        .find(|line| line.msg == ROUTE_USED || is_vitian_route_line(line))?;
+    if is_vitian_route_line(line) {
+        Some(DataSource::Vitian)
+    } else if line.field("route").is_some() {
+        Some(DataSource::Vtop)
+    } else {
+        None
+    }
+}
+
+/// "Data saver failed — switched to Direct", "VTOP failed — switched to VITian", or
+/// "VTOP expired — used VITian": the last fallback event in `lines`.
+pub fn fallback_of(lines: &[LogLine]) -> Option<String> {
+    let at = lines.iter().rposition(|line| {
+        line.msg.starts_with(ROUTE_FAILED)
+            || line.msg == VITIAN_FROM_OUTAGE
+            || line.msg == VITIAN_FROM_EXPIRED
+    })?;
+    let (event, after) = lines.get(at..)?.split_first()?;
+    if event.msg == VITIAN_FROM_OUTAGE {
+        return after
+            .iter()
+            .any(is_vitian_route_line)
+            .then(|| "VTOP failed — switched to VITian".to_owned());
+    }
+    if event.msg == VITIAN_FROM_EXPIRED {
+        return after
+            .iter()
+            .any(is_vitian_route_line)
+            .then(|| "VTOP expired — used VITian".to_owned());
+    }
+    let failed = route_name(event.field("route")?);
     let then = route_of(after).unwrap_or_else(|| Route::Direct.display_name().into());
     Some(format!("{failed} failed — switched to {then}"))
 }
@@ -1246,7 +1314,7 @@ fn vtop_page(path: &str) -> String {
 }
 
 // First match wins: "login/error" before "login".
-const VTOP_PAGES: [(&str, &str); 39] = [
+const VTOP_PAGES: [(&str, &str); 50] = [
     ("open/page", "VTOP"),
     ("prelogin/setup", "Sign-in page"),
     ("login/error", "Sign-in error"),
@@ -1286,6 +1354,17 @@ const VTOP_PAGES: [(&str, &str); 39] = [
     ("StudentProfileAllView", "Profile"),
     ("viewProctorDetails", "Mentor"),
     ("viewMessagesSendByProctor", "Mentor messages"),
+    ("login/vitian/appLogin", "VITian sign-in"),
+    ("api/vitian/logOut", "VITian sign-out"),
+    ("getSemesterList", "VITian semesters"),
+    ("attendanceView", "VITian attendance"),
+    ("acadAttendanceCalculator", "VITian class history"),
+    ("allDayTimetable", "VITian timetable"),
+    ("studentRegisteredCourse", "VITian courses"),
+    ("activeSemMarkView", "VITian marks"),
+    ("examScheduleView", "VITian exams"),
+    ("proctorDetail", "VITian mentor"),
+    ("proctorMessage", "VITian mentor messages"),
 ];
 
 fn label_of(call: Option<&str>, ui: Option<&str>, hint: Option<&str>, f: &Flow) -> String {
@@ -1375,6 +1454,9 @@ fn page_label(id: &str) -> String {
         "weekend_outing" => "Weekend outing",
         "vacation_outing" => "Vacation request",
         "semesters" => "Semesters",
+        "vitian_connect" => "VITian backup",
+        "vitian_submit_otp" | "vitian_resend_otp" => "VITian OTP",
+        "vitian_disconnect" => "VITian disconnect",
         _ => return capitalized(&id.replace('_', " ")),
     };
     known.into()

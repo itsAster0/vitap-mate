@@ -22,6 +22,7 @@ import com.composables.icons.lucide.Split
 import com.composables.icons.lucide.SquareActivity
 import kotlinx.coroutines.launch
 import kotlin.math.log10
+import vitapmate.core.DataSource
 import vitapmate.core.FlowFilter
 import vitapmate.core.FlowList
 import vitapmate.core.FlowState
@@ -183,7 +184,13 @@ private fun FlowCard(f: FlowSummary, shape: Shape) {
                 }
                 if (f.route != null || f.fallback != null || outcome != null || quiet != null) {
                     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        f.route?.let { FlowPill(it, icon = routeIcon(f.routeKind)) }
+                        f.route?.let {
+                            FlowPill(
+                                it,
+                                tone = if (f.source == DataSource.VITIAN) tones.accentTone else null,
+                                icon = routeIcon(f.routeKind, f.source),
+                            )
+                        }
                         if (f.fallback != null) FlowPill("Fallback", tones.warning, Lucide.Split)
                         outcome?.let { FlowPill(it, tones.danger) }
                         quiet?.let { FlowPill(it) }

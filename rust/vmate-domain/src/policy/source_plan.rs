@@ -7,6 +7,7 @@ use crate::policy::problem::CoreError;
 
 /// Which upstream served (or is serving) a student's page data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum DataSource {
     Vtop,
     Vitian,

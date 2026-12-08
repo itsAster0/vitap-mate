@@ -60,6 +60,7 @@ import vitapmate.ui.Route
 import vitapmate.ui.SETTINGS
 import vitapmate.ui.SettingsGroup
 import vitapmate.ui.StatusChip
+import vitapmate.ui.VITIAN_BACKUP
 import vitapmate.ui.groups
 import vitapmate.ui.neutralTone
 import vitapmate.ui.rememberOnResume
@@ -98,6 +99,9 @@ fun SettingsScreen() {
         if (AppStore.view.account.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
         syncPaused(env.syncAvailable())?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
         if (!AppStore.view.account.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
+        if (AppStore.view.vitian.available && !AppStore.view.account.demo && AppStore.view.vitian.status is VitianStatus.Expired) {
+            add(Need("VITian backup", "Backup session expired — reconnect", "vitian") { nav.push(Route.Screen(VITIAN_BACKUP)) })
+        }
         if (env.classModeSupported() && s.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Allow Vitap Mate so it can silence your phone during classes", "class_mode") { env.allowClassMode(context) })
         if (env.liveUpdatesSupported() && s.liveUpdates && !promotable) add(Need("Allow Live updates", "Allow Live updates in Android settings so they appear on your lock screen and status bar", "live_updates") { allowLiveUpdates(context) })
     }
@@ -136,6 +140,7 @@ private fun SettingsCustomRow(id: CustomRow) {
     when (id) {
         CustomRow.SEMESTER -> SemesterSetting()
         CustomRow.OTP_AUTOFILL -> OtpAutofillSetting()
+        CustomRow.VITIAN_BACKUP -> VitianBackupSetting { nav.push(Route.Screen(VITIAN_BACKUP)) }
         CustomRow.BACKGROUND_SYNC -> {
             BackgroundSyncSetting {}
             SyncOptions()
@@ -177,36 +182,6 @@ private fun ConnectionRow() {
             value = loaded.chosen
         }
     }
-    val vitian = AppStore.view.vitian
-    val backupNote = if (vitian.available && !AppStore.view.account.demo) {
-        when {
-            vitian.enabled && vitian.status is VitianStatus.Connected -> "· Backup on"
-            vitian.status is VitianStatus.Expired -> "· Backup expired"
-            else -> null
-        }
-    } else {
-        null
-    }
-    val below: (@Composable () -> Unit)? = if (route == null && backupNote == null) {
-        null
-    } else {
-        {
-            Row(
-                Modifier.padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                route?.let { StatusChip(it.title(), neutralTone) }
-                backupNote?.let { note ->
-                    Text(
-                        note,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (vitian.status is VitianStatus.Expired) AppTheme.tones.warning.base else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
     GroupItem(
         "How the app reaches VTOP",
         "settings.connection",
@@ -214,7 +189,11 @@ private fun ConnectionRow() {
         "Use Data saver to shrink VTOP pages on slow or limited networks",
         onClick = { nav.push(Route.Screen(CONNECTION)) },
         trailing = { Chevron() },
-        below = below,
+        below = route?.let { chosen ->
+            {
+                Row(Modifier.padding(top = 6.dp)) { StatusChip(chosen.title(), neutralTone) }
+            }
+        },
     )
 }
 
@@ -293,6 +272,7 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
         dndAccess = dndAccess,
         livePromoted = livePromoted,
         semester = semesters?.items?.firstOrNull { it.id == semesters.selected }?.let(::shortSemesterName),
+        vitianAvailable = AppStore.view.vitian.available,
     )
     val settings = Settings.current
     return remember(page, settings, host) { settingsRows(page, settings, host) }

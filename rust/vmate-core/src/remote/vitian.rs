@@ -532,12 +532,21 @@ impl Core {
             None => vtop_client::client::default_transport(&crate::dev::vtop_config(&self.shared))
                 .map_err(|error| TransportError::Other(error.to_string()))?,
         };
+        let started_ms = self.shared.runtime.clock().now_ms();
         let headers = build_headers(
-            self.shared.runtime.clock().now_ms(),
+            started_ms,
             link.map_or("", |link| link.api_key.expose()),
             link.map(|link| link.reg_no.as_str()),
         )?;
-        let answer = http
+        let place = url
+            .strip_prefix("https://")
+            .or_else(|| url.strip_prefix("http://"))
+            .unwrap_or(&url)
+            .split('?')
+            .next()
+            .unwrap_or(&url)
+            .to_owned();
+        let answer = match http
             .send(Hop {
                 method: "POST".into(),
                 url,
@@ -547,9 +556,23 @@ impl Core {
                 connect_timeout: CONNECT_TIMEOUT,
                 download_to: None,
             })
-            .await?;
+            .await
+        {
+            Ok(answer) => answer,
+            Err(error) => {
+                let ms = (self.shared.runtime.clock().now_ms() - started_ms).max(0);
+                warn!(target: "rust.network", "failed {place} {ms}ms: {error}");
+                return Err(error.into());
+            }
+        };
         let status = answer.status;
         let body = answer.bytes().await?;
+        let ms = (self.shared.runtime.clock().now_ms() - started_ms).max(0);
+        info!(
+            target: "rust.network",
+            "response {place} {status} {}B {ms}ms",
+            body.len()
+        );
         Ok((status, String::from_utf8_lossy(&body).into_owned()))
     }
 
@@ -608,7 +631,9 @@ impl Core {
                     );
                     return Ok(Some(data));
                 }
-                Err(VtopError::SessionExpired) => {}
+                Err(VtopError::SessionExpired) => {
+                    info!(reason = "session_expired", "vtop expired: asking vitian");
+                }
                 Err(error) => {
                     let error = CoreError::from(error);
                     if !is_fallback_eligible(&error) {

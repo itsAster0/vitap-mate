@@ -465,3 +465,72 @@ fn flow_detail_filters_lines_but_ticks_every_line() {
         ]
     );
 }
+
+#[test]
+fn vitian_fetch_shows_as_done_with_vitian_route_hits_and_fallback() {
+    let raw = r#"
+{"t":1000,"l":"INFO","src":"flow","flow":"v1","msg":"attendance.refresh start","ev":"start","step":"attendance.refresh","origin":"kotlin"}
+{"t":1010,"l":"INFO","src":"core.fetch_attendance","flow":"v1","msg":"start"}
+{"t":1040,"l":"INFO","src":"core.fetch_attendance","flow":"v1","msg":"vtop expired: asking vitian","reason":"session_expired"}
+{"t":1080,"l":"INFO","src":"rust.network","flow":"v1","msg":"response mobileapp.vitap.ac.in/api/vitian/attendanceView 200 1200B 40ms"}
+{"t":1090,"l":"INFO","src":"rust.network","flow":"v1","msg":"response mobileapp.vitap.ac.in/api/vitian/studentRegisteredCourse 200 900B 15ms"}
+{"t":1095,"l":"INFO","src":"core.fetch_attendance","flow":"v1","msg":"page fetched from vitian","source":"vitian","spec":"attendance"}
+{"t":1100,"l":"INFO","src":"core.fetch_attendance","flow":"v1","msg":"done","ms":90,"outcome":"ok"}
+{"t":1105,"l":"INFO","src":"flow","flow":"v1","msg":"attendance.refresh done","ev":"done","step":"attendance.refresh","ms":"105","outcome":"ok","origin":"kotlin"}
+"#;
+    let lines = parse(raw);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.msg == VITIAN_FROM_EXPIRED && l.route)
+    );
+    assert!(lines.iter().any(|l| l.msg == VITIAN_USED && l.route));
+
+    let flows = group_flows(&lines);
+    let summary = flows[0].summary(0);
+    assert_eq!(summary.route.as_deref(), Some("VITian"));
+    assert_eq!(summary.route_kind, None);
+    assert_eq!(summary.source, Some(DataSource::Vitian));
+    assert_eq!(
+        summary.fallback.as_deref(),
+        Some("VTOP expired — used VITian")
+    );
+
+    let runs = runs_of(&flows, 0);
+    assert_eq!(runs.len(), 1);
+    let run = &runs[0];
+    assert_eq!(run.route.as_deref(), Some("VITian"));
+    assert_eq!(run.source, Some(DataSource::Vitian));
+    assert_eq!(run.fallback.as_deref(), Some("VTOP expired — used VITian"));
+    assert_eq!(run.steps.len(), 1);
+    assert_eq!(run.steps[0].state, StepState::Done);
+    let hit_names: Vec<&str> = run.steps[0].pages.iter().map(|h| h.name.as_str()).collect();
+    assert_eq!(hit_names, ["VITian attendance", "VITian courses"]);
+}
+
+#[test]
+fn vitian_outage_fallback_and_direct_vitian_fetch_are_distinguished() {
+    let outage = parse(
+        r#"
+{"t":100,"l":"INFO","src":"core.fetch_marks","flow":"o1","msg":"vtop failed: asking vitian","error":"VtopUnavailable"}
+{"t":140,"l":"INFO","src":"rust.network","flow":"o1","msg":"response mobileapp.vitap.ac.in/api/vitian/activeSemMarkView 200 500B 35ms"}
+{"t":150,"l":"INFO","src":"core.fetch_marks","flow":"o1","msg":"page fetched from vitian","source":"vitian","spec":"marks"}
+"#,
+    );
+    assert_eq!(route_of(&outage).as_deref(), Some("VITian"));
+    assert_eq!(source_of(&outage), Some(DataSource::Vitian));
+    assert_eq!(
+        fallback_of(&outage).as_deref(),
+        Some("VTOP failed — switched to VITian")
+    );
+
+    let direct_vitian = parse(
+        r#"
+{"t":200,"l":"INFO","src":"rust.network","flow":"d1","msg":"response mobileapp.vitap.ac.in/api/vitian/examScheduleView 200 600B 30ms"}
+{"t":210,"l":"INFO","src":"core.fetch_exams","flow":"d1","msg":"page fetched from vitian","source":"vitian","spec":"exam_schedule"}
+"#,
+    );
+    assert_eq!(route_of(&direct_vitian).as_deref(), Some("VITian"));
+    assert_eq!(source_of(&direct_vitian), Some(DataSource::Vitian));
+    assert_eq!(fallback_of(&direct_vitian), None);
+}
