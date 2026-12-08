@@ -1,0 +1,1 @@
+Added a renewal prompt when the VITian backup session expires (persisted across restarts) with accurate Activity fallback reporting, and applied the pure-black dark theme setting to all home-screen widgets.

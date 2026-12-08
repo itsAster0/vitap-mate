@@ -41,7 +41,7 @@ settings:
   android:
     signing: enabled
     applicationId: com.vitap_pal.app
-    versionCode: 3002510
+    versionCode: 3002511
     versionName: "3.2.5"
     namespace: vitapmate
     minSdk: 28
