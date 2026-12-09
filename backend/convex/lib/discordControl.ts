@@ -49,7 +49,8 @@ const COLOR_OK = 0x57f287;
 const COLOR_PAUSED = 0xed4245;
 const COLOR_PAGES_PAUSED = 0xfee75c;
 const MAX_FIELD = 1024;
-const MAX_HOURS = 24 * 90;
+const MAX_EXPIRY_SECS = 90 * 86_400;
+const UNIT_SECS: Record<string, number> = { m: 60, h: 3600, d: 86_400 };
 
 const GLOBAL_LABELS: Record<(typeof KNOWN_GLOBAL_SCOPES)[number], string> = {
   vtop_login: "VTOP login",
@@ -272,7 +273,7 @@ function modal(customId: string, title: string, inputs: TextInput[]): Response {
 export function killSwitchModal(scope: string): Response {
   return modal(`${CTL.killSwitchModalPrefix}${scope}`, `Pause ${scopeLabel(scope)}`, [
     { id: "below_build", label: "Below build (blank = all builds)", placeholder: "e.g. 3002607", maxLength: 12 },
-    { id: "expires_hours", label: "Expires in hours (blank = no expiry)", placeholder: "e.g. 6", maxLength: 6 },
+    { id: "expires", label: "Expires in (blank = no expiry)", placeholder: "e.g. 30m, 6h or 2d", maxLength: 10 },
     { id: "title", label: "Title (optional)", maxLength: 100 },
     { id: "message", label: "Message (optional)", style: 2, maxLength: 500 },
   ]);
@@ -284,7 +285,7 @@ export function noticeAddModal(): Response {
     { id: "message", label: "Message", style: 2, required: true, maxLength: 200 },
     { id: "severity", label: "Severity (info | warning | danger)", value: "info", maxLength: 10 },
     { id: "below_build", label: "Below build (blank = all builds)", placeholder: "e.g. 3002607", maxLength: 12 },
-    { id: "expires", label: 'Expires in hours (+ "sticky" = no dismiss)', placeholder: "e.g. 24 or 24 sticky", maxLength: 20 },
+    { id: "expires", label: 'Expires in (+ "sticky" = no dismiss)', placeholder: "e.g. 30m, 6h, 2d or 2d sticky", maxLength: 20 },
   ]);
 }
 
@@ -338,15 +339,16 @@ export function parseOptionalBuild(raw: string | undefined, what: string): Parse
   return { ok: true, value: Number(text) };
 }
 
-/** Blank is no expiry; otherwise hours (decimals allowed, up to 90 days) from `nowSecs`. */
-export function parseExpiresHours(raw: string | undefined, nowSecs: number): Parsed<number | null> {
-  const text = raw?.trim() ?? "";
+/** Blank is no expiry; otherwise a duration like `30m`, `6h`, `2d` (bare number = hours, decimals allowed, up to 90 days) from `nowSecs`. */
+export function parseExpiry(raw: string | undefined, nowSecs: number): Parsed<number | null> {
+  const text = raw?.trim().toLowerCase() ?? "";
   if (!text) return { ok: true, value: null };
-  const hours = Number(text);
-  if (!/^\d+(\.\d+)?$/.test(text) || !(hours > 0) || hours > MAX_HOURS) {
-    return { ok: false, error: `Expiry must be a number of hours between 0 and ${MAX_HOURS}.` };
+  const m = /^(\d+(?:\.\d+)?)\s*([mhd]?)$/.exec(text);
+  const secs = m ? Number(m[1]) * UNIT_SECS[m[2] || "h"] : NaN;
+  if (!(secs > 0) || secs > MAX_EXPIRY_SECS) {
+    return { ok: false, error: "Expiry must be like 30m, 6h or 2d (bare number = hours), up to 90d." };
   }
-  return { ok: true, value: nowSecs + Math.max(60, Math.round(hours * 3600)) };
+  return { ok: true, value: nowSecs + Math.max(60, Math.round(secs)) };
 }
 
 export function parseSeverity(raw: string | undefined): Parsed<NoticeSeverity> {
@@ -356,13 +358,13 @@ export function parseSeverity(raw: string | undefined): Parsed<NoticeSeverity> {
     : { ok: false, error: "Severity must be info, warning or danger." };
 }
 
-/** The notice modal's last field: hours and/or the word `sticky` (not dismissible). */
+/** The notice modal's last field: a duration and/or the word `sticky` (not dismissible). */
 export function parseNoticeExpiry(raw: string | undefined, nowSecs: number): Parsed<{ expiresAt: number | null; dismissible: boolean }> {
   const tokens = (raw ?? "").trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
   const sticky = tokens.includes("sticky");
   const rest = tokens.filter((t) => t !== "sticky");
-  if (rest.length > 1) return { ok: false, error: 'Expiry takes hours and optionally the word "sticky".' };
-  const hours = parseExpiresHours(rest[0], nowSecs);
-  if (!hours.ok) return hours;
-  return { ok: true, value: { expiresAt: hours.value, dismissible: !sticky } };
+  if (rest.length > 1) return { ok: false, error: 'Expiry takes a duration and optionally the word "sticky".' };
+  const expiry = parseExpiry(rest[0], nowSecs);
+  if (!expiry.ok) return expiry;
+  return { ok: true, value: { expiresAt: expiry.value, dismissible: !sticky } };
 }

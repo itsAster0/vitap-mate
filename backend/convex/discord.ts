@@ -41,7 +41,7 @@ import {
   killSwitchModal,
   noticeAddModal,
   noticeRemoveMenu,
-  parseExpiresHours,
+  parseExpiry,
   parseNoticeExpiry,
   parseOptionalBuild,
   parseSeverity,
@@ -1097,7 +1097,7 @@ async function handleControlModal(ctx: ActionCtx, customId: string, values: Reco
     if (!isGlobalScope(scope) && !isPageScope(scope)) return ephemeral("Unknown switch.");
     const below = parseOptionalBuild(values.below_build, "Below build");
     if (!below.ok) return ephemeral(below.error);
-    const expires = parseExpiresHours(values.expires_hours, at);
+    const expires = parseExpiry(values.expires, at);
     if (!expires.ok) return ephemeral(expires.error);
     const failed = await tryConfig(() =>
       ctx.runMutation(internal.config.setKillSwitch, {

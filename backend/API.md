@@ -209,7 +209,7 @@ unset). Register guild slash commands with `bun run discord:register` (pass
 Control Panel** in a private channel and remembers it in `discordConfig`
 (`controlChannelId`, `controlMessageId`); `/control status` replies with the
 same summary ephemerally. The panel shows the version policy, kill-switches and
-active notices, with buttons to pause (a form: below build, expiry in hours,
+active notices, with buttons to pause (a form: below build, expiry like 30m, 6h or 2d,
 title, message) or resume in one tap `vtop_login`, `vtop_all`, `vtop_writes`,
 `background_sync` and `vitian_backup`, a menu doing the same for each
 `page:*` scope, and buttons to add or remove notices, edit the version policy

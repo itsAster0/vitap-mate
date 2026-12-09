@@ -7,6 +7,7 @@ import { T0, advance, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
 import { DEFAULT_PLAY_URL, DEFAULT_SIDELOAD_URL, KNOWN_PAGE_SCOPES } from "./lib/clientConfig";
 import { bytesToHex } from "./lib/crypto";
+import { parseExpiry } from "./lib/discordControl";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -403,7 +404,7 @@ describe("Discord Control Panel", () => {
       button("ctl:flag:invite_only", OTHER_ID),
       button("ctl:flag:server_invite_only", OTHER_ID),
       button("ctl:flag:server_features", OTHER_ID),
-      modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires_hours: "", title: "", message: "" }, OTHER_ID),
+      modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires: "", title: "", message: "" }, OTHER_ID),
       modalSubmit("ctl:modal:notice_add", { title: "X", message: "Y", severity: "info", below_build: "", expires: "" }, OTHER_ID),
       modalSubmit("ctl:modal:version_policy", { min_build: "5", latest_build: "", latest_version: "", sideload_url: "", note: "" }, OTHER_ID),
     ];
@@ -431,11 +432,11 @@ describe("Discord Control Panel", () => {
     const form = await send(button("ctl:toggle:vtop_login"));
     expect(form.type).toBe(9);
     expect(form.data.custom_id).toBe("ctl:modal:ks:vtop_login");
-    expect(form.data.components.map((r: any) => r.components[0].custom_id)).toEqual(["below_build", "expires_hours", "title", "message"]);
+    expect(form.data.components.map((r: any) => r.components[0].custom_id)).toEqual(["below_build", "expires", "title", "message"]);
     expect(await status(t)).toEqual(EMPTY);
 
     // Submitting saves it and updates the panel in place.
-    const paused = await send(modalSubmit("ctl:modal:ks:vtop_login", { below_build: "3002607", expires_hours: "2", title: "Login down", message: "Fix coming." }));
+    const paused = await send(modalSubmit("ctl:modal:ks:vtop_login", { below_build: "3002607", expires: "2", title: "Login down", message: "Fix coming." }));
     expect(paused.type).toBe(7);
     expect(field(paused.data, "Kill-switches")).toContain(`🔴 \`vtop_login\` paused (< 3002607 · lifts <t:${T0 + 7200}:R>)`);
     expect(buttonsOf(paused.data, 0)[0].label).toBe("Resume VTOP login");
@@ -451,8 +452,8 @@ describe("Discord Control Panel", () => {
     expect(field(edits[0].body!, "Kill-switches")).toContain("🔴 `vtop_login` paused");
 
     // Bad form input is refused without a write.
-    for (const values of [{ below_build: "abc" }, { expires_hours: "-1" }, { expires_hours: "99999" }]) {
-      const bad = await send(modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires_hours: "", title: "", message: "", ...values }));
+    for (const values of [{ below_build: "abc" }, { expires: "-1" }, { expires: "99999" }, { expires: "91d" }, { expires: "2w" }]) {
+      const bad = await send(modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires: "", title: "", message: "", ...values }));
       expect(bad.data.flags).toBe(64);
     }
     expect((await send(modalSubmit("ctl:modal:ks:not_a_scope", {}))).data.content).toBe("Unknown switch.");
@@ -468,7 +469,7 @@ describe("Discord Control Panel", () => {
     const pageForm = await send(select("ctl:page_select", "page:attendance"));
     expect(pageForm.type).toBe(9);
     expect(pageForm.data.custom_id).toBe("ctl:modal:ks:page:attendance");
-    const pagePaused = await send(modalSubmit("ctl:modal:ks:page:attendance", { below_build: "", expires_hours: "", title: "", message: "" }));
+    const pagePaused = await send(modalSubmit("ctl:modal:ks:page:attendance", { below_build: "", expires: "", title: "", message: "" }));
     expect(pagePaused.type).toBe(7);
     expect(field(pagePaused.data, "Kill-switches")).toContain("⏸️ `page:attendance` paused (all builds)");
     const option = pagePaused.data.components[1].components[0].options.find((o: { value: string }) => o.value === "page:attendance");
@@ -625,5 +626,13 @@ describe("Discord Control Panel", () => {
     const edits = calls.filter((c) => c.method === "PATCH");
     expect(edits).toHaveLength(1);
     expect(field(edits[0].body!, "Access & invite flags")).toContain("🔒 `invite_only` ON (whole app)");
+  });
+});
+
+describe("parseExpiry", () => {
+  it("reads m/h/d units, bare numbers as hours, blank as none", () => {
+    const cases: [string, number | null][] = [["", null], ["2", 7200], ["1.5h", 5400], ["30m", 1800], ["2D", 172_800], ["90d", 90 * 86_400], ["0.5m", 60]];
+    for (const [raw, secs] of cases) expect(parseExpiry(raw, 1000), raw).toEqual({ ok: true, value: secs === null ? null : 1000 + secs });
+    for (const raw of ["0", "-1h", "91d", "2w", "h", "1.h"]) expect(parseExpiry(raw, 1000).ok, raw).toBe(false);
   });
 });
