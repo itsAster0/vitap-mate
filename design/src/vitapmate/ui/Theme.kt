@@ -1,13 +1,11 @@
 package vitapmate.ui
 
-import android.os.Build
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.system.DesignConfig
 import vitapmate.ui.system.LocalDesign
@@ -111,25 +109,21 @@ fun AppTheme(
     registry: ThemeRegistry = ThemeRegistry.Default,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     val baseFont = rememberFont(fontRes)
     val resolved = remember(designConfig, registry, baseFont) { resolveDesign(designConfig, registry, baseFont) }
     val clean = resolved.config
     val customSeed = clean.customSeedArgb?.let(::Color)
     val themePalette = remember(clean.paletteId, registry) { registry.palette(clean.paletteId) }
 
-    val wallpaper = customSeed == null && themePalette == null && palette == null && Build.VERSION.SDK_INT >= 31
+    val wantsWallpaper = customSeed == null && themePalette == null && palette == null
+    val dynamicWallpaper = if (wantsWallpaper) rememberDynamicWallpaperScheme(dark, pureBlack) else null
     val chosen = palette ?: Palette.Default
 
-    val (scheme, appPalette) = remember(dark, chosen, pureBlack, wallpaper, customSeed, themePalette) {
+    val (scheme, appPalette) = remember(dark, chosen, pureBlack, dynamicWallpaper, customSeed, themePalette) {
         when {
             customSeed != null -> seededColorScheme(customSeed, dark, pureBlack)
             themePalette != null -> themePalette.resolve(dark, pureBlack)
-            wallpaper -> {
-                val s = if (!dark) dynamicLightColorScheme(context)
-                else dynamicDarkColorScheme(context).let { if (pureBlack) it.copy(background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black) else it }
-                s to AppPalette.wallpaper(s, dark, context)
-            }
+            dynamicWallpaper != null -> dynamicWallpaper
             else -> {
                 val s = appColorScheme(dark, chosen, pureBlack)
                 s to AppPalette.of(s, dark, chosen)

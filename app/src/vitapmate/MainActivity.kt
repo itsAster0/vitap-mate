@@ -39,6 +39,7 @@ import vitapmate.features.docs.MessImport
 import vitapmate.features.docs.messFeature
 import vitapmate.features.settings.AppIcon
 import vitapmate.core.ThemeMode
+import vitapmate.platform.AndroidPlatformServices
 import vitapmate.ui.Palette
 import vitapmate.ui.system.DesignConfig
 import vitapmate.ui.AppTheme
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
         }
         // Starts core-init off Main: .so load, settings.json and legacy SharedPreferences migration
         // all run there before AppStore flips out of AppPhase.Booting.
+        AndroidPlatformServices.attachActivity(this)
         AppCore.start(applicationContext)
         // Another student can only sign in from the app's screens: followed from here on.
         AppScope.launch { attempt { coreFlow("account.follow") { core, f -> core.followAccount(f) } } }
@@ -198,7 +200,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AndroidPlatformServices.attachActivity(this)
         PlayUpdate.resume(this)
+    }
+
+    override fun onDestroy() {
+        AndroidPlatformServices.detachActivity(this)
+        super.onDestroy()
     }
 
     override fun onStop() {

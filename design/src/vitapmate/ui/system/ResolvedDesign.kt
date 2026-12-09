@@ -1,7 +1,5 @@
 package vitapmate.ui.system
 
-import android.content.Context
-import android.provider.Settings as AndroidSettings
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,22 +12,13 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 
 @Immutable
 data class StyleShapes(
@@ -192,18 +181,13 @@ fun resolveDesign(
     )
 }
 
-/** True when Android animator duration scale is 0 or the user chose [MOTION_REDUCED]. */
+/** True when system reduced-motion is on or the user chose [MOTION_REDUCED]. */
 @Composable
 fun isReducedMotion(): Boolean {
     val design = LocalDesign.current
     if (design.config.motionId == MOTION_REDUCED) return true
-    val context = LocalContext.current
-    return remember(context) { animatorScale(context) == 0f }
+    return rememberSystemReducedMotion()
 }
-
-private fun animatorScale(context: Context): Float = runCatching {
-    AndroidSettings.Global.getFloat(context.contentResolver, AndroidSettings.Global.ANIMATOR_DURATION_SCALE, 1f)
-}.getOrDefault(1f)
 
 /**
  * Renders the active [AtmosphereRenderer] over the shell. Pointer-passthrough, pauses when the
@@ -214,16 +198,7 @@ fun AtmosphereHost(modifier: Modifier = Modifier) {
     val design = LocalDesign.current
     val atmosphere = design.atmosphere
     val intensity = design.config.atmosphereIntensity
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var active by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
-    DisposableEffect(lifecycle) {
-        val obs = LifecycleEventObserver { _, _ ->
-            active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
-    }
-    if (!active) return
+    if (!rememberIsResumed()) return
     Box(modifier.fillMaxSize()) {
         if (atmosphere != null && intensity > 0.01f) {
             atmosphere.Overlay(Modifier.fillMaxSize(), intensity)

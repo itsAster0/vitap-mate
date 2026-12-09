@@ -1,14 +1,14 @@
 package vitapmate.ui
 
-import android.content.Context
-import androidx.annotation.RequiresApi
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.*
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /**
  * App colour palettes on neutral grey surfaces. [primary] seeds controls and the nav bar; [accent]
@@ -44,19 +44,19 @@ internal fun cam16Hue(argb: Int): Double {
     val z = 0.01932141 * r + 0.11916382 * g + 0.95034478 * b
     fun adapt(c: Double, d: Double): Double {
         val f = (CAM16_FL * abs(c * d) / 100).pow(0.42)
-        return Math.signum(c * d) * 400 * f / (f + 27.13)
+        return sign(c * d) * 400 * f / (f + 27.13)
     }
     val ra = adapt(0.401288 * x + 0.650173 * y - 0.051461 * z, CAM16_RGB_D[0])
     val ga = adapt(-0.250268 * x + 1.204414 * y + 0.045854 * z, CAM16_RGB_D[1])
     val ba = adapt(-0.002079 * x + 0.048952 * y + 0.953127 * z, CAM16_RGB_D[2])
-    return (Math.toDegrees(atan2((ra + ga - 2 * ba) / 9, (11 * ra - 12 * ga + ba) / 11)) + 360) % 360
+    return (atan2((ra + ga - 2 * ba) / 9, (11 * ra - 12 * ga + ba) / 11) * 180.0 / PI + 360) % 360
 }
 
 /**
  * Status seed [seed] (success, warning, danger, lab) harmonized toward [accentHue] as Material's
  * `Blend.harmonize`: turned up to 15° toward it, to the nearest degree.
  */
-private fun turnedTone(seed: Int, accentHue: Double, dark: Boolean): Tone {
+internal fun turnedTone(seed: Int, accentHue: Double, dark: Boolean): Tone {
     val hue = SEED_HUES[seed]
     val diff = 180 - abs(abs(hue - accentHue) - 180)
     val direction = if ((accentHue - hue + 360) % 360 <= 180) 1 else -1
@@ -142,22 +142,13 @@ data class AppPalette(
             return of(s, dark, toneAt(hex, 0), List(4) { toneAt(hex, it + 1) })
         }
 
-        @RequiresApi(31)
-        fun wallpaper(s: ColorScheme, dark: Boolean, context: Context): AppPalette {
-            fun c(id: Int) = Color(context.getColor(id))
-            val accent = if (!dark) Tone(c(android.R.color.system_accent1_600), c(android.R.color.system_accent1_50), c(android.R.color.system_accent1_800))
-            else Tone(c(android.R.color.system_accent1_200), lerp(c(android.R.color.system_accent2_700), c(android.R.color.system_accent2_800), 0.5f), c(android.R.color.system_accent1_100))
-            val hue = cam16Hue(s.primary.toArgb())
-            return of(s, dark, accent, List(4) { turnedTone(it, hue, dark) })
-        }
-
         /** Harmonizes status tones toward [accentSeed] for theme-pack or custom-seed schemes. */
         fun fromSeed(s: ColorScheme, dark: Boolean, accent: Tone, accentSeed: Color = accent.base): AppPalette {
             val hue = cam16Hue(accentSeed.toArgb())
             return of(s, dark, accent, List(4) { turnedTone(it, hue, dark) })
         }
 
-        private fun of(s: ColorScheme, dark: Boolean, accent: Tone, status: List<Tone>) = AppPalette(
+        internal fun of(s: ColorScheme, dark: Boolean, accent: Tone, status: List<Tone>) = AppPalette(
             accent = accent.base,
             onAccent = if (dark) s.surface else s.onPrimary,
             accentTone = accent,

@@ -21,7 +21,6 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.invalidatePlacement
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
@@ -44,11 +43,11 @@ fun Modifier.tappable(
     if (onPress == null) {
         return clickable(interaction, null, enabled = false, onClickLabel = label, role = role) {}
     }
-    val view = if (haptic) LocalView.current else null
+    val haptics = if (haptic) rememberHaptics() else null
     val spring = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     return then(PressScaleElement(0.97f * pressedScale, spring, interaction))
         .clickable(interaction, null, enabled = true, onClickLabel = label, role = role) {
-            if (view != null) Haptics(view).tick()
+            haptics?.tick()
             onPress()
         }
 }

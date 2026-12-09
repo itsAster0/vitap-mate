@@ -1,7 +1,6 @@
 package vitapmate.data
 
 import android.content.Context
-import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +12,10 @@ import vitapmate.core.SettingChange
 import vitapmate.core.SettingsStore
 import vitapmate.core.tunables
 import vitapmate.observability.Log
+import vitapmate.platform.AtomicRef
+import vitapmate.platform.PlatformLock
+import vitapmate.platform.isMainThread
+import vitapmate.platform.withPlatformLock
 import vitapmate.core.Settings as RustSettings
 
 /**
@@ -24,7 +27,6 @@ object Settings {
     private val gate = LoadGate<SettingsStore>()
     private val writerDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val writerScope = CoroutineScope(SupervisorJob() + writerDispatcher)
-    private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
 
     const val WALLPAPER = "wallpaper"
 
@@ -33,7 +35,7 @@ object Settings {
      * flow value off the main thread so background workers never observe a stale post.
      */
     val current: RustSettings
-        get() = if (mainLooper != null && Looper.myLooper() == mainLooper) AppStore.view.settings else AppStore.flow.value.settings
+        get() = if (isMainThread()) AppStore.view.settings else AppStore.flow.value.settings
 
     /** Reads Rust's settings now, for a caller that needs a change Rust made itself before its push lands. */
     fun refresh() {
@@ -61,19 +63,27 @@ object Settings {
         gate.await()
     }
 
+    suspend fun ensureLoaded(filesDirPath: String) {
+        gate.ensureLoaded { openStore(filesDirPath) }
+    }
+
     suspend fun ensureLoaded(context: Context) {
-        gate.ensureLoaded { openStore(context) }
+        ensureLoaded(context.applicationContext.filesDir.path)
     }
 
     /**
      * Opens Rust's [SettingsStore] synchronously. Safe from any thread; later calls do nothing.
      */
-    fun load(context: Context) {
-        gate.load { openStore(context) }
+    fun load(filesDirPath: String) {
+        gate.load { openStore(filesDirPath) }
     }
 
-    private fun openStore(context: Context): SettingsStore {
-        val s = SettingsStore(context.applicationContext.filesDir.path)
+    fun load(context: Context) {
+        load(context.applicationContext.filesDir.path)
+    }
+
+    private fun openStore(filesDirPath: String): SettingsStore {
+        val s = SettingsStore(filesDirPath)
         AppStore.boot(s.get())
         return s
     }
@@ -113,22 +123,22 @@ object Settings {
  * loaded value or the failure to all [await] and [ensureLoaded] callers so none ever hang.
  */
 internal class LoadGate<T : Any> {
-    @Volatile private var value: T? = null
+    private val lock = PlatformLock()
+    private val value = AtomicRef<T?>(null)
     private var failure: Throwable? = null
     private val ready = CompletableDeferred<T>()
 
-    fun getOrNull(): T? = value
+    fun getOrNull(): T? = value.get()
 
-    suspend fun await(): T = value ?: ready.await()
+    suspend fun await(): T = value.get() ?: ready.await()
 
-    @Synchronized
-    fun load(open: () -> T): T {
-        value?.let { return it }
+    fun load(open: () -> T): T = withPlatformLock(lock) {
+        value.get()?.let { return@withPlatformLock it }
         failure?.let { throw it }
-        return try {
+        try {
             val loaded = open()
             // Publish value before completing ready so any resumed caller sees getOrNull() != null.
-            value = loaded
+            value.set(loaded)
             ready.complete(loaded)
             loaded
         } catch (e: Throwable) {
@@ -139,7 +149,7 @@ internal class LoadGate<T : Any> {
     }
 
     suspend fun ensureLoaded(dispatcher: CoroutineDispatcher = Dispatchers.IO, open: () -> T): T {
-        value?.let { return it }
+        value.get()?.let { return it }
         if (ready.isCompleted) return ready.await()
         return withContext(dispatcher) { load(open) }
     }

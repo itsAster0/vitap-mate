@@ -1,20 +1,17 @@
 package vitapmate.features.timetable
 
-import android.content.Context
-import android.text.format.DateFormat
-import java.io.File
 import vitapmate.core.ClassKind
 import vitapmate.data.AppCore
-import vitapmate.data.PdfExport
 import vitapmate.data.PdfTable
 import vitapmate.data.SemesterChoice
+import vitapmate.platform.Platform
+import vitapmate.platform.is24HourClock
 import vitapmate.ui.clock
 
-internal suspend fun timetablePdf(context: Context, flow: String): File? {
+internal suspend fun timetablePdf(flow: String): String? {
     val tt = AppCore.await().cachedTimetable(flow)?.takeIf { it.slots.isNotEmpty() } ?: return null
-    val h24 = DateFormat.is24HourFormat(context)
-    return PdfExport.write(
-        context,
+    val h24 = is24HourClock()
+    return Platform.pdf.write(
         "timetable",
         "Timetable",
         listOfNotNull(SemesterChoice.semesters?.items?.firstOrNull { it.id == tt.semesterId }?.name, "Times are India time (IST)"),

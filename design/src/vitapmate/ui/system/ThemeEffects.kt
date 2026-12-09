@@ -28,6 +28,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import vitapmate.platform.nanoTime
 
 /** Signature transition / easter-egg visual effects playable by any theme pack or studio action. */
 enum class ThemeEffectKind {
@@ -44,7 +45,7 @@ enum class ThemeEffectKind {
 data class ThemeBurst(
     val kind: ThemeEffectKind,
     val accent: Color? = null,
-    val id: Long = System.nanoTime(),
+    val id: Long = nanoTime(),
 )
 
 /**

@@ -1,21 +1,16 @@
 package vitapmate.ui
 
-import android.content.ClipData
 import androidx.compose.foundation.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.*
-import kotlinx.coroutines.launch
+import vitapmate.platform.Platform
 
 @Composable
-fun rememberCopy(): (String) -> Unit {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    return { value ->
-        scope.launch {
-            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("vitapmate", value)))
-            showToast("Copied", value, tone = ToastTone.Success)
-        }
+fun rememberCopy(): (String) -> Unit = { value ->
+    if (Platform.actions.copyText("vitapmate", value)) {
+        showToast("Copied", value, tone = ToastTone.Success)
+    } else {
+        showToast("Couldn't copy", "Please try again.", tone = ToastTone.Error)
     }
 }
 

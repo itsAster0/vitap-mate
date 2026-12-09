@@ -1,42 +1,32 @@
 package vitapmate.ui
 
-import android.os.Build
-import android.view.HapticFeedbackConstants as H
-import android.view.View
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalView
-import vitapmate.data.Settings
+import vitapmate.platform.HapticKind
 
 /**
- * M3 Expressive haptics on the view's [View.performHapticFeedback] (so the system's touch feedback
- * setting applies), each falling back to an older constant; nothing with Settings → Haptics off.
+ * M3 Expressive haptics, gated by Settings → Haptics. Platform implementations map each
+ * [HapticKind] to native touch feedback (on Android, `View.performHapticFeedback` so the system's
+ * touch feedback setting also applies).
  */
 @Stable
-class Haptics(private val view: View) {
-    fun tick() = play(if (Build.VERSION.SDK_INT >= 34) H.SEGMENT_TICK else H.CLOCK_TICK)
+class Haptics internal constructor(private val perform: (HapticKind) -> Unit) {
+    fun tick() = perform(HapticKind.TICK)
 
-    fun toggle(on: Boolean) = play(if (Build.VERSION.SDK_INT >= 34) (if (on) H.TOGGLE_ON else H.TOGGLE_OFF) else H.CLOCK_TICK)
+    fun toggle(on: Boolean) = perform(if (on) HapticKind.TOGGLE_ON else HapticKind.TOGGLE_OFF)
 
-    fun confirm() = play(if (Build.VERSION.SDK_INT >= 30) H.CONFIRM else H.CONTEXT_CLICK)
+    fun confirm() = perform(HapticKind.CONFIRM)
 
-    fun reject() = play(if (Build.VERSION.SDK_INT >= 30) H.REJECT else H.LONG_PRESS)
+    fun reject() = perform(HapticKind.REJECT)
 
-    fun threshold() = play(if (Build.VERSION.SDK_INT >= 34) H.GESTURE_THRESHOLD_ACTIVATE else H.CONTEXT_CLICK)
+    fun threshold() = perform(HapticKind.THRESHOLD)
 
-    fun longPress() = play(H.LONG_PRESS)
+    fun longPress() = perform(HapticKind.LONG_PRESS)
 
-    fun open() = play(H.CONTEXT_CLICK)
-
-    private fun play(constant: Int) {
-        if (Settings.current.haptics) view.performHapticFeedback(constant)
-    }
+    fun open() = perform(HapticKind.OPEN)
 }
 
 @Composable
-fun rememberHaptics(): Haptics {
-    val view = LocalView.current
-    return remember(view) { Haptics(view) }
-}
+fun rememberHaptics(): Haptics = rememberPlatformHaptics()
 
 @Composable
 fun OpenHaptic() {

@@ -1,10 +1,8 @@
 package vitapmate.ui
 
-import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import java.io.File
 
 @Immutable
 data class Feature(
@@ -22,10 +20,11 @@ data class Feature(
     /** [content] owns the whole screen: its own bar and insets, no nav bar, never a tab. */
     val fullScreen: Boolean = false,
     /**
-     * Makes the page a PDF from what the app has saved (off the main thread; null when there is
-     * nothing yet). A long press on the account button then offers to share or print it ([PdfMenu]).
+     * Makes the page a PDF from what the app has saved (off the main thread; returns its file path,
+     * or null when there is nothing yet). A long press on the account button then offers to share
+     * or print it ([PdfMenu]).
      */
-    val pdf: (suspend (context: Context, flow: String) -> File?)? = null,
+    val pdf: (suspend (flow: String) -> String?)? = null,
     val content: @Composable () -> Unit,
 )
 

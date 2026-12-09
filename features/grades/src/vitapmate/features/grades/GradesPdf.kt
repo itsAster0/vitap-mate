@@ -1,17 +1,14 @@
 package vitapmate.features.grades
 
-import android.content.Context
-import java.io.File
 import vitapmate.data.AppCore
-import vitapmate.data.PdfExport
 import vitapmate.data.PdfTable
 import vitapmate.data.Settings
+import vitapmate.platform.Platform
 
-internal suspend fun gradesPdf(context: Context, flow: String): File? {
+internal suspend fun gradesPdf(flow: String): String? {
     val h = AppCore.await().cachedGradeHistory(flow) ?: return null
     val insights = Settings.current.calculatedInsights
-    return PdfExport.write(
-        context,
+    return Platform.pdf.write(
         "grade-history",
         "Grade history",
         listOf(

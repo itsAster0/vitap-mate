@@ -1,6 +1,8 @@
 package vitapmate.observability
 
 import vitapmate.core.logEvent
+import vitapmate.platform.installUncaughtHandler
+import vitapmate.platform.platformLogFallback
 
 /**
  * App logs. Lines go through Rust (`logEvent`), so Kotlin and Rust share one file
@@ -17,16 +19,14 @@ object Log {
         try {
             logEvent(level, src, flow, msg, fields)
         } catch (e: Throwable) {
-            // The native library isn't loaded (or failed to): logcat only (none in JVM tests).
-            runCatching { android.util.Log.println(android.util.Log.WARN, "vitapmate", "$level $src ${flow.orEmpty()} $msg $fields ($e)") }
+            // The native library isn't loaded (or failed to): platform fallback only.
+            platformLogFallback(level, src, "${flow.orEmpty()} $msg $fields ($e)")
         }
     }
 
     fun catchUncaught() {
-        val default = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
-            error("crash", "uncaught on ${thread.name}: $e", fields = mapOf("stack" to e.stackTraceToString()))
-            default?.uncaughtException(thread, e)
+        installUncaughtHandler { threadName, e ->
+            error("crash", "uncaught on $threadName: $e", fields = mapOf("stack" to e.stackTraceToString()))
         }
     }
 }

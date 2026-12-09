@@ -1,7 +1,5 @@
 package vitapmate.data
 
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +31,10 @@ import vitapmate.core.VitianBackup
 import vitapmate.core.VitianStatus
 import vitapmate.core.shellBoot
 import vitapmate.core.Settings as RustSettings
+import vitapmate.platform.PlatformLock
+import vitapmate.platform.isMainThread
+import vitapmate.platform.postMain
+import vitapmate.platform.withPlatformLock
 
 /**
  * What the shell shows of Rust ([ShellView], `shell.rs`): the phase, account, settings, semesters,
@@ -56,10 +58,9 @@ object AppStore : ShellListener {
     /** Completed once Rust's first [ShellView] lands (docs, gmail, forwarding, etc.). */
     private val synced = CompletableDeferred<Unit>()
 
-    private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
-    private val main: Handler? by lazy { mainLooper?.let(::Handler) }
+    private val lock = PlatformLock()
 
-    // Main thread only (when Android Looper is present).
+    // Main thread only (when a main loop is present).
     private var lastUser: String? = null
     private var lastSemester: String? = null
 
@@ -75,14 +76,12 @@ object AppStore : ShellListener {
     }
 
     private fun set(next: ShellView) {
-        synchronized(this) { views.value = next }
-        val looper = mainLooper
-        val handler = main
+        withPlatformLock(lock) { views.value = next }
         // Compose state is written on main only; the post reads the newest view, so a burst lands once.
-        if (looper == null || handler == null || Looper.myLooper() == looper) {
+        if (isMainThread()) {
             applyView(next)
         } else {
-            handler.post { applyView(views.value) }
+            postMain { applyView(views.value) }
         }
     }
 
@@ -97,11 +96,11 @@ object AppStore : ShellListener {
         watch = core.watchShell(this)
     }
 
-    internal fun settings(settings: RustSettings) = synchronized(this) { set(views.value.copy(settings = settings)) }
+    internal fun settings(settings: RustSettings) = withPlatformLock(lock) { set(views.value.copy(settings = settings)) }
 
     internal fun boot(settings: RustSettings) = set(shellBoot(settings))
 
-    internal fun bootFailed(reason: String) = synchronized(this) { set(views.value.copy(phase = AppPhase.BootFailed(reason))) }
+    internal fun bootFailed(reason: String) = withPlatformLock(lock) { set(views.value.copy(phase = AppPhase.BootFailed(reason))) }
 }
 
 private fun initialBootView(): ShellView = ShellView(

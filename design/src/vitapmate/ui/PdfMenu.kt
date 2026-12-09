@@ -1,39 +1,36 @@
 package vitapmate.ui
 
-import android.content.Context
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Printer
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import vitapmate.data.PdfExport
+import vitapmate.data.attempt
 import vitapmate.observability.Log
 import vitapmate.observability.flow
-import vitapmate.data.attempt
+import vitapmate.platform.Platform
 
 @Composable
-fun PdfMenu(feature: String, open: Boolean, onDismiss: () -> Unit, build: suspend (context: Context, flow: String) -> File?) {
-    val context = LocalContext.current
+fun PdfMenu(feature: String, open: Boolean, onDismiss: () -> Unit, build: suspend (flow: String) -> String?) {
     val scope = rememberCoroutineScope()
     fun export(print: Boolean) {
         onDismiss()
         scope.launch {
             flow("$feature.pdf") { f ->
-                val file = attempt {
-                    withContext(Dispatchers.IO) { build(context, f) }
+                val path = attempt {
+                    withContext(Dispatchers.IO) { build(f) }
                 }.getOrElse { e ->
                     Log.warn("ui.$feature", "pdf failed: ${e::class.simpleName}", f)
                     return@flow showToast("Couldn't make the PDF", "Please try again.")
                 }
-                if (file == null) return@flow showToast("Nothing to export yet", "Try again once the page has loaded.")
-                Log.info("ui.$feature", "pdf", f, mapOf("how" to if (print) "print" else "share", "bytes" to "${file.length()}"))
-                attempt { if (print) PdfExport.print(context, file) else PdfExport.share(context, file) }.onFailure {
+                if (path == null) return@flow showToast("Nothing to export yet", "Try again once the page has loaded.")
+                Log.info("ui.$feature", "pdf", f, mapOf("how" to if (print) "print" else "share", "bytes" to "${Platform.pdf.fileSize(path)}"))
+                attempt { if (print) Platform.pdf.print(path) else Platform.pdf.share(path) }.onFailure {
                     Log.warn("ui.$feature", "pdf ${if (print) "print" else "share"} failed: ${it::class.simpleName}", f)
                     showToast("Couldn't open that", "Please try again.")
                 }

@@ -35,6 +35,7 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateDump
 import vitapmate.observability.Unattended
 import vitapmate.observability.flow
+import vitapmate.platform.AndroidPlatformServices
 
 var accountVersion by mutableIntStateOf(0)
 
@@ -89,6 +90,7 @@ object AppCore {
         if (!started.compareAndSet(false, true)) return
         Log.catchUncaught()
         val app = context.applicationContext
+        AndroidPlatformServices.install(app)
         val system = AndroidSystemPort(app) { kind ->
             // The sync job reads the settings Rust just changed, before their push lands.
             if (kind == PlatformCleanup.RESCHEDULE_BACKGROUND_SYNC) Settings.refresh()

@@ -9,30 +9,6 @@ import androidx.compose.ui.unit.*
 import kotlin.math.exp
 
 /**
- * Google Sans Flex (variable, Latin subset with opsz 14, wdth 100 and ROND 0 pinned), one face per
- * used weight. Loaded via Android's resource Font API so AssetManager mmaps the TTF once instead
- * of copying 5 × 205 KB into Java DirectByteBuffers.
- */
-private var cachedFontRes: Int = 0
-private var cachedFontFamily: FontFamily = FontFamily.Default
-
-@Composable
-fun rememberFont(fontRes: Int = 0): FontFamily {
-    if (fontRes == 0) return FontFamily.Default
-    if (cachedFontRes != fontRes) {
-        cachedFontRes = fontRes
-        cachedFontFamily = FontFamily(
-            Font(fontRes, FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))),
-            Font(fontRes, FontWeight.Medium, variationSettings = FontVariation.Settings(FontVariation.weight(500))),
-            Font(fontRes, FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))),
-            Font(fontRes, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))),
-            Font(fontRes, FontWeight.ExtraBold, variationSettings = FontVariation.Settings(FontVariation.weight(800))),
-        )
-    }
-    return cachedFontFamily
-}
-
-/**
  * The app font at [size] sp with Inter's "dynamic metrics" tracking, so headings sit tight and
  * captions keep a little air; [height] is a multiple of the size, centred.
  * shortcut: the tracking curve is Inter's, not retuned for Google Sans Flex; retune if small labels look cramped.

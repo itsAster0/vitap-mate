@@ -1,7 +1,5 @@
 package vitapmate.data
 
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +27,9 @@ import vitapmate.core.pageIdName
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
+import vitapmate.platform.PlatformLock
+import vitapmate.platform.postMain
+import vitapmate.platform.withPlatformLock
 
 /** Whether the screen hosting a [rememberPage] watch is currently visible to the user. */
 val LocalPageVisible = compositionLocalOf { true }
@@ -39,26 +40,28 @@ internal data class CachedPage(val data: Any, val updatedAt: Long)
 /** Bounded process-local LRU mirror of Ready pages so revisits open directly in [PageState.Ready]. */
 internal object PageMemoryCache {
     private const val MAX_ENTRIES = 12
-    private val entries = object : LinkedHashMap<PageCacheKey, CachedPage>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PageCacheKey, CachedPage>?): Boolean =
-            size > MAX_ENTRIES
+    private val lock = PlatformLock()
+    private val entries = LinkedHashMap<PageCacheKey, CachedPage>()
+
+    fun get(key: PageCacheKey): CachedPage? = withPlatformLock(lock) {
+        val hit = entries.remove(key) ?: return@withPlatformLock null
+        entries[key] = hit
+        hit
     }
 
-    @Synchronized
-    fun get(key: PageCacheKey): CachedPage? = entries[key]
-
-    @Synchronized
-    fun put(key: PageCacheKey, data: Any, updatedAt: Long) {
+    fun put(key: PageCacheKey, data: Any, updatedAt: Long) = withPlatformLock(lock) {
+        entries.remove(key)
         entries[key] = CachedPage(data, updatedAt)
+        if (entries.size > MAX_ENTRIES) {
+            entries.remove(entries.keys.first())
+        }
     }
 
-    @Synchronized
-    fun remove(key: PageCacheKey) {
+    fun remove(key: PageCacheKey) = withPlatformLock(lock) {
         entries.remove(key)
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = withPlatformLock(lock) {
         entries.clear()
     }
 }
@@ -84,7 +87,6 @@ class PageHandle<T> internal constructor(
     )
         private set
 
-    private val main by lazy { Handler(Looper.getMainLooper()) }
     private val watch = CompletableDeferred<PageWatch>()
 
     // Main thread only.
@@ -97,7 +99,7 @@ class PageHandle<T> internal constructor(
     private var lastProblem: Problem? = null
 
     override fun onSnapshot(snapshot: PageSnapshot) {
-        main.post { show(snapshot) }
+        postMain { show(snapshot) }
     }
 
     /**
@@ -128,7 +130,7 @@ class PageHandle<T> internal constructor(
         if (!closed) report(onScreen = on)
     }
 
-    internal fun opened(opened: PageWatch) = main.post {
+    internal fun opened(opened: PageWatch) = postMain {
         if (closed) {
             opened.stop()
         } else {

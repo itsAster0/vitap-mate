@@ -1,6 +1,6 @@
 package vitapmate.observability
 
-import java.util.concurrent.ConcurrentHashMap
+import vitapmate.platform.newThreadSafeMap
 
 /**
  * What the app shows now, for the agent state dump (`mise run state`): screens and the app
@@ -10,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Never secrets.
  */
 object StateRegistry {
-    private val values = ConcurrentHashMap<String, Map<String, Any?>>()
+    private val values = newThreadSafeMap<String, Map<String, Any?>>()
 
     fun report(key: String, value: Map<String, Any?>) {
         values[key] = value
@@ -20,5 +20,6 @@ object StateRegistry {
         values.remove(key)
     }
 
-    fun snapshot(): Map<String, Map<String, Any?>> = values.toSortedMap()
+    fun snapshot(): Map<String, Map<String, Any?>> =
+        values.entries.sortedBy { it.key }.associate { it.key to it.value }
 }

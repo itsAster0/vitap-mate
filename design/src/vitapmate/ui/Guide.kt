@@ -1,6 +1,5 @@
 package vitapmate.ui
 
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.*
 import kotlinx.coroutines.Dispatchers
@@ -50,11 +49,10 @@ fun <T> rememberGuide(key: Any, cached: (Core) -> T?, fetch: suspend (Core, Stri
 fun rememberGuideImage(path: String): ImageBitmap? {
     var image by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) {
-        fun decode(file: String) = BitmapFactory.decodeFile(file)?.asImageBitmap()
         val core = orNull { AppCore.await() } ?: return@LaunchedEffect
-        image = orNull { withContext(Dispatchers.IO) { core.cachedGuideImage(path)?.let(::decode) } }
+        image = orNull { withContext(Dispatchers.IO) { core.cachedGuideImage(path)?.let(::decodeImageFile) } }
         flow("guide.image") { f ->
-            orNull { withContext(Dispatchers.IO) { decode(core.fetchGuideImage(f, path)) } }?.let { image = it }
+            orNull { withContext(Dispatchers.IO) { decodeImageFile(core.fetchGuideImage(f, path)) } }?.let { image = it }
         }
     }
     return image

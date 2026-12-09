@@ -14,7 +14,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import androidx.tracing.trace
+import vitapmate.observability.trace
 import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.Lucide
 import kotlin.math.floor

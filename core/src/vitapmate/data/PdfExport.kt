@@ -3,6 +3,7 @@ package vitapmate.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -22,8 +23,6 @@ import android.text.TextUtils
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
-
-class PdfTable(val title: String, val header: List<String>, val weights: List<Float>, val rows: List<List<String>>)
 
 object PdfExport {
     // A4 in points.
@@ -88,7 +87,9 @@ object PdfExport {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
         val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         send.clipData = ClipData.newRawUri(file.name, uri)
-        context.startActivity(Intent.createChooser(send, file.name))
+        val chooser = Intent.createChooser(send, file.name)
+        if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
     }
 
     fun print(context: Context, file: File) {

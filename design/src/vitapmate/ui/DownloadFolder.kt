@@ -1,32 +1,25 @@
 package vitapmate.ui
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.FolderOpen
 import com.composables.icons.lucide.Lucide
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.testTag
-import vitapmate.data.Downloads
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadFolderDialog(onDone: () -> Unit, onDismiss: () -> Unit = onDone) {
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
-        if (tree != null) choose(tree) else onDismiss()
-        onDone()
-    }
+    val openPicker = rememberDownloadFolderPicker(onDone = onDone, onCancelled = onDismiss)
     AlertDialog(
         onDismissRequest = onDismiss,
         // A dialog is its own window: its tags need their own resource ids.
@@ -34,8 +27,8 @@ fun DownloadFolderDialog(onDone: () -> Unit, onDismiss: () -> Unit = onDone) {
         title = { Text("Download folder") },
         text = {
             Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                Choice(Lucide.FolderOpen, "Choose folder", "downloads.choose", primary = true) { picker.launch(null) }
-                Choice(Lucide.Download, "Use ${Downloads.DEFAULT_LABEL}", "downloads.default", primary = false) { choose(null); onDone() }
+                Choice(Lucide.FolderOpen, "Choose folder", "downloads.choose", primary = true) { openPicker() }
+                Choice(Lucide.Download, "Use $DOWNLOAD_DEFAULT_LABEL", "downloads.default", primary = false) { chooseDefaultDownloadFolder(); onDone() }
             }
         },
         confirmButton = {},
@@ -63,9 +56,7 @@ private fun Choice(icon: ImageVector, label: String, tag: String, primary: Boole
     }
 }
 
-private fun choose(tree: Uri?) = Downloads.choose(tree) { failed -> showToast("Some files didn't move", "$failed file${if (failed == 1) "" else "s"} stayed in your previous folder.") }
-
 @Composable
 fun DownloadFolderPrompt() {
-    if (Downloads.prompt != null) DownloadFolderDialog(onDone = {}, onDismiss = { Downloads.choose(null) })
+    if (hasPendingDownloadFolderPrompt()) DownloadFolderDialog(onDone = {}, onDismiss = { dismissDownloadFolderPrompt() })
 }
