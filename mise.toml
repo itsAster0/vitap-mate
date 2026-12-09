@@ -86,6 +86,11 @@ run = [
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
 ]
 
+[tasks.rust-ios-dev]
+description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones)"
+usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
+run = 'CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 scripts/build-rust-ios.sh ${usage_device:+--device}'
+
 [tasks.check]
 description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers, check-deploy and check-ext"
 depends = ["check-rust", "check-kotlin", "check-edge-kit", "check-backend", "check-workers", "check-deploy", "check-ext"]

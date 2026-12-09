@@ -1,0 +1,4 @@
+module VmateFfi {
+    header "vmate-ffi.h"
+    export *
+}
