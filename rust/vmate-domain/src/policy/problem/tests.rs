@@ -61,6 +61,7 @@ fn every_core_error_has_a_kind() {
     assert_eq!(paused.to_string(), "Update Vitap Mate to sign in safely.");
     let paused_problem = Problem::of(&paused, "f2", false);
     assert_eq!(paused_problem.kind, K::FeaturePaused);
+    assert_eq!(paused_problem.scope.as_deref(), Some("vtop_login"));
     assert_eq!(paused_problem.title, "Sign-in paused on this version");
     assert_eq!(
         paused_problem.message,

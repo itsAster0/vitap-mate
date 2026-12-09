@@ -14,9 +14,11 @@ import com.composables.icons.lucide.X
 import vitapmate.data.LocalInspector
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.SurfaceRole
 import androidx.compose.material3.IconButton as M3IconButton
-import androidx.compose.material3.Surface
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProblemBanner(
     problem: Problem,
@@ -29,13 +31,25 @@ fun ProblemBanner(
     val inspector = LocalInspector.current
     val signIn = onSignIn.takeIf { problem.kind == ProblemKind.SIGN_IN_NEEDED }
     val action = signIn ?: onRetry?.takeIf { problem.retryable }
-    Surface(modifier.fillMaxWidth().testTag("problem.banner"), MaterialTheme.shapes.large, tone.subtle, tone.onSubtle) {
-        Row(Modifier.padding(start = Space.lg, top = Space.md), verticalAlignment = Alignment.Top) {
-            Icon(icon, null, Modifier.padding(top = 2.dp).size(20.dp), tint = tone.base)
+    val design = AppTheme.design
+    // Same frame as the notice and paused strips: 28 dp card, 40 dp status badge.
+    design.surface.Container(
+        role = SurfaceRole.Card,
+        modifier = modifier.fillMaxWidth().testTag("problem.banner"),
+        shape = design.surface.containerShape(SurfaceRole.Card, design.shapes.extraLargeIncreased),
+        fill = tone.subtle,
+        borderColor = null,
+        onClick = null,
+        padding = PaddingValues(start = Space.sm, top = Space.sm),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            design.surface.Badge(BadgeRole.Status, tone.base, Modifier.size(40.dp), variant = problem.kind.badgeVariant) {
+                Icon(icon, null, Modifier.size(20.dp), tint = tone.subtle)
+            }
             Spacer(Modifier.width(Space.md))
-            Column(Modifier.weight(1f)) {
-                Text(problem.title, style = MaterialTheme.typography.titleSmallEmphasized)
-                Text(problem.message, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f).padding(top = 2.dp)) {
+                Text(problem.title, style = MaterialTheme.typography.titleSmallEmphasized, color = tone.onSubtle)
+                Text(problem.message, style = MaterialTheme.typography.bodyMedium, color = tone.onSubtle, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 // Text buttons pad 12 dp; pull them left so their labels line up with the message.
                 Row(Modifier.offset(x = (-12).dp).padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
                     val pad = ButtonDefaults.TextButtonContentPadding
@@ -45,11 +59,11 @@ fun ProblemBanner(
                         }
                     }
                     TextButton({ inspector.open(problem.flow) }, Modifier.testTag("problem.details"), contentPadding = pad) {
-                        Text("Details", color = tone.onSubtle.copy(alpha = 0.8f))
+                        Text("Details", color = tone.onSubtle)
                     }
                 }
             }
-            M3IconButton(onDismiss, Modifier.testTag("problem.dismiss")) { Icon(Lucide.X, "Dismiss", Modifier.size(18.dp)) }
+            M3IconButton(onDismiss, Modifier.testTag("problem.dismiss")) { Icon(Lucide.X, "Dismiss", Modifier.size(18.dp), tint = tone.onSubtle) }
         }
     }
 }

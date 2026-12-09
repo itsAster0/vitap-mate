@@ -403,6 +403,7 @@ fn sample_problem() -> Problem {
         flow: "f".into(),
         retryable: true,
         user_initiated: true,
+        scope: None,
     }
 }
 

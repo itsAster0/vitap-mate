@@ -83,6 +83,6 @@ class ServerFailure(val flow: String, override val cause: Throwable) : Exception
 /** Maps [e] to a [Problem]; [server] prevents server failures from blaming VTOP. */
 fun problemOf(e: Throwable, flow: String, server: Boolean = false): Problem =
     (e as? CoreError)?.let { rustProblemOf(it, flow, server) }
-        ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true, userInitiated = true)
+        ?: Problem(ProblemKind.UNEXPECTED, "Something went wrong", UNEXPECTED, flow, retryable = true, userInitiated = true, scope = null)
 
 private const val UNEXPECTED = "Please try again. If this keeps happening, tap Details to report it."

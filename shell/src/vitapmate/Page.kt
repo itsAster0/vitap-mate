@@ -4,12 +4,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.launch
+import vitapmate.core.StatusFixAction
 import vitapmate.data.AppScope
 import vitapmate.data.AppStore
 import vitapmate.data.attempt
@@ -22,8 +28,8 @@ import vitapmate.ui.LocalOpenUpdateUrl
 import vitapmate.ui.LocalRoute
 import vitapmate.ui.Route
 import vitapmate.ui.SETTINGS
-import vitapmate.ui.featureRouteToPageScope
-import vitapmate.ui.pausedFor
+import vitapmate.ui.Space
+import vitapmate.ui.pausedForRoute
 
 val BarSpace = 96.dp
 
@@ -44,8 +50,13 @@ fun ShellPage(
     // The tab bar follows the finger and stays where it's let go: the default snap pulled a
     // partly hidden bar (and the page under it) back down after a short scroll, a bounce.
     val scroll = if (root) TopAppBarDefaults.enterAlwaysScrollBehavior(snapAnimationSpec = null) else TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val clientConfig = AppStore.view.clientConfig
+    // One status strip per screen: a paused page already shows its own banner from PageScaffold.
+    val pagePaused = if (root) clientConfig.pausedForRoute(tag) else null
+    val topNotice = if (root && pagePaused == null) clientConfig.notices.firstOrNull() else null
+    val fold = remember(topNotice?.id) { NoticeFold() }
     Scaffold(
-        Modifier.nestedScroll(scroll.nestedScrollConnection).testTag("screen.$tag"),
+        Modifier.nestedScroll(fold).nestedScroll(scroll.nestedScrollConnection).testTag("screen.$tag"),
         topBar = {
             if (root) {
                 TopAppBar(
@@ -87,29 +98,26 @@ fun ShellPage(
         val dir = LocalLayoutDirection.current
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
             if (root) BarSpace else 16.dp
-        val clientConfig = AppStore.view.clientConfig
-        val pagePaused = if (root) featureRouteToPageScope(tag)?.let { clientConfig.pausedFor(it) } else null
-        val topNotice = if (root) {
-            clientConfig.notices.firstOrNull()?.takeUnless { pagePaused != null && pagePaused.noticeId == it.id }
-        } else {
-            null
-        }
         val openNotice = LocalOpenNotice.current
         val openUpdateUrl = LocalOpenUpdateUrl.current
-        val updateUrl = topNotice?.let { notice ->
-            notice.actionUrl?.takeIf { it.isNotBlank() }
-                ?: clientConfig.update?.updateUrl?.takeIf { it.isNotBlank() }
-                ?: clientConfig.pausedScopes.firstOrNull { it.noticeId == notice.id }?.updateUrl?.takeIf { it.isNotBlank() }
-                ?: clientConfig.pausedScopes.firstNotNullOfOrNull { it.updateUrl?.takeIf(String::isNotBlank) }
-        }
+        // Only a notice whose own fix is an update offers one; a link or a neighbour's pause never does.
+        val updateUrl = (topNotice?.fixAction as? StatusFixAction.Update)?.url?.takeIf { it.isNotBlank() }
         Column(Modifier.fillMaxSize()) {
             if (topNotice != null) {
                 Box(
-                    Modifier.padding(
-                        top = padding.calculateTopPadding(),
-                        start = padding.calculateStartPadding(dir),
-                        end = padding.calculateEndPadding(dir),
-                    ),
+                    Modifier
+                        .padding(
+                            top = padding.calculateTopPadding(),
+                            start = padding.calculateStartPadding(dir),
+                            end = padding.calculateEndPadding(dir),
+                        )
+                        .clipToBounds()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            fold.height = placeable.height.toFloat()
+                            val hidden = fold.offset.toInt().coerceIn(0, placeable.height)
+                            layout(placeable.width, placeable.height - hidden) { placeable.place(0, -hidden) }
+                        },
                 ) {
                     ClientNoticeBanner(
                         notice = topNotice,
@@ -125,12 +133,9 @@ fun ShellPage(
                         } else {
                             null
                         },
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        onUpdate = if (topNotice.belowBuild != null && updateUrl != null) {
-                            { openUpdateUrl?.invoke(updateUrl) }
-                        } else {
-                            null
-                        },
+                        modifier = Modifier.padding(horizontal = Space.page, vertical = Space.xs),
+                        onUpdate = updateUrl?.let { url -> { openUpdateUrl?.invoke(url) } },
+                        queuedCount = (clientConfig.notices.size - 1).coerceAtLeast(0),
                     )
                 }
             }
@@ -145,5 +150,30 @@ fun ShellPage(
                 )
             }
         }
+    }
+}
+
+/**
+ * Folds the root notice away 1:1 with the finger before the tab bar collapses, and unfolds it
+ * only once the list underneath is back at its top, so the strip never fights the list's scroll.
+ * Offsets are read in layout, so folding relayouts without recomposing.
+ */
+private class NoticeFold : NestedScrollConnection {
+    /** Last measured strip height; the limit for [offset], not observed by anything. */
+    var height = 0f
+    var offset by mutableFloatStateOf(0f)
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (available.y >= 0f) return Offset.Zero
+        val before = offset
+        offset = (offset - available.y).coerceAtMost(height)
+        return Offset(0f, before - offset)
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (available.y <= 0f) return Offset.Zero
+        val before = offset
+        offset = (offset - available.y).coerceAtLeast(0f)
+        return Offset(0f, before - offset)
     }
 }

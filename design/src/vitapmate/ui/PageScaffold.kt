@@ -15,10 +15,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
 import vitapmate.core.PageActivity
+import vitapmate.core.PausedScope
+import vitapmate.core.StatusFixAction
 import vitapmate.data.PageState
 import vitapmate.data.ProblemKind
-import vitapmate.data.coreFlow
-import vitapmate.data.orNull
 
 /**
  * Every screen's states in one place. [PageState.Loading]: [loading] (a skeleton). [PageState.Ready]:
@@ -44,6 +44,10 @@ fun <T> PageScaffold(
     var busy by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     val latest by rememberUpdatedState(state)
+    val routeId = (LocalRoute.current as? Route.Screen)?.id
+    val config = AppStore.view.clientConfig
+    val paused = remember(config, routeId) { routeId?.let(config::pausedForRoute) }
+    val pageScope = paused?.scope
     val refresh: () -> Unit = {
         if (!busy) scope.launch {
             busy = true
@@ -59,6 +63,9 @@ fun <T> PageScaffold(
             }
         }
     }
+    val check = rememberConfigCheck(pageScope, onCleared = refresh)
+    // While paused a fetch is doomed (a duplicate toast and a reject buzz): a pull checks the pause instead.
+    val pull: () -> Unit = if (paused != null) check.check else refresh
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fastEffects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     // A cached page answers within a few frames: show it outright rather than flash a skeleton.
@@ -75,6 +82,8 @@ fun <T> PageScaffold(
             val activity = s.activity
             LaunchedEffect((activity as? PageActivity.Stale)?.problem) {
                 val p = (activity as? PageActivity.Stale)?.problem ?: return@LaunchedEffect
+                // The paused banner already says so on this page.
+                if (p.kind == ProblemKind.FEATURE_PAUSED && paused != null) return@LaunchedEffect
                 val action = when {
                     p.kind == ProblemKind.SIGN_IN_NEEDED && signIn != null -> (if (AppStore.view.account.rejected) "Update password" else "Sign in") to signIn
                     p.retryable -> "Try again" to refresh
@@ -85,20 +94,21 @@ fun <T> PageScaffold(
             CompositionLocalProvider(LocalUpdated provides (s.updatedAt to (activity is PageActivity.Refreshing))) {
                 Column(Modifier.fillMaxSize()) {
                     Waiting((activity as? PageActivity.Refreshing)?.waiting)
-                    PausedBanner(s.updatedAt, refresh)
+                    paused?.let { PausedBanner(it, s.updatedAt, check) }
                     Box(Modifier.weight(1f)) { if (isEmpty(s.data)) ScrollCentered(content = empty) else content(s.data) }
                 }
             }
         }
         if (pullToRefresh) {
-            val pull = rememberPullToRefreshState()
-            LaunchedEffect(pull) { snapshotFlow { pull.distanceFraction >= 1f }.drop(1).collect { if (it && !busy) haptics.threshold() } }
+            val pullState = rememberPullToRefreshState()
+            LaunchedEffect(pullState) { snapshotFlow { pullState.distanceFraction >= 1f }.drop(1).collect { if (it && !busy) haptics.threshold() } }
+            val pulling = busy || check.state == ConfigCheckState.Checking
             PullToRefreshBox(
-                busy,
-                refresh,
-                boxModifier.testTag("page.ready"),
+                pulling,
                 pull,
-                indicator = { PullToRefreshDefaults.LoadingIndicator(pull, busy, Modifier.align(Alignment.TopCenter)) },
+                boxModifier.testTag("page.ready"),
+                pullState,
+                indicator = { PullToRefreshDefaults.LoadingIndicator(pullState, pulling, Modifier.align(Alignment.TopCenter)) },
             ) { ready() }
         } else {
             // In a sheet a pull would drag the sheet: the screen offers its own refresh.
@@ -134,28 +144,22 @@ fun <T> PageScaffold(
 
 /** The server paused this screen's page on this version: say so above the saved data, which stays. */
 @Composable
-private fun PausedBanner(savedAt: Long, refresh: () -> Unit) {
-    val pageScope = (LocalRoute.current as? Route.Screen)?.id?.let(::featureRouteToPageScope) ?: return
+private fun PausedBanner(paused: PausedScope, savedAt: Long, check: ConfigCheckHandle) {
     val config = AppStore.view.clientConfig
-    val paused = config.pausedFor(pageScope) ?: return
     val openUpdate = LocalOpenUpdateUrl.current
     val openNotice = LocalOpenNotice.current
-    val updateUrl = config.updateUrlFor(paused)?.takeIf { paused.fixBuild != null || config.update?.updateAvailable == true || paused.updateUrl != null }
+    val fix = paused.fixAction
     val notice = paused.noticeId?.let(config::noticeById)
-    val scope = rememberCoroutineScope()
     PausedScopeBanner(
         paused,
-        onUpdate = if (updateUrl != null && openUpdate != null) ({ openUpdate(updateUrl) }) else null,
-        onDetails = if (notice != null && openNotice != null) ({ openNotice(notice) }) else null,
-        onCheckAgain = {
-            scope.launch {
-                // Offline or server down: the banner stays as it was.
-                orNull { coreFlow("config.refresh") { c, f -> c.refreshClientConfig(f) } }
-                if (AppStore.view.clientConfig.pausedFor(pageScope) == null) refresh()
-            }
-        },
-        modifier = Modifier.padding(horizontal = Space.page, vertical = Space.xs),
+        onUpdate = if (fix is StatusFixAction.Update && openUpdate != null) ({ openUpdate(fix.url) }) else null,
+        // The status sheet (LocalOpenPaused) explains it best; the note is the fallback.
+        onDetails = if (LocalOpenPaused.current == null && notice != null && openNotice != null) ({ openNotice(notice) }) else null,
+        onCheckAgain = check.check,
+        // Inside the shell's 8 dp inset: 8 + 8 lines it up with the cards below at 16 dp.
+        modifier = Modifier.padding(horizontal = Space.sm, vertical = Space.xs),
         savedAt = savedAt,
+        checkedJustNow = check.state == ConfigCheckState.StillPaused,
     )
 }
 

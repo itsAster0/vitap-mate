@@ -15,6 +15,9 @@ import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
 import androidx.compose.ui.platform.testTag
 import vitapmate.ui.Space
+import vitapmate.ui.Callout
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.TriangleAlert
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -49,13 +52,11 @@ internal fun ApplySheet(
                 )
                 Column(Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.lg)) {
                     AnimatedVisibility(failure != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                        Text(
+                        Callout(
+                            Lucide.TriangleAlert,
+                            AppTheme.tones.danger,
                             failure.orEmpty(),
-                            Modifier.fillMaxWidth().padding(bottom = Space.sm)
-                                .background(AppTheme.tones.danger.subtle, MaterialTheme.shapes.medium)
-                                .padding(Space.md).testTag("outing.failure"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AppTheme.tones.danger.onSubtle,
+                            Modifier.padding(bottom = Space.sm).testTag("outing.failure"),
                         )
                     }
                     SendButton(phase, onReview)

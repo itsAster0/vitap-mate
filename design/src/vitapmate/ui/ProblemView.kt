@@ -10,17 +10,18 @@ import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCw
+import com.composables.icons.lucide.Wrench
+import vitapmate.core.StatusFixAction
 import vitapmate.data.LocalInspector
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
-import vitapmate.data.coreFlow
-import vitapmate.data.orNull
-import kotlinx.coroutines.launch
-import androidx.compose.material3.Button as M3Button
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -31,39 +32,28 @@ fun ProblemView(
     onSignIn: (() -> Unit)? = LocalSignIn.current,
     busy: Boolean = false,
 ) {
+    if (problem.kind == ProblemKind.FEATURE_PAUSED) {
+        PausedView(problem, onRetry, modifier, busy)
+        return
+    }
     val (icon, tone) = problem.kind.look()
     val inspector = LocalInspector.current
     val signIn = problem.kind == ProblemKind.SIGN_IN_NEEDED && onSignIn != null
     val inviteRequired = problem.kind == ProblemKind.INVITE_REQUIRED
-    Column(
-        modifier.padding(horizontal = Space.xl, vertical = Space.xxl).widthIn(max = 420.dp).testTag("problem.view"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(88.dp).background(tone.subtle, MaterialShapes.Cookie9Sided.toShape()), Alignment.Center) {
-            Icon(icon, null, Modifier.size(36.dp), tint = tone.base)
-        }
-        Spacer(Modifier.height(Space.xl))
-        Text(problem.title, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(Space.sm))
-        Text(
-            problem.message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+    ProblemFrame(MaterialShapes.Cookie9Sided.toShape(), icon, tone, problem.title, problem.message, modifier) {
         if (inviteRequired) {
             Spacer(Modifier.height(Space.lg))
             InviteRequiredActions()
         }
         Spacer(Modifier.height(Space.xl))
         val action = if (signIn) onSignIn else onRetry?.takeIf { problem.retryable }
-        if (problem.kind == ProblemKind.FEATURE_PAUSED) {
-            PausedActions(problem, onRetry, busy)
-        } else if (action != null) {
-            M3Button(action, modifier = Modifier.testTag("problem.action"), enabled = !busy, shapes = ButtonDefaults.shapes()) {
+        if (action != null) {
+            Button(
+                action.takeIf { !busy },
+                Modifier.testTag("problem.action"),
+                prefix = (if (signIn) Lucide.LogIn else Lucide.RotateCw).takeIf { !busy },
+            ) {
                 if (busy) LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
-                else Icon(if (signIn) Lucide.LogIn else Lucide.RotateCw, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                 Text(if (!signIn) "Try again" else if (AppStore.view.account.rejected) "Update password" else "Sign in again")
             }
         }
@@ -78,51 +68,101 @@ fun ProblemView(
     }
 }
 
-/** Update, Read note and Check again for a page or action the server paused on this version. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PausedActions(problem: Problem, onRetry: (() -> Unit)?, busy: Boolean) {
+private fun ProblemFrame(
+    badge: Shape,
+    icon: ImageVector,
+    tone: Tone,
+    title: String,
+    message: String,
+    modifier: Modifier,
+    below: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.padding(horizontal = Space.xl, vertical = Space.xxl).widthIn(max = 420.dp).testTag("problem.view"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(88.dp).background(tone.subtle, badge), Alignment.Center) {
+            Icon(icon, null, Modifier.size(36.dp), tint = tone.base)
+        }
+        Spacer(Modifier.height(Space.xl))
+        Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(Space.sm))
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        below()
+    }
+}
+
+/**
+ * A page or action the server paused on this version: one way forward (Update, else Check again),
+ * the note when there is one, and no debug ids; this is expected, not a failure.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PausedView(problem: Problem, onRetry: (() -> Unit)?, modifier: Modifier, busy: Boolean) {
     val config = AppStore.view.clientConfig
-    val routeScope = (LocalRoute.current as? Route.Screen)?.id?.let(::featureRouteToPageScope)
-    val paused = routeScope?.let(config::pausedFor)
-        ?: config.pausedScopes.firstOrNull { it.title == problem.title }
-        ?: config.pausedScopes.firstOrNull()
+    val routeId = (LocalRoute.current as? Route.Screen)?.id
+    val paused = problem.scope?.let(config::pausedFor) ?: routeId?.let(config::pausedForRoute)
+    val fix = paused?.fixAction
+    val isUpdate = fix is StatusFixAction.Update
+    val tone = statusTone(fix)
     val notice = paused?.noticeId?.let(config::noticeById)
-    val updateUrl = config.updateUrlFor(paused)?.takeIf { paused?.fixBuild != null || config.update?.updateAvailable == true || paused?.updateUrl != null }
     val openUpdate = LocalOpenUpdateUrl.current
     val openNotice = LocalOpenNotice.current
-    val scope = rememberCoroutineScope()
-    var checking by remember { mutableStateOf(false) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (updateUrl != null && openUpdate != null) {
-            M3Button({ openUpdate(updateUrl) }, modifier = Modifier.testTag("problem.update"), shapes = ButtonDefaults.shapes()) {
-                Icon(Lucide.Download, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Update app")
+    val check = rememberConfigCheck(paused?.scope ?: problem.scope, onCleared = onRetry)
+    TrackScreenUpdateOffer("problem.paused", isUpdate && openUpdate != null)
+    ProblemFrame(
+        (if (isUpdate) MaterialShapes.Cookie9Sided else MaterialShapes.Sunny).toShape(),
+        if (isUpdate) Lucide.Download else Lucide.Wrench,
+        tone,
+        paused?.title ?: problem.title,
+        paused?.message ?: problem.message,
+        modifier,
+    ) {
+        paused?.etaDetail?.let {
+            Spacer(Modifier.height(Space.lg))
+            Row(
+                Modifier.background(tone.subtle, AppTheme.shapes.pill).padding(horizontal = Space.md, vertical = Space.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            ) {
+                Icon(Lucide.Clock, null, Modifier.size(16.dp), tint = tone.base)
+                Text(it, style = MaterialTheme.typography.labelLarge, color = tone.onSubtle)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            if (notice != null && openNotice != null) {
-                OutlinedButton({ openNotice(notice) }, modifier = Modifier.testTag("problem.note"), shapes = ButtonDefaults.shapes()) { Text("Read note") }
+        Spacer(Modifier.height(Space.xl))
+        if (fix is StatusFixAction.Update && openUpdate != null) {
+            Button({ openUpdate(fix.url) }, Modifier.testTag("problem.update"), prefix = Lucide.Download) {
+                Text(fix.label.ifBlank { config.updateButtonLabel.ifBlank { "Update" } })
             }
-            OutlinedButton(
-                {
-                    if (!checking) scope.launch {
-                        checking = true
-                        // Offline or server down: the pause stays, and the retry below says so.
-                        orNull { coreFlow("config.refresh") { c, f -> c.refreshClientConfig(f) } }
-                        checking = false
-                        onRetry?.invoke()
-                    }
-                },
-                modifier = Modifier.testTag("problem.check"),
-                enabled = !checking && !busy,
-                shapes = ButtonDefaults.shapes(),
+        } else {
+            val checking = check.state == ConfigCheckState.Checking || busy
+            Button(
+                check.check.takeIf { !checking },
+                Modifier.testTag("problem.check"),
+                prefix = Lucide.RotateCw.takeIf { !checking },
             ) {
-                if (checking || busy) LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
-                else Icon(Lucide.RotateCw, null, Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Check again")
+                if (checking) LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
+                Text(if (checking) "Checking…" else "Check again")
+            }
+            if (check.state == ConfigCheckState.StillPaused) {
+                Text(
+                    "Still paused · checked just now",
+                    Modifier.padding(top = Space.sm).testTag("problem.check.result"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (notice != null && openNotice != null) {
+            Button({ openNotice(notice) }, Modifier.padding(top = Space.xs).testTag("problem.note"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) {
+                Text("Read note")
             }
         }
     }

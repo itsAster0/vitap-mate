@@ -40,6 +40,7 @@ import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ContactLinks
 import vitapmate.ui.IconAction
 import vitapmate.ui.Space
+import vitapmate.ui.neutralTone
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.safeDiscordUrl
 import vitapmate.ui.showToast
@@ -266,9 +267,10 @@ private fun FailedContent(regno: String?, message: String, kind: InviteFailureKi
     val tones = AppTheme.tones
     val offline = kind == InviteFailureKind.OFFLINE
     Column(Modifier.fillMaxWidth().testTag("invite.failed")) {
+        val tone = if (offline) neutralTone else tones.danger
         GateBadge(
-            tones.danger.subtle,
-            tones.danger.base,
+            tone.subtle,
+            tone.base,
             icon = if (offline) Lucide.CloudOff else Lucide.TriangleAlert,
         )
         Text(

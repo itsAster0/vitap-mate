@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import vitapmate.data.BackgroundProblems
 import vitapmate.data.Problem
-import vitapmate.data.ProblemKind
 import vitapmate.data.toasts
 import vitapmate.observability.Log
 import vitapmate.ui.system.BadgeRole
@@ -69,12 +68,7 @@ fun showToast(
 
 fun showToast(problem: Problem, action: Pair<String, () -> Unit>? = null) {
     if (!problem.toasts) return
-    val tone = when (problem.kind) {
-        ProblemKind.OFFLINE, ProblemKind.VTOP_DOWN, ProblemKind.FEATURE_PAUSED -> ToastTone.Warning
-        ProblemKind.SIGN_IN_NEEDED, ProblemKind.SEMESTER_NEEDED, ProblemKind.OTP_NEEDED, ProblemKind.CONSENT_DENIED, ProblemKind.INVITE_REQUIRED -> ToastTone.Neutral
-        ProblemKind.OTP_REJECTED, ProblemKind.UNEXPECTED -> ToastTone.Error
-    }
-    showToast(problem.title, problem.message, action, tone, problem.kind.icon)
+    showToast(problem.title, problem.message, action, problem.kind.toastTone(), problem.kind.icon)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -84,8 +78,15 @@ fun ToastHost() {
     LaunchedEffect(host) { toasts.collectLatest { host.showSnackbar(it) } }
     LaunchedEffect(Unit) { BackgroundProblems.shown.collect { showToast(it) } }
     val current = host.currentSnackbarData
-    LaunchedEffect(current) {
+    // The OTP prompt owns the dock: a toast waits behind it, and its clock only runs while shown.
+    val otp = BottomDockState.otpVisible
+    DisposableEffect(current) {
+        BottomDockState.toastVisible = current != null
+        onDispose { BottomDockState.toastVisible = false }
+    }
+    LaunchedEffect(current, otp) {
         val data = current ?: return@LaunchedEffect
+        if (otp) return@LaunchedEffect
         delay(data.visuals.lifetime.toLong())
         data.dismiss()
     }
@@ -100,7 +101,7 @@ fun ToastHost() {
             },
     ) {
         AnimatedContent(
-            current,
+            current.takeIf { !otp },
             transitionSpec = {
                 (slideInVertically(motion.defaultSpatialSpec()) { it } + scaleIn(motion.defaultSpatialSpec(), 0.8f) + fadeIn(motion.defaultEffectsSpec())) togetherWith
                     (scaleOut(motion.fastSpatialSpec(), 0.9f) + slideOutVertically(motion.fastSpatialSpec()) { it / 2 } + fadeOut(motion.fastEffectsSpec())) using

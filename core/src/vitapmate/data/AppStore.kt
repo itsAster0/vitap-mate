@@ -188,6 +188,10 @@ private fun initialBootView(): ShellView = ShellView(
         notices = emptyList(),
         allMatchingNotices = emptyList(),
         pausedScopes = emptyList(),
+        loginPaused = null,
+        writesPaused = null,
+        pagePauses = emptyList(),
+        updateButtonLabel = "Get update",
     ),
 )
 

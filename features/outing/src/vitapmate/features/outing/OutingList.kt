@@ -44,6 +44,22 @@ import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.showToast
 import vitapmate.data.attempt
+import com.composables.icons.lucide.CirclePause
+import vitapmate.core.ClientConfigView
+import vitapmate.core.PausedScope
+import vitapmate.core.StatusFixAction
+import vitapmate.data.AppStore
+import vitapmate.platform.Platform
+import vitapmate.ui.AppTheme
+import vitapmate.ui.BottomDockState
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
+import vitapmate.ui.Callout
+import vitapmate.ui.LocalOpenNotice
+import vitapmate.ui.LocalOpenUpdateUrl
+import vitapmate.ui.noticeById
+import vitapmate.ui.pausedFor
 
 private class Summary(val open: Boolean, val notice: String, val facts: List<OutingFact>, val requests: List<OutingRequest>)
 
@@ -93,6 +109,8 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
     var confirm by remember { mutableStateOf<OutingRequest?>(null) }
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
+    val config = AppStore.view.clientConfig
+    val writesPaused = remember(config) { config.pausedFor("vtop_writes") }
     PageScaffold(
         page.state,
         { page.refresh("pull") },
@@ -126,7 +144,8 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
             ),
             verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
-            item(key = "rules") { RulesPanel(s.open, s.notice, s.facts, onApply, Modifier.animateItem()) }
+            writesPaused?.let { p -> item(key = "paused") { WritesPausedCallout(p, config, Modifier.animateItem()) } }
+            item(key = "rules") { RulesPanel(s.open, s.notice, s.facts, onApply, Modifier.animateItem(), paused = writesPaused != null) }
             item(key = "header") {
                 SectionHeader("Your requests", Modifier.animateItem()) { Text("${s.requests.size}") }
             }
@@ -177,6 +196,37 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
                 refreshAfterWrite(page, "cancel")
                 cancelling = cancelling - r.key
             }
+        }
+    }
+}
+
+/** Says requests are paused before the student fills the form, with the one fix there is. */
+@Composable
+private fun WritesPausedCallout(paused: PausedScope, config: ClientConfigView, modifier: Modifier = Modifier) {
+    val openUpdate = LocalOpenUpdateUrl.current
+    val openNotice = LocalOpenNotice.current
+    val update = paused.fixAction as? StatusFixAction.Update
+    val note = paused.noticeId?.let(config::noticeById)?.takeIf { openNotice != null }
+    // The update button here is the offer, so the floating update pill steps aside.
+    if (update != null) DisposableEffect(Unit) {
+        BottomDockState.registerUpdateOffer("outing.paused")
+        onDispose { BottomDockState.unregisterUpdateOffer("outing.paused") }
+    }
+    Callout(
+        Lucide.CirclePause,
+        if (update != null) AppTheme.tones.accentTone else AppTheme.tones.warning,
+        listOfNotNull(paused.etaDetail, paused.message.takeIf { it.isNotBlank() }).joinToString(" · "),
+        modifier.testTag("outing.paused"),
+        title = paused.title,
+    ) {
+        when {
+            update != null -> Button(
+                { openUpdate?.invoke(update.url) ?: Platform.actions.openUrl(update.url) },
+                Modifier.padding(top = Space.sm).testTag("outing.paused.update"),
+                variant = ButtonVariant.Tonal,
+                size = ButtonSize.Sm,
+            ) { Text("Update") }
+            note != null -> Button({ openNotice?.invoke(note) }, Modifier.padding(top = Space.sm).testTag("outing.paused.note"), variant = ButtonVariant.Ghost, size = ButtonSize.Sm) { Text("Read note") }
         }
     }
 }

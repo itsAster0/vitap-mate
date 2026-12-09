@@ -20,7 +20,7 @@ import vitapmate.ui.nums
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun RulesPanel(open: Boolean, notice: String, facts: List<OutingFact>, onApply: () -> Unit, modifier: Modifier = Modifier) {
+internal fun RulesPanel(open: Boolean, notice: String, facts: List<OutingFact>, onApply: () -> Unit, modifier: Modifier = Modifier, paused: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
     Column(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
@@ -63,8 +63,14 @@ internal fun RulesPanel(open: Boolean, notice: String, facts: List<OutingFact>, 
             }
             Spacer(Modifier.height(Space.lg))
         }
-        Button(if (open) onApply else null, Modifier.fillMaxWidth().testTag("outing.apply"), prefix = Lucide.Plus) {
-            Text(if (open) "New request" else "Applications closed")
+        Button(if (open && !paused) onApply else null, Modifier.fillMaxWidth().testTag("outing.apply"), prefix = Lucide.Plus) {
+            Text(
+                when {
+                    !open -> "Applications closed"
+                    paused -> "Requests paused"
+                    else -> "New request"
+                },
+            )
         }
     }
 }

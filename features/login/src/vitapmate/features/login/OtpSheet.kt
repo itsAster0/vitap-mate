@@ -22,6 +22,7 @@ import vitapmate.data.AppCore
 import vitapmate.observability.logAction
 import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
+import vitapmate.ui.BottomDockState
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.IconAction
@@ -51,6 +52,11 @@ internal fun OtpSheet(
         challenge.minimized = !open
         val what = if (open) "reopen_otp" else "minimize_otp"
         scope.logAction("${challenge.prefix}.$what", "ui.otp", what, mapOf("remaining_s" to "${challenge.remaining}"))
+    }
+    // Toasts and the update pill yield to the ticking pill instead of covering it.
+    DisposableEffect(challenge.minimized) {
+        BottomDockState.otpVisible = challenge.minimized
+        onDispose { BottomDockState.otpVisible = false }
     }
     val insets = WindowInsets.navigationBars
     AnimatedVisibility(
@@ -113,7 +119,7 @@ internal fun OtpSheet(
                     it,
                     Modifier.padding(top = Space.sm).testTag("otp.error"),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = scheme.error,
+                    color = AppTheme.tones.danger.base,
                     textAlign = TextAlign.Center,
                 )
             }

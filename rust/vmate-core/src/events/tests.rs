@@ -65,6 +65,7 @@ fn offline() -> Problem {
         flow: "f1".into(),
         retryable: true,
         user_initiated: false,
+        scope: None,
     }
 }
 

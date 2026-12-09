@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import vitapmate.core.AppPhase
 import vitapmate.core.ClientNotice
 import vitapmate.core.InstallChannel
+import vitapmate.core.PausedScope
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.InspectorOpener
@@ -36,11 +37,13 @@ import vitapmate.ui.INSIGHTS_SETTING
 import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalOpenInsights
 import vitapmate.ui.LocalOpenNotice
+import vitapmate.ui.LocalOpenPaused
 import vitapmate.ui.LocalOpenUpdateUrl
 import vitapmate.ui.LocalPage
 import vitapmate.ui.LocalSignIn
 import vitapmate.ui.LocalUser
 import vitapmate.ui.PageHost
+import vitapmate.ui.PausedStatusSheet
 import vitapmate.ui.Route
 import vitapmate.ui.ToastHost
 import vitapmate.ui.noticeById
@@ -83,7 +86,16 @@ fun App() {
     val clientConfig = AppStore.view.clientConfig
     val remoteUpdate = clientConfig.update
     val isDemo = AppStore.view.account.demo
+    // At most one status sheet: opening either closes the other.
     var openNotice by remember { mutableStateOf<ClientNotice?>(null) }
+    var openPaused by remember { mutableStateOf<PausedScope?>(null) }
+    val showNotice: (ClientNotice) -> Unit = remember {
+        { notice ->
+            openPaused = null
+            openNotice = notice
+        }
+    }
+    val openVtop = { Platform.actions.openUrl("https://vtop.vitap.ac.in") }
     var offlineReadOverride by remember { mutableStateOf(false) }
     LaunchedEffect(remoteUpdate?.forceUpdate) {
         if (remoteUpdate?.forceUpdate != true) offlineReadOverride = false
@@ -97,7 +109,11 @@ fun App() {
         LocalInspector provides inspector,
         LocalSignIn provides signIn,
         LocalOpenInsights provides openInsights,
-        LocalOpenNotice provides { openNotice = it },
+        LocalOpenNotice provides showNotice,
+        LocalOpenPaused provides { paused ->
+            openNotice = null
+            openPaused = paused
+        },
         LocalOpenUpdateUrl provides { url -> host.openUpdateUrl(url) },
         LocalUser provides user,
     ) {
@@ -111,7 +127,8 @@ fun App() {
                     config = clientConfig,
                     canBrowseOffline = canBrowseOffline,
                     onBrowseOffline = if (canBrowseOffline) ({ offlineReadOverride = true }) else null,
-                    onReadNote = linkedNotice?.let { notice -> { openNotice = notice } },
+                    onReadNote = linkedNotice?.let { notice -> { showNotice(notice) } },
+                    linkedNotice = linkedNotice,
                 )
             } else {
                 when (val s = session) {
@@ -134,7 +151,7 @@ fun App() {
                     is AppPhase.Ready -> Shell(nav)
                 }
                 FetchOtpOverlay()
-                VitianExpiredPrompt(nav)
+                VitianExpiredPrompt(nav, suppressed = openNotice != null || openPaused != null)
                 val forcedOverridePill = if (offlineReadOverride && !isDemo && remoteUpdate?.forceUpdate == true) {
                     UpdatePill.RemoteAvailable(
                         version = remoteUpdate.latestVersion,
@@ -148,8 +165,9 @@ fun App() {
                 UpdatePillHost(
                     overridePill = forcedOverridePill,
                     onOverrideStart = if (forcedOverridePill != null) ({ host.openUpdateUrl(forcedOverridePill.url) }) else null,
-                    onOverrideClick = if (forcedOverridePill != null) ({ offlineReadOverride = false }) else null,
+                    onOverrideClick = if (forcedOverridePill != null) ({ host.openUpdateUrl(forcedOverridePill.url) }) else null,
                     overrideDismissible = false,
+                    isForcedOffline = forcedOverridePill != null,
                 )
                 ToastHost()
                 DownloadFolderPrompt()
@@ -165,8 +183,28 @@ fun App() {
                     },
                     onOpenVtop = {
                         openNotice = null
-                        Platform.actions.openUrl("https://vtop.vitap.ac.in")
+                        openVtop()
                     },
+                )
+            }
+            openPaused?.let { paused ->
+                PausedStatusSheet(
+                    paused = paused,
+                    config = clientConfig,
+                    onDismiss = { openPaused = null },
+                    onUpdate = { url ->
+                        openPaused = null
+                        host.openUpdateUrl(url)
+                    },
+                    onOpenVtop = if (paused.isVtopScope) {
+                        {
+                            openPaused = null
+                            openVtop()
+                        }
+                    } else {
+                        null
+                    },
+                    onCleared = { openPaused = null },
                 )
             }
         }

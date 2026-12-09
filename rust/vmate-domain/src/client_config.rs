@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
+use vtop_proto::dates;
 
 /// Supported wire schema version for `config:status` and `GET /v1/config`.
 pub const CLIENT_CONFIG_SCHEMA: i64 = 1;
@@ -81,6 +82,18 @@ impl NoticeSeverity {
     }
 }
 
+/// The single student-facing resolution action for a paused scope or remote notice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum StatusFixAction {
+    /// Updating the app fixes the issue (set only when `below_build` / `fix_build` applies).
+    Update { url: String, label: String },
+    /// An explicit external link attached to a notice (not an app update).
+    Link { label: String, url: String },
+    /// Maintenance or informational: nothing to install, wait or check again.
+    Wait,
+}
+
 /// An evaluated student-facing remote notice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -96,8 +109,17 @@ pub struct ClientNotice {
     pub action_label: Option<String>,
     pub action_url: Option<String>,
     pub affected_scopes: Vec<String>,
+    /// Student-facing labels for scopes tied specifically to this notice (never unrelated pauses).
+    pub affected_scope_labels: Vec<String>,
     pub updated_at: u64,
     pub expires_at: Option<u64>,
+    /// Short ETA suitable for a single-line status strip (only when expiry is within 48 hours).
+    pub eta_short: Option<String>,
+    /// Detailed ETA suitable for the status sheet header card.
+    pub eta_detail: Option<String>,
+    pub fix_action: StatusFixAction,
+    /// True when this notice affects VTOP flows and "Open VTOP in browser" is relevant.
+    pub is_vtop_scope: bool,
 }
 
 /// An active evaluated kill-switch pausing a scope on this build.
@@ -105,12 +127,21 @@ pub struct ClientNotice {
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PausedScope {
     pub scope: String,
+    /// Student-facing label for this scope (e.g. "Attendance", "Sign-in").
+    pub label: String,
     pub title: String,
     pub message: String,
     pub notice_id: Option<String>,
     pub fix_build: Option<u64>,
     pub update_url: Option<String>,
     pub expires_at: Option<u64>,
+    /// Short ETA for strips (e.g. `"Back ~6:30 PM"`), present when `expires_at` is within 48h.
+    pub eta_short: Option<String>,
+    /// Detailed ETA for sheets/gates (e.g. `"Expected back around 6:30 PM"`).
+    pub eta_detail: Option<String>,
+    pub fix_action: StatusFixAction,
+    /// True when this pause covers VTOP (not `vitian_backup`).
+    pub is_vtop_scope: bool,
 }
 
 /// Evaluated app version policy for this build and install channel.
@@ -126,6 +157,15 @@ pub struct ClientUpdateInfo {
     pub update_url: String,
     pub notice_id: Option<String>,
     pub note: Option<String>,
+}
+
+/// Pre-evaluated pause for a specific feature screen route (computed in Rust with `vtop_all`
+/// fallback already resolved).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct RoutePause {
+    pub route_id: String,
+    pub paused: PausedScope,
 }
 
 /// Evaluated client config snapshot exposed on [`crate::shell::ShellView`].
@@ -147,6 +187,14 @@ pub struct ClientConfigView {
     pub all_matching_notices: Vec<ClientNotice>,
     /// Evaluated active kill-switches for this build and clock reading.
     pub paused_scopes: Vec<PausedScope>,
+    /// Pre-evaluated sign-in pause (`vtop_login` or `vtop_all`).
+    pub login_paused: Option<PausedScope>,
+    /// Pre-evaluated VTOP write pause (`vtop_writes` or `vtop_all`).
+    pub writes_paused: Option<PausedScope>,
+    /// Pre-evaluated per-route page pauses (including `vtop_all` fallback).
+    pub page_pauses: Vec<RoutePause>,
+    /// Canonical single label for update buttons on this install channel (e.g. "Update on Google Play").
+    pub update_button_label: String,
 }
 
 impl ClientConfigView {
@@ -183,6 +231,70 @@ impl ClientConfigView {
     pub fn is_page_paused(&self, spec_name: &str) -> Option<&PausedScope> {
         self.paused_for(&page_scope(spec_name))
     }
+
+    /// Looks up a notice by id across both visible and dismissed matching notices.
+    pub fn notice_by_id(&self, id: &str) -> Option<&ClientNotice> {
+        self.all_matching_notices
+            .iter()
+            .find(|n| n.id == id)
+            .or_else(|| self.notices.iter().find(|n| n.id == id))
+    }
+}
+
+const ROUTE_SCOPES: &[(&str, &str)] = &[
+    ("attendance", "page:attendance"),
+    ("timetable", "page:timetable"),
+    ("marks", "page:marks"),
+    ("exams", "page:exams"),
+    ("grades", "page:grade_history"),
+    ("calendar", "page:academic_calendar"),
+    ("outing", "page:outing_general"),
+    ("biometric", "page:biometric"),
+    ("coursepage", "page:course_page"),
+    ("profile", "page:profile"),
+];
+
+/// Maps a Kotlin feature route id to its canonical kill-switch scope.
+pub fn route_to_scope(route_id: &str) -> Option<&'static str> {
+    ROUTE_SCOPES
+        .iter()
+        .find_map(|&(route, scope)| (route == route_id).then_some(scope))
+}
+
+/// Human-readable student-facing label for a kill-switch scope.
+pub fn scope_label(scope: &str) -> String {
+    match scope {
+        SCOPE_VTOP_LOGIN => "Sign-in".to_owned(),
+        SCOPE_VTOP_ALL => "All VTOP".to_owned(),
+        SCOPE_VTOP_WRITES => "Outing requests".to_owned(),
+        SCOPE_BACKGROUND_SYNC => "Background sync".to_owned(),
+        SCOPE_VITIAN_BACKUP => "VITian backup".to_owned(),
+        "page:attendance" => "Attendance".to_owned(),
+        "page:timetable" => "Timetable".to_owned(),
+        "page:marks" => "Marks".to_owned(),
+        "page:exams" => "Exams".to_owned(),
+        "page:grade_history" => "Grades".to_owned(),
+        "page:academic_calendar" => "Calendar".to_owned(),
+        "page:outing_general" => "Outings".to_owned(),
+        "page:biometric" => "Biometric".to_owned(),
+        "page:course_page" => "Course page".to_owned(),
+        "page:profile" => "Profile".to_owned(),
+        other => {
+            let clean = other
+                .strip_prefix("page:")
+                .unwrap_or(other)
+                .replace('_', " ");
+            let mut chars = clean.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => String::new(),
+            }
+        }
+    }
+}
+
+fn is_vtop_scope(scope: &str) -> bool {
+    scope == SCOPE_VTOP_ALL || falls_back_to_vtop_all(scope)
 }
 
 fn falls_back_to_vtop_all(scope: &str) -> bool {
@@ -330,6 +442,12 @@ pub fn evaluate_client_config(
 ) -> ClientConfigView {
     let resolved_update_url =
         resolve_update_url(wire.version_policy.as_ref(), runtime.install_channel);
+    let latest_version = wire
+        .version_policy
+        .as_ref()
+        .and_then(|p| non_empty_trimmed(p.latest_version.as_deref()));
+    let update_button_label =
+        format_update_button_label(runtime.install_channel, latest_version.as_deref());
 
     let update = wire.version_policy.as_ref().map(|policy| {
         let force_update = policy
@@ -344,7 +462,7 @@ pub fn evaluate_client_config(
             update_available,
             min_build: policy.min_build,
             latest_build: policy.latest_build,
-            latest_version: non_empty_trimmed(policy.latest_version.as_deref()),
+            latest_version: latest_version.clone(),
             allow_offline_read: policy.allow_offline_read,
             update_url: resolved_update_url.clone(),
             notice_id: non_empty_trimmed(policy.notice_id.as_deref()),
@@ -369,21 +487,41 @@ pub fn evaluate_client_config(
             .unwrap_or_else(|| default_pause_title(scope, ks.below_build));
         let message = non_empty_trimmed(ks.message.as_deref())
             .unwrap_or_else(|| default_pause_message(scope, ks.below_build));
+        let (eta_short, eta_detail) = format_eta(ks.expires_at, now_secs, true);
+        let fix_action = if ks.below_build.is_some() {
+            StatusFixAction::Update {
+                url: resolved_update_url.clone(),
+                label: update_button_label.clone(),
+            }
+        } else {
+            StatusFixAction::Wait
+        };
         paused_scopes.push(PausedScope {
             scope: scope.to_owned(),
+            label: scope_label(scope),
             title,
             message,
             notice_id: non_empty_trimmed(ks.notice_id.as_deref()),
             fix_build: ks.below_build,
             update_url: ks.below_build.map(|_| resolved_update_url.clone()),
             expires_at: ks.expires_at,
+            eta_short,
+            eta_detail,
+            fix_action,
+            is_vtop_scope: is_vtop_scope(scope),
         });
     }
 
     let mut all_matching_notices = Vec::new();
     for notice in &wire.notices {
         let id = notice.id.trim();
-        if id.is_empty() || is_expired(notice.expires_at, now_secs) {
+        let title = notice.title.trim();
+        let body = notice.body.trim();
+        let short_message = {
+            let trimmed = notice.short_message.trim();
+            if trimmed.is_empty() { body } else { trimmed }
+        };
+        if id.is_empty() || title.is_empty() || is_expired(notice.expires_at, now_secs) {
             continue;
         }
         if !matches_below_build(notice.below_build, runtime.app_build)
@@ -398,26 +536,73 @@ pub fn evaluate_client_config(
         if !channel_matches {
             continue;
         }
+        let affected_scopes: Vec<String> = notice
+            .affected_scopes
+            .iter()
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        let mut linked_labels = Vec::new();
+        let mut seen_labels = BTreeSet::new();
+        let mut notice_vtop = false;
+        for paused in paused_scopes
+            .iter()
+            .filter(|p| p.notice_id.as_deref() == Some(id))
+        {
+            if paused.is_vtop_scope {
+                notice_vtop = true;
+            }
+            if seen_labels.insert(paused.label.clone()) {
+                linked_labels.push(paused.label.clone());
+            }
+        }
+        for scope in &affected_scopes {
+            if is_vtop_scope(scope) {
+                notice_vtop = true;
+            }
+            let label = scope_label(scope);
+            if !label.is_empty() && seen_labels.insert(label.clone()) {
+                linked_labels.push(label);
+            }
+        }
+        let action_label = non_empty_trimmed(notice.action_label.as_deref());
+        let action_url = sanitize_https_url(notice.action_url.as_deref());
+        let fix_action = if notice.below_build.is_some() {
+            StatusFixAction::Update {
+                url: resolved_update_url.clone(),
+                label: update_button_label.clone(),
+            }
+        } else if let Some(url) = action_url.clone() {
+            StatusFixAction::Link {
+                label: action_label
+                    .clone()
+                    .unwrap_or_else(|| "Open link".to_owned()),
+                url,
+            }
+        } else {
+            StatusFixAction::Wait
+        };
+        let (eta_short, eta_detail) = format_eta(notice.expires_at, now_secs, false);
         all_matching_notices.push(ClientNotice {
             id: id.to_owned(),
             revision: notice.revision,
             severity: notice.severity,
-            title: notice.title.trim().to_owned(),
-            short_message: notice.short_message.trim().to_owned(),
-            body: notice.body.trim().to_owned(),
+            title: title.to_owned(),
+            short_message: short_message.to_owned(),
+            body: body.to_owned(),
             below_build: notice.below_build,
             dismissible: notice.dismissible,
-            action_label: non_empty_trimmed(notice.action_label.as_deref()),
-            action_url: sanitize_https_url(notice.action_url.as_deref()),
-            affected_scopes: notice
-                .affected_scopes
-                .iter()
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .map(str::to_owned)
-                .collect(),
+            action_label,
+            action_url,
+            affected_scopes,
+            affected_scope_labels: linked_labels,
             updated_at: notice.updated_at,
             expires_at: notice.expires_at,
+            eta_short,
+            eta_detail,
+            fix_action,
+            is_vtop_scope: notice_vtop,
         });
     }
 
@@ -440,7 +625,7 @@ pub fn evaluate_client_config(
         .cloned()
         .collect();
 
-    ClientConfigView {
+    let mut view = ClientConfigView {
         synced: true,
         updated_at: wire.updated_at,
         app_build: runtime.app_build,
@@ -450,7 +635,23 @@ pub fn evaluate_client_config(
         notices,
         all_matching_notices,
         paused_scopes,
-    }
+        login_paused: None,
+        writes_paused: None,
+        page_pauses: Vec::new(),
+        update_button_label,
+    };
+    view.login_paused = view.paused_for(SCOPE_VTOP_LOGIN).cloned();
+    view.writes_paused = view.paused_for(SCOPE_VTOP_WRITES).cloned();
+    view.page_pauses = ROUTE_SCOPES
+        .iter()
+        .filter_map(|&(route_id, scope)| {
+            view.paused_for(scope).cloned().map(|paused| RoutePause {
+                route_id: route_id.to_owned(),
+                paused,
+            })
+        })
+        .collect();
+    view
 }
 
 /// Generates a deterministic [`ClientConfigView`] for Developer Settings previews on-device or on
@@ -465,6 +666,7 @@ pub fn client_config_preview(
             app_build: runtime.app_build,
             app_version: runtime.app_version.clone(),
             install_channel: runtime.install_channel,
+            update_button_label: format_update_button_label(runtime.install_channel, None),
             ..ClientConfigView::default()
         };
     }
@@ -482,7 +684,7 @@ pub fn client_config_preview(
         install_channel: runtime.install_channel,
     };
     let next_build = effective_build.saturating_add(1);
-    let expires_at = Some(now_secs.saturating_add(86_400));
+    let expires_at = Some(now_secs.saturating_add(2 * 3_600));
 
     let wire = match kind {
         ConfigPreviewKind::Off => WireClientConfig::default(),
@@ -697,27 +899,110 @@ fn resolve_update_url(policy: Option<&WireVersionPolicy>, channel: InstallChanne
     sanitize_https_url(candidate).unwrap_or_else(|| channel.default_update_url().to_owned())
 }
 
+fn format_update_button_label(channel: InstallChannel, latest_version: Option<&str>) -> String {
+    match channel {
+        InstallChannel::Play => "Update on Google Play".to_owned(),
+        InstallChannel::Sideload | InstallChannel::Debug => match latest_version {
+            Some(ver) => format!("Download v{ver} APK"),
+            None => "Download APK".to_owned(),
+        },
+    }
+}
+
+/// Formats an IST-local ETA when `expires_at` is ahead of `now_secs` by at most 48 hours.
+fn format_eta(
+    expires_at: Option<u64>,
+    now_secs: u64,
+    is_pause: bool,
+) -> (Option<String>, Option<String>) {
+    const MAX_ETA_HORIZON_SECS: u64 = 48 * 3_600;
+    let Some(exp) = expires_at else {
+        return (None, None);
+    };
+    let Some(delta) = exp.checked_sub(now_secs) else {
+        return (None, None);
+    };
+    if delta == 0 || delta > MAX_ETA_HORIZON_SECS {
+        return (None, None);
+    }
+    let Ok(now_ms) = i64::try_from(now_secs.saturating_mul(1_000)) else {
+        return (None, None);
+    };
+    let Ok(exp_ms) = i64::try_from(exp.saturating_mul(1_000)) else {
+        return (None, None);
+    };
+    let (now_day, _) = dates::ist_day_and_minute(now_ms);
+    let (exp_day, exp_min) = dates::ist_day_and_minute(exp_ms);
+    let clock = format_12h(exp_min);
+    let day_diff = exp_day - now_day;
+    let (short_prefix, detail_prefix) = if is_pause {
+        ("Back", "Expected back")
+    } else {
+        ("Until", "Active until")
+    };
+    let (short, detail) = if day_diff <= 0 {
+        (
+            format!("{short_prefix} ~{clock}"),
+            format!("{detail_prefix} around {clock}"),
+        )
+    } else if day_diff == 1 {
+        (
+            format!("{short_prefix} tomorrow {clock}"),
+            format!("{detail_prefix} tomorrow around {clock}"),
+        )
+    } else {
+        let (_, month, day) = dates::civil_date(exp_day);
+        let mon = dates::month_short(month).unwrap_or("");
+        (
+            format!("{short_prefix} {mon} {day}, {clock}"),
+            format!("{detail_prefix} {mon} {day} around {clock}"),
+        )
+    };
+    (Some(short), Some(detail))
+}
+
+fn format_12h(minute_of_day: i32) -> String {
+    let clamped = minute_of_day.rem_euclid(1_440);
+    let hour24 = clamped / 60;
+    let minute = clamped % 60;
+    let suffix = if hour24 < 12 { "AM" } else { "PM" };
+    let hour12 = match hour24 % 12 {
+        0 => 12,
+        h => h,
+    };
+    if minute == 0 {
+        format!("{hour12} {suffix}")
+    } else {
+        format!("{hour12}:{minute:02} {suffix}")
+    }
+}
+
 fn default_pause_title(scope: &str, below_build: Option<u64>) -> String {
     if below_build.is_some() {
         match scope {
-            SCOPE_VTOP_LOGIN => "Sign-in paused on this version",
-            SCOPE_VTOP_WRITES => "Actions paused on this version",
-            SCOPE_BACKGROUND_SYNC => "Background sync paused on this version",
-            SCOPE_VITIAN_BACKUP => "VITian backup paused on this version",
-            SCOPE_VTOP_ALL => "VTOP sync paused on this version",
-            _ => "Refresh paused on this version",
+            SCOPE_VTOP_LOGIN => "Sign-in needs an update".to_owned(),
+            SCOPE_VTOP_WRITES => "Outing requests need an update".to_owned(),
+            SCOPE_BACKGROUND_SYNC => "Background sync needs an update".to_owned(),
+            SCOPE_VITIAN_BACKUP => "VITian backup needs an update".to_owned(),
+            SCOPE_VTOP_ALL => "VTOP sync needs an update".to_owned(),
+            other if other.starts_with("page:") => {
+                format!("{} needs an update", scope_label(other))
+            }
+            _ => "Update needed on this version".to_owned(),
         }
     } else {
         match scope {
-            SCOPE_VTOP_LOGIN => "VTOP sign-in temporarily paused",
-            SCOPE_VTOP_WRITES => "VTOP actions temporarily paused",
-            SCOPE_BACKGROUND_SYNC => "Background sync temporarily paused",
-            SCOPE_VITIAN_BACKUP => "VITian backup temporarily paused",
-            SCOPE_VTOP_ALL => "VTOP refresh temporarily paused",
-            _ => "Refresh temporarily paused",
+            SCOPE_VTOP_LOGIN => "Sign-in paused for maintenance".to_owned(),
+            SCOPE_VTOP_WRITES => "Outing requests paused".to_owned(),
+            SCOPE_BACKGROUND_SYNC => "Background sync paused".to_owned(),
+            SCOPE_VITIAN_BACKUP => "VITian backup paused".to_owned(),
+            SCOPE_VTOP_ALL => "VTOP paused for maintenance".to_owned(),
+            other if other.starts_with("page:") => {
+                format!("{} paused for maintenance", scope_label(other))
+            }
+            _ => "Paused for maintenance".to_owned(),
         }
     }
-    .to_owned()
 }
 
 fn default_pause_message(scope: &str, below_build: Option<u64>) -> String {
@@ -1275,5 +1560,146 @@ mod tests {
         assert!(forced.update.as_ref().expect("force update").force_update);
         assert!(forced.is_login_paused());
         assert!(!forced.is_vitian_paused());
+    }
+
+    #[test]
+    fn fix_action_eta_empty_notice_filter_and_scoped_labels() {
+        let mut wire = WireClientConfig {
+            schema: CLIENT_CONFIG_SCHEMA,
+            updated_at: NOW,
+            version_policy: Some(WireVersionPolicy {
+                latest_build: Some(3_002_700),
+                latest_version: Some("3.2.9".into()),
+                ..WireVersionPolicy::default()
+            }),
+            kill_switches: vec![
+                // Maintenance pause (no below_build): MUST get Wait even though update_available is true!
+                WireKillSwitch {
+                    scope: page_scope("attendance"),
+                    below_build: None,
+                    title: None,
+                    message: None,
+                    notice_id: None,
+                    expires_at: Some(NOW + 3_600),
+                },
+                // Build-gated pause: MUST get Update.
+                WireKillSwitch {
+                    scope: page_scope("marks"),
+                    below_build: Some(3_002_700),
+                    title: None,
+                    message: None,
+                    notice_id: Some("marks-note".into()),
+                    expires_at: Some(NOW + 90 * 3_600), // > 48h -> no ETA
+                },
+            ],
+            notices: vec![
+                // Blank title is dropped; title-only notice keeps its title and falls back short_message to body.
+                WireClientNotice {
+                    id: "blank-title".into(),
+                    title: "   ".into(),
+                    short_message: "Hi".into(),
+                    ..WireClientNotice::default()
+                },
+                WireClientNotice {
+                    id: "title-only".into(),
+                    title: "Heads up".into(),
+                    short_message: "".into(),
+                    body: "Fallback summary".into(),
+                    updated_at: NOW - 10,
+                    ..WireClientNotice::default()
+                },
+                // Unrelated INFO notice must NOT inherit attendance/marks paused scopes.
+                WireClientNotice {
+                    id: "info-only".into(),
+                    severity: NoticeSeverity::Info,
+                    title: "Exam schedule published".into(),
+                    short_message: "Fall FAT dates are live.".into(),
+                    action_label: Some("View PDF".into()),
+                    action_url: Some("https://vmate.aster0.dev/exams".into()),
+                    updated_at: NOW,
+                    ..WireClientNotice::default()
+                },
+                WireClientNotice {
+                    id: "marks-note".into(),
+                    severity: NoticeSeverity::Warning,
+                    title: "Marks layout changed".into(),
+                    short_message: "Update to refresh marks.".into(),
+                    below_build: Some(3_002_700),
+                    updated_at: NOW,
+                    ..WireClientNotice::default()
+                },
+            ],
+        };
+
+        let view = evaluate_client_config(
+            &wire,
+            &runtime(3_002_607, InstallChannel::Play),
+            &BTreeMap::new(),
+            NOW,
+        );
+        assert_eq!(view.update_button_label, "Update on Google Play");
+
+        let att = view
+            .is_page_paused("attendance")
+            .expect("attendance paused");
+        assert_eq!(att.label, "Attendance");
+        assert_eq!(att.title, "Attendance paused for maintenance");
+        assert_eq!(att.fix_action, StatusFixAction::Wait);
+        assert!(
+            att.eta_short
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Back ~"))
+        );
+        assert!(
+            att.eta_detail
+                .as_deref()
+                .is_some_and(|s| s.starts_with("Expected back"))
+        );
+        assert!(att.is_vtop_scope);
+
+        let marks = view.is_page_paused("marks").expect("marks paused");
+        assert_eq!(marks.title, "Marks needs an update");
+        assert!(matches!(marks.fix_action, StatusFixAction::Update { .. }));
+        assert_eq!(marks.eta_short, None);
+
+        // Blank-title notice dropped; marks-note, info-only, and title-only remain.
+        let ids: Vec<&str> = view.notices.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, vec!["marks-note", "info-only", "title-only"]);
+        assert_eq!(
+            view.notice_by_id("title-only")
+                .expect("title-only")
+                .short_message,
+            "Fallback summary"
+        );
+        assert!(view.page_pauses.iter().any(|p| p.route_id == "attendance"));
+        assert!(view.page_pauses.iter().any(|p| p.route_id == "marks"));
+
+        let info = view.notice_by_id("info-only").expect("info notice");
+        assert!(info.affected_scope_labels.is_empty());
+        assert!(!info.is_vtop_scope);
+        assert!(matches!(
+            info.fix_action,
+            StatusFixAction::Link { ref label, .. } if label == "View PDF"
+        ));
+
+        let marks_note = view.notice_by_id("marks-note").expect("marks note");
+        assert_eq!(marks_note.affected_scope_labels, vec!["Marks"]);
+        assert!(marks_note.is_vtop_scope);
+        assert!(matches!(
+            marks_note.fix_action,
+            StatusFixAction::Update { .. }
+        ));
+
+        // Sideload channel formats APK button label with version.
+        wire.kill_switches.clear();
+        let sideload = evaluate_client_config(
+            &wire,
+            &runtime(3_002_607, InstallChannel::Sideload),
+            &BTreeMap::new(),
+            NOW,
+        );
+        assert_eq!(sideload.update_button_label, "Download v3.2.9 APK");
+        assert_eq!(route_to_scope("attendance"), Some("page:attendance"));
+        assert_eq!(route_to_scope("unknown"), None);
     }
 }

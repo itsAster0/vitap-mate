@@ -18,9 +18,12 @@ import vitapmate.ui.Nav
 import vitapmate.ui.Route
 import vitapmate.ui.VITIAN_BACKUP
 
-/** Prompts the student once per expiry to renew their VITian backup session when the screen is clear. */
+/**
+ * Prompts the student once per expiry to renew their VITian backup session when the screen is clear.
+ * [suppressed] holds the prompt back (a status sheet is open) without losing its saved state.
+ */
 @Composable
-fun VitianExpiredPrompt(nav: Nav) {
+fun VitianExpiredPrompt(nav: Nav, suppressed: Boolean = false) {
     val phase = AppStore.view.phase
     val vitian = AppStore.view.vitian
     val expiredAt = (vitian.status as? VitianStatus.Expired)?.linkedAt
@@ -41,6 +44,7 @@ fun VitianExpiredPrompt(nav: Nav) {
     val otpOpen by OtpPrompt.challenge.collectAsState()
     val onBackupScreen = (nav.top as? Route.Screen)?.id == VITIAN_BACKUP
     val shouldAsk = eligible &&
+        !suppressed &&
         dismissedAt != expiredAt &&
         !renewing &&
         otpOpen == null &&

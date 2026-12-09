@@ -15,6 +15,7 @@ import com.composables.icons.lucide.ShieldX
 import com.composables.icons.lucide.TriangleAlert
 import vitapmate.data.ProblemKind
 
+/** The one tone table for problems: banners, full-screen views and toasts all read it. */
 @Composable
 internal fun ProblemKind.look(): Pair<ImageVector, Tone> = AppTheme.tones.let { t ->
     icon to when (this) {
@@ -23,6 +24,22 @@ internal fun ProblemKind.look(): Pair<ImageVector, Tone> = AppTheme.tones.let { 
         ProblemKind.SIGN_IN_NEEDED, ProblemKind.OTP_NEEDED, ProblemKind.SEMESTER_NEEDED, ProblemKind.INVITE_REQUIRED -> t.accentTone
         ProblemKind.OTP_REJECTED, ProblemKind.UNEXPECTED -> t.danger
     }
+}
+
+/** [look]'s tone for toasts: notices that only need a tap read as neutral, not as alarms. */
+fun ProblemKind.toastTone(): ToastTone = when (this) {
+    ProblemKind.OFFLINE, ProblemKind.CONSENT_DENIED, ProblemKind.SIGN_IN_NEEDED, ProblemKind.SEMESTER_NEEDED,
+    ProblemKind.OTP_NEEDED, ProblemKind.INVITE_REQUIRED -> ToastTone.Neutral
+    ProblemKind.VTOP_DOWN, ProblemKind.FEATURE_PAUSED -> ToastTone.Warning
+    ProblemKind.OTP_REJECTED, ProblemKind.UNEXPECTED -> ToastTone.Error
+}
+
+/** The status badge silhouette for [look]'s tone (BadgeRole.Status: 0 Cookie9, 1 Sunny, 2 Burst, 3 circle). */
+internal val ProblemKind.badgeVariant: Int get() = when (this) {
+    ProblemKind.OFFLINE, ProblemKind.CONSENT_DENIED -> 3
+    ProblemKind.VTOP_DOWN, ProblemKind.FEATURE_PAUSED -> 1
+    ProblemKind.SIGN_IN_NEEDED, ProblemKind.OTP_NEEDED, ProblemKind.SEMESTER_NEEDED, ProblemKind.INVITE_REQUIRED -> 0
+    ProblemKind.OTP_REJECTED, ProblemKind.UNEXPECTED -> 2
 }
 
 internal val ProblemKind.icon: ImageVector get() = when (this) {

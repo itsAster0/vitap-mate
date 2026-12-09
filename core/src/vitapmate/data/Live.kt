@@ -57,7 +57,7 @@ object Live {
                             LiveError.Transient -> {}
                             is LiveError.NoIdentity -> close()
                             is LiveError.Stopped -> failing.update {
-                                it + (topic to Problem(ProblemKind.UNEXPECTED, "Connection lost", "Live sync paused. Pull down or tap Try again to reconnect.", id, retryable = true, userInitiated = false))
+                                it + (topic to Problem(ProblemKind.UNEXPECTED, "Connection lost", "Live sync paused. Pull down or tap Try again to reconnect.", id, retryable = true, userInitiated = false, scope = null))
                             }
                         }
                     }

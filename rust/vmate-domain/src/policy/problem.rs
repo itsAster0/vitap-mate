@@ -199,6 +199,8 @@ pub struct Problem {
     pub flow: String,
     pub retryable: bool,
     pub user_initiated: bool,
+    /// For [`ProblemKind::FeaturePaused`], the exact kill-switch scope that fired.
+    pub scope: Option<String>,
 }
 
 const VTOP_DOWN: &str = "This is on VTOP's side, not your connection. Try again in a few minutes.";
@@ -215,6 +217,7 @@ impl Problem {
             flow: flow.into(),
             retryable: true,
             user_initiated: true,
+            scope: None,
         }
     }
 
@@ -299,15 +302,26 @@ impl Problem {
                 ),
             )
             .not_retryable(),
-            CoreError::FeaturePaused { title, reason, .. } => p(
-                K::FeaturePaused,
-                &or(title, "Temporarily paused"),
-                &or(
-                    reason,
-                    "This feature is temporarily paused. Please check back soon.",
-                ),
-            )
-            .not_retryable(),
+            CoreError::FeaturePaused {
+                scope,
+                title,
+                reason,
+            } => {
+                let mut problem = p(
+                    K::FeaturePaused,
+                    &or(title, "Temporarily paused"),
+                    &or(
+                        reason,
+                        "This feature is temporarily paused. Please check back soon.",
+                    ),
+                )
+                .not_retryable();
+                let trimmed = scope.trim();
+                if !trimmed.is_empty() {
+                    problem.scope = Some(trimmed.to_owned());
+                }
+                problem
+            }
             CoreError::Other { reason } if server => p(
                 K::Unexpected,
                 "Something went wrong",

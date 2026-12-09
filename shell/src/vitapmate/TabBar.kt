@@ -33,6 +33,7 @@ import vitapmate.ui.Feature
 import vitapmate.ui.LocalUser
 import vitapmate.ui.PdfMenu
 import vitapmate.ui.formatDay
+import vitapmate.ui.neutralTone
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.seasonIcon
@@ -75,7 +76,7 @@ fun TabBarLead() {
         }
         AnimatedVisibility(Activity.offline && running == null, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
             IconButton({ activity = true }, Modifier.testTag("bar.offline")) {
-                Icon(Lucide.CloudOff, "Offline", Modifier.size(20.dp), tint = AppTheme.tones.warning.base)
+                Icon(Lucide.CloudOff, "Offline", Modifier.size(20.dp), tint = neutralTone.base)
             }
         }
     }

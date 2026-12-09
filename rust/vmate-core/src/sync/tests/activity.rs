@@ -42,6 +42,7 @@ fn a_finished_run_tops_recent_and_offline_is_the_latest_runs_problem() {
         flow: "f1".into(),
         retryable: true,
         user_initiated: true,
+        scope: None,
     };
     let started = ActivityState::default().started(entry(1)).started(entry(2));
     assert_eq!(started.running, [entry(1), entry(2)]);
