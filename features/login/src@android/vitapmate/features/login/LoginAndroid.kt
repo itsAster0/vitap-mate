@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -24,7 +25,7 @@ import vitapmate.observability.Log
  * Cancelling does nothing; unreadable files deliver `null` to [onPicked].
  */
 @Composable
-internal fun rememberJsonFilePicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
+internal actual fun rememberJsonFilePicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentOnPicked by rememberUpdatedState(onPicked)
@@ -56,10 +57,13 @@ internal fun rememberJsonFilePicker(onPicked: (ByteArray?) -> Unit): () -> Unit 
  * returns false when none is available.
  */
 @Composable
-internal fun rememberBrowserOpener(): (String) -> Boolean {
+internal actual fun rememberBrowserOpener(): (String) -> Boolean {
     val context = LocalContext.current
     return remember(context) { { url -> openInChromeAndroid(context, url) } }
 }
+
+internal actual fun fullScreenDialogProperties(): DialogProperties =
+    DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
 
 private fun openInChromeAndroid(context: Context, url: String): Boolean {
     val uri = Uri.parse(url)

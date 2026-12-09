@@ -18,6 +18,7 @@ import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Unplug
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,7 +38,6 @@ import vitapmate.data.AppScope
 import vitapmate.data.OtpPrompt
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
-import vitapmate.data.VtopCookies
 import vitapmate.data.accountVersion
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
@@ -124,7 +124,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                 if (OtpPrompt.pending) OtpPrompt.cancel()
                 dev("dev.clear_session") { c, f -> c.devAction(f, DevAction.ClearSession) }?.let {
                     // Clears lightweight VTOP cookies and WebView cookies only if WebView was opened.
-                    offMain("ui.dev", "web view cookies") { VtopCookies.clear() }
+                    offMain("ui.dev", "web view cookies") { clearWebViewCookies() }
                     showToast("Session cleared", "The next fetch signs in again.")
                 } ?: showToast("Action failed", "See flow dev.clear_session in the Inspector.", tone = ToastTone.Error)
             }

@@ -27,7 +27,7 @@ private const val SAFE_PARCEL_OBJECT_HEADER = 20293
  * Needs no CAMERA permission. Cancelling does nothing; unavailable phones call [onUnavailable].
  */
 @Composable
-internal fun rememberQrScannerPlatform(
+internal actual fun rememberQrScannerPlatform(
     onResult: (String) -> Unit,
     onUnavailable: (String) -> Unit,
 ): () -> Unit {

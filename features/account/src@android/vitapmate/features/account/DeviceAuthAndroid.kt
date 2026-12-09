@@ -19,7 +19,7 @@ import vitapmate.ui.showToast
  * [BiometricPrompt] with the screen lock allowed, API 28 and older the keyguard's confirm screen.
  */
 @Composable
-internal fun rememberDeviceAuthPlatform(): DeviceAuth {
+internal actual fun rememberDeviceAuthPlatform(): DeviceAuth {
     val context = LocalContext.current
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val confirmScreen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {

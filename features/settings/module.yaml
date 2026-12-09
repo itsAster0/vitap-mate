@@ -1,13 +1,15 @@
 # Settings hub, pages, appearance, tabs, sync, live updates, OTP auto-fill and semester picker: depends on design (and through it core), never on another feature.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../../android-lib.module-template.yaml
+  - ../../kmp-lib.module-template.yaml
 
 dependencies:
   - //design
+
+dependencies@android:
   # Notification permission launcher (BackgroundSyncSetting, rememberSwitchEffects).
   - androidx.activity:activity-compose:1.13.0
 

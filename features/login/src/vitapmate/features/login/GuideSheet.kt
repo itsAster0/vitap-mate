@@ -40,6 +40,7 @@ import vitapmate.ui.Tones
 import vitapmate.ui.nums
 import vitapmate.ui.rememberGuide
 import vitapmate.ui.rememberGuideImage
+import vitapmate.ui.tagsAsResourceIds
 import vitapmate.ui.system.IconActionKind
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
@@ -178,14 +179,13 @@ private fun Screenshot(path: String, caption: String?) {
     if (open && shot != null) ShotViewer(shot) { open = false }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ShotViewer(shot: ImageBitmap, onClose: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim).semantics { testTagsAsResourceId = true }.testTag("forwarding.guide.viewer")) {
+    Dialog(onClose, fullScreenDialogProperties()) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim).tagsAsResourceIds().testTag("forwarding.guide.viewer")) {
             Image(
                 shot,
                 "Screenshot",

@@ -66,3 +66,8 @@ internal suspend fun saveImage(image: ImageBitmap, semester: String, semesterNam
 @Composable
 internal fun rememberShareWrappedCard(): suspend (ImageBitmap, String, String) -> Unit =
     rememberShareWrappedCardPlatform()
+
+internal expect fun encodeImagePng(image: ImageBitmap): ByteArray
+
+@Composable
+internal expect fun rememberShareWrappedCardPlatform(): suspend (ImageBitmap, String, String) -> Unit

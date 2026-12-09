@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan

@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-internal fun rememberCloseWrapped(): () -> Unit {
+internal actual fun rememberCloseWrapped(): () -> Unit {
     val context = LocalContext.current
     return remember(context) {
         {

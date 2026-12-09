@@ -32,8 +32,8 @@ import vitapmate.data.offMain
 import vitapmate.ui.startSafely
 
 @Composable
-internal fun rememberNotificationPermissionRequester(
-    api33Only: Boolean = false,
+internal actual fun rememberNotificationPermissionRequester(
+    api33Only: Boolean,
     onResult: (Boolean) -> Unit,
 ): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), onResult)
@@ -46,7 +46,7 @@ internal fun rememberNotificationPermissionRequester(
     }
 }
 
-internal fun appIconChoices(): List<AppIcon> = AppIcon.entries
+internal actual fun appIconChoices(): List<AppIcon> = AppIcon.entries
 
 private fun AppIcon.component(context: Context) = ComponentName(context, "vitapmate.Icon$name")
 
@@ -79,7 +79,7 @@ fun syncAppIconSplash(activity: Activity, @StyleRes splash: Int) {
 }
 
 @Composable
-internal fun rememberCurrentAppIcon(): AppIcon? {
+internal actual fun rememberCurrentAppIcon(): AppIcon? {
     val context = LocalContext.current
     var icon by remember { mutableStateOf<AppIcon?>(null) }
     LaunchedEffect(context) { icon = currentAppIcon(context) }
@@ -87,13 +87,13 @@ internal fun rememberCurrentAppIcon(): AppIcon? {
 }
 
 @Composable
-internal fun rememberAppIconApplier(splashStyle: (AppIcon) -> Int): suspend (AppIcon) -> Unit {
+internal actual fun rememberAppIconApplier(splashStyle: (AppIcon) -> Int): suspend (AppIcon) -> Unit {
     val context = LocalContext.current
     return remember(context, splashStyle) { { icon -> applyAppIcon(context, icon, splashStyle) } }
 }
 
 @Composable
-internal fun AppIconForeground(lightHead: Boolean, foregroundRes: Int, foregroundLightRes: Int) {
+internal actual fun AppIconForeground(lightHead: Boolean, foregroundRes: Int, foregroundLightRes: Int) {
     val res = if (lightHead) foregroundLightRes else foregroundRes
     if (res != 0) {
         Image(painterResource(res), null, Modifier.requiredSize(72.dp))
@@ -109,21 +109,21 @@ fun openLiveUpdatesSettings(context: Context) {
 }
 
 @Composable
-internal fun rememberOpenLiveUpdatesSettings(): () -> Unit {
+internal actual fun rememberOpenLiveUpdatesSettings(): () -> Unit {
     val context = LocalContext.current
     return remember(context) { { openLiveUpdatesSettings(context) } }
 }
 
 @Composable
-internal fun isDebugBuild(): Boolean {
+internal actual fun isDebugBuild(): Boolean {
     val context = LocalContext.current
     return remember(context) { context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
 }
 
-internal fun isAssistantSupported(): Boolean = Build.VERSION.SDK_INT >= 36
+internal actual fun isAssistantSupported(): Boolean = Build.VERSION.SDK_INT >= 36
 
 @Composable
-internal fun rememberDynamicColorScheme(dark: Boolean): ColorScheme? {
+internal actual fun rememberDynamicColorScheme(dark: Boolean): ColorScheme? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
     val context = LocalContext.current
     return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

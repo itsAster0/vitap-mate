@@ -9,3 +9,5 @@ suspend fun shareLogs() {
         Log.error("ui.inspector", "share failed")
     }
 }
+
+internal expect suspend fun exportLogsPath(): String?

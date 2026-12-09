@@ -1,10 +1,10 @@
 # Developer options, Inspector, flow logs, Activity and Sync history: depends on design (and through it core), never on another feature.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../../android-lib.module-template.yaml
+  - ../../kmp-lib.module-template.yaml
 
 dependencies:
   - //design

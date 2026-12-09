@@ -15,13 +15,13 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun encodeImagePng(image: ImageBitmap): ByteArray = ByteArrayOutputStream().use { out ->
+internal actual fun encodeImagePng(image: ImageBitmap): ByteArray = ByteArrayOutputStream().use { out ->
     image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
     out.toByteArray()
 }
 
 @Composable
-internal fun rememberShareWrappedCardPlatform(): suspend (ImageBitmap, String, String) -> Unit {
+internal actual fun rememberShareWrappedCardPlatform(): suspend (ImageBitmap, String, String) -> Unit {
     val context = LocalContext.current
     return remember(context) {
         { image, semester, slide -> shareImageAndroid(context, image, semester, slide) }

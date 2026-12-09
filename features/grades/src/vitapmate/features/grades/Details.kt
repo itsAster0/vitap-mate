@@ -3,6 +3,7 @@ package vitapmate.features.grades
 import vitapmate.data.orNull
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.GradeDetails
 import vitapmate.data.Activity

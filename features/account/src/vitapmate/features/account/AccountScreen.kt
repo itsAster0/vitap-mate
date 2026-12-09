@@ -29,6 +29,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.User
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core

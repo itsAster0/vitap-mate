@@ -12,3 +12,6 @@ fun interface DeviceAuth {
  */
 @Composable
 fun rememberDeviceAuth(): DeviceAuth = rememberDeviceAuthPlatform()
+
+@Composable
+internal expect fun rememberDeviceAuthPlatform(): DeviceAuth

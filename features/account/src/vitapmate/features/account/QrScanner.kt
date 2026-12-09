@@ -11,3 +11,9 @@ internal fun rememberQrScanner(
     onResult: (String) -> Unit,
     onUnavailable: (String) -> Unit,
 ): () -> Unit = rememberQrScannerPlatform(onResult, onUnavailable)
+
+@Composable
+internal expect fun rememberQrScannerPlatform(
+    onResult: (String) -> Unit,
+    onUnavailable: (String) -> Unit,
+): () -> Unit

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToLong
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedRoiVerdict
 import vitapmate.core.WrappedScoreSource
@@ -136,7 +137,7 @@ internal fun degreeSlide(r: WrappedReport): Slide? {
     val n = d.semesters.size
     val tile = Tile(Ink.Accent, "#${d.rank}", (if (d.rank == 1) "best GPA yet" else "GPA of $n") + ", ${credits(d.credits)} credits", grades = true, span = 3)
     val cgpa = r.cgpa?.let { c ->
-        val change = c.before?.let { Math.round(c.after * 100) - Math.round(it * 100) }
+        val change = c.before?.let { (c.after * 100).roundToLong() - (it * 100).roundToLong() }
         "CGPA ${gpa(c.after)}" + when {
             change == null -> ""
             change > 0 -> ", up ${gpa(change / 100.0)}"
