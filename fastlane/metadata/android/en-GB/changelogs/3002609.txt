@@ -1,0 +1,1 @@
+Redesigned VTOP maintenance notices, paused-page cards, status sheets, login/update gates, and outing pause alerts with live expected-back times and a unified bottom dock so OTP prompts, toasts, and update pills never overlap.

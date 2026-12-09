@@ -174,7 +174,11 @@
           "items": [
             "Faster cold startup when VITian backup is enabled by deferring Keystore decryption until after the app opens, plus lighter page refreshes with cached account and access reads and 60-second VITian course caching.",
             "Eliminated redundant VTOP retries when both VTOP and VITian backup are unreachable.",
-            "Cleaner invite gate and Credits screens with a live Discord invite link, Website, Instagram, and GitHub links, TalkBack accessibility labels, and clearer credential recovery."
+            "Cleaner invite gate and Credits screens with a live Discord invite link, Website, Instagram, and GitHub links, TalkBack accessibility labels, and clearer credential recovery.",
+            {
+              "text": "Redesigned maintenance notices, paused-page strips, status sheets, login/update gates, and outing write-pause alerts with live expected-back ETAs and a priority bottom dock so OTP prompts, toasts, and update pills never overlap.",
+              "since": 3002609
+            }
           ]
         },
         {
