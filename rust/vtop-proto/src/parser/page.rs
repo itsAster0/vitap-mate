@@ -192,9 +192,55 @@ fn contains_ascii_case_insensitive(haystack: &str, needle: &str) -> bool {
     h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
 }
 
+fn is_otp_text(text: &str) -> bool {
+    contains_ascii_case_insensitive(text, "otp sent to your registered")
+        || contains_ascii_case_insensitive(text, "security otp")
+}
+
+/// True only when VTOP's security OTP prompt is actually rendered in the DOM (an active OTP
+/// container/input or visible text outside HTML comments, `<script>`, and `<style>`). VTOP's
+/// login template includes commented-out/JS "SECURITY OTP" markers on every `/vtop/login/error`
+/// page even when credentials are wrong, so raw substring checks false-positive.
 pub fn is_security_otp_required_response(page: &str) -> bool {
-    contains_ascii_case_insensitive(page, "otp sent to your registered")
-        || contains_ascii_case_insensitive(page, "security otp")
+    let mut cursor = 0;
+    let mut raw_tag: Option<&str> = None;
+
+    for tok in Tags::new(page) {
+        let (start, after) = match tok {
+            Tag::Start { start, after, .. } | Tag::End { start, after, .. } => (start, after),
+        };
+        if raw_tag.is_none()
+            && let Some(between) = page.get(cursor..start)
+            && is_otp_text(&word_text(between))
+        {
+            return true;
+        }
+        match tok {
+            Tag::Start { name, attrs, .. } if raw_tag.is_none() => {
+                if attrs.eq_attr("id", "securityOtpCode")
+                    || attrs.eq_attr("id", "otpContent")
+                    || (name.eq_ignore_ascii_case("input") && attrs.eq_attr("name", "otpCode"))
+                {
+                    return true;
+                }
+                if name.eq_ignore_ascii_case("script") || name.eq_ignore_ascii_case("style") {
+                    raw_tag = Some(name);
+                }
+            }
+            Tag::End { name, .. }
+                if raw_tag.is_some_and(|open| open.eq_ignore_ascii_case(name)) =>
+            {
+                raw_tag = None;
+            }
+            _ => {}
+        }
+        cursor = after;
+    }
+
+    raw_tag.is_none()
+        && page
+            .get(cursor..)
+            .is_some_and(|tail| is_otp_text(&word_text(tail)))
 }
 
 #[cfg(test)]
@@ -360,7 +406,28 @@ mod tests {
         assert!(is_security_otp_required_response(
             "<h4>Enter SECURITY OTP to continue</h4>"
         ));
+        assert!(is_security_otp_required_response(
+            r#"<div id="otpContent"><input id="securityOtpCode" name="otpCode"></div>"#
+        ));
         assert!(!is_security_otp_required_response("<div>Sign in</div>"));
         assert!(!is_security_otp_required_response(""));
+    }
+
+    #[test]
+    fn security_otp_ignores_html_comments_scripts_and_styles_on_login_error() {
+        let vtop_error_page = r#"
+            <style>#securityOtpCode { letter-spacing: 2px; }</style>
+            <div class="card-body">
+                <!-- ===== SECURITY OTP BLOCK — shown when inactivity or new IP detected ===== -->
+                <span class="text-danger text-center" role="alert">Invalid Username/Password</span>
+            </div>
+            <script>
+                var securityOtpPending = null;
+                /* ===== SECURITY OTP FUNCTIONS ===== */
+                function submitSecurityOtp() { console.log("security otp"); }
+            </script>
+        "#;
+        assert!(!is_security_otp_required_response(vtop_error_page));
+        assert!(is_invalid_credentials_response(vtop_error_page));
     }
 }

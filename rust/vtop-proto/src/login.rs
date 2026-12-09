@@ -183,14 +183,14 @@ impl Login {
                     self.reloads = 0;
                     return Ok(self.prelogin());
                 }
+                if page::is_invalid_credentials_response(&text) {
+                    return Err(VtopError::InvalidCredentials);
+                }
                 if page::is_security_otp_required_response(&text) {
                     return Ok(Step::Done(Ok(SignIn::OtpRequired {
                         csrf: page::extract_csrf_token(&text),
                         issued_at: self.issued_at,
                     })));
-                }
-                if page::is_invalid_credentials_response(&text) {
-                    return Err(VtopError::InvalidCredentials);
                 }
                 Err(VtopError::AuthenticationFailed(page::login_page_error(
                     &text,
