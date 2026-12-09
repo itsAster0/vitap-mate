@@ -170,7 +170,9 @@ pub fn biometric(s: &Signed, date: &BiometricDate) -> Request {
 }
 
 /// Every month of the semester's calendar: the month list, then one request
-/// per month, sorted by date.
+/// per month, sorted by date. With `cached_past` set ([`Self::incremental`]),
+/// past months strictly before `current_ym` that already have cached entries are
+/// reused without re-fetching from VTOP.
 pub struct AcademicCalendar {
     signed: Signed,
     semester: SemesterId,
@@ -180,6 +182,16 @@ pub struct AcademicCalendar {
     /// The month the last request asked for.
     asked: String,
     entries: Vec<CalendarEntry>,
+    /// Optional `(cached_entries, current_ym)` for incremental past-month reuse.
+    incremental: Option<(Vec<CalendarEntry>, (u32, u32))>,
+}
+
+/// `(year, month 1-12)` of an ISO `YYYY-MM-DD` calendar entry date.
+fn entry_ym(date: &str) -> Option<(u32, u32)> {
+    let mut parts = date.split('-');
+    let year: u32 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    Some((year, month))
 }
 
 impl AcademicCalendar {
@@ -191,6 +203,27 @@ impl AcademicCalendar {
             months: None,
             asked: String::new(),
             entries: Vec::new(),
+            incremental: None,
+        }
+    }
+
+    /// Reuses cached entries for months strictly before `current_ym` (`(year, month)` 1-12)
+    /// when VTOP still lists those months and the cache already holds entries for them.
+    pub fn incremental(
+        signed: Signed,
+        semester: SemesterId,
+        now_unix: u64,
+        cached_entries: Vec<CalendarEntry>,
+        current_ym: (u32, u32),
+    ) -> Self {
+        Self {
+            signed,
+            semester,
+            now_unix,
+            months: None,
+            asked: String::new(),
+            entries: Vec::new(),
+            incremental: Some((cached_entries, current_ym)),
         }
     }
 
@@ -213,7 +246,31 @@ impl AcademicCalendar {
         let page = signed_page(response)?;
         match &self.months {
             None => {
-                let mut months = calendar::parse_calendar_months(&page);
+                let listed = calendar::parse_calendar_months(&page);
+                let mut months = if let Some((cached, current_ym)) = self.incremental.take() {
+                    let mut to_fetch = Vec::with_capacity(listed.len());
+                    for cal_date in listed {
+                        let reused = calendar::month_of(&cal_date).is_some_and(|ym| {
+                            if ym >= current_ym {
+                                return false;
+                            }
+                            let mut kept = false;
+                            for entry in &cached {
+                                if entry_ym(&entry.date) == Some(ym) {
+                                    self.entries.push(entry.clone());
+                                    kept = true;
+                                }
+                            }
+                            kept
+                        });
+                        if !reused {
+                            to_fetch.push(cal_date);
+                        }
+                    }
+                    to_fetch
+                } else {
+                    listed
+                };
                 months.reverse();
                 self.months = Some(months);
             }
@@ -347,5 +404,72 @@ mod tests {
             machine.feed(expired),
             Step::Done(Err(VtopError::SessionExpired))
         ));
+    }
+
+    #[test]
+    fn incremental_calendar_skips_cached_past_months() {
+        let months = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/calendar_months.html"
+        ))
+        .unwrap();
+        // Fixture lists JUL, AUG, SEP, OCT, NOV, DEC 2026.
+        // Cache already holds JUL, AUG, SEP, OCT; current month is NOV 2026.
+        let cached = vec![
+            CalendarEntry {
+                date: "2026-07-15".into(),
+                kind: "Instructional Day".into(),
+                group: "ALL".into(),
+                note: String::new(),
+            },
+            CalendarEntry {
+                date: "2026-08-15".into(),
+                kind: "Holiday".into(),
+                group: "ALL".into(),
+                note: "Independence Day".into(),
+            },
+            CalendarEntry {
+                date: "2026-09-10".into(),
+                kind: "Instructional Day".into(),
+                group: "ALL".into(),
+                note: String::new(),
+            },
+            CalendarEntry {
+                date: "2026-10-02".into(),
+                kind: "Holiday".into(),
+                group: "ALL".into(),
+                note: String::new(),
+            },
+        ];
+        let mut machine = AcademicCalendar::incremental(
+            signed(),
+            SemesterId::parse("AP2026").unwrap(),
+            1_700_000_000,
+            cached,
+            (2026, 11),
+        );
+        assert!(
+            matches!(machine.start(), Step::Send(ref r) if r.url.ends_with("/getDateForSemesterPreview"))
+        );
+        let mut step = machine.feed(page(&months));
+        let mut asked = Vec::new();
+        while let Step::Send(request) = step {
+            asked.push(
+                body(&request)
+                    .split('&')
+                    .nth(1)
+                    .unwrap()
+                    .trim_start_matches("calDate=")
+                    .to_string(),
+            );
+            step = machine.feed(page("<table></table>"));
+        }
+        assert_eq!(asked, vec!["01-NOV-2026", "01-DEC-2026"]);
+        let Step::Done(Ok(data)) = step else {
+            panic!("expected Done(Ok)");
+        };
+        assert_eq!(data.entries.len(), 4);
+        assert_eq!(data.entries[0].date, "2026-07-15");
+        assert_eq!(data.entries[3].date, "2026-10-02");
     }
 }

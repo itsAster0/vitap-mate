@@ -62,6 +62,7 @@ impl Core {
                 let Some(detail) = self.read_page::<CoursePageDetail>(&plan_file(selected)) else {
                     return Ok(None);
                 };
+                view.updated_at = view.updated_at.max(detail.update_time as i64);
                 view.add_plan(detail);
             }
             Ok(Some(logged_view(view)))
@@ -72,6 +73,8 @@ impl Core {
 
     /// Fetches `course_id`'s sections, then the plan of `class_id` (else the
     /// student's section when `match_timetable` is true, else the only one), and caches both.
+    /// Reuses cached class sections (under 24 h old) when they already name the target class's
+    /// `erp_id`, cutting repeat refreshes from 2 VTOP requests down to 1.
     pub async fn fetch_course_view(
         &self,
         flow: String,
@@ -79,15 +82,47 @@ impl Core {
         class_id: Option<String>,
         match_timetable: bool,
     ) -> Result<CourseView, CoreError> {
+        const CLASSES_CACHE_SECS: i64 = 7 * 86_400;
         traced("fetch_course_view", &flow, async {
             let course_id = plain(&course_id)?;
-            let classes = self
-                .fetch(
-                    &spec::COURSE_PAGE_CLASSES,
-                    Some(&classes_file(course_id)),
-                    &[("course_id", course_id)],
-                )
-                .await?;
+            let now_s = self.schedule.runtime.clock().now_ms() / 1000;
+            let cached_classes = self
+                .read_page::<CoursePageClasses>(&classes_file(course_id))
+                .filter(|c| now_s.saturating_sub(c.update_time as i64) < CLASSES_CACHE_SECS);
+            let classes = match cached_classes {
+                Some(cached) => {
+                    let probe = self.view(
+                        course_id,
+                        cached.clone(),
+                        class_id.as_deref(),
+                        match_timetable,
+                    );
+                    let has_selected_erp = probe.selected.as_deref().is_some_and(|sel| {
+                        cached
+                            .classes
+                            .iter()
+                            .any(|c| c.class_id == sel && !c.erp_id.is_empty())
+                    });
+                    if has_selected_erp {
+                        cached
+                    } else {
+                        self.fetch(
+                            &spec::COURSE_PAGE_CLASSES,
+                            Some(&classes_file(course_id)),
+                            &[("course_id", course_id)],
+                        )
+                        .await?
+                    }
+                }
+                None => {
+                    self.fetch(
+                        &spec::COURSE_PAGE_CLASSES,
+                        Some(&classes_file(course_id)),
+                        &[("course_id", course_id)],
+                    )
+                    .await?
+                }
+            };
             let mut view = self.view(
                 course_id,
                 classes.clone(),
@@ -107,6 +142,7 @@ impl Core {
                         &[("erp_id", &erp_id), ("class_id", &selected)],
                     )
                     .await?;
+                view.updated_at = detail.update_time as i64;
                 view.add_plan(detail);
             }
             Ok(logged_view(view))

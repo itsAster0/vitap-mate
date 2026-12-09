@@ -538,6 +538,12 @@ impl PageWatch {
     pub(crate) fn pending_len(&self) -> usize {
         self.lock().pending.len()
     }
+
+    /// Test-only: resolves once the watch's initial open sequence completes.
+    #[cfg(test)]
+    pub(crate) fn wait_opened(&self) -> Shared<BoxFuture<'static, ()>> {
+        self.opened.clone()
+    }
 }
 
 impl PageWatch {
@@ -645,11 +651,42 @@ impl PageWatch {
         matches!(self.lock().status, PageStatus::Ready { .. })
     }
 
-    /// Ready data older than `PageMaxAge` is fetched again on open and on return.
+    /// Staleness window in seconds for this watched page: slow-changing pages (timetable,
+    /// calendar, grades, grade history, profile, course list) stay fresh for at least
+    /// `CalendarMaxAge` (24 h default), while dynamic pages use `PageMaxAge` (6 h default).
+    fn max_age_s(&self) -> i64 {
+        let settings = self.fetcher.settings();
+        let page_s = i64::from(settings.tunable(TunableKey::PageMaxAge)) * 3600;
+        let slow = matches!(
+            self.page,
+            PageId::Timetable
+                | PageId::Calendar
+                | PageId::Grades
+                | PageId::GradeHistory
+                | PageId::Profile
+                | PageId::CoursePage
+        );
+        if slow {
+            let cal_s = i64::from(settings.tunable(TunableKey::CalendarMaxAge)) * 3600;
+            page_s.max(cal_s)
+        } else {
+            page_s
+        }
+    }
+
+    /// Ready data older than [`Self::max_age_s`] is fetched again on open and on return.
     fn is_stale(&self) -> bool {
-        let max_s = i64::from(self.fetcher.settings().tunable(TunableKey::PageMaxAge)) * 3600;
+        let max_s = self.max_age_s();
         let now_s = self.now_ms() / 1000;
         matches!(self.lock().status, PageStatus::Ready { updated_at, .. } if now_s - updated_at > max_s)
+    }
+
+    /// Cached `updated_at` (unix seconds) when this watch is Ready.
+    fn ready_updated_at(&self) -> Option<i64> {
+        match self.lock().status {
+            PageStatus::Ready { updated_at, .. } => Some(updated_at),
+            _ => None,
+        }
     }
 
     /// Shows the cached copy, before any fetch.
@@ -674,16 +711,22 @@ impl PageWatch {
         }
     }
 
-    /// The open fetch: a fetch that finished while the screen was away counts as this
-    /// screen's, so no second request; then today's open rules.
+    /// The open fetch: a fetch that finished while the screen was away—or a fresh on-disk
+    /// cached copy still within this page's max age after a cold process restart—counts as
+    /// already fetched, avoiding redundant VTOP hits on Android process kills.
     async fn on_open(self: &Arc<Self>) {
         let schedule = self.fetcher.schedule();
         let settings = self.fetcher.settings();
         let ready = self.is_ready();
         let just_ms = i64::from(settings.tunable(TunableKey::JustFetched)) * 60_000;
+        let fresh_on_disk = self.ready_updated_at().is_some_and(|updated_at| {
+            let now_s = self.now_ms() / 1000;
+            let age = now_s - updated_at;
+            updated_at > 0 && age >= 0 && age <= self.max_age_s()
+        });
         if !schedule.fetched(&self.key)
             && ready
-            && schedule.flight.succeeded_within(&self.key, just_ms)
+            && (schedule.flight.succeeded_within(&self.key, just_ms) || fresh_on_disk)
         {
             schedule.mark_fetched(&self.key);
         }

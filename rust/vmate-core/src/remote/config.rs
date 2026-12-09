@@ -159,13 +159,16 @@ pub(crate) fn init(core: &Core) {
     core.reload_config(want_watch);
 }
 
-/// After `Core::open` made the core's `Arc`: asks `config:status` once and watches it while the
-/// app is on screen.
+/// After `Core::open` made the core's `Arc`: watches `config:status` while on screen; only fires
+/// an extra one-shot query when no live watch subscribed (e.g. background boot).
 pub(crate) fn start(core: &Arc<Core>) {
     if !core.has_convex_backend() {
         return;
     }
     core.subscribe_config_watch();
+    if core.config_state().watch.is_some() {
+        return;
+    }
     let generation = core.config_state().generation;
     let flow = mint_flow_id("config.boot");
     let task = core.clone();

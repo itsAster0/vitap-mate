@@ -31,7 +31,10 @@ fn fixture_dir() -> PathBuf {
 }
 
 fn fixture(name: &str) -> String {
-    std::fs::read_to_string(fixture_dir().join(format!("{name}.html")))
+    let dir = std::env::var_os("FIXTURE_HTML_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(fixture_dir);
+    std::fs::read_to_string(dir.join(format!("{name}.html")))
         .unwrap_or_else(|error| panic!("missing fixture {name}.html: {error}"))
 }
 

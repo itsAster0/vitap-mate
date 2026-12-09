@@ -210,7 +210,13 @@ fn due(fetcher: &dyn PageFetcher, id: &str, updated_at: Option<i64>) -> Option<i
         return Some(0);
     };
     let now_s = fetcher.schedule().runtime.clock().now_ms() / 1000;
-    let max_age_s = i64::from(fetcher.settings().tunable(TunableKey::SweepMaxAge)) * 3600;
+    let base_max_age_s = i64::from(fetcher.settings().tunable(TunableKey::SweepMaxAge)) * 3600;
+    // Semesters change only a few times a year; sweeping them weekly avoids wasted hits.
+    let max_age_s = if id == "semesters" {
+        base_max_age_s.max(7 * 86_400)
+    } else {
+        base_max_age_s
+    };
     (now_s - at >= max_age_s).then_some(at)
 }
 

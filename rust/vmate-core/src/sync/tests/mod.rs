@@ -1,6 +1,7 @@
 //! Port of Kotlin's `VtopSyncTest`, and runs over a fake source on a manual clock.
 
 mod activity;
+mod bandwidth;
 mod flight;
 
 use std::collections::{HashMap, HashSet};

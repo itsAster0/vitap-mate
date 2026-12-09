@@ -395,6 +395,30 @@ impl VtopClient {
         Ok(output)
     }
 
+    /// Incremental academic calendar fetch: reuses `cached_entries` for past months strictly
+    /// before `current_ym` (`(year, month)` 1-12) and only asks VTOP for current/future months
+    /// (plus any past month absent from `cached_entries`).
+    pub async fn fetch_academic_calendar_incremental(
+        &self,
+        semester: &str,
+        cached_entries: Vec<vtop_proto::types::CalendarEntry>,
+        current_ym: (u32, u32),
+    ) -> VtopResult<vtop_proto::types::AcademicCalendarData> {
+        let semester = vtop_proto::inputs::SemesterId::parse(semester)?;
+        let signed = self
+            .signed(vtop_proto::spec::ACADEMIC_CALENDAR.name)
+            .await?;
+        let machine = vtop_proto::pages::AcademicCalendar::incremental(
+            signed,
+            semester,
+            self.clock.now_unix(),
+            cached_entries,
+            current_ym,
+        );
+        self.run(vtop_proto::spec::ACADEMIC_CALENDAR.name, machine)
+            .await
+    }
+
     /// Runs a `vtop-proto` machine over the transport. Each request goes through
     /// [`Self::send_retrying`] (redirects followed, cookies kept), or once
     /// when the request says so; a dead session resets the session.

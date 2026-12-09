@@ -464,6 +464,20 @@ pub(crate) trait SyncSource: Send + Sync {
     fn course_ids(&self, flow: &str) -> Vec<String>;
     /// A trip ahead is pending in the cached outings.
     fn pending_outing(&self, flow: &str) -> bool;
+    /// Per-kind pending outing flags `[general, weekend, vacation]`; defaults to `pending_outing`
+    /// for fakes that don't distinguish outing kinds.
+    fn pending_outings(&self, flow: &str) -> [bool; 3] {
+        let any = self.pending_outing(flow);
+        [any, any, any]
+    }
+    /// Cached `updated_at` (unix seconds) of `page`, when known on disk; None forces a fetch.
+    fn cached_at(&self, _flow: &str, _page: &SyncPage) -> Option<i64> {
+        None
+    }
+    /// Whether the cached exam schedule has any paper scheduled today or tomorrow (IST).
+    fn exam_soon(&self, _flow: &str, _today: i32) -> bool {
+        false
+    }
     /// Drops the half-done sign-in waiting on a code nobody gives.
     fn cancel_otp(&self, flow: String) -> BoxFuture<'static, ()>;
     /// Gets the OTP mailed at `issued_at` (unix seconds; None when unknown) accepted for a
@@ -515,24 +529,58 @@ impl SyncSource for CoreSource {
     }
 
     fn pending_outing(&self, flow: &str) -> bool {
-        let general = self
-            .0
-            .cached_general_outing(flow.into())
-            .map(|o| o.requests);
-        let weekend = self
-            .0
-            .cached_weekend_outing(flow.into())
-            .map(|o| o.requests);
-        let vacation = self
-            .0
-            .cached_vacation_outing(flow.into())
-            .map(|o| o.requests);
-        general
-            .into_iter()
-            .chain(weekend)
-            .chain(vacation)
-            .flatten()
-            .any(|r| r.standing == OutingStanding::Pending && r.highlight.is_some())
+        self.pending_outings(flow).into_iter().any(|p| p)
+    }
+
+    fn pending_outings(&self, flow: &str) -> [bool; 3] {
+        let has_pending = |requests: Option<Vec<vtop_analytics::outing::OutingRequest>>| {
+            requests
+                .into_iter()
+                .flatten()
+                .any(|r| r.standing == OutingStanding::Pending && r.highlight.is_some())
+        };
+        [
+            has_pending(
+                self.0
+                    .cached_general_outing(flow.into())
+                    .map(|o| o.requests),
+            ),
+            has_pending(
+                self.0
+                    .cached_weekend_outing(flow.into())
+                    .map(|o| o.requests),
+            ),
+            has_pending(
+                self.0
+                    .cached_vacation_outing(flow.into())
+                    .map(|o| o.requests),
+            ),
+        ]
+    }
+
+    fn cached_at(&self, flow: &str, page: &SyncPage) -> Option<i64> {
+        match page {
+            SyncPage::Semesters => self
+                .0
+                .cached_semesters(flow.into())
+                .map(|semesters| semesters.updated_at),
+            SyncPage::Page(page, item) => {
+                watch::cached(page, &self.0, flow, item).map(|data| data.updated_at)
+            }
+        }
+    }
+
+    fn exam_soon(&self, flow: &str, today: i32) -> bool {
+        self.0
+            .cached_exams(flow.into(), String::new())
+            .is_some_and(|exams| {
+                exams.groups.iter().any(|group| {
+                    group
+                        .papers
+                        .iter()
+                        .any(|paper| paper.day.is_some_and(|d| d >= today && d <= today + 1))
+                })
+            })
     }
 
     fn cancel_otp(&self, flow: String) -> BoxFuture<'static, ()> {
@@ -781,13 +829,40 @@ impl Run {
         }
     }
 
+    /// Whether `page` is due for a background sync run at `now_s` given its minimum cadence
+    /// `max_age_s` (in seconds). `FetchAll` always returns true.
+    fn bg_due(&self, page: &SyncPage, now_s: i64, max_age_s: i64) -> bool {
+        if self.kind == SyncKind::FetchAll {
+            return true;
+        }
+        match self.source.cached_at(&self.flow, page) {
+            None => true,
+            Some(updated_at) => now_s.saturating_sub(updated_at) >= max_age_s,
+        }
+    }
+
     /// Every page in order; Err when the run stopped.
     async fn pages(&self) -> Result<(), Stop> {
-        // Semesters and attendance first: the pick and the histories to fetch come from them.
-        self.page(SyncPage::Semesters).await?;
-        let selected = self.source.read_semesters(&self.flow);
-        self.page(SyncPage::of(PageId::Attendance)).await?;
+        const HOUR: i64 = 3_600;
+        const DAY: i64 = 86_400;
         let everything = self.kind == SyncKind::FetchAll;
+        let settings = self.core.settings();
+        let now_ms = self.core.schedule.runtime.clock().now_ms();
+        let now_s = now_ms / 1000;
+        let today = vtop_analytics::records::ist_day(now_ms);
+        let muted = |kind| !everything && settings.notify_off.contains(&kind);
+        let just_fetched_s = i64::from(settings.tunable(TunableKey::JustFetched)) * 60;
+        // Attendance skips only if foreground already refreshed it recently (within max(1h, JustFetched)).
+        let att_min_age_s = HOUR.max(just_fetched_s);
+
+        // Semesters and attendance first: the pick and the histories to fetch come from them.
+        if self.bg_due(&SyncPage::Semesters, now_s, 7 * DAY) {
+            self.page(SyncPage::Semesters).await?;
+        }
+        let selected = self.source.read_semesters(&self.flow);
+        if self.bg_due(&SyncPage::of(PageId::Attendance), now_s, att_min_age_s) {
+            self.page(SyncPage::of(PageId::Attendance)).await?;
+        }
         let flow = self.flow.as_str();
         let mut pages: Vec<SyncPage> = self
             .source
@@ -795,43 +870,93 @@ impl Run {
             .into_iter()
             .map(|key| SyncPage::Page(PageId::AttendanceDetail, key))
             .collect();
-        pages.extend(
-            [
+
+        let cal_max_age_s = i64::from(settings.tunable(TunableKey::CalendarMaxAge)) * HOUR;
+        let exam_max_age_s = if self.source.exam_soon(flow, today) {
+            att_min_age_s
+        } else {
+            12 * HOUR
+        };
+        let scheduled: [(PageId, vtop_analytics::changes_diff::ChangeKind, i64); 4] = [
+            (
                 PageId::Timetable,
+                vtop_analytics::changes_diff::ChangeKind::Timetable,
+                DAY,
+            ),
+            (
                 PageId::Marks,
+                vtop_analytics::changes_diff::ChangeKind::Marks,
+                6 * HOUR,
+            ),
+            (
                 PageId::Exams,
+                vtop_analytics::changes_diff::ChangeKind::Exams,
+                exam_max_age_s,
+            ),
+            (
                 PageId::Calendar,
-            ]
-            .map(SyncPage::of),
-        );
-        pages.extend(selected.map(|semester| SyncPage::Page(PageId::Grades, semester)));
-        pages.push(SyncPage::of(PageId::GradeHistory));
+                vtop_analytics::changes_diff::ChangeKind::Calendar,
+                cal_max_age_s,
+            ),
+        ];
+        for (page_id, kind, max_age_s) in scheduled {
+            let sync_page = SyncPage::of(page_id);
+            if !muted(kind) && self.bg_due(&sync_page, now_s, max_age_s) {
+                pages.push(sync_page);
+            }
+        }
+        if !muted(vtop_analytics::changes_diff::ChangeKind::Grades) {
+            if let Some(semester) = selected {
+                let grades = SyncPage::Page(PageId::Grades, semester);
+                if self.bg_due(&grades, now_s, DAY) {
+                    pages.push(grades);
+                }
+            }
+            let history = SyncPage::of(PageId::GradeHistory);
+            if self.bg_due(&history, now_s, 7 * DAY) {
+                pages.push(history);
+            }
+        }
         // Recent biometric days not final yet, so campus times build up over the semester.
-        let today = vtop_analytics::records::ist_day(self.core.schedule.runtime.clock().now_ms());
+        // Today refreshes at most every 6h in background; older incomplete days once per 12h.
         let complete = self.source.complete_days(flow, today - 13, today);
-        let days = self
-            .core
-            .settings
-            .get()
-            .tunable(TunableKey::SyncBiometricDays);
+        let days = settings.tunable(TunableKey::SyncBiometricDays);
         let days = biometric_days(today, &complete, usize::try_from(days).unwrap_or(0));
-        pages.extend(
-            days.into_iter()
-                .map(|day| SyncPage::Page(PageId::Biometric, day.to_string())),
-        );
+        for day in days {
+            let bio_page = SyncPage::Page(PageId::Biometric, day.to_string());
+            let max_age_s = if day == today { 6 * HOUR } else { 12 * HOUR };
+            if self.bg_due(&bio_page, now_s, max_age_s) {
+                pages.push(bio_page);
+            }
+        }
         if everything {
             pages.extend([PageId::Profile, PageId::CoursePage].map(SyncPage::of));
-        } else if let Some(id) = self.next_course() {
+        } else if !muted(vtop_analytics::changes_diff::ChangeKind::Files)
+            && let Some(id) = self.next_course()
+        {
             // One course's lecture plan a run, in turn, so new files reach the inbox.
-            pages.push(SyncPage::course_files(&self.core, &id));
+            let course = SyncPage::course_files(&self.core, &id);
+            if self.bg_due(&course, now_s, 12 * HOUR) {
+                pages.push(course);
+            }
         }
-        // Outings while a trip ahead is pending, so a decision shows in the inbox.
-        if everything || self.source.pending_outing(flow) {
-            pages.extend([
-                SyncPage::Page(PageId::GeneralOuting, "general".into()),
-                SyncPage::Page(PageId::WeekendOuting, "weekend".into()),
-                SyncPage::Page(PageId::VacationOuting, "vacation".into()),
-            ]);
+        // Outings while a trip ahead is pending, fetching only the kind(s) with pending trips.
+        if !muted(vtop_analytics::changes_diff::ChangeKind::Outing) {
+            let pending = if everything {
+                [true, true, true]
+            } else {
+                self.source.pending_outings(flow)
+            };
+            let kinds = [
+                (pending[0], PageId::GeneralOuting, "general"),
+                (pending[1], PageId::WeekendOuting, "weekend"),
+                (pending[2], PageId::VacationOuting, "vacation"),
+            ];
+            for (due, page_id, item) in kinds {
+                if due {
+                    pages.push(SyncPage::Page(page_id, item.into()));
+                }
+            }
         }
         // The rest at once; the lanes keep them in this order.
         futures::future::try_join_all(pages.into_iter().map(|page| self.page(page))).await?;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isVtopPath, MAX_BODY_BYTES, proxyVtop, VTOP_ORIGIN } from "./proxy";
+import { isVtopPath, MAX_BODY_BYTES, proxyVtop, trimVtopHtml, VTOP_ORIGIN } from "./proxy";
 
 const PROXY = "https://proxy.example";
 
@@ -233,5 +233,86 @@ describe("proxyVtop", () => {
     expect(seen[0].headers.get("connection")).toBeNull();
     expect(seen[0].headers.get("x-hop-secret")).toBeNull();
     expect(seen[0].headers.get("x-keep")).toBe("yes");
+  });
+
+  it("trims VTOP HTML and serves stateless 304 Not Modified when X-Vmate-Optimize is 1", async () => {
+    const html = `
+      <style>.big { color: red; }</style>
+      <!-- comment -->
+      <script>console.log("analytics bloat");</script>
+      <div style="margin: 10px" width="100" data-bs-toggle="collapse" aria-expanded="false">
+        <table class="table"><tr align="left"><td>CSE2001</td><td><a onclick="processViewAttendanceDetail('S','R','C1','ETH')">View</a></td></tr></table>
+      </div>
+    `;
+    const headers = new Headers({
+      "content-type": "text/html; charset=UTF-8",
+      "set-cookie": "JSESSIONID=rot1; Domain=vtop.vitap.ac.in; Path=/vtop",
+    });
+    const { seen, fetcher } = capture(new Response(html, { status: 200, headers }));
+
+    // 1) First optimized request returns trimmed HTML + ETag, stripping proxy-only headers upstream.
+    const res1 = await proxyVtop(
+      new Request(`${PROXY}/vtop/processViewStudentAttendance`, {
+        method: "POST",
+        headers: { "x-vmate-optimize": "1", "if-none-match": '"w/stale"' },
+        body: "_csrf=a&semesterSubId=AP2026271",
+      }),
+      fetcher,
+    );
+    expect(seen[0].headers.get("x-vmate-optimize")).toBeNull();
+    expect(seen[0].headers.get("if-none-match")).toBeNull();
+    expect(res1.status).toBe(200);
+    const etag = res1.headers.get("etag");
+    expect(etag).toMatch(/^"w\/[0-9a-f]{16}"$/);
+    const body1 = await res1.text();
+    expect(body1).not.toContain("<style>");
+    expect(body1).not.toContain("analytics bloat");
+    expect(body1).not.toContain("<!-- comment -->");
+    expect(body1).not.toContain("data-bs-toggle");
+    expect(body1).toContain("processViewAttendanceDetail");
+    expect(body1.length).toBeLessThan(html.length);
+
+    // 2) Second request with matching If-None-Match gets 304 + zero body + Set-Cookie preserved.
+    const res2 = await proxyVtop(
+      new Request(`${PROXY}/vtop/processViewStudentAttendance`, {
+        method: "POST",
+        headers: { "x-vmate-optimize": "1", "if-none-match": etag! },
+        body: "_csrf=b&semesterSubId=AP2026271",
+      }),
+      fetcher,
+    );
+    expect(res2.status).toBe(304);
+    expect(await res2.text()).toBe("");
+    expect(res2.headers.get("etag")).toBe(etag);
+    expect(res2.headers.getSetCookie()).toEqual(["JSESSIONID=rot1; Path=/vtop"]);
+  });
+
+  it("never trims or 304s login, content, logout, or clients without X-Vmate-Optimize", async () => {
+    const html = "<style>.a{}</style><div>hello</div>";
+    const { fetcher } = capture(
+      new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    );
+    for (const path of ["/vtop/login", "/vtop/content", "/vtop/logout", "/vtop/open/page"]) {
+      const res = await proxyVtop(
+        new Request(`${PROXY}${path}`, { headers: { "x-vmate-optimize": "1" } }),
+        fetcher,
+      );
+      expect(res.status).toBe(200);
+      expect(res.headers.get("etag")).toBeNull();
+      expect(await res.text()).toBe(html);
+    }
+    // Without opt-in header, data paths also pass through untouched.
+    const legacy = await proxyVtop(new Request(`${PROXY}/vtop/processViewTimeTable`), fetcher);
+    expect(legacy.status).toBe(200);
+    expect(legacy.headers.get("etag")).toBeNull();
+    expect(await legacy.text()).toBe(html);
+  });
+
+  it("preserves base64 images and session script variables during trimVtopHtml", () => {
+    const html = `<script>var csrfValue = "tok";</script><img src="data:image/jpeg;base64,AAA==" style="width:10px" />`;
+    const trimmed = trimVtopHtml(html);
+    expect(trimmed).toContain('var csrfValue = "tok";');
+    expect(trimmed).toContain('src="data:image/jpeg;base64,AAA=="');
+    expect(trimmed).not.toContain("style=");
   });
 });

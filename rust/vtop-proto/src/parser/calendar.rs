@@ -101,7 +101,7 @@ pub fn parse_calendar_month(html: &str, cal_date: &str) -> Vec<CalendarEntry> {
 }
 
 /// (year, month 1-12) of a `01-OCT-2026` calendar date.
-fn month_of(cal_date: &str) -> Option<(u32, u32)> {
+pub fn month_of(cal_date: &str) -> Option<(u32, u32)> {
     let mut parts = cal_date.split('-');
     let _day = parts.next()?;
     let month = crate::dates::parse_month_ascii_ci(parts.next()?)?;
