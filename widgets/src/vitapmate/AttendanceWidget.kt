@@ -9,6 +9,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
@@ -85,11 +86,11 @@ object AttendanceWidget : GlanceAppWidget() {
             return
         }
         val c = GlanceTheme.colors
-        WidgetTall("attendance", top.percent, top.advice, top.name, { Chips("", listOf(top.code, top.kind), 12.sp) }, if (lines.size > 1) "Attendance" else "", !top.safe) {
-            val rows = lines.drop(1).take(Widgets.MAX_ROWS)
-            rows.forEachIndexed { i, l ->
+        WidgetTall("attendance", top.percent, top.advice, top.name, { Chips("", listOf(top.code, top.kind), 12.sp) }, if (lines.size > 1) "Attendance" else "", !top.safe) { open ->
+            val rows = lines.drop(1)
+            itemsIndexed(rows) { i, l ->
                 val tone = if (l.safe) c.onSurfaceVariant else c.error
-                WidgetRow(i, rows.size, edge = false) {
+                WidgetRow(i, rows.size, edge = false, onClick = open) {
                     Text(l.percent, GlanceModifier.width(44.dp), TextStyle(tone, 12.sp, if (l.safe) FontWeight.Medium else FontWeight.Bold), maxLines = 1)
                     Text(
                         if (l.isLab) "${l.name} · Lab" else l.name,

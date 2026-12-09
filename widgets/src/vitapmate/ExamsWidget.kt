@@ -10,6 +10,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
@@ -81,10 +82,10 @@ object ExamsWidget : GlanceAppWidget() {
         }
         val c = GlanceTheme.colors
         val range = "$inDays · ${formatDay(next.day, "EEE d MMM")}"
-        WidgetTall("exams", next.exam, range, next.name, { Chips(next.venue, listOf(next.time, next.seat).filter { it.isNotEmpty() }, 12.sp) }, if (schedule.papers.size > 1) "Coming up" else "") {
-            val rows = schedule.papers.drop(1).take(Widgets.MAX_ROWS)
-            rows.forEachIndexed { i, p ->
-                WidgetRow(i, rows.size, edge = false) {
+        WidgetTall("exams", next.exam, range, next.name, { Chips(next.venue, listOf(next.time, next.seat).filter { it.isNotEmpty() }, 12.sp) }, if (schedule.papers.size > 1) "Coming up" else "") { open ->
+            val rows = schedule.papers.drop(1)
+            itemsIndexed(rows) { i, p ->
+                WidgetRow(i, rows.size, edge = false, onClick = open) {
                     Text(formatDay(p.day, "EEE d"), GlanceModifier.width(66.dp), TextStyle(c.onSurfaceVariant, 12.sp, FontWeight.Medium), maxLines = 1)
                     Text(p.name, GlanceModifier.defaultWeight(), TextStyle(c.onSurface, 13.5.sp, FontWeight.Medium), maxLines = 1)
                     if (p.time.isNotEmpty()) Text(p.time, GlanceModifier.padding(start = 10.dp), TextStyle(c.onSurfaceVariant, 12.sp), maxLines = 1)

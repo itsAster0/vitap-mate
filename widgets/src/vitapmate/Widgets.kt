@@ -17,6 +17,7 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -24,6 +25,8 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.LazyListScope
 import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.color.ColorProvider as dayNightColorProvider
@@ -64,8 +67,6 @@ object Widgets {
     const val TALL_DP = 120
 
     const val BADGE_DP = 170
-
-    const val MAX_ROWS = 8
 
     /** Set once the pickers' previews are published; renamed when a widget's look changes, so they publish again. */
     private const val PREVIEW_SET = "preview_set_widgets"
@@ -197,13 +198,17 @@ private fun Context.withNightMode(night: Boolean): Context {
 }
 
 @Composable
-fun widgetRoot(open: String): GlanceModifier {
+fun widgetOpenAction(open: String): Action {
     val context = LocalContext.current
     val intent = Intent().setClassName(context, "vitapmate.MainActivity").putExtra(Widgets.OPEN_EXTRA, open)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-    return GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(android.R.dimen.system_app_widget_background_radius)
-        .clickable(actionStartActivity(intent))
+    return actionStartActivity(intent)
 }
+
+@Composable
+fun widgetRoot(open: String, openAction: Action = widgetOpenAction(open)): GlanceModifier =
+    GlanceModifier.fillMaxSize().appWidgetBackground().cornerRadius(android.R.dimen.system_app_widget_background_radius)
+        .clickable(openAction)
 
 @Composable
 fun widgetBadge() = LocalSize.current.width >= Widgets.BADGE_DP.dp
@@ -262,25 +267,48 @@ fun BadgeText(big: String, small: String?, danger: Boolean = false) {
 }
 
 @Composable
-fun WidgetTall(open: String, pill: String, range: String, name: String, chips: @Composable () -> Unit, heading: String, danger: Boolean = false, rows: @Composable () -> Unit) {
+fun WidgetTall(
+    open: String,
+    pill: String,
+    range: String,
+    name: String,
+    chips: @Composable () -> Unit,
+    heading: String,
+    danger: Boolean = false,
+    rows: LazyListScope.(openAction: Action) -> Unit,
+) {
     val c = GlanceTheme.colors
     val (fill, ink) = blockColors(danger)
-    Column(widgetRoot(open).background(c.widgetBackground).padding(8.dp)) {
-        Column(GlanceModifier.fillMaxWidth().cornerRadius(22.dp).background(fill).padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(pill, GlanceModifier.cornerRadius(12.dp).background(ink).padding(horizontal = 9.dp, vertical = 3.dp), TextStyle(fill, 11.5.sp, FontWeight.Bold), maxLines = 1)
-                Text(range, GlanceModifier.padding(start = 8.dp), TextStyle(ink, 12.5.sp, FontWeight.Medium), maxLines = 1)
+    val openAction = widgetOpenAction(open)
+    // LazyColumn backs an Android ListView so tall widgets scroll when content exceeds the widget bounds.
+    Box(widgetRoot(open, openAction).background(c.widgetBackground).padding(8.dp)) {
+        LazyColumn(GlanceModifier.fillMaxSize()) {
+            item {
+                Column(GlanceModifier.fillMaxWidth().cornerRadius(22.dp).background(fill).clickable(openAction).padding(horizontal = 14.dp, vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(pill, GlanceModifier.cornerRadius(12.dp).background(ink).padding(horizontal = 9.dp, vertical = 3.dp), TextStyle(fill, 11.5.sp, FontWeight.Bold), maxLines = 1)
+                        Text(range, GlanceModifier.padding(start = 8.dp), TextStyle(ink, 12.5.sp, FontWeight.Medium), maxLines = 1)
+                    }
+                    Text(name, GlanceModifier.padding(top = 3.dp), TextStyle(ink, 20.sp, FontWeight.Bold), maxLines = 1)
+                    chips()
+                }
             }
-            Text(name, GlanceModifier.padding(top = 3.dp), TextStyle(ink, 20.sp, FontWeight.Bold), maxLines = 1)
-            chips()
+            if (heading.isNotEmpty()) {
+                item {
+                    Text(
+                        heading,
+                        GlanceModifier.fillMaxWidth().clickable(openAction).padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 5.dp),
+                        TextStyle(c.onSurfaceVariant, 12.5.sp, FontWeight.Medium),
+                    )
+                }
+            }
+            rows(openAction)
         }
-        if (heading.isNotEmpty()) Text(heading, GlanceModifier.padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 5.dp), TextStyle(c.onSurfaceVariant, 12.5.sp, FontWeight.Medium))
-        Column(GlanceModifier.fillMaxWidth()) { rows() }
     }
 }
 
 @Composable
-fun WidgetRow(i: Int, count: Int, edge: Boolean, content: @Composable RowScope.() -> Unit) {
+fun WidgetRow(i: Int, count: Int, edge: Boolean, onClick: Action, content: @Composable RowScope.() -> Unit) {
     val c = GlanceTheme.colors
     val shape = widgetDrawable(
         when {
@@ -292,7 +320,7 @@ fun WidgetRow(i: Int, count: Int, edge: Boolean, content: @Composable RowScope.(
     )
     fun tinted(color: ColorProvider) = GlanceModifier.background(ImageProvider(shape), colorFilter = ColorFilter.tint(color))
     Box(GlanceModifier.fillMaxWidth().height(if (i == 0) 31.dp else 33.dp).padding(top = if (i == 0) 0.dp else 2.dp)) {
-        Row((if (edge) tinted(c.primary).padding(start = 3.dp) else GlanceModifier).fillMaxSize()) {
+        Row((if (edge) tinted(c.primary).padding(start = 3.dp) else GlanceModifier).fillMaxSize().clickable(onClick)) {
             Row(tinted(c.surfaceVariant).fillMaxSize().padding(start = if (edge) 9.dp else 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, content = content)
         }
     }

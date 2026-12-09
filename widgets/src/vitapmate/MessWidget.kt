@@ -10,6 +10,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
@@ -94,11 +95,11 @@ object MessWidget : GlanceAppWidget() {
         }
         val c = GlanceTheme.colors
         val whatsOn: @Composable () -> Unit = { Text(items, GlanceModifier.padding(top = 3.dp), TextStyle(c.onPrimary, 13.sp), maxLines = 2) }
-        WidgetTall("mess", label, range, next.meal.label(), whatsOn, if (menu.tomorrow) "Tomorrow" else "Today") {
-            menu.meals.forEachIndexed { i, l ->
+        WidgetTall("mess", label, range, next.meal.label(), whatsOn, if (menu.tomorrow) "Tomorrow" else "Today") { open ->
+            itemsIndexed(menu.meals) { i, l ->
                 val cur = l.meal == menu.next
                 val past = !menu.tomorrow && l.meal.ordinal < menu.next.ordinal
-                WidgetRow(i, menu.meals.size, cur) {
+                WidgetRow(i, menu.meals.size, cur, onClick = open) {
                     val muted = if (past) c.outline else c.onSurfaceVariant
                     Text(clock(l.window.start, h24), GlanceModifier.width(66.dp), TextStyle(if (cur) c.primary else muted, 12.sp, if (cur) FontWeight.Bold else FontWeight.Medium), maxLines = 1)
                     Text(l.meal.label(), GlanceModifier.width(72.dp), TextStyle(if (past) c.outline else c.onSurface, 13.5.sp, if (cur) FontWeight.Bold else FontWeight.Medium), maxLines = 1)

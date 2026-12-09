@@ -10,6 +10,7 @@ import androidx.glance.GlanceTheme
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
@@ -72,13 +73,13 @@ object TimetableWidget : GlanceAppWidget() {
             return
         }
         val c = GlanceTheme.colors
-        WidgetTall("timetable", label, range, next.name, { Chips(next.room, ends, 12.sp) }, agenda.nextDay ?: "Today") {
-            val rows = agenda.day.take(Widgets.MAX_ROWS)
+        WidgetTall("timetable", label, range, next.name, { Chips(next.room, ends, 12.sp) }, agenda.nextDay ?: "Today") { open ->
+            val rows = agenda.day
             val upAt = agenda.day.indexOf(next)
-            rows.forEachIndexed { i, s ->
+            itemsIndexed(rows) { i, s ->
                 val cur = s == next
                 val past = agenda.nextDay == null && i < upAt
-                WidgetRow(i, rows.size, cur) {
+                WidgetRow(i, rows.size, cur, onClick = open) {
                     val muted = if (past) c.outline else c.onSurfaceVariant
                     Text(clock(s.start, h24), GlanceModifier.width(66.dp), TextStyle(if (cur) c.primary else muted, 12.sp, if (cur) FontWeight.Bold else FontWeight.Medium), maxLines = 1)
                     Text(
