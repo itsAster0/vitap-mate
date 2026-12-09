@@ -1,0 +1,1 @@
+Fixed wrong-password sign-ins mistakenly opening the security OTP prompt after VTOP's login page update, and refactored the app onto Compose Multiplatform to share core UI and logic across Android and iOS.
