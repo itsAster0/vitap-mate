@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
@@ -113,8 +114,8 @@ fun WeeklyGrid(
             )
             val vertical = rememberScrollState(
                 with(density) {
-                    // The wall clock, not [now]: reading the state here would recompose the grid every minute.
-                    val m = istMinute(System.currentTimeMillis())
+                    // Read without snapshot observation so the grid doesn't recompose every minute.
+                    val m = istMinute(Snapshot.withoutReadObservation { now.value })
                     if (todayIndex >= 0 && m in start..end) max(0.dp, yOf(m) - HOUR).roundToPx() else 0
                 },
             )

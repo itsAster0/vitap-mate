@@ -22,6 +22,7 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
+import kotlin.math.abs
 import vitapmate.core.Core
 import vitapmate.core.GpaPlan
 import vitapmate.core.GradeHistory
@@ -148,10 +149,10 @@ private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boo
                         Text(current.fixed2(), style = MaterialTheme.typography.bodyLarge.nums(), color = muted)
                         Icon(Lucide.ArrowRight, null, Modifier.padding(horizontal = Space.xs).size(14.dp), tint = muted)
                         CountUp(projected, MaterialTheme.typography.titleLargeEmphasized.nums(), Modifier.testTag("grades.plan.projected"))
-                        if (Math.abs(plan.delta) >= 0.005) {
+                        if (abs(plan.delta) >= 0.005) {
                             Spacer(Modifier.width(Space.sm))
                             val up = plan.delta > 0
-                            ToneBadge("${if (up) "+" else "−"}${Math.abs(plan.delta).fixed2()}", tone = if (up) AppTheme.tones.success else AppTheme.tones.danger)
+                            ToneBadge("${if (up) "+" else "−"}${abs(plan.delta).fixed2()}", tone = if (up) AppTheme.tones.success else AppTheme.tones.danger)
                         }
                     }
                 }

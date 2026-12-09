@@ -29,7 +29,9 @@ fun Countdown(targetMinute: Int, ends: Boolean, modifier: Modifier = Modifier, o
     val h = seconds / 3600
     val m = seconds % 3600 / 60
     val s = seconds % 60
-    val value = if (h > 0) "$h:%02d:%02d".format(m, s) else "$m:%02d".format(s)
+    val mm = m.toString().padStart(2, '0')
+    val ss = s.toString().padStart(2, '0')
+    val value = if (h > 0) "$h:$mm:$ss" else "$m:$ss"
     val prefix = if (ends) "Ends in" else "Starts in"
     Row(
         modifier.testTag("timetable.countdown").clearAndSetSemantics { contentDescription = "$prefix ${if (h > 0) "$h hours " else ""}$m minutes" },

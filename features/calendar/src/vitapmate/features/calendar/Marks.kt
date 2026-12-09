@@ -30,4 +30,4 @@ fun markLabel(mark: CalendarMark): String = when (mark) {
 
 fun hollow(mark: CalendarMark) = mark == CalendarMark.NO_CLASSES
 
-fun sundayIndex(day: Int): Int = Math.floorMod(day + 4, 7)
+fun sundayIndex(day: Int): Int = (day + 4).mod(7)

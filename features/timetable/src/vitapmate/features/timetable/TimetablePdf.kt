@@ -18,7 +18,7 @@ internal suspend fun timetablePdf(context: Context, flow: String): File? {
         "timetable",
         "Timetable",
         listOfNotNull(SemesterChoice.semesters?.items?.firstOrNull { it.id == tt.semesterId }?.name, "Times are India time (IST)"),
-        tt.slots.groupBy { it.day }.toSortedMap().map { (day, slots) ->
+        tt.slots.groupBy { it.day }.entries.sortedBy { it.key }.map { (day, slots) ->
             PdfTable(
                 WEEKDAYS.getOrElse(day) { "Day ${day + 1}" },
                 listOf("TIME", "COURSE", "CODE", "SLOT", "ROOM", "FACULTY"),

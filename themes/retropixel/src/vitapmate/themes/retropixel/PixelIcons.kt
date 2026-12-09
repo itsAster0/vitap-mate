@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.unit.dp
-import java.util.concurrent.ConcurrentHashMap
 
 private const val GRID = 16
 private const val INK = '#'
@@ -23,7 +22,7 @@ internal object PixelIcons {
         "mess_or_exams" to "mess",
     )
 
-    private val cache = ConcurrentHashMap<String, ImageVector>()
+    private val cache = mutableMapOf<String, ImageVector>()
 
     fun forId(featureId: String): ImageVector? {
         val key = aliases[featureId] ?: featureId

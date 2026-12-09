@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import vitapmate.core.GradeCourse
 import vitapmate.core.SemesterSummary
 import vitapmate.ui.AppTheme
@@ -53,7 +54,7 @@ internal fun SemesterSummaryCard(courses: List<GradeCourse>, summary: SemesterSu
         ) {
             courses.forEachIndexed { i, course ->
                 // Non-credit courses still get a sliver.
-                val flex = maxOf(5, Math.round((summary.courseCredits.getOrNull(i) ?: 0.0) * 10).toInt())
+                val flex = maxOf(5, ((summary.courseCredits.getOrNull(i) ?: 0.0) * 10).roundToInt())
                 Box(
                     Modifier.weight(flex.toFloat())
                         .tappable({ onCourse(i) }, "${course.title}, grade ${course.grade}", Role.Button, pressedScale = 0.9f)

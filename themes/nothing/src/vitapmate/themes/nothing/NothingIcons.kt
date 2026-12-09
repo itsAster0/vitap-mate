@@ -7,7 +7,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.unit.dp
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -29,7 +29,7 @@ internal object NothingIcons {
         "mess_or_exams" to "mess",
     )
 
-    private val cache = ConcurrentHashMap<String, ImageVector>()
+    private val cache = mutableMapOf<String, ImageVector>()
 
     fun forId(featureId: String): ImageVector? {
         val key = aliases[featureId] ?: featureId
@@ -52,7 +52,7 @@ private class GlyphScope {
     /** [count] dots on a circle, starting at [startDeg] (0 = 3 o'clock, clockwise). */
     fun dotRing(cx: Float, cy: Float, radius: Float, count: Int, r: Float = DOT_R, startDeg: Float = -90f) {
         for (i in 0 until count) {
-            val a = Math.toRadians((startDeg + i * 360f / count).toDouble())
+            val a = (startDeg + i * 360f / count).toDouble() * (PI / 180.0)
             dot(cx + radius * cos(a).toFloat(), cy + radius * sin(a).toFloat(), r)
         }
     }

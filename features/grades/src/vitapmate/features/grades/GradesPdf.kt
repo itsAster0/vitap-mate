@@ -23,7 +23,7 @@ internal suspend fun gradesPdf(context: Context, flow: String): File? {
                 listOfNotNull(s.label, if (insights) s.gpa?.let { "GPA ${it.fixed2()}" } else null).joinToString("  ·  "),
                 listOf("CODE", "COURSE", "TYPE", "CREDITS", "GRADE"),
                 listOf(1.3f, 5f, 0.8f, 1f, 0.8f),
-                s.courses.map { c -> listOf(c.code, c.title, c.distribution, c.credits?.let { "%.1f".format(it) }.orEmpty(), c.grade) },
+                s.courses.map { c -> listOf(c.code, c.title, c.distribution, c.credits?.let { it.fixed(1) }.orEmpty(), c.grade) },
             )
         },
     )

@@ -24,6 +24,7 @@ import vitapmate.data.Settings
 import vitapmate.data.TimetableExtraData
 import vitapmate.data.TimetablePrefetch
 import vitapmate.core.TimetableViewMode
+import vitapmate.data.clockMs
 import vitapmate.data.clockShiftMin
 import vitapmate.data.istDay
 import vitapmate.data.rememberPage
@@ -146,7 +147,7 @@ private fun TimetableContent(tt: Timetable) {
                 "semester" to tt.semesterId,
                 "slots" to tt.slots.size,
                 "attendanceCourses" to ext.attendance.size,
-                "zoneNote" to (zoneNote(System.currentTimeMillis()) != null),
+                "zoneNote" to (zoneNote(now.value) != null),
                 "sheet" to sheet?.let { classTag(it.slot) },
             ),
         )
@@ -244,7 +245,7 @@ private suspend fun loadExtra(flow: String, tt: Timetable, today: Int, insights:
             "days" to "${days.size}",
             "today_classes" to "${days.getOrNull(today - from)?.let(::meeting)?.size ?: 0}",
             "attendance" to "${attendance.size}",
-            "zone_note" to "${zoneNote(System.currentTimeMillis()) != null}",
+            "zone_note" to "${zoneNote(clockMs()) != null}",
             "clock_shift_min" to "$clockShiftMin",
         ),
     )

@@ -18,7 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
-import androidx.graphics.shapes.toPath as toAndroidPath
 import com.composables.icons.lucide.Ban
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
@@ -192,7 +191,7 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
         fill = targetFill
         ink = targetInk
         badgeModifier = Modifier.size(62.dp).drawWithCache {
-            val path = polygon.toAndroidPath().asComposePath().apply {
+            val path = polygon.toComposePath().apply {
                 transform(Matrix().apply { scale(size.width, size.height) })
                 translate(size.center - getBounds().center)
             }
@@ -225,7 +224,7 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
             val path = Path()
             val scale = Matrix().apply { scale(size.width, size.height) }
             onDrawBehind {
-                morph.toPath(progress.value.coerceIn(0f, 1f), path)
+                morph.toComposePath(progress.value.coerceIn(0f, 1f), path)
                 path.transform(scale)
                 path.translate(size.center - path.getBounds().center)
                 rotate(turn.value) { drawPath(path, fill) }
@@ -240,3 +239,38 @@ private fun StandingBadge(standing: Standing, label: String, tone: Tone) {
 
 /** One lobe of [MaterialShapes.Cookie9Sided]: turning by it lands on the same outline. */
 private const val COOKIE_LOBE = 360f / 9
+
+private fun RoundedPolygon.toComposePath(path: Path = Path()): Path {
+    path.rewind()
+    val cubics = this.cubics
+    if (cubics.isNotEmpty()) {
+        path.moveTo(cubics[0].anchor0X, cubics[0].anchor0Y)
+        for (i in cubics.indices) {
+            val c = cubics[i]
+            path.cubicTo(c.control0X, c.control0Y, c.control1X, c.control1Y, c.anchor1X, c.anchor1Y)
+        }
+        path.close()
+    }
+    return path
+}
+
+private fun Morph.toComposePath(progress: Float, path: Path = Path()): Path {
+    path.rewind()
+    var first = true
+    forEachCubic(progress) { cubic ->
+        if (first) {
+            path.moveTo(cubic.anchor0X, cubic.anchor0Y)
+            first = false
+        }
+        path.cubicTo(
+            cubic.control0X,
+            cubic.control0Y,
+            cubic.control1X,
+            cubic.control1Y,
+            cubic.anchor1X,
+            cubic.anchor1Y,
+        )
+    }
+    if (!first) path.close()
+    return path
+}

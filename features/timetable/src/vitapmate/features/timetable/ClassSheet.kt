@@ -79,7 +79,7 @@ fun ClassSheet(
             val big = CornerSize(AppTheme.shapes.cornerRadius(20.dp))
             val small = CornerSize(AppTheme.shapes.cornerRadius(6.dp))
             val credits = slot.credits?.takeIf { it > 0 }?.let { c ->
-                val n = if (c % 1.0 == 0.0) "%.0f".format(c) else c.toString()
+                val n = if (c % 1.0 == 0.0) c.toLong().toString() else c.toString()
                 "$n ${if (n == "1") "credit" else "credits"}"
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -15,10 +15,9 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.ChevronLeft
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
-import java.util.Calendar
-import java.util.TimeZone
 import vitapmate.core.AttendedClass
 import vitapmate.core.ClassStatus
+import vitapmate.data.clockMs
 import vitapmate.data.epochDayOf
 import vitapmate.ui.AppTheme
 import vitapmate.ui.SectionCard
@@ -123,7 +122,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
     val scheme = MaterialTheme.colorScheme
     val leading = isoWeekday(first) - 1
     val length = daysInMonth(first)
-    val today = remember { epochDayOf(System.currentTimeMillis()) }
+    val today = remember { epochDayOf(clockMs()) }
     val tile = AppTheme.shapes.pill
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (week in 0 until (leading + length + 6) / 7) {
@@ -186,7 +185,30 @@ private fun rank(s: ClassStatus?) = when (s) {
     null -> 0
 }
 
-internal fun firstOfMonth(day: Int) = day - formatDay(day, "d").toInt() + 1
+private fun civilFromEpochDay(day: Int): Triple<Int, Int, Int> {
+    val z = day.toLong() + 719_468L
+    val era = (if (z >= 0L) z else z - 146_096L) / 146_097L
+    val doe = (z - era * 146_097L).toInt()
+    val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+    val y = yoe + (era * 400L).toInt()
+    val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    val mp = (5 * doy + 2) / 153
+    val d = doy - (153 * mp + 2) / 5 + 1
+    val m = mp + if (mp < 10) 3 else -9
+    return Triple(y + if (m <= 2) 1 else 0, m, d)
+}
 
-internal fun daysInMonth(first: Int): Int =
-    Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = first * 86_400_000L }.getActualMaximum(Calendar.DAY_OF_MONTH)
+internal fun firstOfMonth(day: Int): Int {
+    val (_, _, dom) = civilFromEpochDay(day)
+    return day - dom + 1
+}
+
+internal fun daysInMonth(first: Int): Int {
+    val (year, month, _) = civilFromEpochDay(first)
+    return when (month) {
+        1, 3, 5, 7, 8, 10, 12 -> 31
+        4, 6, 9, 11 -> 30
+        2 -> if (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)) 29 else 28
+        else -> 30
+    }
+}
