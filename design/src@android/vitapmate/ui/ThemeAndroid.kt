@@ -27,7 +27,7 @@ fun AppPalette.Companion.wallpaper(s: ColorScheme, dark: Boolean, context: Conte
 }
 
 @Composable
-internal fun rememberDynamicWallpaperScheme(dark: Boolean, pureBlack: Boolean): Pair<ColorScheme, AppPalette>? {
+internal actual fun rememberDynamicWallpaperScheme(dark: Boolean, pureBlack: Boolean): Pair<ColorScheme, AppPalette>? {
     if (Build.VERSION.SDK_INT < 31) return null
     val context = LocalContext.current
     return remember(dark, pureBlack, context) {
@@ -46,7 +46,7 @@ private var cachedFontRes: Int = 0
 private var cachedFontFamily: FontFamily = FontFamily.Default
 
 @Composable
-fun rememberFont(fontRes: Int = 0): FontFamily {
+actual fun rememberFont(fontRes: Int): FontFamily {
     if (fontRes == 0) return FontFamily.Default
     if (cachedFontRes != fontRes) {
         cachedFontRes = fontRes

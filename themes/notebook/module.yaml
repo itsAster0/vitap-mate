@@ -1,10 +1,10 @@
 # Notebook theme pack (campus paper by day, midnight chalkboard by night): depends on design only.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../../android-lib.module-template.yaml
+  - ../../kmp-lib.module-template.yaml
 
 dependencies:
   - //design

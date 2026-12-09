@@ -1,10 +1,10 @@
 package vitapmate.data
 
-import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -13,7 +13,9 @@ import vitapmate.core.SettingsStore
 import vitapmate.core.tunables
 import vitapmate.observability.Log
 import vitapmate.platform.AtomicRef
+import vitapmate.platform.PlatformContext
 import vitapmate.platform.PlatformLock
+import vitapmate.platform.filesPath
 import vitapmate.platform.isMainThread
 import vitapmate.platform.withPlatformLock
 import vitapmate.core.Settings as RustSettings
@@ -67,8 +69,8 @@ object Settings {
         gate.ensureLoaded { openStore(filesDirPath) }
     }
 
-    suspend fun ensureLoaded(context: Context) {
-        ensureLoaded(context.applicationContext.filesDir.path)
+    suspend fun ensureLoaded(context: PlatformContext) {
+        ensureLoaded(context.filesPath)
     }
 
     /**
@@ -78,8 +80,8 @@ object Settings {
         gate.load { openStore(filesDirPath) }
     }
 
-    fun load(context: Context) {
-        load(context.applicationContext.filesDir.path)
+    fun load(context: PlatformContext) {
+        load(context.filesPath)
     }
 
     private fun openStore(filesDirPath: String): SettingsStore {

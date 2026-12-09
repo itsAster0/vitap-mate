@@ -3,6 +3,7 @@ package vitapmate.ui
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.GuideError

@@ -2,6 +2,7 @@ package vitapmate.data
 
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.PageActivity

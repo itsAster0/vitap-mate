@@ -24,7 +24,7 @@ project.yaml, kotlin  Kotlin Toolchain project and wrapper (./kotlin build, run,
 app/                  Thin composition root (Features.kt, Nav.kt, Shell.kt, MoreScreen.kt,
                       MainActivity.kt, sync/push/live updates, proguard-rules.pro; jniLibs/ gitignored)
 widgets/              Android home-screen widgets (Attendance, Exams, Mess, Timetable)
-core/                 vitapmate.core (VmateFfi.kt gitignored), vitapmate.host (4 Android host ports),
+core/                 vitapmate.core (VmateFfi*.kt gitignored), vitapmate.host (4 host ports, src@android + src@ios),
                       vitapmate.data (AppCore, AppStore, rememberPage, Consent, VtopCookies, SAF I/O),
                       vitapmate.observability (Log, flow(), Inspector, StateDump, StateRegistry)
 design/               vitapmate.ui: theme, shared Compose widgets (one per file), PageScaffold, Feature
@@ -50,7 +50,7 @@ fastlane/, keystore/  Play Store lanes/changelogs; gitignored release keystore
 | New screen | `features/<name>/` (`module.yaml` depends on `//design` only; exposes `<name>Feature: Feature`). Register in `project.yaml`, `app/module.yaml`, and `app/src/vitapmate/Features.kt`. Shared UI → `design/`; shared data → `core/`. |
 | Pure math / domain rules | Academic calculations/views → `rust/vtop-analytics/src/` (only depends on `vtop-proto`). App domain rules/state machines → `rust/vmate-domain/src/`. Both enforce 0 I/O, 0 async, 0 `SystemTime` via `clippy.toml`. |
 | Runtime, timers, cache, sync | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`, 0 FFI, 0 `target_os` cfg). Async work runs on `Runtime` (never `tokio`) using `Clock` (`ManualClock` / `Runtime::simulated` in tests). App state pushes via `ShellHub` → `ShellView` → `AppStore`; non-coalescable events use `AppEvents`. |
-| Platform services (I/O only) | One of the 4 `Host` ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) in `vmate-core/src/host.rs` → `vmate-ffi/src/host.rs` → `core/src/vitapmate/host/` & `VtopCookies.kt`. Zero decisions in Kotlin. |
+| Platform services (I/O only) | One of the 4 `Host` ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) in `vmate-core/src/host.rs` → `vmate-ffi/src/host.rs` → `core/src@android/vitapmate/host/` & `VtopCookies.kt`, and `core/src@ios/vitapmate/host/`. Zero decisions in Kotlin. |
 | VTOP routes | `vmate-core/src/remote/route.rs` (`Direct`, `Proxy`); pure 5-minute skip/fallback policy in `vmate-domain/src/policy/route_plan.rs`. |
 | Logging | Kotlin: `core/src/vitapmate/observability/` (`Log`, `flow()`). Rust: `tracing` via `vmate-core/src/obs.rs` and Android `LogSink` / Perfetto `ATrace` in `vmate-ffi/src/android_log.rs`. |
 | Server state & shared TS | Convex in `backend/convex/` (live queries take no `flow` arg so reads share subscriptions; list in `backend/README.md`). Shared server Rust → `vmate-server`; shared TS → `packages/edge-kit`. |
@@ -86,8 +86,8 @@ Toolchains come from `mise.toml` (Java, Kotlin Toolchain, bun, Ruby).
 
 ```sh
 # Fast day-to-day dev loop (defaults)
-mise run rust-android-dev    # arm64-only .so (no full LTO / -Zbuild-std) + VmateFfi.kt
-mise run bindings            # regenerate VmateFfi.kt only (no .so compile)
+mise run rust-android-dev    # arm64-only .so (no full LTO / -Zbuild-std) + VmateFfi*.kt
+mise run bindings            # regenerate VmateFfi*.kt only (no .so compile)
 ./kotlin build               # or ./kotlin test / ./kotlin run -d emulator-5554
 mise run check-changed       # run only checks for changed files (default before finishing)
 
@@ -97,7 +97,7 @@ mise run check               # full 7-target CI matrix (or check-rust, check-kot
 mise run distribute          # signed arm64 test APK -> Firebase App Distribution
 mise run release             # signed release APK (--both for 32-bit)
 mise run setup               # fresh checkout bootstrap (boltffi_cli, dev libs, local configs)
-mise run detekt              # Kotlin lint (excludes **/VmateFfi.kt)
+mise run detekt              # Kotlin lint (excludes **/VmateFfi*.kt)
 mise run logs                # also logs-pull, state, ui-dump, trace (uses ANDROID_HOME/ANDROID_SERIAL)
 ```
 

@@ -1,70 +1,49 @@
 package vitapmate.data
 
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.os.Looper
-import android.os.ParcelFileDescriptor
-import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
 import androidx.compose.runtime.mutableStateOf
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
-import java.io.File
-import java.io.InputStream
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.Doc
 import vitapmate.core.DocAction
 import vitapmate.core.DocSort
 import vitapmate.core.FileLink
 import vitapmate.core.FolderFile
-import vitapmate.core.docKindOf
 import vitapmate.core.MessTable
 import vitapmate.core.activeMessMenu
+import vitapmate.core.docKindOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.platform.AtomicRef
+import vitapmate.platform.isMainThread
+import vitapmate.platform.nowMs
 
 /**
  * The app's view of the files it saved for the student (VTOP downloads, outing passes, imported
  * files): each lives only in the download folder ([Downloads]); Rust owns `files/docs/index.json`
- * and every mutation on it, while Kotlin owns SAF and file I/O and calls Rust after each SAF write
- * or delete. Log src `docs`: counts, sizes and kinds only, never file names.
+ * and every mutation on it, while Kotlin owns file I/O and calls Rust after each write or delete.
+ * Log src `docs`: counts, sizes and kinds only, never file names.
  */
-object Docs {
-    /** Safety re-check interval in case an OEM removes a cancelled download without broadcasting. */
-    private const val DOWNLOAD_RECHECK_MS = 30_000L
+expect object Docs : DocLibrary
 
+/** What [Docs] does on both platforms; the abstract members are the files themselves. */
+abstract class DocLibrary internal constructor() {
     private val sortState = mutableStateOf(DocSort.RECENTLY_OPENED)
     private val lock = Mutex()
-    private val scope = CoroutineScope(
+    internal val scope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.warn("docs", "uncaught: ${e::class.simpleName}", fields = mapOf("error" to e.toString().take(200))) },
     )
     private val ready = CompletableDeferred<Unit>()
     private val readState = mutableStateOf(false)
-    private var app: Context? = null
-
-    private val ctx: Context get() = checkNotNull(app) { "Docs.init not called" }
     private var counter = 0
 
-    private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
-
-    @Suppress("MemberNameEqualsClassName") // Docs.docs reads as the list it is.
     val docs: List<Doc> get() = AppStore.view.docs
 
     private val currentDocs: List<Doc> get() = AppStore.flow.value.docs
@@ -79,7 +58,7 @@ object Docs {
     suspend fun messMenu(): Doc? = activeMessMenu(loaded())
 
     /** A sort picked but not yet written; it wins over the index's when picked before that is read. */
-    private val pickedSort = AtomicReference<DocSort?>(null)
+    private val pickedSort = AtomicRef<DocSort?>(null)
 
     /**
      * The library's sort, kept in Rust's index. A pick shows at once; the write that follows saves
@@ -89,7 +68,7 @@ object Docs {
         get() = sortState.value
         set(value) {
             pickedSort.set(value)
-            if (Looper.myLooper() == Looper.getMainLooper()) sortState.value = value else AppScope.launch { sortState.value = value }
+            if (isMainThread()) sortState.value = value else AppScope.launch { sortState.value = value }
             scope.launch {
                 ready.await()
                 lock.withLock {
@@ -101,86 +80,47 @@ object Docs {
             }
         }
 
-    /**
-     * Starts loading the index from Rust off the main thread and resumes VTOP downloads still
-     * to copy; later calls do nothing.
-     */
-    @Synchronized
-    fun init(context: Context) {
-        if (app != null) return
-        val ctx = context.applicationContext
-        Downloads.init(ctx)
-        // Docs follow their files when the student picks another folder.
-        Downloads.onMoved = { moves -> scope.launch { remap(moves) } }
-        app = ctx
-        scope.launch {
-            try {
-                Settings.load(ctx)
-                lock.withLock {
-                    attempt {
-                        flow("docs.init") { f ->
-                            val core = AppCore.await()
-                            AppStore.awaitSync()
-                            val savedSort = core.docsSort(f)
-                            val picked = pickedSort.getAndSet(null)
-                            val activeSort = picked ?: savedSort
-                            if (picked != null) core.docAction(f, DocAction.SetSort(picked))
-                            withContext(Dispatchers.Main) { sortState.value = activeSort }
-                        }
-                    }.onFailure { Log.error("docs", "index unreadable: ${it::class.simpleName}") }
-                }
-            } finally {
-                ready.complete(Unit)
-                withContext(Dispatchers.Main) { readState.value = true }
-            }
-            attempt {
-                val pending = flow("docs.resume") { f -> AppCore.await().docsDownloadsPending(f) }
-                pending.forEach { watch(ctx, it.id, it.name, it.source) }
-            }
-        }
-    }
-
-    /** Where [doc]'s file is; null while still being migrated from app storage. */
-    fun uriOf(doc: Doc): Uri? = doc.uri?.let(Uri::parse)
-
-    /**
-     * [doc]'s content URI in the download folder, shared as is; a plain file (Android 9 and older,
-     * when the public Downloads wasn't writable) goes through the app's FileProvider instead.
-     * Null while the document is still being moved there from app storage.
-     */
-    fun shareableUriOf(context: Context, doc: Doc): Uri? = uriOf(doc)?.let { uri ->
-        val path = uri.path
-        if (uri.scheme == "file" && path != null) FileProvider.getUriForFile(context, "${context.packageName}.logs", File(path)) else uri
-    }
-
-    fun mimeOf(fileName: String, fallback: String? = null): String =
-        MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase()) ?: fallback ?: "application/octet-stream"
-
-    private fun fileOf(doc: Doc): Uri = uriOf(doc) ?: error("not in the download folder yet")
-
-    fun exists(doc: Doc): Boolean = uriOf(doc)?.let(Downloads::exists) == true
-
-    fun open(doc: Doc): ParcelFileDescriptor =
-        ctx.contentResolver.openFileDescriptor(fileOf(doc), "r") ?: error("can't open the file")
-
-    fun readBytes(doc: Doc): ByteArray = (ctx.contentResolver.openInputStream(fileOf(doc)) ?: error("can't open the file")).use { it.readBytes() }
-
-    /**
-     * Runs [block] on a temporary copy of [doc] in the cache, for APIs that need a [File] (a zip
-     * reader); the copy is deleted after.
-     */
-    fun <T> withFile(doc: Doc, block: (File) -> T): T {
-        val tmp = File(File(ctx.cacheDir, "docs").apply { mkdirs() }, "${System.nanoTime()}-${doc.file.substringAfterLast('/')}")
+    /** Waits for the settings and [AppCore], then shows the saved sort. */
+    internal suspend fun load(loadSettings: () -> Unit) {
         try {
-            (ctx.contentResolver.openInputStream(fileOf(doc)) ?: error("can't open the file")).use { input -> tmp.outputStream().use(input::copyTo) }
-            return block(tmp)
+            loadSettings()
+            lock.withLock {
+                attempt {
+                    flow("docs.init") { f ->
+                        val core = AppCore.await()
+                        AppStore.awaitSync()
+                        val savedSort = core.docsSort(f)
+                        val picked = pickedSort.getAndSet(null)
+                        val activeSort = picked ?: savedSort
+                        if (picked != null) core.docAction(f, DocAction.SetSort(picked))
+                        withContext(Dispatchers.Main) { sortState.value = activeSort }
+                    }
+                }.onFailure { Log.error("docs", "index unreadable: ${it::class.simpleName}") }
+            }
         } finally {
-            tmp.delete()
+            ready.complete(Unit)
+            withContext(Dispatchers.Main) { readState.value = true }
         }
     }
 
     fun byId(id: String): Doc? =
-        (if (mainLooper != null && Looper.myLooper() == mainLooper) docs else currentDocs).firstOrNull { it.id == id }
+        (if (isMainThread()) docs else currentDocs).firstOrNull { it.id == id }
+
+    abstract fun mimeOf(fileName: String, fallback: String? = null): String
+
+    internal abstract fun extensionOf(mime: String): String?
+
+    abstract fun exists(doc: Doc): Boolean
+
+    abstract fun readBytes(doc: Doc): ByteArray
+
+    /** [doc]'s file for [vitapmate.platform.PlatformActions] to open or share; null while it is still being moved to the download folder. */
+    abstract fun pathOf(doc: Doc): String?
+
+    internal abstract suspend fun deleteFile(uri: String)
+
+    /** Every file in the download folder, or null when it can't be read. Off the main thread. */
+    internal abstract fun listFiles(): List<FolderFile>?
 
     /**
      * The one save for fetched files: [bytes] as [name] (an extension from [mime] is added when
@@ -188,157 +128,20 @@ object Docs {
      * time) and Docs, with its [source] ("vtop", "coursepage", "outing", ...). An [id] saved
      * before is replaced.
      */
-    suspend fun save(name: String, mime: String?, bytes: ByteArray, source: String, id: String? = null, flow: String? = null): Doc =
-        add(name, mime, source, id, flow, bytes.size.toLong()) { bytes.inputStream() }
+    abstract suspend fun save(name: String, mime: String?, bytes: ByteArray, source: String, id: String? = null, flow: String? = null): Doc
 
-    suspend fun save(name: String, mime: String?, file: File, source: String, id: String? = null, flow: String? = null): Doc =
-        add(name, mime, source, id, flow, file.length()) { file.inputStream() }
-
-    suspend fun import(context: Context, uri: Uri, flow: String? = null): Doc {
-        val resolver = context.contentResolver
-        val (display, mime) = withContext(Dispatchers.IO) {
-            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                ?: "Document"
-            name to resolver.getType(uri)
-        }
-        val fileName = fileNameOf(display, mime)
-        val (dest, size) = Downloads.saveStream(fileName, mimeOf(fileName, mime), flow) {
-            resolver.openInputStream(uri) ?: error("can't read the file")
-        }
-        return register(dest, fileName, size, "import", null, flow)
-    }
-
-    class Staged(val name: String, val mime: String?, val file: File)
-
-    suspend fun stage(context: Context, uri: Uri): Staged = withContext(Dispatchers.IO) {
-        val resolver = context.contentResolver
-        val display = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            ?: uri.lastPathSegment ?: "Document"
-        val mime = resolver.getType(uri)
-        val name = fileNameOf(display, mime)
-        val file = File(File(context.cacheDir, "docs").apply { mkdirs() }, "${System.nanoTime()}-$name")
-        try {
-            (resolver.openInputStream(uri) ?: error("can't read the file")).use { input -> file.outputStream().use(input::copyTo) }
-        } catch (e: Throwable) {
-            file.delete()
-            throw e
-        }
-        Staged(name, mime, file)
+    /** The saved document [id], while its file is still there. */
+    internal suspend fun kept(id: String): Doc? {
+        ready.await()
+        return currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(Dispatchers.IO) { exists(it) } }
     }
 
     /**
      * The document [id] from Docs when [reuse] and its file is still there (second: true), else
-     * [fetch]ed by Rust to a temporary file and saved as [id] named [name], replacing any old copy
-     * so app-fetched files open offline later. The temporary file is deleted once saved.
+     * downloaded straight from VTOP (whatever the connection setting) from the [link] Rust signs,
+     * and saved as [id] under VTOP's name. Finishes even if the caller's screen goes.
      */
-    suspend fun keep(id: String, source: String, flow: String, name: String, mime: String?, reuse: Boolean = true, fetch: suspend () -> File): Pair<Doc, Boolean> {
-        ready.await()
-        if (reuse) currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(Dispatchers.IO) { exists(it) } }?.let { return it to true }
-        val file = fetch()
-        return try {
-            save(name, mime, file, source, id, flow) to false
-        } finally {
-            withContext(Dispatchers.IO) { file.delete() }
-        }
-    }
-
-    /**
-     * The document [id] from Docs when [reuse] and its file is still there (second: true), else
-     * fetched by Android's DownloadManager straight from VTOP (whatever the connection setting; its
-     * progress in the system's notification) from the [link] Rust signs, and saved as [id] under
-     * VTOP's name. DownloadManager keeps the partial file in its own cache and its copy goes once
-     * saved, so a stopped download leaves nothing in the app's storage. Finishes even if the
-     * caller's screen goes.
-     */
-    suspend fun download(context: Context, id: String, source: String, flow: String, reuse: Boolean, link: suspend () -> FileLink): Pair<Doc, Boolean> {
-        ready.await()
-        if (reuse) currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(Dispatchers.IO) { exists(it) } }?.let { return it to true }
-        val l = link()
-        val fileName = fileNameOf(l.name, l.mime)
-        val mime = mimeOf(fileName, l.mime)
-        val manager = context.getSystemService(DownloadManager::class.java)
-        // Downloads/vitapmate: DownloadManager writes the file there itself (Android 10+). A chosen
-        // folder is a SAF tree it can't write, so the file streams in from its cache once done.
-        val direct = Build.VERSION.SDK_INT >= 29 && Downloads.target() == null
-        val request = DownloadManager.Request(Uri.parse(l.url))
-            .addRequestHeader("Cookie", l.cookie)
-            .setTitle(fileName)
-            .setMimeType(mime)
-        if (direct) {
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "${Downloads.SUBDIR}/$fileName")
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        } else {
-            // Progress only: the finished file moves on, so a "completed" tap would find nothing.
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-        }
-        val downloadId = withContext(Dispatchers.IO) { manager.enqueue(request) }
-        Log.info("docs", "download queued", flow, mapOf("source" to source, "direct" to "$direct"))
-        return scope.async {
-            val done = finished(context, manager, downloadId)
-            if (direct) {
-                // DownloadManager adds "-1" when the name is taken.
-                val name = done.name.ifEmpty { fileName }
-                val uri = Downloads.adopt(name, mime, manager.getUriForDownloadedFile(downloadId))
-                register(uri, name, done.size, source, id, flow)
-            } else {
-                try {
-                    val file = manager.getUriForDownloadedFile(downloadId) ?: error("no file")
-                    add(fileName, mime, source, id, flow, done.size) { context.contentResolver.openInputStream(file) ?: error("can't read the file") }
-                } finally {
-                    manager.remove(downloadId)
-                }
-            }
-        }.await() to false
-    }
-
-    private class Finished(val name: String, val size: Long)
-
-    private fun queryDownload(manager: DownloadManager, downloadId: Long): Triple<Int, Int, Finished>? =
-        manager.query(DownloadManager.Query().setFilterById(downloadId))?.use { c ->
-            if (!c.moveToFirst()) return@use null
-            fun text(column: String) = c.getString(c.getColumnIndexOrThrow(column)).orEmpty()
-            Triple(
-                c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
-                c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)),
-                Finished(Uri.parse(text(DownloadManager.COLUMN_LOCAL_URI)).lastPathSegment.orEmpty(), c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))),
-            )
-        }
-
-    private suspend fun finished(context: Context, manager: DownloadManager, downloadId: Long): Finished {
-        val appContext = context.applicationContext
-        val signalRef = AtomicReference(CompletableDeferred<Unit>())
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context?, intent: Intent?) {
-                if (intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) == downloadId) {
-                    signalRef.get().complete(Unit)
-                }
-            }
-        }
-        ContextCompat.registerReceiver(
-            appContext,
-            receiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-        try {
-            while (true) {
-                val next = CompletableDeferred<Unit>()
-                signalRef.set(next)
-                val row = withContext(Dispatchers.IO) { queryDownload(manager, downloadId) }
-                when (row?.first) {
-                    DownloadManager.STATUS_SUCCESSFUL -> return row.third
-                    DownloadManager.STATUS_FAILED, null -> {
-                        manager.remove(downloadId)
-                        error(if (row?.first == DownloadManager.STATUS_FAILED) "Download failed" else "Download was cancelled")
-                    }
-                    else -> withTimeoutOrNull(DOWNLOAD_RECHECK_MS) { next.await() }
-                }
-            }
-        } finally {
-            runCatching { appContext.unregisterReceiver(receiver) }
-        }
-    }
+    abstract suspend fun download(id: String, source: String, flow: String, reuse: Boolean, link: suspend () -> FileLink): Pair<Doc, Boolean>
 
     suspend fun rename(id: String, name: String) = act("docs.rename", DocAction.Rename(id, name))
 
@@ -349,7 +152,7 @@ object Docs {
 
     // Bookkeeping only: a failure is logged, never shown or thrown into the screen.
     suspend fun opened(id: String) {
-        attempt { act("docs.opened", DocAction.Opened(id, System.currentTimeMillis())) }.onFailure { Log.warn("docs", "opened not saved: ${it::class.simpleName}") }
+        attempt { act("docs.opened", DocAction.Opened(id, nowMs())) }.onFailure { Log.warn("docs", "opened not saved: ${it::class.simpleName}") }
     }
 
     suspend fun saveView(id: String, page: Int, zoom: Float) {
@@ -360,7 +163,7 @@ object Docs {
         ready.await()
         lock.withLock {
             val doc = currentDocs.firstOrNull { it.id == id } ?: return@withLock
-            uriOf(doc)?.let { Downloads.delete(it) }
+            doc.uri?.let { deleteFile(it) }
             flow("docs.remove") { f ->
                 val core = AppCore.await()
                 withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remove(id)) }
@@ -368,62 +171,28 @@ object Docs {
         }
     }
 
-    /**
-     * Once DownloadManager download [downloadId] finishes, [save]s it as [name] from [source] (the
-     * same name from the same source replaces the earlier one), then removes the DownloadManager
-     * copy. Kept across launches until done.
-     */
-    fun watchDownload(context: Context, downloadId: Long, name: String, source: String) {
-        scope.launch {
-            flow("docs.download") { f -> AppCore.await().docAction(f, DocAction.DownloadStarted(downloadId, source, name)) }
-            watch(context, downloadId, name, source)
-        }
-    }
-
-    private fun watch(context: Context, downloadId: Long, name: String, source: String) {
-        scope.launch {
-            flow("docs.download") { f ->
-                val manager = context.getSystemService(DownloadManager::class.java)
-                attempt {
-                    val done = finished(context, manager, downloadId)
-                    val file = manager.getUriForDownloadedFile(downloadId) ?: error("no file")
-                    add(name, null, source, "$source:$name", f, done.size) { context.contentResolver.openInputStream(file) ?: error("can't read the file") }
-                    manager.remove(downloadId)
-                }.onFailure { Log.warn("docs", "download failed: ${it::class.simpleName}", f) }
-                AppCore.await().docAction(f, DocAction.DownloadFinished(downloadId))
-            }
-        }
-    }
-
-    private suspend fun add(name: String, mime: String?, source: String, id: String?, flow: String?, size: Long, open: () -> InputStream): Doc {
-        val fileName = fileNameOf(name, mime)
-        // Outside the lock: the first save may wait for the student to pick a folder.
-        val (uri, written) = Downloads.saveStream(fileName, mimeOf(fileName, mime), flow, open)
-        return register(uri, fileName, if (size > 0L) size else written, source, id, flow)
-    }
-
-    private fun fileNameOf(name: String, mime: String?): String {
+    internal fun fileNameOf(name: String, mime: String?): String {
         val clean = name.substringAfterLast('/').substringAfterLast('\\').trim()
         val ext = clean.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() && it.length <= 5 }
-            ?: mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+            ?: mime?.let { extensionOf(it) }
         val base = clean.substringBeforeLast('.').ifEmpty { clean }.replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_").take(120).ifEmpty { "document" }
         return base + (ext?.let { ".$it" } ?: "")
     }
 
-    private suspend fun register(uri: Uri, fileName: String, size: Long, source: String, id: String?, flow: String?): Doc {
+    internal suspend fun register(uri: String, fileName: String, size: Long, source: String, id: String?, flow: String?): Doc {
         ready.await()
         return lock.withLock {
-            // Saving an [id] again replaces it (a re-download); [keep] is the way to reuse a copy.
-            currentDocs.firstOrNull { id != null && it.id == id }?.uri?.takeIf { it != uri.toString() }?.let { Downloads.delete(Uri.parse(it)) }
+            // Saving an [id] again replaces it (a re-download); [kept] finds the copy to reuse.
+            currentDocs.firstOrNull { id != null && it.id == id }?.uri?.takeIf { it != uri }?.let { deleteFile(it) }
             val doc = Doc(
-                id ?: "doc-${System.currentTimeMillis()}-${counter++}",
+                id ?: "doc-${nowMs()}-${counter++}",
                 fileName.substringBeforeLast('.').ifEmpty { fileName },
                 fileName,
-                uri.toString(),
+                uri,
                 docKindOf(fileName),
                 size,
                 source,
-                System.currentTimeMillis(),
+                nowMs(),
                 lastOpenedAt = null,
                 asMessMenu = false,
                 page = 0,
@@ -438,7 +207,7 @@ object Docs {
 
     /**
      * Catches up with what the student did in the download folder outside the app (Docs opened):
-     * lists SAF entries and lets Rust reconcile removed, renamed and newly added files.
+     * lists its files and lets Rust reconcile removed, renamed and newly added files.
      */
     suspend fun refresh() {
         attempt { reconcile() }.onFailure { Log.warn("docs", "refresh failed: ${it::class.simpleName}") }
@@ -446,30 +215,18 @@ object Docs {
 
     private suspend fun reconcile() {
         ready.await()
-        val files = withContext(Dispatchers.IO) { Downloads.list() } ?: return
+        val files = withContext(Dispatchers.IO) { listFiles() } ?: return
         lock.withLock {
             flow("docs.refresh") { f ->
                 val core = AppCore.await()
-                val res = withContext(Dispatchers.IO) {
-                    core.docsReconcile(f, files.map { FolderFile(it.uri, it.name, it.size) }, System.currentTimeMillis())
-                }
+                val res = withContext(Dispatchers.IO) { core.docsReconcile(f, files, nowMs()) }
                 if (!res.changed) return@flow
                 Log.info("docs", "folder caught up", f, mapOf("removed" to "${res.removed}", "renamed" to "${res.renamed}", "added" to "${res.added}", "count" to "${res.docs.size}"))
             }
         }
     }
 
-    private suspend fun remap(moves: Map<String, String>) {
-        ready.await()
-        lock.withLock {
-            flow("docs.remap") { f ->
-                val core = AppCore.await()
-                withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remap(moves)) }
-            }
-        }
-    }
-
-    private suspend fun act(flowName: String, action: DocAction) {
+    internal suspend fun act(flowName: String, action: DocAction) {
         ready.await()
         lock.withLock {
             flow(flowName) { f ->

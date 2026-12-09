@@ -1,14 +1,17 @@
 # Rust bindings (generated), the Core holder, cache-first pages, settings and
-# observability (Log, flow). Android only until the iOS bindings exist.
+# observability (Log, flow). src@android and src@ios hold the host ports and platform services.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../android-lib.module-template.yaml
+  - ../kmp-lib.module-template.yaml
 
 dependencies:
   - $compose.runtime: exported
+  - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0: exported
+
+dependencies@android:
   - org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0: exported
   - androidx.annotation:annotation:1.11.0
   # flow() sections in Perfect, next to the Rust spans.
@@ -19,6 +22,12 @@ dependencies:
   - androidx.credentials:credentials:1.6.0
   # Background sync (app's SyncWorker) and Wrapped's campus-times fetch (BiometricFetch).
   - androidx.work:work-runtime:2.12.0: exported
+
+dependencies@ios:
+  # The Rust core: scripts/build-rust-ios.sh builds its xcframework (`mise run rust-ios-dev`).
+  - localSwiftPackage:
+      path: ../rust/apple
+      products: [VmateFfi]
 
 settings:
   android:

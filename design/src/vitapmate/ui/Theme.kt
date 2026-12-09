@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.system.DesignConfig
 import vitapmate.ui.system.LocalDesign
@@ -149,3 +150,11 @@ fun AppTheme(
         )
     }
 }
+
+/** Colours from the phone's wallpaper, or null where there are none (Android 11 and older, iOS). */
+@Composable
+internal expect fun rememberDynamicWallpaperScheme(dark: Boolean, pureBlack: Boolean): Pair<ColorScheme, AppPalette>?
+
+/** The app's font from Android resource [fontRes], or the system's. */
+@Composable
+expect fun rememberFont(fontRes: Int = 0): FontFamily

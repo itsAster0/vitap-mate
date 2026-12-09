@@ -1,11 +1,10 @@
 package vitapmate.observability
 
-import android.content.Context
-import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,29 +19,31 @@ import kotlinx.coroutines.flow.stateIn
 import vitapmate.core.LogView
 import vitapmate.core.Run
 import vitapmate.data.OtpPrompt
+import vitapmate.platform.nowMs
+import vitapmate.platform.readFileBytes
+import vitapmate.platform.writeFileBytes
 
 /**
  * The Inspector's and Activity's data: Rust's [LogView] over the app's log files
  * (`cache/logs/app.jsonl` + `.1`, Kotlin and Rust lines), tailed while collected.
  */
 object Inspector {
-    private lateinit var cache: File
-
     /** When this process attached (epoch ms): flows older without an end were cut off. */
     var startedAt = 0L
         private set
 
     /** The cache folder the logs and the saved Activity history live in. */
-    val cacheDir: String get() = cache.path
+    lateinit var cacheDir: String
+        private set
 
-    internal fun attach(context: Context) {
-        cache = context.cacheDir
-        startedAt = System.currentTimeMillis()
+    internal fun attach(cacheDir: String) {
+        this.cacheDir = cacheDir
+        startedAt = nowMs()
     }
 
     /** [read] of the last [max] lines, again (polling every 500 ms on IO) whenever lines are appended. */
     fun <T> tail(max: Int = 2000, read: (LogView) -> T): Flow<T> = flow {
-        LogView(cache.path, max.toUInt()).use { view ->
+        LogView(cacheDir, max.toUInt()).use { view ->
             while (true) {
                 if (view.poll()) emit(read(view))
                 delay(500.milliseconds)
@@ -69,14 +70,13 @@ object Inspector {
      * Both log files in one, oldest first, at `<cacheDir>/share/vitapmate-log.jsonl`, for a share
      * sheet (FileProvider path `cache/share`). Blocking: call off the main thread.
      */
-    fun exportFile(): File {
-        val logs = File(cache, "logs")
-        val out = File(cache, "share/vitapmate-log.jsonl")
-        out.parentFile?.mkdirs()
-        out.outputStream().use { o ->
-            for (name in listOf("app.jsonl.1", "app.jsonl")) File(logs, name).takeIf { it.exists() }?.inputStream()?.use { it.copyTo(o) }
-        }
-        Log.info("inspector", "log exported", fields = mapOf("bytes" to "${out.length()}"))
+    fun exportFile(): Exported {
+        val logs = listOf("app.jsonl.1", "app.jsonl").mapNotNull { readFileBytes("$cacheDir/logs/$it") }
+        val out = Exported("$cacheDir/share/vitapmate-log.jsonl")
+        writeFileBytes(out.path, logs.fold(ByteArray(0), ByteArray::plus))
+        Log.info("inspector", "log exported", fields = mapOf("bytes" to "${logs.sumOf { it.size }}"))
         return out
     }
+
+    class Exported(val path: String)
 }

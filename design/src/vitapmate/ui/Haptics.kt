@@ -33,3 +33,6 @@ fun OpenHaptic() {
     val haptics = rememberHaptics()
     LaunchedEffect(Unit) { haptics.open() }
 }
+
+@Composable
+internal expect fun rememberPlatformHaptics(): Haptics

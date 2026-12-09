@@ -4,9 +4,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import vitapmate.observability.Log
+import vitapmate.platform.isMissingPlatformApi
 
 /**
  * Process-wide scope on the main dispatcher for work that must outlive a screen or activity
@@ -29,10 +31,9 @@ suspend fun <T> offMain(src: String, what: String, flow: String? = null, block: 
         withContext(Dispatchers.IO) { block() }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
-        Log.warn(src, "$what failed: ${e::class.simpleName}", flow, mapOf("error" to e.message.orEmpty().take(200)))
-        null
-    } catch (e: LinkageError) {
-        Log.warn(src, "$what unavailable: ${e::class.simpleName}", flow, mapOf("error" to e.message.orEmpty().take(200)))
+    } catch (e: Throwable) {
+        val missing = e.isMissingPlatformApi()
+        if (e !is Exception && !missing) throw e
+        Log.warn(src, "$what ${if (missing) "unavailable" else "failed"}: ${e::class.simpleName}", flow, mapOf("error" to e.message.orEmpty().take(200)))
         null
     }

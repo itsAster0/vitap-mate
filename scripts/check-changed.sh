@@ -43,7 +43,7 @@ while IFS= read -r f; do
         [ "$f" = "rust/$crate/Cargo.toml" ] && deny=true
       fi
       ;;
-    core/* | design/* | widgets/* | features/* | app/* | project.yaml | detekt.yml) kotlin=true ;;
+    core/* | design/* | themes/* | widgets/* | features/* | app/* | project.yaml | *.module-template.yaml | detekt.yml) kotlin=true ;;
     extension/*) ext=true ;;
   esac
 done <<< "$files"
@@ -100,7 +100,7 @@ if [ ${#pkgs[@]} -gt 0 ]; then
 fi
 $deny && run rust cargo deny check
 if $kotlin; then
-  [ -f core/src/vitapmate/core/VmateFfi.kt ] || run . mise run bindings
+  [ -f core/src/vitapmate/core/VmateFfiCommon.kt ] || run . mise run bindings
   run . ./kotlin test
   run . mise run detekt
 fi

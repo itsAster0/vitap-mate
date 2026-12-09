@@ -65,6 +65,7 @@ import platform.posix.socklen_tVar
 import vitapmate.core.Core
 import vitapmate.core.DevAction
 import vitapmate.core.DevConfig
+import vitapmate.core.FileLink
 import vitapmate.core.Header
 import vitapmate.core.HttpRequest
 import vitapmate.core.PlatformCleanup
@@ -73,6 +74,10 @@ import vitapmate.core.ProofFrame
 import vitapmate.core.ProofOpened
 import vitapmate.core.SecretOpen
 import vitapmate.core.TransportError
+import vitapmate.data.Docs
+import vitapmate.platform.deleteFileIfExists
+import vitapmate.platform.fileExists
+import vitapmate.platform.readFileBytes
 
 private const val VTOP = "https://vtop.test.invalid/vtop/content"
 
@@ -287,6 +292,20 @@ class IosHostPortsTest {
         assertFailsWith<TransportError.Timeout> { net.proofWsOpen(ws("/stall"), emptyList(), 500u) }
         server.stop()
         assertFailsWith<TransportError.Connect> { net.proofWsOpen(ws("/echo"), emptyList(), 5_000u) }
+    }
+
+    @Test fun docsDownloadWithTheLinksCookie() = test {
+        val net = IosNetPort()
+        fun link(path: String) = FileLink("http://127.0.0.1:${server.port}$path", "JSESSIONID=x", "${NSUUID().UUIDString}.pdf", null)
+        val good = link("/file")
+        val (uri, size) = Docs.fetch(net, good)
+        assertEquals("vitapmate/${good.name}" to 2L, uri to size)
+        assertEquals("hi", readFileBytes(uri)?.decodeToString())
+        assertTrue(deleteFileIfExists(uri))
+        assertContains(server.requests.single(), "Cookie: JSESSIONID=x")
+        val bad = link("/refuse")
+        assertFailsWith<IllegalStateException> { Docs.fetch(net, bad) }
+        assertFalse(fileExists("vitapmate/${bad.name}"))
     }
 
     /** Rust's HTTP through the real ports, against [server] only. */

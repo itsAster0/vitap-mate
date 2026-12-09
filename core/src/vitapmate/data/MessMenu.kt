@@ -1,6 +1,7 @@
 package vitapmate.data
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.Doc
@@ -9,12 +10,11 @@ import vitapmate.core.MessTable
 import vitapmate.core.MessToday
 import vitapmate.core.SettingChange
 
-// Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`); parsing, dates, dishes and
+// Spreadsheet zip/XML decoding stays in Kotlin (`Spreadsheet.kt`, Android only); parsing, dates, dishes and
 // meal windows are Rust's (`rust/vmate-core/src/mess_menu.rs`).
 
-fun messTables(doc: Doc): List<MessTable> = Docs.withFile(doc, ::readSpreadsheet).map { (name, rows) -> MessTable(name, rows) }
-
-fun messTables(file: java.io.File): List<MessTable>? = attempt { readSpreadsheet(file) }.getOrNull()?.map { (name, rows) -> MessTable(name, rows) }
+/** [doc]'s sheets; throws when it can't be read. Blocking: off the main thread. */
+expect fun messTables(doc: Doc): List<MessTable>
 
 /**
  * Rust's mess menu at [atMs]. A spreadsheet picked before Rust kept its sheets is read here once

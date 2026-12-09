@@ -6,10 +6,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import vitapmate.data.Downloads
 
-internal const val DOWNLOAD_DEFAULT_LABEL: String = Downloads.DEFAULT_LABEL
+internal actual const val DOWNLOAD_DEFAULT_LABEL: String = Downloads.DEFAULT_LABEL
 
 @Composable
-internal fun rememberDownloadFolderPicker(
+internal actual fun rememberDownloadFolderPicker(
     onDone: () -> Unit,
     onCancelled: () -> Unit,
 ): () -> Unit {
@@ -20,13 +20,13 @@ internal fun rememberDownloadFolderPicker(
     return { picker.launch(null) }
 }
 
-internal fun chooseDefaultDownloadFolder() {
+internal actual fun chooseDefaultDownloadFolder() {
     chooseDownloadFolder(null)
 }
 
-internal fun hasPendingDownloadFolderPrompt(): Boolean = Downloads.prompt != null
+internal actual fun hasPendingDownloadFolderPrompt(): Boolean = Downloads.prompt != null
 
-internal fun dismissDownloadFolderPrompt() {
+internal actual fun dismissDownloadFolderPrompt() {
     Downloads.choose(null)
 }
 

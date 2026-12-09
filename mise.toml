@@ -7,7 +7,7 @@ kotlin-toolchain = { version = "0.13.0", bin = "kotlin", checksum_url = "https:/
 ruby = "3.4.12"
 
 [tasks.setup]
-description = "Bootstrap a fresh checkout: install boltffi_cli if missing, generate VmateFfi.kt + app/jniLibs (arm64 dev build; --both for arm64 + armv7), and write local firebase.xml / keystore.properties when secrets exist"
+description = "Bootstrap a fresh checkout: install boltffi_cli if missing, generate the Kotlin bindings + app/jniLibs (arm64 dev build; --both for arm64 + armv7), and write local firebase.xml / keystore.properties when secrets exist"
 usage = 'flag "--both" help="Run full rust-android (arm64-v8a + armeabi-v7a, full LTO) instead of rust-android-dev"'
 run = '''
 set -eu
@@ -32,11 +32,11 @@ fi
 '''
 
 [tasks.bindings]
-description = "Generate core/src/vitapmate/core/VmateFfi.kt (gitignored) without compiling Android .so libraries"
+description = "Generate the Kotlin bindings (VmateFfiCommon.kt, VmateFfiNative.android.kt and VmateFfiNative.ios.kt in core, gitignored) without compiling the Rust libraries"
 dir = "rust"
 run = [
   "boltffi generate kotlin --deny-skipped",
-  "mkdir -p ../core/src/vitapmate/core && cp target/boltffi/kotlin/vitapmate/core/VmateFfi.kt ../core/src/vitapmate/core/VmateFfi.kt",
+  "python3 ../scripts/gen-kmp-ffi.py",
 ]
 
 [tasks.rust-android]
@@ -61,7 +61,7 @@ run = [
     --cargo-arg -Zbuild-std=std,panic_unwind \
     --cargo-arg -Zbuild-std-features=panic-unwind,backtrace,optimize_for_size
   ''',
-  "mkdir -p ../core/src/vitapmate/core && cp target/boltffi/kotlin/vitapmate/core/VmateFfi.kt ../core/src/vitapmate/core/VmateFfi.kt",
+  "python3 ../scripts/gen-kmp-ffi.py",
   # The Kotlin toolchain doesn't see changes in app/jniLibs, so an APK built
   # earlier would keep the old library: drop the cached Android builds.
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
@@ -82,14 +82,17 @@ run = [
   CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
     boltffi --overlay boltffi.dev.toml pack android --release --deny-skipped
   ''',
-  "mkdir -p ../core/src/vitapmate/core && cp target/boltffi/kotlin/vitapmate/core/VmateFfi.kt ../core/src/vitapmate/core/VmateFfi.kt",
+  "python3 ../scripts/gen-kmp-ffi.py",
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
 ]
 
 [tasks.rust-ios-dev]
-description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones)"
+description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones), and generate the Kotlin bindings"
 usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
-run = 'CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 scripts/build-rust-ios.sh ${usage_device:+--device}'
+run = [
+  'CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 scripts/build-rust-ios.sh ${usage_device:+--device}',
+  "python3 scripts/gen-kmp-ffi.py",
+]
 
 [tasks.check]
 description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers, check-deploy and check-ext"
@@ -126,8 +129,8 @@ run = [
 ]
 
 [tasks.check-kotlin]
-description = "Kotlin as App Build runs it: generate VmateFfi.kt if missing, run core and design tests, then detekt"
-run = ["[ -f core/src/vitapmate/core/VmateFfi.kt ] || mise run bindings", "./kotlin test", "mise run detekt"]
+description = "Kotlin as App Build runs it: generate the bindings if missing, run the tests (on a Mac the iOS simulator's too, which need `mise run rust-ios-dev`), then detekt"
+run = ["[ -f core/src/vitapmate/core/VmateFfiCommon.kt ] || mise run bindings", "./kotlin test", "mise run detekt"]
 
 [tasks.check-edge-kit]
 description = "The shared packages/edge-kit package (zero dependencies): type checks and unit tests"
@@ -264,7 +267,7 @@ run = 'bun fastlane/notes.ts "${usage_since:-}"'
 
 [tasks.detekt]
 description = "Lint the Kotlin with detekt (brew install detekt): detekt.yml on top of the defaults, as CI runs it"
-run = "detekt --input app/src,core/src,design/src,widgets/src,features,themes --excludes '**/VmateFfi.kt' --config detekt.yml --build-upon-default-config"
+run = "detekt --input app/src,core/src,core/src@android,core/src@ios,design/src,design/src@android,design/src@ios,widgets/src,features,themes --excludes '**/VmateFfi*.kt' --config detekt.yml --build-upon-default-config"
 
 # The adb tasks below use the SDK's adb ($ANDROID_HOME, else ~/Library/Android/sdk), which
 # talks to the device in $ANDROID_SERIAL when it is set.

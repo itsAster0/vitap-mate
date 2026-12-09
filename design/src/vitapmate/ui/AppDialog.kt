@@ -29,20 +29,18 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.system.SurfaceRole
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AppDialog(
     onDismiss: () -> Unit,
@@ -63,7 +61,7 @@ fun AppDialog(
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val design = AppTheme.design
-    BasicAlertDialog(onDismiss, modifier.semantics { testTagsAsResourceId = true }) {
+    BasicAlertDialog(onDismiss, modifier.tagsAsResourceIds()) {
         design.surface.Container(
             role = SurfaceRole.Dialog,
             modifier = Modifier.widthIn(max = 400.dp),

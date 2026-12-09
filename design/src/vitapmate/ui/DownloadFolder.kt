@@ -16,14 +16,13 @@ import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.FolderOpen
 import com.composables.icons.lucide.Lucide
 
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadFolderDialog(onDone: () -> Unit, onDismiss: () -> Unit = onDone) {
     val openPicker = rememberDownloadFolderPicker(onDone = onDone, onCancelled = onDismiss)
     AlertDialog(
         onDismissRequest = onDismiss,
-        // A dialog is its own window: its tags need their own resource ids.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("downloads.dialog"),
+        modifier = Modifier.tagsAsResourceIds().testTag("downloads.dialog"),
         title = { Text("Download folder") },
         text = {
             Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -60,3 +59,16 @@ private fun Choice(icon: ImageVector, label: String, tag: String, primary: Boole
 fun DownloadFolderPrompt() {
     if (hasPendingDownloadFolderPrompt()) DownloadFolderDialog(onDone = {}, onDismiss = { dismissDownloadFolderPrompt() })
 }
+
+// iOS has no folder to choose: files go to the app's Documents.
+
+internal expect val DOWNLOAD_DEFAULT_LABEL: String
+
+@Composable
+internal expect fun rememberDownloadFolderPicker(onDone: () -> Unit, onCancelled: () -> Unit): () -> Unit
+
+internal expect fun chooseDefaultDownloadFolder()
+
+internal expect fun hasPendingDownloadFolderPrompt(): Boolean
+
+internal expect fun dismissDownloadFolderPrompt()

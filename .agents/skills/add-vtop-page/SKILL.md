@@ -49,7 +49,7 @@ keep a method in `rust/vtop-client/src/client/`.
 7. **Bindings.** `mise run rust-android-dev` for a quick arm64 emulator build
    (or `mise run bindings` to regenerate only the Kotlin file; reserve
    `mise run rust-android` for releases and 32-bit testing).
-   `core/src/vitapmate/core/VmateFfi.kt` is gitignored and regenerated on build;
+   `core/src*/vitapmate/core/VmateFfi*.kt` is gitignored and regenerated on build;
    never edit it by hand.
 8. **Screen.** In the feature, off the main thread and once per screen state:
    `rememberPage<T>(PageId.X)` drawn with `PageScaffold`

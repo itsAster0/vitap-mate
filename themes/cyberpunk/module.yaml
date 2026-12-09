@@ -1,10 +1,10 @@
 # Cyberpunk neon HUD theme pack: depends on design only.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../../android-lib.module-template.yaml
+  - ../../kmp-lib.module-template.yaml
 
 dependencies:
   - //design

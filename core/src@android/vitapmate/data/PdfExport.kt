@@ -25,58 +25,38 @@ import java.io.File
 import java.io.FileOutputStream
 
 object PdfExport {
-    // A4 in points.
-    private const val W = 595
-    private const val H = 842
-    private const val MARGIN = 40f
-    private const val ROW = 20f
+    private class Canvas(private val doc: PdfDocument) : PdfCanvas {
+        private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+        private val line = Paint().apply { strokeWidth = 0.5f }
+        private var page: PdfDocument.Page? = null
+        private var pages = 0
+
+        override fun newPage() {
+            finish()
+            page = doc.startPage(PdfDocument.PageInfo.Builder(PDF_WIDTH, PDF_HEIGHT, ++pages).create())
+        }
+
+        override fun text(text: String, x: Float, y: Float, width: Float, size: Float, bold: Boolean, argb: Int) {
+            paint.textSize = size
+            paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            paint.color = argb
+            page?.canvas?.drawText(TextUtils.ellipsize(text, paint, width, TextUtils.TruncateAt.END).toString(), x, y, paint)
+        }
+
+        override fun rule(fromX: Float, toX: Float, y: Float, argb: Int) {
+            line.color = argb
+            page?.canvas?.drawLine(fromX, y, toX, y, line)
+        }
+
+        fun finish() {
+            page?.let(doc::finishPage)
+            page = null
+        }
+    }
 
     fun write(context: Context, name: String, title: String, lines: List<String>, tables: List<PdfTable>): File {
         val doc = PdfDocument()
-        val text = TextPaint(Paint.ANTI_ALIAS_FLAG)
-        val rule = Paint().apply { color = 0xFFD0D0D6.toInt(); strokeWidth = 0.5f }
-        val width = W - 2 * MARGIN
-        var page: PdfDocument.Page? = null
-        var pages = 0
-        var y = 0f
-        fun room(height: Float) {
-            if (page != null && y + height <= H - MARGIN) return
-            page?.let(doc::finishPage)
-            page = doc.startPage(PdfDocument.PageInfo.Builder(W, H, ++pages).create())
-            y = MARGIN
-        }
-        fun draw(s: String, size: Float, bold: Boolean, color: Int, x: Float = MARGIN, w: Float = width) {
-            text.textSize = size
-            text.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            text.color = color
-            page?.canvas?.drawText(TextUtils.ellipsize(s, text, w, TextUtils.TruncateAt.END).toString(), x, y, text)
-        }
-        fun row(cells: List<String>, weights: List<Float>, header: Boolean) {
-            room(ROW)
-            y += ROW
-            var x = MARGIN
-            cells.forEachIndexed { i, cell ->
-                val w = width * weights[i] / weights.sum()
-                draw(cell, if (header) 8.5f else 9.5f, header, if (header) 0xFF6A6A75.toInt() else 0xFF1C1C1F.toInt(), x, w - 8)
-                x += w
-            }
-            page?.canvas?.drawLine(MARGIN, y + 6, W - MARGIN, y + 6, rule)
-        }
-        room(0f)
-        y += 22
-        draw(title, 20f, true, 0xFF1C1C1F.toInt())
-        lines.forEach { y += 15; draw(it, 10f, false, 0xFF6A6A75.toInt()) }
-        tables.forEach { t ->
-            // A table's title stays with its header and first row.
-            room(26 + ROW * 2)
-            if (t.title.isNotEmpty()) {
-                y += 26
-                draw(t.title, 12f, true, 0xFF3F3F46.toInt())
-            }
-            row(t.header, t.weights, true)
-            t.rows.forEach { row(it, t.weights, false) }
-        }
-        page?.let(doc::finishPage)
+        Canvas(doc).apply { draw(title, lines, tables) }.finish()
         val file = File(context.cacheDir, "share").apply { mkdirs() }.resolve("$name.pdf")
         FileOutputStream(file).use(doc::writeTo)
         doc.close()

@@ -140,10 +140,11 @@ App logic is split into three layered crates:
 (with `-Zbuild-std`, `-Zfmt-debug=shallow`, `export_c_symbols = false`,
 `-landroid -Wl,--icf=all -Wl,-s -Wl,-z,max-page-size=16384`) to build
 `libvmate_ffi.so` for `arm64-v8a` and `armeabi-v7a` into `app/jniLibs/` and
-copies the generated Kotlin bindings to `core/src/vitapmate/core/VmateFfi.kt`
+splits the generated Kotlin bindings (`scripts/gen-kmp-ffi.py`) into
+`core/src*/vitapmate/core/VmateFfi*.kt`
 (both gitignored). `mise run setup` bootstraps a fresh checkout (running
 `mise run rust-android-dev` plus local Firebase/signing configs if secrets are
-present), and `mise run bindings` regenerates `VmateFfi.kt` without compiling
+present), and `mise run bindings` regenerates `VmateFfi*.kt` without compiling
 the Android `.so` libraries. `mise run rust-android-dev` builds `arm64-v8a` only
 via `rust/boltffi.dev.toml` without full LTO or `-Zbuild-std`.
 

@@ -1,111 +1,74 @@
+@file:OptIn(ExperimentalAtomicApi::class)
+
 package vitapmate.platform
 
-// Android/JVM runtime primitives with pure-Kotlin signatures, isolated here so Wave 2B can split
-// them cleanly into expect/actual declarations across Android and iOS targets.
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
-import android.content.Context
-import android.os.Handler
-import android.os.Looper
-import android.text.format.DateFormat
-import androidx.tracing.trace
-import androidx.tracing.traceAsync
-import java.io.File
-import java.util.Date
-import java.util.TimeZone
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
+/** Android's `Context`, so common members can keep taking one; iOS has none. */
+expect abstract class PlatformContext
 
-@Volatile
-private var runtimeAppContext: Context? = null
+internal expect val PlatformContext.filesPath: String
 
-internal fun attachRuntimeContext(context: Context) {
-    runtimeAppContext = context.applicationContext
-}
+expect fun isMainThread(): Boolean
 
-private val mainLooper: Looper? by lazy { runCatching { Looper.getMainLooper() }.getOrNull() }
-private val mainHandler: Handler? by lazy { mainLooper?.let(::Handler) }
+expect fun postMain(block: () -> Unit)
 
-fun isMainThread(): Boolean {
-    val looper = mainLooper ?: return true
-    return Looper.myLooper() == looper
-}
+expect fun nowMs(): Long
 
-fun postMain(block: () -> Unit) {
-    val handler = mainHandler
-    if (handler == null) block() else handler.post(block)
-}
+expect fun nanoTime(): Long
 
-fun nowMs(): Long = System.currentTimeMillis()
+expect fun localOffsetMs(ms: Long): Long
 
-fun nanoTime(): Long = System.nanoTime()
+expect fun localZoneShortName(ms: Long): String
 
-fun localOffsetMs(ms: Long): Long = TimeZone.getDefault().getOffset(ms).toLong()
+expect fun is24HourClock(): Boolean
 
-fun localZoneShortName(ms: Long): String {
-    val local = TimeZone.getDefault()
-    return local.getDisplayName(local.inDaylightTime(Date(ms)), TimeZone.SHORT)
-}
+expect fun platformClockShiftMin(): Long
 
-fun is24HourClock(): Boolean {
-    val ctx = runtimeAppContext ?: return false
-    return runCatching { DateFormat.is24HourFormat(ctx) }.getOrDefault(false)
-}
+expect fun <T> traceSync(label: String, block: () -> T): T
 
-fun platformClockShiftMin(): Long = runCatching {
-    Class.forName("android.os.SystemProperties").getMethod("get", String::class.java, String::class.java)
-        .invoke(null, "debug.vitapmate.clock_shift_min", "0") as String
-}.getOrNull()?.trim()?.toLongOrNull() ?: 0L
+expect suspend fun <T> traceAsyncSection(label: String, cookie: Int, block: suspend () -> T): T
 
-fun <T> traceSync(label: String, block: () -> T): T = trace(label, block)
+expect fun platformLogFallback(level: String, src: String, msg: String)
 
-suspend fun <T> traceAsyncSection(label: String, cookie: Int, block: suspend () -> T): T =
-    traceAsync(label, cookie, block)
+expect fun installUncaughtHandler(onCrash: (threadName: String, error: Throwable) -> Unit)
 
-fun platformLogFallback(level: String, src: String, msg: String) {
-    runCatching { android.util.Log.println(android.util.Log.WARN, "vitapmate", "$level $src $msg") }
-}
+/** A `LinkageError`: an OEM Android build left out a platform method that AOSP has. */
+expect fun Throwable.isMissingPlatformApi(): Boolean
 
-fun installUncaughtHandler(onCrash: (threadName: String, error: Throwable) -> Unit) {
-    val default = Thread.getDefaultUncaughtExceptionHandler()
-    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-        onCrash(thread.name, error)
-        default?.uncaughtException(thread, error)
-    }
-}
+expect fun <T> newThreadSafeSet(): MutableSet<T>
 
-fun <T> newThreadSafeSet(): MutableSet<T> = ConcurrentHashMap.newKeySet()
+expect fun <K, V> newThreadSafeMap(): MutableMap<K, V>
 
-fun <K, V> newThreadSafeMap(): MutableMap<K, V> = ConcurrentHashMap()
+/** A reentrant lock for [withPlatformLock]. */
+expect class PlatformLock()
 
-class PlatformLock
-
-fun <T> withPlatformLock(lock: PlatformLock, block: () -> T): T = synchronized(lock, block)
+expect fun <T> withPlatformLock(lock: PlatformLock, block: () -> T): T
 
 class AtomicFlag(initial: Boolean) {
     private val raw = AtomicBoolean(initial)
 
     fun compareAndSet(expected: Boolean, next: Boolean): Boolean = raw.compareAndSet(expected, next)
-    fun get(): Boolean = raw.get()
-    fun set(value: Boolean) = raw.set(value)
+    fun get(): Boolean = raw.load()
+    fun set(value: Boolean) = raw.store(value)
 }
 
 class AtomicRef<T>(initial: T) {
     private val raw = AtomicReference(initial)
 
-    fun get(): T = raw.get()
-    fun set(value: T) = raw.set(value)
-    fun getAndSet(value: T): T = raw.getAndSet(value)
+    fun get(): T = raw.load()
+    fun set(value: T) = raw.store(value)
+    fun getAndSet(value: T): T = raw.exchange(value)
 }
 
-fun deleteFileIfExists(path: String): Boolean = File(path).delete()
+// On iOS a relative path is inside the app's Documents: the folder's own path changes with app updates.
 
-fun fileExists(path: String): Boolean = File(path).exists()
+expect fun deleteFileIfExists(path: String): Boolean
 
-fun readFileBytes(path: String): ByteArray? = File(path).takeIf(File::exists)?.readBytes()
+expect fun fileExists(path: String): Boolean
 
-fun writeFileBytes(path: String, bytes: ByteArray) {
-    val file = File(path)
-    file.parentFile?.mkdirs()
-    file.writeBytes(bytes)
-}
+expect fun readFileBytes(path: String): ByteArray?
+
+expect fun writeFileBytes(path: String, bytes: ByteArray)

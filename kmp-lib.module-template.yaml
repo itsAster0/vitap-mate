@@ -1,0 +1,14 @@
+# Settings every multiplatform library module shares (core, design, themes/*). Android-only ones
+# (features/*, widgets) use android-lib.module-template.yaml.
+settings:
+  android:
+    minSdk: 28
+  compose:
+    enabled: true
+    version: 1.13.0-rc01
+  jvm:
+    jdk:
+      version: 26
+  kotlin:
+    # expect/actual classes are Beta.
+    freeCompilerArgs: [-Xexpect-actual-classes]

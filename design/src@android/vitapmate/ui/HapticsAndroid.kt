@@ -9,7 +9,7 @@ import vitapmate.data.Settings
 import vitapmate.platform.HapticKind
 
 @Composable
-internal fun rememberPlatformHaptics(): Haptics {
+internal actual fun rememberPlatformHaptics(): Haptics {
     val view = LocalView.current
     return remember(view) {
         Haptics { kind ->

@@ -1,8 +1,8 @@
 package vitapmate.data
 
-import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -15,7 +15,7 @@ import vitapmate.observability.flow
 
 /**
  * Thin Kotlin wrapper over Rust's Gmail BYOK OTP implementation (`gmail.rs`): keeps the Compose
- * mirror of [account] and wraps [connect] in [SignInService] so Android keeps the loopback
+ * mirror of [account] and runs [connect] in [duringSignIn], so Android keeps the loopback
  * redirect alive while the student signs in in the browser.
  */
 object Gmail {
@@ -53,27 +53,16 @@ object Gmail {
 
     val account: Account? get() = AppStore.view.gmail?.let(::Account)
 
-    private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    fun init(context: Context) {
-        app = context.applicationContext
-    }
 
     fun parseClient(bytes: ByteArray): Client = mapErrors { Client(gmailParseClient(bytes)) }
 
     /**
      * Signs in with [client] in the browser (Rust opens the URL through `SystemPort` and runs the
-     * loopback listener + PKCE exchange), wrapped in [SignInService].
+     * loopback listener + PKCE exchange).
      */
     suspend fun connect(client: Client, regno: String, flow: String): Account = withContext(Dispatchers.IO) {
-        SignInService.start(app)
-        try {
-            val saved = mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }
-            Account(saved)
-        } finally {
-            SignInService.stop(app)
-        }
+        duringSignIn { Account(mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }) }
     }
 
     suspend fun disconnect(flow: String) = withContext(Dispatchers.IO) {
@@ -121,3 +110,6 @@ object Gmail {
         is CoreGmailException.Ended -> "ended" to reason
     }
 }
+
+/** Runs [block] while the student signs in to Google in the browser, keeping the app running if the platform needs telling. */
+internal expect suspend fun <T> duringSignIn(block: suspend () -> T): T

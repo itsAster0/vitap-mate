@@ -24,7 +24,7 @@ mise run setup
 ./kotlin test
 ```
 
-`mise run setup` installs `boltffi_cli` (`0.32.1`, locked) if you don't have it yet, builds the `arm64-v8a` Rust library (`app/jniLibs/`) and generates the gitignored Kotlin bindings (`core/src/vitapmate/core/VmateFfi.kt`). You don't need Firebase secrets (`.env.json`) or a release keystore to build, test or run debug builds.
+`mise run setup` installs `boltffi_cli` (`0.32.1`, locked) if you don't have it yet, builds the `arm64-v8a` Rust library (`app/jniLibs/`) and generates the gitignored Kotlin bindings (`VmateFfi*.kt` in `core/src`, `core/src@android` and `core/src@ios`). You don't need Firebase secrets (`.env.json`) or a release keystore to build, test or run debug builds.
 
 To launch the app on an emulator or connected phone:
 
@@ -38,7 +38,7 @@ Whenever you change `rust/vtop-analytics`, `rust/vmate-domain`, `rust/vmate-core
 
 - `mise run rust-android-dev` — fast `arm64-v8a`-only build (skips full LTO and `-Zbuild-std`), great for day-to-day emulator/phone iteration.
 - `mise run rust-android` — full release build for both `arm64-v8a` and `armeabi-v7a` with LTO and `-Zbuild-std`. Run this before testing on 32-bit Android.
-- `mise run bindings` — regenerates `VmateFfi.kt` without compiling Android `.so` binaries (useful if you only need Kotlin compilation/tests to pass).
+- `mise run bindings` — regenerates `VmateFfi*.kt` without compiling Android `.so` binaries (useful if you only need Kotlin compilation/tests to pass).
 
 ### Testing without a VTOP account
 
@@ -63,7 +63,7 @@ The core rule of this repo is simple: **Rust is the app; Kotlin is the shell.** 
 | Feature screens | `features/<name>/` | One module per screen; depends only on `design`. Features never import each other. |
 | Shared UI | `design/` | Shared Compose components, Material 3 Expressive theme, `PageScaffold`, `Feature`. |
 | Widgets | `widgets/` | Jetpack Glance home-screen and lock-screen widgets. |
-| Core shell & host ports | `core/` | Generated `VmateFfi.kt`, Android host ports (`vitapmate.host`), thin `AppStore`/`rememberPage` mirrors, observability. |
+| Core shell & host ports | `core/` | Generated `VmateFfi*.kt`, Android and iOS host ports (`vitapmate.host`), thin `AppStore`/`rememberPage` mirrors, observability. |
 | Composition root | `app/` | Navigation, feature registry (`Features.kt`), background sync, Live Updates, DND, calendar sync, AppFunctions. |
 | VTOP parsers & specs | `rust/vtop-proto/` | Sans-I/O HTML parsers, page state machines, `PageSpec` (`src/spec.rs`), frozen cache/wire types (`src/types.rs`), canonical IST dates. |
 | Academic calculations | `rust/vtop-analytics/` | Pure VIT-AP calculations and view models (75% attendance buffers, merged timetable, GPA/CGPA planner, marks weights, Wrapped, diffs), shared by the phone and `vtop-mcp`. |

@@ -3,6 +3,7 @@ package vitapmate.ui
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.SettingChange
@@ -58,3 +59,13 @@ fun rememberAvatarBitmap(): State<ImageBitmap?> {
         value = path?.let { AvatarPhoto.load(it) }
     }
 }
+
+internal expect fun decodeImageFile(path: String): ImageBitmap?
+
+/** Opens the system's photo picker; [onPick] gets what saves the photo, or null when none was picked. */
+@Composable
+internal expect fun rememberAvatarPicker(onPick: (saveAvatar: (suspend () -> Unit)?) -> Unit): () -> Unit
+
+/** Saves VTOP's photo (base64) as the avatar. */
+@Composable
+internal expect fun rememberSaveVtopAvatar(): suspend (String) -> Unit

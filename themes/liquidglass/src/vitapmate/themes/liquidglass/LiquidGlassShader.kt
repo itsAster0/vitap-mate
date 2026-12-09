@@ -345,3 +345,22 @@ fun GlassLensBackdrop(
         )
     }
 }
+
+/** Whether the glass can bend and blur the live backdrop behind it; without, it draws its own fill and rim. */
+internal expect fun supportsLiveGlassBackdrop(): Boolean
+
+@Composable
+internal expect fun rememberPlatformGlassEffect(
+    enabled: Boolean,
+    width: Float,
+    height: Float,
+    cornerRadiusPx: Float,
+    blurRadiusPx: Float,
+    refraction: Float,
+    dispersion: Float,
+    lensBoost: Float,
+    rimStrength: Float,
+    tintColor: Color,
+    tintAlpha: Float,
+    dark: Boolean,
+): PlatformGlassEffect

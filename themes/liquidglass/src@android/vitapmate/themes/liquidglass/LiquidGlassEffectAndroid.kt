@@ -114,10 +114,10 @@ half4 main(float2 fragCoord) {
 }
 """
 
-internal fun supportsLiveGlassBackdrop(): Boolean = Build.VERSION.SDK_INT >= 31
+internal actual fun supportsLiveGlassBackdrop(): Boolean = Build.VERSION.SDK_INT >= 31
 
 @Composable
-internal fun rememberPlatformGlassEffect(
+internal actual fun rememberPlatformGlassEffect(
     enabled: Boolean,
     width: Float,
     height: Float,

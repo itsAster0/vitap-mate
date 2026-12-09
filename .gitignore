@@ -48,6 +48,9 @@ google-services.json
 # Built Rust libraries, generated BoltFFI Kotlin bindings, and Perfetto captures
 app/jniLibs/
 core/src/vitapmate/core/VmateFfi.kt
+core/src/vitapmate/core/VmateFfiCommon.kt
+core/src@android/vitapmate/core/VmateFfiNative.android.kt
+core/src@ios/vitapmate/core/VmateFfiNative.ios.kt
 rust/apple/*.xcframework/
 rust/apple/**/*.a
 rust/apple/.build/

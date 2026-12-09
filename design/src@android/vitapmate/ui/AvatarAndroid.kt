@@ -19,7 +19,7 @@ import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun decodeImageFile(path: String): ImageBitmap? =
+internal actual fun decodeImageFile(path: String): ImageBitmap? =
     BitmapFactory.decodeFile(path)?.asImageBitmap()
 
 suspend fun AvatarPhoto.pick(context: Context, uri: Uri) = saveAvatar(context) {
@@ -38,7 +38,7 @@ suspend fun AvatarPhoto.use(context: Context, bytes: ByteArray) =
     saveAvatar(context) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
 
 @Composable
-internal fun rememberAvatarPicker(onPick: (saveAvatar: (suspend () -> Unit)?) -> Unit): () -> Unit {
+internal actual fun rememberAvatarPicker(onPick: (saveAvatar: (suspend () -> Unit)?) -> Unit): () -> Unit {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) {
@@ -51,7 +51,7 @@ internal fun rememberAvatarPicker(onPick: (saveAvatar: (suspend () -> Unit)?) ->
 }
 
 @Composable
-internal fun rememberSaveVtopAvatar(): suspend (String) -> Unit {
+internal actual fun rememberSaveVtopAvatar(): suspend (String) -> Unit {
     val context = LocalContext.current
     return { base64 ->
         AvatarPhoto.use(context, Base64.decode(base64, Base64.DEFAULT))

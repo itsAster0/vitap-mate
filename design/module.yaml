@@ -1,23 +1,27 @@
 # Theme and shared components. Depends on core only for error texts.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../android-lib.module-template.yaml
+  - ../kmp-lib.module-template.yaml
 
 dependencies:
   - //core: exported
   - $compose.foundation: exported
-  # Material3 by its Maven coordinates (Android only): the toolchain can't tell which
-  # `$compose.material3` goes with Compose 1.13.0-rc01, and 1.5.0 stable is what the app uses.
+  # Material3 by its Maven coordinates: the toolchain can't tell which `$compose.material3` goes
+  # with Compose 1.13.0-rc01.
+  - org.jetbrains.compose.material3:material3:1.13.0-rc01: exported
+  - com.composables:icons-lucide-cmp:2.2.1: exported
+
+dependencies@android:
+  # What the multiplatform artifact stands for on Android, at 1.5.0 stable (it asks for 1.5.0-rc01).
   - androidx.compose.material3:material3-android:1.5.0: exported
   - androidx.core:core-ktx:1.19.1: exported
-  - com.composables:icons-lucide-cmp:2.2.1: exported
   # The Photo Picker for the avatar (already the app's; no storage permission).
   - androidx.activity:activity-compose:1.13.0
 
-test-dependencies:
+test-dependencies@android:
   # ColorTablesTest works out ColorTables.kt with it; the app doesn't ship it.
   - com.materialkolor:material-kolor:5.0.1
 

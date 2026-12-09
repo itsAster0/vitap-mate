@@ -1,14 +1,17 @@
 package vitapmate.data
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.Core
 import vitapmate.core.TimetableDay
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.platform.nowMs
 
 data class TimetableExtraData(
     val days: List<TimetableDay>,
@@ -29,9 +32,8 @@ object TimetablePrefetch {
     @Volatile private var current: Entry? = null
 
     fun start(core: Core) {
-        val nowMs = System.currentTimeMillis()
-        val today = istDay(nowMs)
-        val from = today - Math.floorMod(today + 3, 7)
+        val today = istDay(nowMs())
+        val from = today - (today + 3).mod(7)
         val deferred = CompletableDeferred<TimetableExtraData?>()
         val entry = Entry(from, deferred)
         current = entry
@@ -52,7 +54,7 @@ object TimetablePrefetch {
                             "days" to "${days.size}",
                             "attendance" to "${attendance.size}",
                             "prefetch" to "true",
-                            "zone_note" to "${zoneNote(System.currentTimeMillis()) != null}",
+                            "zone_note" to "${zoneNote(nowMs()) != null}",
                             "clock_shift_min" to "$clockShiftMin",
                         ),
                     )

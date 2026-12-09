@@ -193,7 +193,7 @@ private fun jsonStr(s: String): String = buildString(s.length + 2) {
             '\n' -> append("\\n")
             '\r' -> append("\\r")
             '\t' -> append("\\t")
-            else -> if (ch.code < 0x20) append("\\u%04x".format(ch.code)) else append(ch)
+            else -> if (ch.code < 0x20) append("\\u${ch.code.toString(16).padStart(4, '0')}") else append(ch)
         }
     }
     append('"')
