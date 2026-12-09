@@ -226,18 +226,19 @@ struct SignOutWhileSealing {
 
 impl PasswordCipher for SignOutWhileSealing {
     fn seal(&self, plain: String) -> Sealing {
-        if let Some(core) = self
+        let core = self
             .core
             .lock()
             .unwrap()
             .take()
-            .and_then(|core| core.upgrade())
-        {
+            .and_then(|core| core.upgrade());
+        if let Some(core) = core {
             *self.signing_out.lock().unwrap() =
                 Some(std::thread::spawn(move || core.sign_out_here("sign_out")));
             // The sign-out has dropped the session (its status heard) before the save goes
             // on to write.
-            if let Some(past) = self.past_install.lock().unwrap().take() {
+            let past = self.past_install.lock().unwrap().take();
+            if let Some(past) = past {
                 past.recv().unwrap();
             }
         }

@@ -822,7 +822,8 @@ impl ConvexClient {
         let (sender, receiver) = oneshot::channel();
         let sender = Mutex::new(Some(sender));
         let (id, served) = self.subscribe_served(path, args, move |update| {
-            if let Some(sender) = sender.lock().unwrap_or_else(PoisonError::into_inner).take() {
+            let sender = sender.lock().unwrap_or_else(PoisonError::into_inner).take();
+            if let Some(sender) = sender {
                 // The caller gave up (timed out): nobody wants the answer.
                 #[expect(clippy::let_underscore_must_use, reason = "see above")]
                 let _ = sender.send(update);

@@ -288,10 +288,11 @@ fn format_line(
     line.insert("src".into(), src.into());
     line.insert("msg".into(), msg.into());
     // Per-instance `regno` carried via span/event fields takes precedence over global `REGNO`.
-    if !fields.contains_key("regno")
-        && let Some(regno) = locked(&REGNO).clone()
-    {
-        line.insert("regno".into(), regno.into());
+    if !fields.contains_key("regno") {
+        let regno = locked(&REGNO).clone();
+        if let Some(regno) = regno {
+            line.insert("regno".into(), regno.into());
+        }
     }
     let mut sink_text = String::with_capacity(
         src.len()

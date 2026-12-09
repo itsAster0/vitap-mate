@@ -112,7 +112,12 @@ class PageHandle<T> internal constructor(
      */
     suspend fun refresh(trigger: String, user: Boolean = true) {
         // A failure is in the state and the log already.
-        attempt { flow("$id.refresh") { f -> watch.await().refresh(f, trigger, user) } }
+        attempt {
+            flow("$id.refresh") { f ->
+                val w = watch.await()
+                withContext(Dispatchers.IO) { w.refresh(f, trigger, user) }
+            }
+        }
     }
 
     suspend fun reloadCache() {

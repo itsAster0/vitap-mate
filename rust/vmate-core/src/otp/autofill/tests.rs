@@ -239,7 +239,7 @@ impl Lab {
     }
 
     /// VTOP mails a new code at `ISSUED + 180` when resend is called.
-    fn resends(&self) {
+    pub(crate) fn resends(&self) {
         self.http.push_vtop(
             200,
             "https://vtop.vitap.ac.in/vtop/resendSecurityOtp",

@@ -548,15 +548,15 @@ impl OtpEntry {
             return false;
         }
         let ok = self.resent(&core, &flow).await;
-        if ok
-            && let Some(start_flow) = self
+        if ok {
+            let start_flow = self
                 .countdown_flow
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .clone()
-            && let Some(this) = self.me.upgrade()
-        {
-            this.start(core, start_flow);
+                .clone();
+            if let (Some(start_flow), Some(this)) = (start_flow, self.me.upgrade()) {
+                this.start(core, start_flow);
+            }
         }
         ok
     }

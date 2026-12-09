@@ -354,7 +354,8 @@ impl Phone {
         });
         self.runtime.step_all();
         for _ in 0..2000 {
-            if let Some(value) = done.lock().unwrap().take() {
+            let value = done.lock().unwrap().take();
+            if let Some(value) = value {
                 return value;
             }
             self.runtime.advance_and_step(50);

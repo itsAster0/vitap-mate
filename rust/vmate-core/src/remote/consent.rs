@@ -137,8 +137,11 @@ fn run_transition(shared: &Shared, step: impl FnOnce(&mut State) -> Vec<ConsentE
 
 fn wait_ms(shared: &Shared) -> u64 {
     #[cfg(test)]
-    if let Some(ms) = shared.consent().wait_ms_override {
-        return ms;
+    {
+        let override_ms = shared.consent().wait_ms_override;
+        if let Some(ms) = override_ms {
+            return ms;
+        }
     }
     let secs = shared.settings.as_ref().map_or(DEFAULT_WAIT_SECS, |store| {
         store.get().tunable(TunableKey::CookieAsk)

@@ -321,3 +321,27 @@ async fn submit_accepts_ten_char_symbol_otp() {
     assert!(!otp_code_is_valid("123".into()));
     assert_eq!(otp_code_max_len(), 64);
 }
+
+#[tokio::test]
+async fn manual_resend_restarts_countdown_without_deadlocking() {
+    let lab = Lab::new("sheet-manual-resend").await;
+    lab.resends();
+    let (entry, _steps, _every) = sheet(&lab);
+    entry
+        .clone()
+        .start(lab.core.clone(), "fetch_otp.resend_otp".into());
+    for _ in 0..LIFETIME_S {
+        entry.apply(Event::Tick);
+    }
+    assert!(entry.view().can_resend);
+
+    assert!(
+        entry
+            .resend(lab.core.clone(), "fetch_otp.resend_otp".into())
+            .await
+    );
+    assert_eq!(entry.view().remaining, LIFETIME_S);
+    assert_eq!(entry.view().round, 1);
+    assert_eq!(lab.sent(), (Vec::new(), 1));
+    entry.stop();
+}

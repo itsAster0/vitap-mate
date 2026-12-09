@@ -4,7 +4,12 @@ import android.app.Application
 import android.content.ComponentCallbacks2
 import androidx.work.Configuration
 import vitapmate.data.AppCore
+import vitapmate.data.AppStore
+import vitapmate.data.Docs
+import vitapmate.data.Foreground
+import vitapmate.data.accountVersion
 import vitapmate.ui.AvatarPhoto
+import vitapmate.ui.MailForwarding
 
 /**
  * Custom [Application] enabling on-demand WorkManager initialization (so SQLite/Room and
@@ -12,6 +17,18 @@ import vitapmate.ui.AvatarPhoto
  * forwarding OS memory trim signals to Kotlin and Rust caches.
  */
 class VitapmateApp : Application(), Configuration.Provider {
+    override fun onCreate() {
+        super.onCreate()
+        // Touch singleton Compose state holders on Main in the global snapshot before any
+        // background worker or setContent snapshot can race with their <clinit>.
+        AppStore.flow
+        Docs.isLoaded
+        Foreground.resumes
+        PlayUpdate.blocked
+        MailForwarding.busy
+        accountVersion
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 

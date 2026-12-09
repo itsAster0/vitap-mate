@@ -1733,7 +1733,8 @@ impl VoprSim {
                 drop(task);
                 lock(&self.events.unattended_flows).remove(&flow);
 
-                if let Some(allowed) = *lock(&result) {
+                let allowed = *lock(&result);
+                if let Some(allowed) = allowed {
                     // Consent MUST NEVER return true unless previously remembered or explicitly
                     // approved in this prompt.
                     assert!(

@@ -140,14 +140,16 @@ impl BurnProver {
         core: &Core,
     ) -> Result<(String, Vec<vtop_proof::CertificateDer<'static>>), CoreError> {
         #[cfg(test)]
-        if let Some(target) = core
-            .shared
-            .proof_target
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
         {
-            return Ok(target);
+            let target = core
+                .shared
+                .proof_target
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clone();
+            if let Some(target) = target {
+                return Ok(target);
+            }
         }
         let phone = core
             .shared

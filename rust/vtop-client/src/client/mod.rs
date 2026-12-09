@@ -815,7 +815,8 @@ impl VtopClient {
     /// Unix seconds at which the pending security OTP was issued, when a login waits for one.
     /// Unlike [`Self::session_state`] it reads no cookies.
     pub fn otp_issued_at(&self) -> Option<u64> {
-        match self.state().auth_stage {
+        let stage = self.state().auth_stage;
+        match stage {
             AuthStage::AwaitingOtp {
                 issued_at_unix_seconds,
             } => Some(issued_at_unix_seconds),

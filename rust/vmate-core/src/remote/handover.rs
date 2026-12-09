@@ -60,7 +60,8 @@ impl Core {
                 return Ok(());
             }
             let now = self.shared.runtime.clock().now_ms();
-            match self.shared.handover().start(&request_id, attempt, now) {
+            let start = self.shared.handover().start(&request_id, attempt, now);
+            match start {
                 Start::Run => {}
                 skipped => {
                     info!(?skipped, "session request not answered");

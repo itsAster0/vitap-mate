@@ -30,7 +30,10 @@ import com.composables.icons.lucide.GraduationCap
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.User
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vitapmate.core.CoreError
 import vitapmate.core.Core
 import vitapmate.core.SignIn
@@ -121,7 +124,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
             val next = attempt {
                 flow("login.sign_in") { id ->
                     flowId = id
-                    core().signIn(id, username.trim(), password)
+                    withContext(Dispatchers.IO) { core().signIn(id, username.trim(), password) }
                 }
             }.fold(
                 { result ->
@@ -294,7 +297,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                 phase = LoginPhase.Form
                 AppScope.launch {
                     // Signed out meanwhile or nothing pending: logged by flow().
-                    attempt { flow("login.cancel_otp") { id -> core().cancelOtp(id) } }
+                    attempt { flow("login.cancel_otp") { id -> withContext(Dispatchers.IO) { core().cancelOtp(id) } } }
                 }
             },
             core = core,

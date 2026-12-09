@@ -2,7 +2,11 @@ package vitapmate.features.login
 
 import vitapmate.data.attempt
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.withContext
 import vitapmate.core.AutofillStep
 import vitapmate.core.Core
 import vitapmate.core.OtpEntry
@@ -65,15 +69,15 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     val canResend: Boolean get() = view.canResend
     val canSubmit: Boolean get() = view.takesCode && otpCodeIsValid(code)
 
-    fun reissued(issuedAt: Long) = entry.reissued(issuedAt.toULong())
+    suspend fun reissued(issuedAt: Long) = withContext(Dispatchers.IO) { entry.reissued(issuedAt.toULong()) }
 
     suspend fun countDown(core: Core) {
         // The countdown is a nicety: without it the code can still be typed.
-        if (attempt { entry.start(core, "$prefix.resend_otp") }.onFailure { Log.warn("ui.otp", "countdown not started: ${it::class.simpleName}") }.isFailure) return
+        if (attempt { withContext(Dispatchers.IO) { entry.start(core, "$prefix.resend_otp") } }.onFailure { Log.warn("ui.otp", "countdown not started: ${it::class.simpleName}") }.isFailure) return
         try {
             awaitCancellation()
         } finally {
-            entry.stop()
+            withContext(NonCancellable + Dispatchers.IO) { entry.stop() }
         }
     }
 
@@ -83,18 +87,18 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
         val sent = code
         val accepted = flow("$prefix.submit_otp") { id ->
             lastFlow = id
-            entry.submit(core, id, sent)
+            withContext(Dispatchers.IO) { entry.submit(core, id, sent) }
         }
         if (!accepted) {
             // The student sees why and can type a code.
-            if (entry.view().error != null) minimized = false
+            if (withContext(Dispatchers.IO) { entry.view().error } != null) minimized = false
             return false
         }
         return true
     }
 
     suspend fun resend(core: Core) {
-        if (attempt { flow("$prefix.resend_otp") { id -> entry.resend(core, id) } }.getOrDefault(false)) code = ""
+        if (attempt { flow("$prefix.resend_otp") { id -> withContext(Dispatchers.IO) { entry.resend(core, id) } } }.getOrDefault(false)) code = ""
     }
 
     /**
@@ -105,7 +109,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     suspend fun autofill(core: Core, onCode: () -> Unit) {
         onFill = onCode
         try {
-            entry.autofill(core, src)
+            withContext(Dispatchers.IO) { entry.autofill(core, src) }
             awaitCancellation()
         } finally {
             onFill = null

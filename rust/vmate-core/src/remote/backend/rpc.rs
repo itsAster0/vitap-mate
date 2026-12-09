@@ -294,8 +294,8 @@ impl Core {
             let stamp = match self.ensure_identity(flow, action, ask).await {
                 Ok(stamp) => stamp,
                 Err(CoreError::ConsentDenied) => {
-                    if let Some(message) = self.shared.backend_state().auth.removed_since(start_gen)
-                    {
+                    let removed = self.shared.backend_state().auth.removed_since(start_gen);
+                    if let Some(message) = removed {
                         return Ok(Err(EdgeError::Status {
                             code: ServerCode::DeviceRemoved,
                             message,
