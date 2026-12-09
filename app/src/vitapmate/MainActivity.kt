@@ -161,7 +161,7 @@ class MainActivity : ComponentActivity() {
         } ?: return
         // Only another app's content URI: a file:// path could point into the app's own files.
         if (uri.scheme != "content") return
-        MessImport.shared(uri)
+        MessImport.shared(uri.toString())
     }
 
     private fun opened(intent: Intent?) {

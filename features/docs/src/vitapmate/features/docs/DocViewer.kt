@@ -1,7 +1,6 @@
 package vitapmate.features.docs
 
 import vitapmate.ui.rememberHaptics
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -12,7 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,14 +22,12 @@ import com.composables.icons.lucide.LocateFixed
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.attempt
-import vitapmate.data.readSpreadsheet
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
@@ -66,7 +63,7 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
         failed = e
     }
     // The file lives in the download folder, where a file manager can delete it.
-    val there by produceState<Boolean?>(null, doc.uri) { value = withContext(Dispatchers.IO) { Docs.exists(doc) } }
+    val there by produceState<Boolean?>(null, doc.uri) { value = withContext(Dispatchers.IO) { canOpenDoc(doc) } }
     when (there) {
         null -> return Loading()
         false -> return EmptyView(Lucide.FileX, "File missing")
@@ -75,42 +72,33 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
     failed?.let { return EmptyView(Lucide.FileX, "Couldn't read this file") }
     when {
         doc.kind == DocKind.SPREADSHEET && doc.asMessMenu -> ActiveMessMenu(compact = embedded, inTab = inTab)
-        doc.kind == DocKind.PDF -> PdfView(doc, embedded, fail)
+        doc.kind == DocKind.PDF -> PdfDocumentView(doc, embedded, fail)
         doc.kind == DocKind.IMAGE -> ImageView(doc, embedded, fail)
         doc.kind == DocKind.SPREADSHEET -> SheetView(doc, embedded, fail)
         doc.kind == DocKind.TEXT -> TextView(doc, embedded, fail)
         else -> {
-            val context = LocalContext.current
-            EmptyView(Lucide.ExternalLink, doc.name, action = { Button({ openWith(context, doc) }, variant = ButtonVariant.Outline) { Text("Open with…") } })
+            val openDocExternally = rememberDocExternalOpener()
+            EmptyView(Lucide.ExternalLink, doc.name, action = { Button({ openDocExternally(doc) }, variant = ButtonVariant.Outline) { Text("Open with…") } })
         }
     }
 }
 
 @Composable
 private fun ImageView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
-    val bitmap by produceState<android.graphics.Bitmap?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { decodeImage(Docs.readBytes(doc)) } }.onFailure(onFailed).getOrNull()
+    val image by produceState<ImageBitmap?>(null, doc.uri) {
+        value = attempt { withContext(Dispatchers.IO) { loadDocImage(doc) } }.onFailure(onFailed).getOrNull()
     }
     val zoom = rememberZoom()
     Box(Modifier.fillMaxSize().zoomGestures(zoom, list = false).testTag("docs.viewer.image"), Alignment.Center) {
-        bitmap?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize().zoomed(zoom)) } ?: Loading()
+        image?.let { Image(it, null, Modifier.fillMaxSize().zoomed(zoom)) } ?: Loading()
         if (!embedded) Recenter(zoom)
     }
-}
-
-/** Decoded at most 4096 px on a side, so a camera photo fits a texture. */
-private fun decodeImage(bytes: ByteArray): android.graphics.Bitmap {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4096) sample *= 2
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: error("not an image")
 }
 
 @Composable
 private fun TextView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
     val text by produceState<String?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { Docs.readBytes(doc).decodeToString().take(1_000_000) } }.onFailure(onFailed).getOrNull()
+        value = attempt { withContext(Dispatchers.IO) { loadDocText(doc) } }.onFailure(onFailed).getOrNull()
     }
     var query by rememberSaveable { mutableStateOf("") }
     val body = text ?: return Loading()
@@ -145,7 +133,7 @@ private fun marked(text: String, needle: String, color: Color): AnnotatedString 
 @Composable
 private fun SheetView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
     val tables by produceState<Map<String, List<List<String>>>?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { Docs.withFile(doc, ::readSpreadsheet) } }.onFailure(onFailed).getOrNull()
+        value = attempt { withContext(Dispatchers.IO) { loadDocSpreadsheet(doc) } }.onFailure(onFailed).getOrNull()
     }
     var sheet by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }

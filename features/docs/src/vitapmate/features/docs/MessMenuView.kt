@@ -30,8 +30,6 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Moon
 import com.composables.icons.lucide.Soup
 import com.composables.icons.lucide.UtensilsCrossed
-import java.util.Calendar
-import java.util.TimeZone
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,6 +52,7 @@ import vitapmate.ui.Surface
 import vitapmate.ui.Tone
 import vitapmate.ui.ToneBadge
 import vitapmate.ui.clock
+import vitapmate.ui.dayOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.formatMinutes
 import vitapmate.ui.is24Hour
@@ -72,9 +71,9 @@ internal fun mealIcon(meal: Meal): ImageVector = when (meal) {
 internal fun MessMenuView(menu: MessMenu, sheetIndex: Int, inTab: Boolean, header: @Composable () -> Unit = {}) {
     val now by rememberNow()
     val today = epochDayOf(now)
-    val cal = remember(today) { calendarOf(today) }
-    val year = menu.year ?: cal.get(Calendar.YEAR)
-    val month = menu.month ?: (cal.get(Calendar.MONTH) + 1)
+    val todayDate = remember(today) { civilDateOf(today) }
+    val year = menu.year ?: todayDate.year
+    val month = menu.month ?: todayDate.month
     val sheet = menu.sheets[sheetIndex.coerceIn(0, menu.sheets.lastIndex)]
     val windows = MessTimings.windows
     val minute = minuteOf(now)
@@ -197,14 +196,14 @@ internal fun UpNext(menu: MessMenu, sheet: MessSheet) {
     val next = currentOrNextMeal(minute, windows)
     val meal = next ?: Meal.BREAKFAST
     val day = if (next == null) today + 1 else today
-    val cal = calendarOf(day)
+    val date = civilDateOf(day)
     // Whether the menu has ended is Rust's (MessPhase); a day outside its month lists nothing.
-    val inMonth = (menu.year ?: cal.get(Calendar.YEAR)) == cal.get(Calendar.YEAR) && (menu.month ?: (cal.get(Calendar.MONTH) + 1)) == cal.get(Calendar.MONTH) + 1
+    val inMonth = (menu.year ?: date.year) == date.year && (menu.month ?: date.month) == date.month
     val window = windows[meal.ordinal]
     Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.md)) {
         MealCard(
             meal,
-            if (inMonth) sheet.itemsFor(cal.get(Calendar.DAY_OF_MONTH), meal) else emptyList(),
+            if (inMonth) sheet.itemsFor(date.day, meal) else emptyList(),
             window,
             if (day == today && minute >= window.start) MealStatus.Now else MealStatus.Next,
             minute,
@@ -246,7 +245,7 @@ private fun WeekStrip(first: Int, last: Int, today: Int, selected: Int, onSelect
                 ) {
                     Text(formatDay(date, "EEE").uppercase(), style = MaterialTheme.typography.labelSmall, color = if (isSelected) scheme.onPrimary.copy(alpha = 0.7f) else scheme.onSurfaceVariant)
                     Text(
-                        "${calendarOf(date).get(Calendar.DAY_OF_MONTH)}",
+                        "${dayOfMonth(date)}",
                         style = MaterialTheme.typography.titleMediumEmphasized.nums(),
                         color = when {
                             isSelected -> scheme.onPrimary
@@ -355,7 +354,33 @@ internal fun ItemPill(item: MessItem, onLive: Boolean) {
     }
 }
 
-private fun calendarOf(day: Int): Calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day * 86_400_000L }
+private data class CivilParts(val year: Int, val month: Int, val day: Int)
 
-internal fun epochDay(year: Int, month: Int, day: Int): Int =
-    (Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { clear(); set(year, month - 1, day) }.timeInMillis / 86_400_000L).toInt()
+// Howard Hinnant's civil_from_days: exact proleptic Gregorian conversion from Unix epoch day.
+private fun civilDateOf(epochDay: Int): CivilParts {
+    val z = epochDay.toLong() + 719468L
+    val era = (if (z >= 0L) z else z - 146096L) / 146097L
+    val doe = z - era * 146097L
+    val yoe = (doe - doe / 1460L + doe / 36524L - doe / 146096L) / 365L
+    val y = yoe + era * 400L
+    val doy = doe - (365L * yoe + yoe / 4L - yoe / 100L)
+    val mp = (5L * doy + 2L) / 153L
+    val d = doy - (153L * mp + 2L) / 5L + 1L
+    val m = mp + if (mp < 10L) 3L else -9L
+    val year = y + if (m <= 2L) 1L else 0L
+    return CivilParts(year.toInt(), m.toInt(), d.toInt())
+}
+
+// Howard Hinnant's days_from_civil: exact proleptic Gregorian Unix epoch day (normalizes month overflow).
+internal fun epochDay(year: Int, month: Int, day: Int): Int {
+    val zeroBased = month - 1
+    val normYear = year + zeroBased.floorDiv(12)
+    val normMonth = zeroBased.mod(12) + 1
+    val y = normYear.toLong() - if (normMonth <= 2) 1L else 0L
+    val era = (if (y >= 0L) y else y - 399L) / 400L
+    val yoe = y - era * 400L
+    val m = normMonth.toLong()
+    val doy = (153L * (m + if (m > 2L) -3L else 9L) + 2L) / 5L + day.toLong() - 1L
+    val doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+    return (era * 146097L + doe - 719468L).toInt()
+}

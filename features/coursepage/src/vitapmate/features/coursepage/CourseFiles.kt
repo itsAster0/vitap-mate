@@ -1,28 +1,47 @@
 package vitapmate.features.coursepage
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.webkit.MimeTypeMap
-import androidx.core.content.FileProvider
-import java.io.File
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
+import vitapmate.core.Doc
+import vitapmate.core.DocKind
 import vitapmate.core.FileLink
 import vitapmate.data.AppCore
-import vitapmate.core.DocKind
 import vitapmate.data.Docs
 import vitapmate.data.askedOtp
+import vitapmate.data.attempt
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.DetailOpener
 import vitapmate.ui.showToast
-import vitapmate.data.attempt
+
+internal interface CourseFilePlatform {
+    suspend fun download(
+        id: String,
+        source: String,
+        flow: String,
+        reuse: Boolean,
+        link: suspend () -> FileLink,
+    ): Pair<Doc, Boolean>
+
+    fun openExternal(doc: Doc, flow: String): Boolean
+}
+
+@Composable
+internal fun rememberCourseFileOpener(
+    opener: DetailOpener,
+): suspend (id: String, kind: String, keep: Boolean, fetch: suspend (Core, String) -> FileLink) -> Unit {
+    val platform = rememberCourseFilePlatform()
+    return remember(platform, opener) {
+        { id, kind, keep, fetch -> openCourseFile(platform, opener, id, kind, keep, fetch) }
+    }
+}
 
 internal suspend fun openCourseFile(
-    context: Context,
+    platform: CourseFilePlatform,
     opener: DetailOpener,
     id: String,
     kind: String,
@@ -31,20 +50,16 @@ internal suspend fun openCourseFile(
 ) {
     attempt {
         flow("coursepage.file") { f ->
-            val (doc, kept) = Docs.download(context, "coursepage:$id", "coursepage", f, reuse = keep) { withContext(Dispatchers.IO) { fetch(AppCore.await(), f) } }
+            val (doc, kept) = platform.download("coursepage:$id", "coursepage", f, reuse = keep) {
+                withContext(Dispatchers.IO) { fetch(AppCore.await(), f) }
+            }
             Log.info("ui.coursepage", "file ready", f, mapOf("kind" to kind, "kept" to "$kept", "bytes" to "${doc.size}"))
             if (doc.kind != DocKind.FILE) {
                 opener.open("docs", doc.id, doc.name)
                 return@flow
             }
             Docs.opened(doc.id)
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(doc.file.substringAfterLast('.', "").lowercase()) ?: "*/*"
-            val saved = Docs.uriOf(doc) ?: error("not saved")
-            val uri = saved.let { u -> u.path?.takeIf { u.scheme == "file" }?.let { FileProvider.getUriForFile(context, "${context.packageName}.logs", File(it)) } ?: u }
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: ActivityNotFoundException) {
-                Log.info("ui.coursepage", "no viewer", f, mapOf("mime" to mime))
+            if (!platform.openExternal(doc, f)) {
                 showToast("Saved to Docs", "No app on this phone opens this file.")
             }
         }

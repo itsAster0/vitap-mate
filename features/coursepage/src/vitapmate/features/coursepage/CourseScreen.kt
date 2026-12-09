@@ -9,7 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -99,8 +99,8 @@ private fun SectionPicker(view: CourseView, onPick: (String) -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
-    val context = LocalContext.current
     val opener = LocalOpenDetail.current
+    val openFile = rememberCourseFileOpener(opener)
     val scope = rememberCoroutineScope()
     val now by rememberNow()
     val today = epochDayOf(now)
@@ -112,7 +112,7 @@ private fun Plan(view: CourseView, plan: CoursePlan, onSwitch: () -> Unit) {
             busy = busy + key
             scope.launch {
                 try {
-                    openCourseFile(context, opener, "${plan.classId}:$key", kind, keep, fetch)
+                    openFile("${plan.classId}:$key", kind, keep, fetch)
                 } finally {
                     busy = busy - key
                 }

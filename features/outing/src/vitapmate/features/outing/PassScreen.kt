@@ -1,9 +1,5 @@
 package vitapmate.features.outing
 
-import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -11,8 +7,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.FileX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +17,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.OutingKind
 import vitapmate.data.Docs
 import vitapmate.data.askedOtp
+import vitapmate.data.attempt
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
@@ -28,15 +26,14 @@ import vitapmate.ui.ButtonVariant
 import vitapmate.ui.EmptyView
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
-import vitapmate.data.attempt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PassScreen(item: String) {
     val kind = item.substringBefore(':').let { key -> OutingKind.entries.firstOrNull { it.key == key } } ?: OutingKind.GENERAL
     val passId = item.substringAfter(':')
-    val context = LocalContext.current
-    var pages by remember { mutableStateOf<List<Bitmap>?>(null) }
+    val loadPassDoc = rememberPassDocLoader()
+    var pages by remember { mutableStateOf<List<ImageBitmap>?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("outing.pass.screen"), Alignment.Center) {
@@ -45,9 +42,9 @@ internal fun PassScreen(item: String) {
             failure = null
             attempt {
                 pages = flow("outing.pass") { id ->
-                    val doc = passDoc(context, kind, passId, id)
+                    val doc = loadPassDoc(kind, passId, id)
                     Docs.opened(doc.id)
-                    withContext(Dispatchers.IO) { render(Docs.open(doc), widthPx) }
+                    withContext(Dispatchers.IO) { renderPassPdf(doc, widthPx) }
                         .also { Log.info("ui.outing", "pass shown", id, mapOf("kind" to kind.key, "pages" to "${it.size}")) }
                 }
             }.onFailure { e ->
@@ -65,7 +62,7 @@ internal fun PassScreen(item: String) {
             ) {
                 itemsIndexed(shown) { i, page ->
                     Image(
-                        page.asImageBitmap(),
+                        page,
                         "Pass page ${i + 1}",
                         Modifier.fillMaxWidth().aspectRatio(page.width.toFloat() / page.height)
                             .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLowest)
@@ -83,17 +80,3 @@ internal fun PassScreen(item: String) {
         }
     }
 }
-
-/** Each page of [file] [width] pixels wide, on white (a PDF page has no background). */
-private fun render(fd: ParcelFileDescriptor, width: Int): List<Bitmap> =
-    PdfRenderer(fd).use { pdf ->
-        (0 until pdf.pageCount).map { i ->
-            pdf.openPage(i).use { page ->
-                val height = (width.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                    eraseColor(AndroidColor.WHITE)
-                    page.render(this, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                }
-            }
-        }
-    }

@@ -1,11 +1,5 @@
 package vitapmate.features.docs
 
-import vitapmate.data.AppScope
-import vitapmate.data.offMain
-import android.content.ActivityNotFoundException
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,7 +8,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -37,11 +30,13 @@ import vitapmate.core.MessKind
 import vitapmate.core.MessPreview
 import vitapmate.core.MessTable
 import vitapmate.data.AppCore
+import vitapmate.data.AppScope
 import vitapmate.data.Docs
 import vitapmate.data.MessTimings
 import vitapmate.data.attempt
 import vitapmate.data.clockMs
 import vitapmate.data.messTables
+import vitapmate.data.offMain
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppSheet
@@ -56,8 +51,15 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.monthName
 import vitapmate.ui.showToast
 
+internal interface StagedMessFile {
+    val name: String
+    suspend fun readTables(): List<MessTable>?
+    suspend fun saveToDocs(flow: String): Doc
+    fun delete()
+}
+
 internal sealed interface MessFile {
-    data class Picked(val uri: Uri, val shared: Boolean) : MessFile
+    data class Picked(val uri: String, val shared: Boolean) : MessFile
 
     data class Saved(val doc: Doc) : MessFile
 }
@@ -70,7 +72,7 @@ object MessImport {
         picking = true
     }
 
-    fun shared(uri: Uri) {
+    fun shared(uri: String) {
         file = MessFile.Picked(uri, shared = true)
     }
 
@@ -83,34 +85,30 @@ object MessImport {
 fun MessImportHost(onShared: () -> Unit) {
     // Outlives the sheet: a save carries on after it closes.
     val scope = rememberCoroutineScope()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let { MessImport.file = MessFile.Picked(it, shared = false) }
+    val launchPicker = rememberMessImportPicker { uri ->
+        MessImport.file = MessFile.Picked(uri, shared = false)
     }
     LaunchedEffect(MessImport.picking) {
         if (!MessImport.picking) return@LaunchedEffect
         MessImport.picking = false
-        try {
-            picker.launch(pickable)
-        } catch (_: ActivityNotFoundException) {
-            showToast("Can't pick a file", "This phone has no app to choose files with.")
-        }
+        launchPicker()
     }
     MessImport.file?.let { file -> key(file) { MessImportSheet(file, scope, onShared) { MessImport.file = null } } }
 }
 
-private class Read(val staged: Docs.Staged?, val tables: List<MessTable>?, val preview: MessPreview)
+private class Read(val staged: StagedMessFile?, val tables: List<MessTable>?, val preview: MessPreview)
 
 private val MessPreview.blocking: MessIssue? get() = issue?.takeIf { sheets.isEmpty() }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+    val stageMessFile = rememberStageMessFile()
     var read by remember { mutableStateOf<Read?>(null) }
     // Set once a save or keep takes the staged file over (it deletes it when done).
     var handedOver by remember { mutableStateOf(false) }
     val shared = file is MessFile.Picked && file.shared
-    DisposableEffect(Unit) { onDispose { if (!handedOver) read?.staged?.file?.let { AppScope.launch { offMain("docs", "staged delete") { it.delete() } } } } }
+    DisposableEffect(Unit) { onDispose { if (!handedOver) read?.staged?.let { AppScope.launch { offMain("docs", "staged delete") { it.delete() } } } } }
 
     fun finish(asMenu: Boolean, tables: List<MessTable>?, sheet: String?) {
         val r = read ?: return
@@ -121,7 +119,7 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
                 flow("mess.import.save") { f ->
                     val doc = when (file) {
                         is MessFile.Saved -> file.doc
-                        is MessFile.Picked -> r.staged?.let { Docs.save(it.name, it.mime, it.file, "import", flow = f) } ?: return@flow
+                        is MessFile.Picked -> r.staged?.saveToDocs(f) ?: return@flow
                     }
                     if (asMenu) Docs.useAsMessMenu(doc.id, tables, sheet)
                     Log.info(SRC, if (asMenu) "mess menu saved" else "kept in docs", f, mapOf("kind" to doc.kind.name, "table" to "${tables != null}", "shared" to "$shared"))
@@ -134,7 +132,7 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
                 Log.warn(SRC, "mess import failed: ${e::class.simpleName}")
                 showToast("Couldn't save that file", "Please try again.")
             }
-            withContext(Dispatchers.IO) { r.staged?.file?.delete() }
+            withContext(Dispatchers.IO) { r.staged?.delete() }
         }
     }
 
@@ -142,12 +140,11 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
         attempt {
             flow("mess.import") { f ->
                 val (staged, name) = when (file) {
-                    is MessFile.Picked -> Docs.stage(context, file.uri).let { it to it.name }
+                    is MessFile.Picked -> stageMessFile(file.uri).let { it to it.name }
                     is MessFile.Saved -> null to file.doc.file
                 }
-                val tables = withContext(Dispatchers.IO) {
-                    staged?.let { messTables(it.file) } ?: (file as? MessFile.Saved)?.let { attempt { messTables(it.doc) }.getOrNull() }
-                }
+                val tables = staged?.readTables()
+                    ?: (file as? MessFile.Saved)?.let { withContext(Dispatchers.IO) { attempt { messTables(it.doc) }.getOrNull() } }
                 val preview = withContext(Dispatchers.IO) { AppCore.await().previewMessMenu(f, tables, name, clockMs()) }
                 Log.info(SRC, "mess import read", f, mapOf("sheets" to "${preview.sheets.size}", "issue" to "${preview.issue}", "shared" to "$shared"))
                 Read(staged, tables, preview)

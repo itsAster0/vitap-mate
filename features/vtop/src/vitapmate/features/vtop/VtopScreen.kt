@@ -1,15 +1,5 @@
 package vitapmate.features.vtop
 
-import android.content.Context
-import android.net.Uri
-import android.os.SystemClock
-import android.text.format.Formatter
-import android.webkit.ValueCallback
-import android.webkit.WebChromeClient
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -18,10 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import kotlin.coroutines.resume
@@ -37,11 +27,13 @@ import vitapmate.core.VtopRecentPage
 import vitapmate.data.AppCore
 import vitapmate.data.Settings
 import vitapmate.data.askedOtp
+import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.platform.nanoTime
 import vitapmate.ui.AppDialog
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -49,16 +41,14 @@ import vitapmate.ui.ProblemView
 import vitapmate.ui.Space
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
-import vitapmate.data.attempt
 
-private const val SRC = VtopBrowser.SRC
+private const val SRC = VTOP_LOG_SRC
 
 private class PrepareSlot(var job: Job? = null)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun VtopScreen() {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val background = MaterialTheme.colorScheme.background
     var webState by remember { mutableStateOf(VtopWebState()) }
@@ -66,30 +56,25 @@ internal fun VtopScreen() {
     var dark by remember { mutableStateOf(background.luminance() < 0.5f) }
     val compact = Settings.current.vtopCompact
     val desktop = Settings.current.vtopDesktop
-    var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
-        fileCallback = null
-    }
 
     var recent by remember { mutableStateOf(emptyList<VtopPage>()) }
     var searching by remember { mutableStateOf(false) }
     var sidebar by remember { mutableStateOf<List<VtopPage>?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
-    val assets = remember { VtopAssets(context.cacheDir) }
+    val assets = rememberVtopAssetCache()
     val pull = rememberPullToRefreshState()
     val pullPx = with(LocalDensity.current) { PullToRefreshDefaults.PositionalThreshold.toPx() }
     val haptics = rememberHaptics()
     LaunchedEffect(pull) { snapshotFlow { pull.distanceFraction >= 1f }.drop(1).collect { if (it) haptics.threshold() } }
 
-    lateinit var browser: VtopBrowser
+    lateinit var controller: VtopBrowserController
 
     fun dispatch(event: VtopWebEvent) {
-        val transition = webState.reduce(event, SystemClock.elapsedRealtime())
+        val transition = webState.reduce(event, nanoTime() / 1_000_000L)
         webState = transition.state
         for (effect in transition.effects) {
             when (effect) {
-                VtopWebEffect.DestroyView -> browser.destroy()
+                VtopWebEffect.DestroyView -> controller.destroy()
                 VtopWebEffect.CancelPrepare -> {
                     prepare.job?.cancel()
                     prepare.job = null
@@ -101,7 +86,7 @@ internal fun VtopScreen() {
                         attempt {
                             flow(effect.flowName) { flowId ->
                                 id = flowId
-                                browser.flow = flowId
+                                controller.flow = flowId
                                 // The web view shares the app's cookie store: a confirmed session is all it needs.
                                 val fresh = withContext(Dispatchers.IO) { AppCore.await().webSession(flowId, effect.force) }
                                 Log.info(SRC, "session ready", flowId, mapOf("force" to effect.force.toString()))
@@ -115,51 +100,42 @@ internal fun VtopScreen() {
                         }
                     }
                 }
-                is VtopWebEffect.OpenSession -> browser.open(effect.session)
+                is VtopWebEffect.OpenSession -> controller.open(effect.session)
             }
         }
     }
 
     fun reload(trigger: String) {
-        scope.launch { flow("vtop.reload") { id -> Log.info(SRC, "reload", id, mapOf("trigger" to trigger)); browser.reload() } }
+        scope.launch { flow("vtop.reload") { id -> Log.info(SRC, "reload", id, mapOf("trigger" to trigger)); controller.reload() } }
     }
 
-    browser = remember {
-        VtopBrowser(
-            onLoginPage = { dispatch(VtopWebEvent.LoginPageHit) },
-            onAuthenticated = { dispatch(VtopWebEvent.Authenticated) },
-            onLost = { dispatch(VtopWebEvent.RenderProcessLost(browser.flow.orEmpty())) },
-            onChooseFile = { callback, params ->
-                fileCallback?.onReceiveValue(null)
-                fileCallback = callback
-                runCatching { files.launch(params.createIntent()) }
-                    .onFailure { fileCallback = null; callback.onReceiveValue(null) }
-                    .isSuccess
-            },
-        )
-    }
-    browser.onVisit = { page ->
+    controller = rememberVtopBrowserController(
+        onLoginPage = { dispatch(VtopWebEvent.LoginPageHit) },
+        onAuthenticated = { dispatch(VtopWebEvent.Authenticated) },
+        onLost = { lostFlow -> dispatch(VtopWebEvent.RenderProcessLost(lostFlow)) },
+    )
+    controller.onVisit = { page ->
         scope.launch {
             orNull { coreFlow("vtop.visit") { c, f -> c.vtopVisited(f, VtopRecentPage(page.url, page.title, page.section)) } }?.let { recent = it.map(::vtopPage) }
         }
     }
-    browser.onPull = { d -> scope.launch { pull.snapTo((d / pullPx).coerceAtMost(1.5f)) } }
-    browser.onPullEnd = { d ->
+    controller.onPull = { d -> scope.launch { pull.snapTo((d / pullPx).coerceAtMost(1.5f)) } }
+    controller.onPullEnd = { d ->
         if (d >= pullPx) reload("pull") else scope.launch { pull.animateToHidden() }
     }
     var wasReloading by remember { mutableStateOf(false) }
-    LaunchedEffect(browser.reloading) {
-        if (browser.reloading) {
+    LaunchedEffect(controller.reloading) {
+        if (controller.reloading) {
             wasReloading = true
         } else {
-            if (wasReloading && browser.error == null && webState.phase is VtopWebPhase.Active) haptics.confirm()
+            if (wasReloading && controller.error == null && webState.phase is VtopWebPhase.Active) haptics.confirm()
             wasReloading = false
             pull.animateToHidden()
         }
     }
-    browser.dark = dark
-    browser.compact = compact
-    browser.desktop = desktop
+    controller.dark = dark
+    controller.compact = compact
+    controller.desktop = desktop
 
     LaunchedEffect(Unit) {
         recent = orNull { recentPages() }.orEmpty()
@@ -168,7 +144,7 @@ internal fun VtopScreen() {
     DisposableEffect(Unit) {
         onDispose {
             prepare.job?.cancel()
-            browser.destroy()
+            controller.destroy()
         }
     }
 
@@ -176,33 +152,19 @@ internal fun VtopScreen() {
     val ready = phase is VtopWebPhase.Active
     // Back steps through VTOP's pages (closing an overlay first) while there is one to go back to;
     // otherwise it is the app's back (predictive) and the screen closes. The arrow always closes.
-    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-    val stepping = ready && browser.canStepBack
-    val callback = remember {
-        object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() = browser.back { handled -> if (!handled) close() }
-
-            fun close() {
-                isEnabled = false
-                dispatcher?.onBackPressed()
-            }
-        }
-    }
-    callback.isEnabled = stepping
-    DisposableEffect(dispatcher) {
-        dispatcher?.addCallback(callback)
-        onDispose { callback.remove() }
+    val close = rememberVtopBackHandler(enabled = ready && controller.canStepBack) { onUnhandled ->
+        controller.back { handled -> if (!handled) onUnhandled() }
     }
 
     Scaffold(
         topBar = {
             VtopToolbar(
-                title = browser.page?.title ?: "VTOP",
+                title = controller.page?.title ?: "VTOP",
                 enabled = ready,
-                onClose = callback::close,
-                onHome = { browser.home() },
+                onClose = close,
+                onHome = { controller.home() },
                 saved = saved,
-                onMenu = { scope.launch { saved = withContext(Dispatchers.IO) { Formatter.formatShortFileSize(context, assets.bytes()) } } },
+                onMenu = { scope.launch { saved = withContext(Dispatchers.IO) { formatBytes(assets.bytes()) } } },
                 onClearSaved = {
                     scope.launch {
                         flow("vtop.clear_saved") { id ->
@@ -218,23 +180,23 @@ internal fun VtopScreen() {
                     searching = true
                     scope.launch {
                         flow("vtop.search") { id ->
-                            val pages = suspendCancellableCoroutine { done -> browser.pages { done.resume(it) } }
+                            val pages = suspendCancellableCoroutine { done -> controller.pages { done.resume(it) } }
                             sidebar = pages
                             Log.info(SRC, "search pages", id, mapOf("pages" to pages.size.toString(), "recent" to recent.size.toString()))
                         }
                     }
                 },
                 toggles = listOf(
-                    VtopToggle("dark", "Dark pages", dark) { dark = !dark; browser.dark = dark; browser.applyPreferences() },
+                    VtopToggle("dark", "Dark pages", dark) { dark = !dark; controller.dark = dark; controller.applyPreferences() },
                     VtopToggle("compact", "Compact view", compact) {
                         Settings.set(SettingChange.Switch(SwitchKey.VTOP_COMPACT, !compact))
-                        browser.compact = !compact
-                        browser.applyPreferences()
+                        controller.compact = !compact
+                        controller.applyPreferences()
                     },
                     VtopToggle("desktop", "Desktop mode", desktop) {
                         Settings.set(SettingChange.Switch(SwitchKey.VTOP_DESKTOP, !desktop))
-                        browser.desktop = !desktop
-                        browser.applyPreferences()
+                        controller.desktop = !desktop
+                        controller.applyPreferences()
                     },
                 ),
             )
@@ -243,29 +205,23 @@ internal fun VtopScreen() {
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             // The view starts while the session is prepared, so its start-up overlaps the network work.
-            val generation = webState.viewGeneration
-            key(generation) {
-                AndroidView(
-                    factory = { ctx ->
-                        browser.create(ctx, background.toArgb()).also { webView ->
-                            webView.post {
-                                if (browser.view === webView) dispatch(VtopWebEvent.ViewAttached(generation))
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().testTag("vtop.web"),
-                )
-            }
-            if (ready) PullToRefreshDefaults.LoadingIndicator(pull, browser.reloading, Modifier.align(Alignment.TopCenter).testTag("vtop.pull"))
-            if (ready && browser.busy) {
+            VtopWebSurface(
+                state = webState,
+                controller = controller,
+                background = background,
+                onViewAttached = { generation -> dispatch(VtopWebEvent.ViewAttached(generation)) },
+                modifier = Modifier.fillMaxSize().testTag("vtop.web"),
+            )
+            if (ready) PullToRefreshDefaults.LoadingIndicator(pull, controller.reloading, Modifier.align(Alignment.TopCenter).testTag("vtop.pull"))
+            if (ready && controller.busy) {
                 val bar = Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("vtop.progress")
-                if (browser.pageLoading && browser.progress in 1..99) LinearWavyProgressIndicator({ browser.progress / 100f }, bar)
+                if (controller.pageLoading && controller.progress in 1..99) LinearWavyProgressIndicator({ controller.progress / 100f }, bar)
                 else LinearWavyProgressIndicator(bar)
             }
-            if (ready && !browser.hasContent) {
+            if (ready && !controller.hasContent) {
                 Box(Modifier.fillMaxSize().background(background), Alignment.Center) { LoadingIndicator() }
             }
-            val notice = browser.error
+            val notice = controller.error
             if (ready && notice != null) {
                 Column(
                     Modifier.fillMaxWidth().padding(Space.md).clip(MaterialTheme.shapes.large)
@@ -275,7 +231,7 @@ internal fun VtopScreen() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(notice, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                    Button({ browser.home(reload = true) }, Modifier.padding(top = Space.md).testTag("vtop.notice.home"), variant = ButtonVariant.Outline) { Text("Open Home") }
+                    Button({ controller.home(reload = true) }, Modifier.padding(top = Space.md).testTag("vtop.notice.home"), variant = ButtonVariant.Outline) { Text("Open Home") }
                 }
             }
             when (phase) {
@@ -297,8 +253,8 @@ internal fun VtopScreen() {
             searching = false
             scope.launch {
                 flow("vtop.open_page") { id ->
-                    Log.info(SRC, "open page", id, mapOf("menu" to VtopBrowser.pathOf(page.url), "recent" to (page in recent).toString()))
-                    browser.openMenu(page.url)
+                    Log.info(SRC, "open page", id, mapOf("menu" to vtopUrlPath(page.url), "recent" to (page in recent).toString()))
+                    controller.openMenu(page.url)
                 }
             }
         }, onDismiss = { searching = false })

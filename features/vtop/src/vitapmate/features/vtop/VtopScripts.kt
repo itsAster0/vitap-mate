@@ -1,11 +1,9 @@
 package vitapmate.features.vtop
 
-import org.json.JSONObject
-
 /**
  * Scripts injected into the VTOP WebView (none read cookies or form fields).
  *
- * Because `android.webkit` has no document-start hook without `androidx.webkit`, [BRIDGE],
+ * Because Android's WebView has no document-start hook without `androidx.webkit`, [BRIDGE],
  * [ACTIVITY], and [preferences] run at page start, first paint, and finish and are idempotent.
  */
 internal object VtopScripts {
@@ -173,7 +171,7 @@ internal object VtopScripts {
     fun waitForMenu(url: String, requestId: String) = """
 (function() {
   if (window.__mateMenuObserver) window.__mateMenuObserver();
-  const target = ${JSONObject.quote(url)};
+  const target = ${jsStringLiteral(url)};
   let finished = false;
   let timer;
   const observer = new MutationObserver(attempt);
@@ -184,7 +182,7 @@ internal object VtopScripts {
     clearTimeout(timer);
     window.__mateMenuObserver = null;
     window.flutter_inappwebview?.callHandler('vtopMenuResult',
-      ${JSONObject.quote(requestId)}, found);
+      ${jsStringLiteral(requestId)}, found);
   }
   function attempt() {
     if (finished) return;
@@ -389,4 +387,29 @@ internal object VtopScripts {
     (document.head || document.documentElement).appendChild(style);
 })();
 """
+
+    internal fun jsStringLiteral(value: String): String = buildString(value.length + 2) {
+        append('"')
+        for (ch in value) {
+            when (ch) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '/' -> append("\\/")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                '\u2028' -> append("\\u2028")
+                '\u2029' -> append("\\u2029")
+                else -> if (ch.code < 0x20) {
+                    append("\\u")
+                    append(ch.code.toString(16).padStart(4, '0'))
+                } else {
+                    append(ch)
+                }
+            }
+        }
+        append('"')
+    }
 }

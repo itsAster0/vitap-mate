@@ -1,11 +1,5 @@
 package vitapmate.features.docs
 
-import vitapmate.ui.startSafely
-import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.input.*
@@ -16,9 +10,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.PencilLine
@@ -31,58 +26,24 @@ import kotlinx.coroutines.launch
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
 import vitapmate.data.Docs
+import vitapmate.data.attempt
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.ui.AppDialog
+import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
-import vitapmate.ui.showToast
-import vitapmate.data.attempt
-import androidx.compose.ui.unit.dp
 import vitapmate.ui.Space
-import vitapmate.ui.AppSheet
 import vitapmate.ui.rememberAppSheetState
-
-private fun uriOf(context: Context, doc: Doc): Uri? = Docs.shareableUriOf(context, doc) ?: run {
-    showToast("Not ready yet", "This document is still moving to your download folder.")
-    null
-}
-
-internal fun shareAll(context: Context, docs: List<Doc>) {
-    if (docs.size == 1) return share(context, docs.single())
-    val uris = docs.map { uriOf(context, it) ?: return }
-    val types = docs.map { Docs.mimeOf(it.file) }.distinct()
-    val send = Intent(Intent.ACTION_SEND_MULTIPLE)
-        .setType(types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*")
-        .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    send.clipData = ClipData.newRawUri(docs.first().name, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-    context.startSafely(Intent.createChooser(send, "${docs.size} documents"), SRC)
-}
-
-internal fun share(context: Context, doc: Doc) {
-    val uri = uriOf(context, doc) ?: return
-    val send = Intent(Intent.ACTION_SEND).setType(Docs.mimeOf(doc.file)).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, doc.name)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    send.clipData = ClipData.newRawUri(doc.name, uri)
-    context.startSafely(Intent.createChooser(send, doc.name), SRC)
-}
-
-internal fun openWith(context: Context, doc: Doc) {
-    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(context, doc) ?: return, Docs.mimeOf(doc.file)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    try {
-        context.startActivity(Intent.createChooser(view, doc.name))
-    } catch (_: ActivityNotFoundException) {
-        showToast("No app can open this", "Install one that reads this kind of file.")
-    }
-}
+import vitapmate.ui.showToast
 
 private val MENU_KINDS = setOf(DocKind.SPREADSHEET, DocKind.PDF, DocKind.IMAGE)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+    val shareSingleDoc = rememberSingleDocSharer()
+    val openDocExternally = rememberDocExternalOpener()
     // The sheet's own scope ends with it; [act] runs on the screen's [scope].
     val sheetScope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -122,8 +83,8 @@ internal fun DocActions(doc: Doc, scope: CoroutineScope, onDismiss: () -> Unit) 
                     } else if (doc.kind in MENU_KINDS) {
                         Action(Lucide.Utensils, "Show as mess menu", "docs.action.menu") { close { onDismiss(); MessImport.show(doc) } }
                     }
-                    Action(Lucide.Share2, "Share", "docs.action.share") { close { onDismiss(); act("share") { share(context, doc) } } }
-                    Action(Lucide.ExternalLink, "Open with…", "docs.action.open_with") { close { onDismiss(); act("open_with") { openWith(context, doc) } } }
+                    Action(Lucide.Share2, "Share", "docs.action.share") { close { onDismiss(); act("share") { shareSingleDoc(doc) } } }
+                    Action(Lucide.ExternalLink, "Open with…", "docs.action.open_with") { close { onDismiss(); act("open_with") { openDocExternally(doc) } } }
                     Action(Lucide.Trash2, "Delete", "docs.action.delete", AppTheme.tones.danger.base, AppTheme.tones.danger.subtle) { close { dialog = "delete" } }
                 }
             }

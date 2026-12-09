@@ -1,23 +1,31 @@
 package vitapmate.features.docs
 
-import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.pdf.PdfRenderer
-import android.os.ParcelFileDescriptor
-import android.util.LruCache
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.*
-import java.util.concurrent.Executors
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
@@ -27,39 +35,18 @@ import vitapmate.data.orNull
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 
-/** An open PDF: page sizes up front, pages rendered one at a time on its own thread (PdfRenderer allows one). */
-private class Pdf(fd: ParcelFileDescriptor) : AutoCloseable {
-    private val renderer = PdfRenderer(fd)
-    private val executor = Executors.newSingleThreadExecutor()
-    private val thread = executor.asCoroutineDispatcher()
-    private val cache = object : LruCache<Int, Bitmap>(16 * 1024 * 1024) {
-        override fun sizeOf(key: Int, value: Bitmap) = value.byteCount
-    }
-
-    val ratios: List<Float> = (0 until renderer.pageCount).map { i -> renderer.openPage(i).use { it.width.toFloat() / it.height } }
-
-    suspend fun page(index: Int, width: Int): Bitmap = cache.get(index)?.takeIf { it.width >= width } ?: withContext(thread) {
-        renderer.openPage(index).use { page ->
-            val bitmap = Bitmap.createBitmap(width, (width / ratios[index]).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(Color.WHITE)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            bitmap.also { cache.put(index, it) }
-        }
-    }
-
-    /** After any page being rendered, on the same thread. */
-    override fun close() {
-        cache.evictAll()
-        executor.execute { renderer.close() }
-        executor.shutdown()
-    }
+/** Platform-neutral open PDF document (implemented by `PdfViewAndroid.kt` / future `PdfViewIos.kt`). */
+internal interface PdfDocument {
+    val ratios: List<Float>
+    suspend fun renderPage(index: Int, widthPx: Int): ImageBitmap
+    fun close()
 }
 
 @OptIn(FlowPreview::class)
 @Composable
-internal fun PdfView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
-    val pdf by produceState<Pdf?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { Pdf(Docs.open(doc)) } }.onFailure(onFailed).getOrNull()
+internal fun PdfDocumentView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
+    val pdf by produceState<PdfDocument?>(null, doc.uri) {
+        value = attempt { withContext(Dispatchers.IO) { openPdfDocument(doc) } }.onFailure(onFailed).getOrNull()
     }
     val open = pdf ?: return Box(Modifier.fillMaxSize())
     DisposableEffect(open) { onDispose { open.close() } }
@@ -80,11 +67,11 @@ internal fun PdfView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit)
             verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
             itemsIndexed(open.ratios) { i, ratio ->
-                val bitmap by produceState<Bitmap?>(null, i, px) { value = orNull { open.page(i, px) } }
+                val page by produceState<ImageBitmap?>(null, i, px) { value = orNull { open.renderPage(i, px) } }
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(ratio).clip(AppTheme.shapes.tight).background(AppTheme.colors.card).testTag("docs.viewer.page.$i"),
                 ) {
-                    bitmap?.let { Image(remember(it) { it.asImageBitmap() }, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                    page?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                 }
             }
         }

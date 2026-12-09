@@ -1,35 +1,32 @@
 package vitapmate.features.docs
 
-import android.net.Uri
-import androidx.activity.compose.BackHandler
-import com.composables.icons.lucide.Trash2
-import vitapmate.ui.AppDialog
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.File
 import com.composables.icons.lucide.FilePlus
 import com.composables.icons.lucide.Files
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
 import vitapmate.core.DocSort
-import vitapmate.data.Docs
 import vitapmate.core.queryDocs
+import vitapmate.data.Docs
+import vitapmate.data.attempt
 import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
+import vitapmate.ui.AppDialog
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.EmptyView
@@ -37,7 +34,6 @@ import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.LocalOpenDetail
 import vitapmate.ui.Space
 import vitapmate.ui.showToast
-import vitapmate.data.attempt
 
 internal val pickable = arrayOf(
     "application/pdf", "image/*", "text/*", "application/json", "application/xml",
@@ -47,9 +43,11 @@ internal val pickable = arrayOf(
 
 @Composable
 internal fun DocsScreen() {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val opener = LocalOpenDetail.current
+    val openDocExternally = rememberDocExternalOpener()
+    val shareMultipleDocs = rememberMultiDocSharer()
+    val import = rememberDocImportPicker()
     var query by rememberSaveable { mutableStateOf("") }
     var actions by remember { mutableStateOf<String?>(null) }
     var kind by rememberSaveable { mutableStateOf<DocKind?>(null) }
@@ -62,7 +60,7 @@ internal fun DocsScreen() {
     val searching = query.isNotBlank() || kind != null
     val picked = remember(all, selected) { all.filter { it.id in selected } }
     val selecting = picked.isNotEmpty()
-    BackHandler(selecting) { selected = emptySet() }
+    DocsBackHandler(selecting) { selected = emptySet() }
     val toggle = { doc: Doc -> selected = if (doc.id in selected) selected - doc.id else selected + doc.id }
 
     LaunchedEffect(Unit) { Docs.refresh() }
@@ -70,27 +68,12 @@ internal fun DocsScreen() {
         StateRegistry.report(SRC, mapOf("docs" to all.size, "shown" to shown.size, "sort" to sort.name, "bytes" to all.sumOf { it.size }, "kinds" to all.groupingBy { it.kind.name }.eachCount()))
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        scope.launch {
-            attempt {
-                flow("docs.import") { f ->
-                    if (uri == null) return@flow Log.info(SRC, "import cancelled", f)
-                    val doc = Docs.import(context, uri, f)
-                    Log.info(SRC, "imported", f, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "count" to "${Docs.docs.size}"))
-                }
-            }.onFailure { e ->
-                Log.warn(SRC, "import failed: ${e::class.simpleName}")
-                showToast("Couldn't add that file", "Please try another file.")
-            }
-        }
-    }
     var adding by remember { mutableStateOf(false) }
-    fun import() = picker.launch(pickable)
     fun open(doc: Doc) {
         scope.launch {
             flow("docs.open") { f -> Log.info(SRC, "open", f, mapOf("kind" to doc.kind.name, "menu" to "${doc.asMessMenu}")) }
             if (doc.kind == DocKind.FILE) {
-                openWith(context, doc)
+                openDocExternally(doc)
                 Docs.opened(doc.id)
             } else {
                 opener.open(doc.id, doc.name)
@@ -138,7 +121,7 @@ internal fun DocsScreen() {
                 onAll = { selected = if (shown.all { it.id in selected }) emptySet() else selected + shown.map { it.id } },
                 onShare = {
                     scope.logAction("docs.share", SRC, "share ${picked.size}")
-                    shareAll(context, picked)
+                    shareMultipleDocs(picked)
                 },
                 onDelete = { confirmDelete = true },
                 onMore = picked.singleOrNull()?.let { { actions = it.id; selected = emptySet() } },

@@ -6,7 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.DoorOpen
 import com.composables.icons.lucide.Lucide
 import kotlin.coroutines.cancellation.CancellationException
@@ -85,7 +85,7 @@ internal fun failureOf(e: Throwable, flow: String): String =
 @Composable
 private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> Summary, onApply: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val loadPassDoc = rememberPassDocLoader()
     val openDetail = LocalOpenDetail.current
     var cancelling by remember { mutableStateOf(setOf<String>()) }
     var passLoading by remember { mutableStateOf<String?>(null) }
@@ -141,7 +141,7 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
                                     attempt {
                                         flow("outing.pass") { id ->
                                             Log.info("ui.outing", "pass", id, mapOf("kind" to kind.key))
-                                            passDoc(context, kind, passId, id)
+                                            loadPassDoc(kind, passId, id)
                                         }
                                         openDetail.open("${kind.key}:$passId", "Outing pass")
                                     }.onFailure { e -> if (!askedOtp(e)) showToast("Couldn't get the pass", failureOf(e, "")) }

@@ -262,4 +262,31 @@ class VtopWebStateTest {
         // Retry while Active is a no-op.
         assertEquals(emptyList(), active.state.reduce(VtopWebEvent.Retry, nowMs = 500L).effects)
     }
+
+    @Test
+    fun formatBytesMatchesHumanShortSizes() {
+        assertEquals("0 B", formatBytes(-10L))
+        assertEquals("0 B", formatBytes(0L))
+        assertEquals("999 B", formatBytes(999L))
+        assertEquals("1 KB", formatBytes(1_000L))
+        assertEquals("1.5 KB", formatBytes(1_540L))
+        assertEquals("123 KB", formatBytes(123_456L))
+        assertEquals("1.5 MB", formatBytes(1_500_000L))
+        assertEquals("15.4 MB", formatBytes(15_400_000L))
+        assertEquals("1.2 GB", formatBytes(1_200_000_000L))
+    }
+
+    @Test
+    fun vtopUrlPathStripsOriginQueryAndFragment() {
+        assertEquals("", vtopUrlPath(""))
+        assertEquals("", vtopUrlPath("https://vtop.vitap.ac.in"))
+        assertEquals("/vtop/content", vtopUrlPath("https://vtop.vitap.ac.in/vtop/content?token=secret#top"))
+        assertEquals("academics/common/StudentTimeTable", vtopUrlPath("academics/common/StudentTimeTable?x=1"))
+    }
+
+    @Test
+    fun jsStringLiteralEscapesQuotesBackslashesAndControls() {
+        assertEquals("\"plain\"", VtopScripts.jsStringLiteral("plain"))
+        assertEquals("\"a\\\"b\\\\c\\/d\\ne\\u0000\\u2028\"", VtopScripts.jsStringLiteral("a\"b\\c/d\ne\u0000\u2028"))
+    }
 }

@@ -39,8 +39,6 @@ import vitapmate.observability.Log
 import vitapmate.ui.ToastTone
 import vitapmate.ui.showToast
 
-internal data class VtopPage(val url: String, val title: String, val section: String = "")
-
 /** Owns the VTOP WebView instance and its in-page navigation history. */
 @Stable
 internal class VtopBrowser(
@@ -48,33 +46,33 @@ internal class VtopBrowser(
     private val onAuthenticated: () -> Unit,
     private val onLost: () -> Unit,
     private val onChooseFile: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams) -> Boolean,
-) {
+) : VtopBrowserController {
     var view: WebView? = null
         private set
-    var progress by mutableIntStateOf(0)
+    override var progress by mutableIntStateOf(0)
         private set
-    var pageLoading by mutableStateOf(true)
+    override var pageLoading by mutableStateOf(true)
         private set
     var requests by mutableIntStateOf(0)
         private set
-    var hasContent by mutableStateOf(false)
+    override var hasContent by mutableStateOf(false)
         private set
-    var error by mutableStateOf<String?>(null)
+    override var error by mutableStateOf<String?>(null)
         private set
-    var page by mutableStateOf<VtopPage?>(null)
+    override var page by mutableStateOf<VtopPage?>(null)
         private set
-    var canStepBack by mutableStateOf(false)
+    override var canStepBack by mutableStateOf(false)
         private set
-    var dark = false
-    var compact = true
-    var desktop = false
-    var flow: String? = null
-    var reloading by mutableStateOf(false)
+    override var dark = false
+    override var compact = true
+    override var desktop = false
+    override var flow: String? = null
+    override var reloading by mutableStateOf(false)
         private set
-    var onPull: (Float) -> Unit = {}
-    var onPullEnd: (Float) -> Unit = {}
+    override var onPull: (Float) -> Unit = {}
+    override var onPullEnd: (Float) -> Unit = {}
     private var innerAtTop = true
-    var onVisit: (VtopPage) -> Unit = {}
+    override var onVisit: (VtopPage) -> Unit = {}
     private var sidebar: List<VtopPage>? = null
 
     private val history = mutableListOf<VtopPage>()
@@ -87,7 +85,7 @@ internal class VtopBrowser(
     private var assets: VtopAssets? = null
     private var userAgent = ""
 
-    val busy get() = pageLoading || requests > 0
+    override val busy get() = pageLoading || requests > 0
 
     /**
      * The one web view, made on first use. A host recreated around it (nav transitions move the
@@ -160,7 +158,7 @@ internal class VtopBrowser(
         view = this
     }
 
-    fun destroy() {
+    override fun destroy() {
         startUrl?.let(VtopCookies::syncFromWebView)
         view?.destroy()
         view = null
@@ -175,7 +173,7 @@ internal class VtopBrowser(
         canStepBack = false
     }
 
-    fun open(session: WebSession) {
+    override fun open(session: WebSession) {
         startUrl = session.startUrl
         // Push the lightweight jar's session into WebView's CookieManager lazily on first open.
         VtopCookies.syncToWebView(session.startUrl)
@@ -184,7 +182,7 @@ internal class VtopBrowser(
         home(reload = true)
     }
 
-    fun home(reload: Boolean = false) {
+    override fun home(reload: Boolean) {
         val view = view ?: return
         val start = startUrl ?: return
         error = null
@@ -206,7 +204,7 @@ internal class VtopBrowser(
      * Loads the document again. VTOP shows its pages in place, so that is Home: the page shown
      * opens again once it is back, and the title stays meanwhile.
      */
-    fun reload() {
+    override fun reload() {
         val view = view ?: return
         error = null
         reloading = true
@@ -218,7 +216,7 @@ internal class VtopBrowser(
         view.reload()
     }
 
-    fun applyPreferences() {
+    override fun applyPreferences() {
         view?.evaluateJavascript(VtopScripts.preferences(dark, compact, desktop), null)
     }
 
@@ -246,7 +244,7 @@ internal class VtopBrowser(
         return (index - list.currentIndex).takeIf { isVtop(uri) && !uri.path.orEmpty().startsWith("/vtop/login") }
     }
 
-    fun pages(done: (List<VtopPage>) -> Unit) {
+    override fun pages(done: (List<VtopPage>) -> Unit) {
         sidebar?.takeIf { it.isNotEmpty() }?.let { return done(it) }
         val view = view ?: return done(emptyList())
         view.evaluateJavascript(VtopScripts.PAGES) { json ->
@@ -261,7 +259,7 @@ internal class VtopBrowser(
     }
 
     /** Opens sidebar page [url], showing a notice if VTOP no longer exposes it. */
-    fun openMenu(url: String) {
+    override fun openMenu(url: String) {
         val view = view ?: return
         val request = "${++menuSequence}"
         menuRequest = request
@@ -278,7 +276,7 @@ internal class VtopBrowser(
      * Back inside VTOP: closes an overlay, else reopens the previous sidebar page, else the web
      * view's own history. [done] gets false when there was nothing to go back to.
      */
-    fun back(done: (Boolean) -> Unit) {
+    override fun back(done: (Boolean) -> Unit) {
         val view = view ?: return done(false)
         view.evaluateJavascript(VtopScripts.CLOSE_OVERLAY) { closed ->
             if (closed == "true") return@evaluateJavascript done(true)
@@ -494,7 +492,7 @@ internal class VtopBrowser(
     }
 
     companion object {
-        const val SRC = "ui.vtop"
+        const val SRC = VTOP_LOG_SRC
         private val SAFE_SCHEMES = setOf("https", "http", "mailto", "tel")
 
         fun isVtop(uri: Uri) = uri.scheme == "https" && uri.host == Uri.parse(VtopScripts.ORIGIN).host
