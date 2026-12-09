@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import vitapmate.core.GradeHistory
 import vitapmate.core.Grades
 import vitapmate.core.PageId
+import vitapmate.core.Semester
 import vitapmate.data.PageState
 import vitapmate.data.SemesterChoice
 import vitapmate.ui.SemesterPicker
@@ -31,12 +32,22 @@ import vitapmate.ui.rememberSyncedPager
 
 private enum class View { Semester, History, Planner }
 
+/**
+ * Default semester for Grades View: the second-to-last semester chronologically (index 1 in
+ * VTOP's newest-first list), falling back to the only semester when there is just one.
+ */
+internal fun defaultGradesSemester(semesters: List<Semester>, selected: String?): String =
+    (semesters.getOrNull(1) ?: semesters.firstOrNull())?.id ?: selected.orEmpty()
+
 @Composable
 fun GradesScreen() {
     val history = rememberPage<GradeHistory>(PageId.GradeHistory)
     val scope = rememberCoroutineScope()
+    val semesters = SemesterChoice.semesters?.items.orEmpty()
+    val defaultSemester = defaultGradesSemester(semesters, SemesterChoice.selected)
     var view by rememberSaveable { mutableStateOf(View.Semester) }
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
+    val activeSemester = viewed.ifEmpty { defaultSemester }
     var expanded by rememberSaveable { mutableStateOf(listOf<String>()) }
     var historyOpen by rememberSaveable { mutableStateOf(listOf<String>()) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -56,13 +67,13 @@ fun GradesScreen() {
     val lists = View.entries.map { rememberLazyListState() }
     ScrollToTopOnReselect(lists[views[pager.currentPage.coerceIn(0, views.lastIndex)].ordinal])
     val historyData = (history.state as? PageState.Ready)?.data
-    LaunchedEffect(activeView, shown, expanded, filter, historyData, planner.rows.size) {
+    LaunchedEffect(activeView, activeSemester, shown, expanded, filter, historyData, planner.rows.size) {
         StateRegistry.report(
             "ui.grades",
             mapOf(
                 "view" to activeView.name.lowercase(),
                 "semester" to shown?.semesterId,
-                "viewed" to viewed,
+                "viewed" to activeSemester,
                 "courses" to shown?.courses?.size,
                 "expanded" to expanded,
                 "details" to details.loaded.keys.toList(),
@@ -75,7 +86,7 @@ fun GradesScreen() {
     }
     Column(Modifier.fillMaxSize()) {
         // Only the Semester view is per semester, so a pick shows it.
-        SemesterPicker(shown?.semesterId ?: viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, "grades") { id ->
+        SemesterPicker(activeSemester.ifEmpty { shown?.semesterId.orEmpty() }, "grades") { id ->
             viewed = id
             view = View.Semester
             scope.launch { pager.animateScrollToPage(views.indexOf(View.Semester)) }
@@ -106,7 +117,7 @@ fun GradesScreen() {
             val current = views[i]
             when (current) {
                 View.Semester -> SemesterView(
-                    viewed,
+                    activeSemester,
                     history = historyData,
                     details = details,
                     expanded = expanded,
