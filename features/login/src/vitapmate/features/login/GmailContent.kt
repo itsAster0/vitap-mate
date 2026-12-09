@@ -65,9 +65,9 @@ private val steps = listOf(
         "Tap Create client, Application type Desktop app (not Android or Web), then Create. In the popup tap Download JSON right away: Google never shows the secret again. On a computer? Move the file to this phone.",
     ),
     Triple(
-        "Publish the app",
+        "Publish the app (optional)",
         "https://console.cloud.google.com/auth/audience",
-        "Under Publishing status tap Publish app, then Confirm; skip the verification prompt. While it says Testing, Google ends the connection every 7 days.",
+        "Under Publishing status tap Publish app, then Confirm; skip the verification prompt. If Google doesn't let you publish, just skip this step — Testing works fine with step 4, you'll only tap Reconnect once a week.",
     ),
 )
 
@@ -76,7 +76,8 @@ private val troubleshooting = listOf(
     "\"Use your @vitapstudent.ac.in Google account\"" to "You chose a personal account in Google's picker. Try again and choose your college account.",
     "\"Create a 'Desktop app' credential…\"" to "The JSON is from a Web or Android client. Redo step 5 and choose Desktop app.",
     "\"Gmail didn't let the app in\"" to "The Gmail API isn't on in this project (step 2). It can take a minute to apply.",
-    "Worked, then stopped after a week" to "The project is still in Testing. Do step 6, then connect again.",
+    "Google won't let me publish the app" to "Publishing is optional — skip step 6 and connect while in Testing (you'll just tap Reconnect every 7 days). If you want to publish, open Branding, make sure all fields are saved, then try Publish app again.",
+    "Worked, then stopped after a week" to "The project is in Testing, so Google expires it every 7 days. Tap Reconnect Google (no need to re-import the JSON), or publish the app in step 6 and reconnect.",
     "Error 403: org_internal" to "The audience is Internal. Open Audience and switch it to External (step 3).",
     "Access blocked by your admin" to "VIT's Workspace policy blocks the app. Use mail forwarding instead.",
     "Using a friend's JSON?" to "It works and gives them no access to your Gmail, but they must add your college email as a test user unless their app is published.",
@@ -186,7 +187,7 @@ private fun Connected(account: Gmail.Account, connecting: Connecting, onOff: () 
     if (connecting.job != null) WaitingHint()
     if (days != null && !account.needsReconnect) {
         Text(
-            "Connection expires in ${if (days == 0L) "less than a day" else "$days ${if (days == 1L) "day" else "days"}"} because the project is in Testing. Publish it (step 6) and reconnect to avoid weekly sign-ins.",
+            "Connection expires in ${if (days == 0L) "less than a day" else "$days ${if (days == 1L) "day" else "days"}"} because the project is in Testing. Tap Reconnect when it expires, or publish the project in Google Cloud and reconnect.",
             Modifier.testTag("gmail.grant"),
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
