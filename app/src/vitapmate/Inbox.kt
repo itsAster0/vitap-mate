@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.RoundedPolygon
 import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.BookOpenCheck
 import com.composables.icons.lucide.CalendarCheck
@@ -55,6 +54,7 @@ import vitapmate.data.orNull
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
+import vitapmate.platform.nowMs
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Chevron
@@ -181,7 +181,7 @@ fun InboxScreen() {
         // A filter whose changes are gone (none left of that kind) falls back to all.
         val shownFilter = filter.takeIf { f -> f == InboxFilter.All || list.any { f.keeps(it) } } ?: InboxFilter.All
         val shown = remember(list, shownFilter) { list.filter { shownFilter.keeps(it) } }
-        val today = epochDayOf(System.currentTimeMillis())
+        val today = epochDayOf(nowMs())
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
@@ -441,7 +441,7 @@ private fun DeltaPill(delta: ChangeDelta, modifier: Modifier = Modifier, large: 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun KindBadge(kind: ChangeKind, tone: Tone, size: Dp) {
-    Box(Modifier.size(size).background(tone.subtle, shapeOf(kind).toShape()), Alignment.Center) {
+    Box(Modifier.size(size).background(tone.subtle, shapeOf(kind)), Alignment.Center) {
         Icon(iconOf(kind), null, Modifier.size(size * 0.45f), tint = tone.base)
     }
 }
@@ -501,15 +501,16 @@ private fun pageNameOf(kind: ChangeKind): String = when (kind) {
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun shapeOf(kind: ChangeKind): RoundedPolygon = when (kind) {
-    ChangeKind.ATTENDANCE -> MaterialShapes.Cookie9Sided
-    ChangeKind.MARKS -> MaterialShapes.Sunny
-    ChangeKind.TIMETABLE -> MaterialShapes.Clover4Leaf
-    ChangeKind.EXAMS -> MaterialShapes.Cookie7Sided
-    ChangeKind.GRADES -> MaterialShapes.SoftBurst
-    ChangeKind.OUTING -> MaterialShapes.Pentagon
-    ChangeKind.FILES -> MaterialShapes.Gem
-    ChangeKind.CALENDAR -> MaterialShapes.Flower
+@Composable
+private fun shapeOf(kind: ChangeKind): Shape = when (kind) {
+    ChangeKind.ATTENDANCE -> MaterialShapes.Cookie9Sided.toShape()
+    ChangeKind.MARKS -> MaterialShapes.Sunny.toShape()
+    ChangeKind.TIMETABLE -> MaterialShapes.Clover4Leaf.toShape()
+    ChangeKind.EXAMS -> MaterialShapes.Cookie7Sided.toShape()
+    ChangeKind.GRADES -> MaterialShapes.SoftBurst.toShape()
+    ChangeKind.OUTING -> MaterialShapes.Pentagon.toShape()
+    ChangeKind.FILES -> MaterialShapes.Gem.toShape()
+    ChangeKind.CALENDAR -> MaterialShapes.Flower.toShape()
 }
 
 private fun iconOf(kind: ChangeKind): ImageVector = when (kind) {

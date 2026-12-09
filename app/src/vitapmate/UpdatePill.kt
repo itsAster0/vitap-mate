@@ -1,6 +1,5 @@
 package vitapmate
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -25,11 +24,12 @@ import vitapmate.ui.nums
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdatePillHost() {
+    val host = LocalHostAppActions.current
     val bar by remember { derivedStateOf { NavBarSpace.px > 0 } }
     val insets = WindowInsets.navigationBars
     val motion = MaterialTheme.motionScheme
     AnimatedContent(
-        PlayUpdate.pill.takeIf { bar },
+        host.updatePill.takeIf { bar },
         Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = Space.lg).offset {
             val rest = insets.getBottom(this) + Space.lg.roundToPx()
             IntOffset(0, -(NavBarSpace.px + Space.md.roundToPx() - rest).coerceAtLeast(0))
@@ -45,7 +45,7 @@ fun UpdatePillHost() {
 private fun Pill(p: UpdatePill) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
-    val activity = LocalActivity.current
+    val host = LocalHostAppActions.current
     val tone = if (p == UpdatePill.Ready) tones.success else tones.accentTone
     Surface(
         Modifier.padding(horizontal = Space.page).widthIn(max = 560.dp).fillMaxWidth().testTag("update.pill"),
@@ -77,11 +77,11 @@ private fun Pill(p: UpdatePill) {
                     style = MaterialTheme.typography.labelMedium.nums(),
                     color = scheme.onSurfaceVariant,
                 )
-                UpdatePill.Available -> Button({ activity?.let(PlayUpdate::update) }, Modifier.testTag("update.start"), size = ButtonSize.Sm) { Text("Update") }
-                UpdatePill.Ready -> Button(PlayUpdate::restart, Modifier.testTag("update.restart"), size = ButtonSize.Sm) { Text("Restart") }
+                UpdatePill.Available -> Button(host::startUpdate, Modifier.testTag("update.start"), size = ButtonSize.Sm) { Text("Update") }
+                UpdatePill.Ready -> Button(host::completeUpdate, Modifier.testTag("update.restart"), size = ButtonSize.Sm) { Text("Restart") }
             }
             if (p !is UpdatePill.Downloading) {
-                IconButton(PlayUpdate::dismiss, Modifier.size(40.dp).testTag("update.close")) {
+                IconButton(host::dismissUpdate, Modifier.size(40.dp).testTag("update.close")) {
                     Icon(Lucide.X, "Close", Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
                 }
             }

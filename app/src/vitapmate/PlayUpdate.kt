@@ -28,12 +28,6 @@ import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.data.attempt
 
-sealed interface UpdatePill {
-    data object Available : UpdatePill
-    data class Downloading(val fraction: Float) : UpdatePill
-    data object Ready : UpdatePill
-}
-
 /**
  * Play's in-app updates, once per process: asks Play (5 s at most) whether a newer version is out
  * and acts on the release's update priority (set when it's uploaded, see `fastlane/Fastfile`):

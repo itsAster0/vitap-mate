@@ -14,8 +14,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronUp
@@ -56,9 +56,9 @@ private const val NOTES_PER_SECTION = 2
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdatesScreen() {
+    val host = LocalHostAppActions.current
     val version = rememberAppVersion()
-    val context = LocalContext.current
-    val code = remember { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(Long.MAX_VALUE) }
+    val code = host.appVersionCode
     val loaded = rememberGuide(code, { it.cachedUpdatesGuide(code) }) { c, f -> c.fetchUpdatesGuide(f, code) }
     Page("About", UPDATES) { padding ->
         LazyColumn(contentPadding = padding) {
@@ -84,13 +84,14 @@ private fun Hero(version: String?) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val uri = LocalUriHandler.current
+    val host = LocalHostAppActions.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
             .background(tones.accentTone.subtle).heroCookie().padding(horizontal = 18.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(96.dp).background(scheme.primary, MaterialShapes.Cookie12Sided.toShape()), Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_notification), null, Modifier.size(48.dp), tint = scheme.onPrimary)
+            host.AppBrandIcon(Modifier.size(48.dp), scheme.onPrimary)
         }
         Text("Vitap Mate", Modifier.padding(top = 14.dp), style = MaterialTheme.typography.headlineLargeEmphasized, color = scheme.onSurface)
         Text("Unofficial VTOP companion app for VIT-AP.", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle, textAlign = TextAlign.Center)

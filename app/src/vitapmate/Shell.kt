@@ -1,6 +1,5 @@
 package vitapmate
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.MutatePriority
@@ -15,7 +14,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.*
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.*
 import androidx.navigation3.runtime.NavEntry
@@ -42,7 +41,6 @@ import vitapmate.features.developer.DeveloperScreen
 import vitapmate.features.developer.FlowScreen
 import vitapmate.features.developer.InspectorScreen
 import vitapmate.features.developer.SyncHistoryScreen
-import vitapmate.features.developer.UpdatePreviewKind
 import vitapmate.features.settings.BackgroundSyncSetting
 import vitapmate.features.settings.SettingsPageScreen
 import vitapmate.features.settings.SettingsScreen
@@ -115,8 +113,8 @@ fun Shell(nav: Nav) {
     val tabStates = rememberSaveableStateHolder()
     val reselect = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val keys by remember(nav) { derivedStateOf { nav.stack.map { it.key } } }
-    val context = LocalContext.current.applicationContext
-    LaunchedEffect(Unit) { Push.follow(context) }
+    val host = LocalHostAppActions.current
+    LaunchedEffect(host) { host.followPush() }
     LaunchedEffect(keys, tabs) {
         barScroll.show()
         Log.info("ui.shell", "route ${nav.top.key}", fields = mapOf("tab" to nav.tab.orEmpty(), "stack" to keys.joinToString(">")))
@@ -146,7 +144,7 @@ fun Shell(nav: Nav) {
             id == INBOX || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
         }
     }
-    BackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }
+    host.HostBackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }
 
     val activeTabIndex = tabs.indexOf(nav.tab).coerceAtLeast(0)
     val tabPager = rememberPagerState(initialPage = activeTabIndex) { tabs.size }
@@ -437,27 +435,21 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             ACTIVITY -> ActivityScreen()
             ACTIVITY_HISTORY -> ActivityScreen(showOlder = true)
             SYNC_HISTORY -> {
-                val context = LocalContext.current
-                SyncHistoryScreen({ BackgroundSync.nextRunAt(context) }) { details -> BackgroundSyncSetting(details) }
+                val hostActions = LocalHostAppActions.current
+                SyncHistoryScreen({ hostActions.nextBackgroundSyncAt() }) { details -> BackgroundSyncSetting(details) }
             }
             DEVELOPER -> {
-                val context = LocalContext.current
+                val hostActions = LocalHostAppActions.current
                 val rows = rememberSettingsRows(SettingsPage.DEVELOPER)
                 val onSwitch = rememberSwitchEffects()
-                val host = remember(rows, onSwitch, context) {
+                val host = remember(rows, onSwitch, hostActions) {
                     DeveloperHost(
                         rows = rows,
                         onSwitch = onSwitch,
-                        onSyncNow = { BackgroundSync.runNow(context) },
-                        onTestNotification = { BackgroundSync.notifyTest(context) },
-                        onPreviewLiveUpdates = { LiveUpdates.preview(context) },
-                        onPreviewUpdate = { kind ->
-                            when (kind) {
-                                UpdatePreviewKind.AVAILABLE -> PlayUpdate.preview(UpdatePill.Available)
-                                UpdatePreviewKind.READY -> PlayUpdate.preview(UpdatePill.Ready)
-                                UpdatePreviewKind.BLOCKED -> PlayUpdate.preview(null, blocked = true)
-                            }
-                        },
+                        onSyncNow = { hostActions.syncNow() },
+                        onTestNotification = { hostActions.notifyTest() },
+                        onPreviewLiveUpdates = { hostActions.previewLiveUpdates() },
+                        onPreviewUpdate = { kind -> hostActions.previewUpdate(kind) },
                     )
                 }
                 DeveloperScreen(host)

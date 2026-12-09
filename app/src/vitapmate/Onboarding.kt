@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
+import vitapmate.core.CustomRow
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.features.account.VitianBackupSheet
@@ -33,6 +34,7 @@ import vitapmate.ui.shortSemesterName
 @Composable
 fun Onboarding(onDone: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
+    val host = LocalHostAppActions.current
     val semester = SemesterChoice.semesters?.let { list -> list.items.firstOrNull { it.id == list.selected } }
     var vitianSheet by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(scheme.background).systemBarsPadding().testTag("onboarding.screen"), Alignment.TopCenter) {
@@ -56,7 +58,7 @@ fun Onboarding(onDone: () -> Unit) {
                 )
                 Spacer(Modifier.height(Space.md))
                 InsightsSetting()
-                ClassModeSetting()
+                host.HostSettingRow(CustomRow.CLASS_MODE)
                 LiveUpdatesSetting()
                 // Check for changes signs in while the app is closed, so OTP auto-fill comes first.
                 if (!AppStore.view.account.demo) {
@@ -69,7 +71,7 @@ fun Onboarding(onDone: () -> Unit) {
                 }
                 BackgroundSyncSetting {}
                 if (Settings.current.backgroundSync) SyncOptions()
-                CalendarSync.Setting()
+                host.HostSettingRow(CustomRow.CALENDAR)
                 Spacer(Modifier.height(Space.lg))
             }
             Button(

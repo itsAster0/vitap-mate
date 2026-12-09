@@ -1,11 +1,11 @@
 package vitapmate
 
 import vitapmate.core.SettingChange
-import vitapmate.data.offMain
 import vitapmate.data.AppStore
 import vitapmate.data.demo
 import vitapmate.data.Settings
 import vitapmate.observability.Log
+import vitapmate.platform.nowMs
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.Chevron
 import vitapmate.ui.GroupItem
@@ -29,7 +29,7 @@ import com.composables.icons.lucide.CloudDownload
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -213,14 +213,10 @@ fun sectionShape(index: Int): Shape = AppTheme.design.surface.badgeShape(BadgeRo
 
 @Composable
 fun rememberAppVersion(): String? {
-    val context = LocalContext.current
-    return produceState<String?>(null) {
-        value = offMain("ui", "app version") {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
-            info.versionName?.takeIf { it != "unspecified" }?.let { "$it ($code)" }
-        }
-    }.value
+    val host = LocalHostAppActions.current
+    val name = host.appVersionName.takeIf { it.isNotBlank() && it != "unspecified" } ?: return null
+    val code = host.appVersionCode
+    return if (code in 1L until Long.MAX_VALUE) "$name ($code)" else name
 }
 
 @Composable
@@ -228,7 +224,7 @@ fun rememberDeveloperTaps(): () -> Unit {
     val haptics = rememberHaptics()
     val taps = remember { longArrayOf(0, 0) } // count, last tap ms
     return {
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         taps[0] = if (now - taps[1] > 1_500) 1 else taps[0] + 1
         taps[1] = now
         val left = 7 - taps[0]

@@ -16,15 +16,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import vitapmate.core.VitianStatus
 import vitapmate.data.Activity
 import vitapmate.data.AppStore
 import vitapmate.data.OtpPrompt
 import vitapmate.data.SemesterChoice
 import vitapmate.data.demo
+import vitapmate.data.epochDayOf
 import vitapmate.data.isRunning
 import vitapmate.data.problem
 import vitapmate.features.developer.ActivitySheet
@@ -34,6 +32,7 @@ import vitapmate.ui.Avatar
 import vitapmate.ui.Feature
 import vitapmate.ui.LocalUser
 import vitapmate.ui.PdfMenu
+import vitapmate.ui.formatDay
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.seasonIcon
@@ -63,8 +62,9 @@ fun TabBarLead() {
             ) { text ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (text != null) LoadingIndicator(Modifier.size(20.dp))
+                    val today = epochDayOf(now)
                     Text(
-                        text ?: remember(now / 60_000) { SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date(now)) },
+                        text ?: remember(today) { formatDay(today, "EEE, d MMM") },
                         style = MaterialTheme.typography.titleMedium,
                         color = if (text != null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,

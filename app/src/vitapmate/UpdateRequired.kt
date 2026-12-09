@@ -1,6 +1,5 @@
 package vitapmate
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -11,12 +10,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.Lucide
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdateRequired() {
     val scheme = MaterialTheme.colorScheme
-    val activity = LocalActivity.current
+    val host = LocalHostAppActions.current
+    val scope = rememberCoroutineScope()
     Column(
         Modifier.fillMaxSize().background(scheme.background).safeDrawingPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 24.dp).testTag("update.required"),
     ) {
@@ -31,10 +32,19 @@ fun UpdateRequired() {
             color = scheme.onSurfaceVariant,
         )
         Spacer(Modifier.weight(1f))
-        // Asking Play for the update can take seconds before its screen shows.
+        // Asking the store for the update can take seconds before its screen shows.
         var starting by remember { mutableStateOf(false) }
         Button(
-            { activity?.let { starting = true; PlayUpdate.updateNow(it).invokeOnCompletion { starting = false } } },
+            {
+                starting = true
+                scope.launch {
+                    try {
+                        host.openStoreForUpdate()
+                    } finally {
+                        starting = false
+                    }
+                }
+            },
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("update.required.start"),
             enabled = !starting,
             shapes = ButtonDefaults.shapes(),
@@ -42,7 +52,7 @@ fun UpdateRequired() {
             if (starting) LoadingIndicator(Modifier.size(24.dp)) else Text("Update", style = MaterialTheme.typography.titleMediumEmphasized)
         }
         Text(
-            "Opens Google Play",
+            "Opens ${host.updateStoreName}",
             Modifier.fillMaxWidth().padding(top = 12.dp),
             style = MaterialTheme.typography.labelMedium,
             color = scheme.onSurfaceVariant,

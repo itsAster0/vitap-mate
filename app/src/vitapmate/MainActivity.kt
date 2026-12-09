@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
         // Before the first frame (Android 15 is edge-to-edge anyway); the bars' icons follow the theme below.
         SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         setContent {
+            val hostActions = remember(this) { AndroidHostAppActions(this) }
             val s = Settings.current
             val dark = when (s.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -107,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 dark = dark,
                 palette = if (choice == Settings.WALLPAPER) null else Palette.entries.firstOrNull { it.name == choice } ?: Palette.Default,
                 pureBlack = s.pureBlack,
-                fontRes = R.font.google_sans_flex,
+                fontRes = hostActions.appFontRes,
                 designConfig = designConfig,
                 registry = appThemeRegistry,
             ) {
@@ -120,7 +121,11 @@ class MainActivity : ComponentActivity() {
                     val fitted = if (config.smallestScreenWidthDp >= 600) own.density else (own.density * config.smallestScreenWidthDp / 412f).coerceIn(own.density * 0.85f, own.density * 1.15f)
                     if (s.displaySize == 0) own else Density(fitted * s.displaySize / 100f, own.fontScale)
                 }
-                CompositionLocalProvider(LocalOpenRequest provides openRequest, LocalDensity provides density) {
+                CompositionLocalProvider(
+                    LocalHostAppActions provides hostActions,
+                    LocalOpenRequest provides openRequest,
+                    LocalDensity provides density,
+                ) {
                     App()
                     MessImportHost { openRequest.screen = messFeature.id }
                     CookieConsentDialog()
