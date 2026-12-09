@@ -199,6 +199,7 @@ describe("Discord verification, PING, and command registry", () => {
       "revoke",
       "check",
       "mode",
+      "auto-accept",
       "link",
       "status",
       "pending",
@@ -1048,5 +1049,256 @@ describe("Discord admin commands, validation, pending cap, and rate limiting", (
     // After an hour, bucket refills and succeeds again.
     advance(3600);
     expect(((await json(await req("25BCE1006"))).data as { embeds?: unknown[] }).embeds).toHaveLength(1);
+  });
+});
+
+describe("Discord auto-accept invites (time and/or count limits)", () => {
+  const autoAcceptCmd = (options: Array<{ type: number; name: string; value: unknown }>, userId = ADMIN_ID) =>
+    cmdInteraction({
+      name: "invite",
+      userId,
+      options: [{ type: 1, name: "auto-accept", ...(options.length > 0 ? { options } : {}) }],
+    });
+
+  it("supports /invite auto-accept status, unlimited, duration, count, combined limits, and admin guard", async () => {
+    const { t, send } = await setupDiscord();
+    vi.stubEnv("DISCORD_INVITED_ROLE_ID", INVITED_ROLE_ID);
+    const calls = mockDiscordApi();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+
+    // Non-admin is refused with no writes.
+    const nonAdmin = await json(await send(autoAcceptCmd([{ type: 5, name: "enabled", value: true }], STUDENT_ID)));
+    expect(nonAdmin).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((nonAdmin.data as { content: string }).content).toContain("Only the bot owner");
+
+    // View status when unset -> OFF.
+    const initial = await json(await send(autoAcceptCmd([])));
+    expect((initial.data as { content: string }).content).toContain("**OFF**");
+
+    // Validation rejects bad duration or count without enabling.
+    const badDur = await json(await send(autoAcceptCmd([{ type: 3, name: "duration", value: "91d" }])));
+    expect((badDur.data as { content: string }).content).toContain("Expiry must be");
+    const badCount = await json(await send(autoAcceptCmd([{ type: 4, name: "count", value: 0 }])));
+    expect((badCount.data as { content: string }).content).toContain("Count must be");
+    expect((await t.query(internal.discord.getConfig, { guildId: GUILD_ID })).autoAccept.active).toBe(false);
+
+    // Unlimited auto-accept via `enabled: true`: inline request immediately approves, grants invite + role.
+    const onReply = await json(await send(autoAcceptCmd([{ type: 5, name: "enabled", value: true }])));
+    expect((onReply.data as { content: string }).content).toContain("**ON** (no limit)");
+
+    const inlineRes = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          username: "alice",
+          options: [
+            { type: 3, name: "regno", value: "25BCE8409" },
+            { type: 3, name: "note", value: "from freshers" },
+          ],
+        }),
+      ),
+    );
+    expect(inlineRes.type).toBe(4);
+    const inlineData = inlineRes.data as {
+      content: string;
+      embeds: Array<{ title: string; color: number; fields: Array<{ name: string; value: string }> }>;
+      components: unknown[];
+    };
+    expect(inlineData.content).toContain(`<@${STUDENT_ID}>`);
+    expect(inlineData.content).toContain("approved");
+    expect(inlineData.embeds[0].title).toBe("Invite Approved");
+    expect(inlineData.embeds[0].color).toBe(DISCORD_COLOR.approved);
+    expect(inlineData.embeds[0].fields).toContainEqual({ name: "Reviewed By", value: "Auto-accept", inline: true });
+    expect(inlineData.components).toEqual([]);
+
+    const invite = await t.run(async (ctx) =>
+      (await ctx.db.query("invites").collect()).find((r) => r.regno === "25BCE8409") ?? null,
+    );
+    expect(invite?.note).toContain("[auto]");
+    const reqRow = await t.run((ctx) => ctx.db.query("inviteRequests").first());
+    expect(reqRow).toMatchObject({ regno: "25BCE8409", status: "approved", decidedBy: "auto" });
+
+    await drain(t);
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "PUT" &&
+          c.path === `/api/v10/guilds/${GUILD_ID}/members/${STUDENT_ID}/roles/${INVITED_ROLE_ID}`,
+      ),
+    ).toBe(true);
+
+    // Turn OFF explicitly -> next request goes to manual review.
+    const offReply = await json(await send(autoAcceptCmd([{ type: 5, name: "enabled", value: false }])));
+    expect((offReply.data as { content: string }).content).toContain("**OFF**");
+
+    const manualRes = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT2_ID,
+          username: "bob",
+          options: [{ type: 3, name: "regno", value: "22MIS7223" }],
+        }),
+      ),
+    );
+    expect((manualRes.data as { embeds: Array<{ title: string }> }).embeds[0].title).toBe("Invite Request");
+    expect(
+      await t.run(async (ctx) =>
+        (await ctx.db.query("invites").collect()).find((r) => r.regno === "22MIS7223") ?? null,
+      ),
+    ).toBeNull();
+  });
+
+  it("enforces count cap (ignoring rejected requests) and posts audit card in review-channel mode", async () => {
+    const { t, send } = await setupDiscord();
+    const calls = mockDiscordApi();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+    await t.mutation(internal.discord.setReviewChannel, { guildId: GUILD_ID, channelId: REVIEW_CH });
+
+    // Submit a pending request BEFORE auto-accept is enabled so we test upgrading it cleanly too.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT_ID,
+        username: "alice",
+        options: [{ type: 3, name: "regno", value: "25BCE1001" }],
+      }),
+    );
+    await drain(t);
+    const [pendingReq] = await t.run((ctx) => ctx.db.query("inviteRequests").collect());
+    expect(pendingReq.status).toBe("pending");
+    expect(pendingReq.reviewMessageId).toBeTruthy();
+
+    // Passing only `count: 2` implicitly enables auto-accept for 2 requests.
+    const enabledRes = await json(await send(autoAcceptCmd([{ type: 4, name: "count", value: 2 }])));
+    expect((enabledRes.data as { content: string }).content).toContain("**ON** (2/2 left)");
+
+    // Invalid regno and already-invited DEMO2026 do NOT consume count.
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT2_ID,
+        username: "bob",
+        options: [{ type: 3, name: "regno", value: "not-valid" }],
+      }),
+    );
+    await send(
+      cmdInteraction({
+        name: "request",
+        userId: STUDENT2_ID,
+        username: "bob",
+        options: [{ type: 3, name: "regno", value: "DEMO2026" }],
+      }),
+    );
+    expect((await t.query(internal.discord.getConfig, { guildId: GUILD_ID })).autoAccept).toEqual({
+      active: true,
+      expiresAt: null,
+      remaining: 2,
+      limit: 2,
+    });
+
+    calls.length = 0;
+
+    // 1st auto-accept: alice re-submits her pending regno -> upgrades existing row + PATCHes review card.
+    const first = await json(
+      await send(modalInteraction({ regno: "25BCE1001", userId: STUDENT_ID, username: "alice" })),
+    );
+    expect(first).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((first.data as { content: string }).content).toContain("approved");
+    await drain(t);
+    expect((await t.run((ctx) => ctx.db.get(pendingReq._id)))?.status).toBe("approved");
+    expect(
+      calls.some(
+        (c) =>
+          c.method === "PATCH" &&
+          c.path === `/api/v10/channels/${REVIEW_CH}/messages/${pendingReq.reviewMessageId}`,
+      ),
+    ).toBe(true);
+    expect((await t.query(internal.discord.getConfig, { guildId: GUILD_ID })).autoAccept.remaining).toBe(1);
+
+    // `/invite status` shows remaining count.
+    const statusMid = await json(await send(cmdInteraction({ name: "invite", options: [{ type: 1, name: "status" }] })));
+    expect((statusMid.data as { content: string }).content).toContain("Auto-accept: **ON** (1/2 left)");
+
+    // 2nd auto-accept: bob submits a fresh regno -> approved ephemerally + green audit card posted to REVIEW_CH.
+    calls.length = 0;
+    const second = await json(
+      await send(modalInteraction({ regno: "25BCE1002", userId: STUDENT2_ID, username: "bob" })),
+    );
+    expect(second).toMatchObject({ type: 4, data: { flags: 64 } });
+    expect((second.data as { content: string }).content).toContain("approved");
+    await drain(t);
+    const auditPost = calls.find((c) => c.method === "POST" && c.path === `/api/v10/channels/${REVIEW_CH}/messages`);
+    expect(auditPost).toBeDefined();
+    expect((auditPost?.body?.embeds as Array<{ title: string }>)[0].title).toBe("Invite Approved");
+    expect(auditPost?.body?.components).toEqual([]);
+
+    // Cap exhausted -> auto-accept is now OFF.
+    expect((await t.query(internal.discord.getConfig, { guildId: GUILD_ID })).autoAccept.active).toBe(false);
+
+    // 3rd request falls back to manual review (pending).
+    const third = await json(
+      await send(modalInteraction({ regno: "25BCE1003", userId: STUDENT2_ID, username: "bob" })),
+    );
+    expect((third.data as { content: string }).content).toContain("submitted for review");
+    expect(
+      await t.run(async (ctx) =>
+        (await ctx.db.query("invites").collect()).find((r) => r.regno === "25BCE1003") ?? null,
+      ),
+    ).toBeNull();
+  });
+
+  it("expires auto-accept after duration elapses (and supports combining duration + count)", async () => {
+    const { t, send } = await setupDiscord();
+    mockDiscordApi();
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: REQ_CH_1 });
+
+    // Enable with both 30m duration and count 5.
+    const enabled = await json(
+      await send(
+        autoAcceptCmd([
+          { type: 3, name: "duration", value: "30m" },
+          { type: 4, name: "count", value: 5 },
+        ]),
+      ),
+    );
+    expect((enabled.data as { content: string }).content).toContain(`**ON** (5/5 left · ends <t:${T0 + 1800}:R>)`);
+
+    // Request before expiry succeeds immediately.
+    advance(1799);
+    const beforeExpiry = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT_ID,
+          username: "alice",
+          options: [{ type: 3, name: "regno", value: "25BCE2001" }],
+        }),
+      ),
+    );
+    expect((beforeExpiry.data as { embeds: Array<{ title: string }> }).embeds[0].title).toBe("Invite Approved");
+
+    // Once expiresAt is reached, status immediately reports OFF and next request goes to manual review.
+    advance(1);
+    expect((await t.query(internal.discord.getConfig, { guildId: GUILD_ID })).autoAccept.active).toBe(false);
+    const statusAfter = await json(await send(autoAcceptCmd([])));
+    expect((statusAfter.data as { content: string }).content).toContain("**OFF**");
+
+    const afterExpiry = await json(
+      await send(
+        cmdInteraction({
+          name: "request",
+          userId: STUDENT2_ID,
+          username: "bob",
+          options: [{ type: 3, name: "regno", value: "25BCE2002" }],
+        }),
+      ),
+    );
+    expect((afterExpiry.data as { embeds: Array<{ title: string }> }).embeds[0].title).toBe("Invite Request");
+    const stored = await t.run(async (ctx) =>
+      (await ctx.db.query("discordConfig").collect()).find((r) => r.guildId === GUILD_ID) ?? null,
+    );
+    expect(stored?.autoAccept?.enabled).toBe(false);
   });
 });

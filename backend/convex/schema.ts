@@ -330,6 +330,21 @@ export default defineSchema({
     guildId: v.string(),
     requestChannelIds: v.array(v.string()),
     reviewChannelId: v.optional(v.string()),
+    /** Auto-accept incoming Discord invite requests while active (optionally bounded by time and/or count). */
+    autoAccept: v.optional(
+      v.object({
+        enabled: v.boolean(),
+        /** Unix seconds when auto-accept stops; unset = no time limit. */
+        expiresAt: v.optional(v.number()),
+        /** Remaining auto-accepts allowed; unset = unlimited. */
+        remaining: v.optional(v.number()),
+        /** Initial cap when configured (for status display, e.g. `3/10 left`). */
+        limit: v.optional(v.number()),
+        /** Admin Discord user ID who enabled it. */
+        enabledBy: v.optional(v.string()),
+        updatedAt: v.number(),
+      }),
+    ),
     /** The persistent Control Panel message (`/control panel`), refreshed when config changes. */
     controlChannelId: v.optional(v.string()),
     controlMessageId: v.optional(v.string()),

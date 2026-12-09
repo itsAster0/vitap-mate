@@ -5,6 +5,7 @@ import { hashesEqual, hexToBytes } from "./crypto";
 import { accountId } from "./util";
 
 export const DISCORD_MAX_SKEW_SECS = 300;
+export const AUTO_ACCEPT_DECIDED_BY = "auto";
 
 export const DISCORD_COLOR = {
   pending: 0x5865f2,
@@ -210,7 +211,8 @@ export function requestCard(params: {
     fields.push({ name: "Note", value: safeNote.slice(0, 1024), inline: false });
   }
   if (params.decidedBy && params.status !== "pending") {
-    fields.push({ name: "Reviewed By", value: `<@${params.decidedBy}>`, inline: true });
+    const reviewer = params.decidedBy === AUTO_ACCEPT_DECIDED_BY ? "Auto-accept" : `<@${params.decidedBy}>`;
+    fields.push({ name: "Reviewed By", value: reviewer, inline: true });
   }
   const components =
     params.status === "pending"

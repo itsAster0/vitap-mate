@@ -13,6 +13,8 @@ export type DiscordCommandOption = {
   required?: boolean;
   min_length?: number;
   max_length?: number;
+  min_value?: number;
+  max_value?: number;
   channel_types?: number[];
   options?: DiscordCommandOption[];
 };
@@ -125,6 +127,34 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
             name: "clear_message",
             description: "Clear any custom message and revert to the default",
             required: false,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "auto-accept",
+        description: "Auto-approve incoming invite requests (optional time and/or count limit)",
+        options: [
+          {
+            type: 5,
+            name: "enabled",
+            description: "Turn auto-accept on or off (omit to view current status)",
+            required: false,
+          },
+          {
+            type: 3,
+            name: "duration",
+            description: "Optional time limit, e.g. 30m, 6h, 2d (bare number = hours, max 90d)",
+            required: false,
+            max_length: 16,
+          },
+          {
+            type: 4,
+            name: "count",
+            description: "Optional max number of requests to auto-accept (1-10000)",
+            required: false,
+            min_value: 1,
+            max_value: 10000,
           },
         ],
       },

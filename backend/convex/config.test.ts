@@ -7,7 +7,7 @@ import { T0, advance, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
 import { DEFAULT_PLAY_URL, DEFAULT_SIDELOAD_URL, KNOWN_PAGE_SCOPES } from "./lib/clientConfig";
 import { bytesToHex } from "./lib/crypto";
-import { parseExpiry } from "./lib/discordControl";
+import { parseExpiry, parseOptionalCount, resolveAutoAccept } from "./lib/discordControl";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -357,10 +357,12 @@ describe("Discord Control Panel", () => {
       ["ctl:flag:invite_only", "Invite-only: OFF"],
       ["ctl:flag:server_invite_only", "Server invite: OFF"],
       ["ctl:flag:server_features", "Server features: ON"],
+      ["ctl:auto_accept", "Auto-accept: OFF"],
     ]);
     expect(field(posted, "Access & invite flags")).toContain("🔓 `invite_only` OFF");
     expect(field(posted, "Access & invite flags")).toContain("🔓 `server_invite_only` OFF");
     expect(field(posted, "Access & invite flags")).toContain("🟢 `server_features` ON");
+    expect(field(posted, "Access & invite flags")).toContain("⚪ `auto_accept` OFF");
     expect(posted.allowed_mentions).toEqual({ parse: [] });
 
     const rows = await t.run((ctx) => ctx.db.query("discordConfig").collect());
@@ -404,9 +406,11 @@ describe("Discord Control Panel", () => {
       button("ctl:flag:invite_only", OTHER_ID),
       button("ctl:flag:server_invite_only", OTHER_ID),
       button("ctl:flag:server_features", OTHER_ID),
+      button("ctl:auto_accept", OTHER_ID),
       modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires: "", title: "", message: "" }, OTHER_ID),
       modalSubmit("ctl:modal:notice_add", { title: "X", message: "Y", severity: "info", below_build: "", expires: "" }, OTHER_ID),
       modalSubmit("ctl:modal:version_policy", { min_build: "5", latest_build: "", latest_version: "", sideload_url: "", note: "" }, OTHER_ID),
+      modalSubmit("ctl:modal:auto_accept", { duration: "1h", count: "5" }, OTHER_ID),
     ];
     for (const attempt of attempts) {
       const reply = await send(attempt);
@@ -627,12 +631,78 @@ describe("Discord Control Panel", () => {
     expect(edits).toHaveLength(1);
     expect(field(edits[0].body!, "Access & invite flags")).toContain("🔒 `invite_only` ON (whole app)");
   });
+
+  it("enables auto-accept from the control panel modal (optional duration/count), refreshes on decrement, and disables in one tap", async () => {
+    const { t, send } = await setupDiscord();
+    const calls = mockDiscordApi();
+    await send(control("panel"));
+    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: CONTROL_CH });
+    calls.length = 0;
+
+    // OFF -> click opens the modal with duration & count fields.
+    const form = await send(button("ctl:auto_accept"));
+    expect(form.type).toBe(9);
+    expect(form.data.custom_id).toBe("ctl:modal:auto_accept");
+    expect(form.data.components.map((r: any) => r.components[0].custom_id)).toEqual(["duration", "count"]);
+
+    // Bad modal inputs are rejected without enabling.
+    expect((await send(modalSubmit("ctl:modal:auto_accept", { duration: "bad", count: "" }))).data.flags).toBe(64);
+    expect((await send(modalSubmit("ctl:modal:auto_accept", { duration: "", count: "0" }))).data.flags).toBe(64);
+    expect((await send(modalSubmit("ctl:modal:auto_accept", { duration: "", count: "10001" }))).data.flags).toBe(64);
+
+    // Submitting duration + count enables auto-accept and updates the panel in place.
+    const enabled = await send(modalSubmit("ctl:modal:auto_accept", { duration: "2h", count: "2" }));
+    expect(enabled.type).toBe(7);
+    expect(buttonsOf(enabled.data, 3)[3].label).toBe("Auto-accept: ON");
+    expect(field(enabled.data, "Access & invite flags")).toContain(
+      `⚡ \`auto_accept\` ON (2/2 left · ends <t:${T0 + 7200}:R>)`,
+    );
+
+    // An auto-accepted student request decrements remaining and refreshes the posted panel.
+    await drain(t);
+    calls.length = 0;
+    await t.mutation(internal.discord.createRequest, {
+      guildId: GUILD_ID,
+      channelId: CONTROL_CH,
+      regno: "25BCE9001",
+      discordUserId: OTHER_ID,
+      discordUsername: "student",
+    });
+    await drain(t);
+    const edits = calls.filter((c) => c.method === "PATCH");
+    expect(edits).toHaveLength(1);
+    expect(field(edits[0].body!, "Access & invite flags")).toContain("1/2 left");
+
+    // ON -> one tap disables auto-accept.
+    const disabled = await send(button("ctl:auto_accept"));
+    expect(disabled.type).toBe(7);
+    expect(buttonsOf(disabled.data, 3)[3].label).toBe("Auto-accept: OFF");
+    expect(field(disabled.data, "Access & invite flags")).toContain("⚪ `auto_accept` OFF");
+  });
 });
 
-describe("parseExpiry", () => {
+describe("parseExpiry, parseOptionalCount, and resolveAutoAccept", () => {
   it("reads m/h/d units, bare numbers as hours, blank as none", () => {
     const cases: [string, number | null][] = [["", null], ["2", 7200], ["1.5h", 5400], ["30m", 1800], ["2D", 172_800], ["90d", 90 * 86_400], ["0.5m", 60]];
     for (const [raw, secs] of cases) expect(parseExpiry(raw, 1000), raw).toEqual({ ok: true, value: secs === null ? null : 1000 + secs });
     for (const raw of ["0", "-1h", "91d", "2w", "h", "1.h"]) expect(parseExpiry(raw, 1000).ok, raw).toBe(false);
+  });
+
+  it("parses optional auto-accept counts and resolves active/expired states", () => {
+    expect(parseOptionalCount("")).toEqual({ ok: true, value: null });
+    expect(parseOptionalCount("1")).toEqual({ ok: true, value: 1 });
+    expect(parseOptionalCount("10000")).toEqual({ ok: true, value: 10000 });
+    for (const bad of ["0", "-1", "1.5", "abc", "10001"]) expect(parseOptionalCount(bad).ok, bad).toBe(false);
+
+    expect(resolveAutoAccept(undefined, 1000).active).toBe(false);
+    expect(resolveAutoAccept({ enabled: false, updatedAt: 900 }, 1000).active).toBe(false);
+    expect(resolveAutoAccept({ enabled: true, expiresAt: 1000, updatedAt: 900 }, 1000).active).toBe(false);
+    expect(resolveAutoAccept({ enabled: true, remaining: 0, limit: 5, updatedAt: 900 }, 1000).active).toBe(false);
+    expect(resolveAutoAccept({ enabled: true, expiresAt: 1001, remaining: 2, limit: 5, updatedAt: 900 }, 1000)).toEqual({
+      active: true,
+      expiresAt: 1001,
+      remaining: 2,
+      limit: 5,
+    });
   });
 });

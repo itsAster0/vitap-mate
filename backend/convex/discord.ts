@@ -5,7 +5,8 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { type ActionCtx, type MutationCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import {
   type AccessFlagsSnapshot,
   DEMO_REGNO_ACCESS,
@@ -16,6 +17,7 @@ import {
 } from "./lib/access";
 import { addGuildMemberRole, editChannelMessage, postChannelMessage, removeGuildMemberRole, sendDm } from "./lib/discordApi";
 import {
+  AUTO_ACCEPT_DECIDED_BY,
   channelMessage,
   ephemeral,
   escapeDiscordMarkdown,
@@ -32,9 +34,14 @@ import {
 } from "./lib/discordVerify";
 import type { ClientConfigPayload } from "./lib/clientConfig";
 import {
+  type AutoAcceptStatus,
   CTL,
+  MAX_AUTO_ACCEPT_COUNT,
+  MAX_EXPIRY_SECS,
+  autoAcceptModal,
   controlPanelMessage,
   controlStatusText,
+  formatAutoAcceptDetail,
   isControlAccessFlag,
   isGlobalScope,
   isPageScope,
@@ -44,11 +51,13 @@ import {
   parseExpiry,
   parseNoticeExpiry,
   parseOptionalBuild,
+  parseOptionalCount,
   parseSeverity,
+  resolveAutoAccept,
   switchesByScope,
   versionPolicyModal,
 } from "./lib/discordControl";
-import { error, errorData } from "./lib/errors";
+import { badRequest, error, errorData } from "./lib/errors";
 import { MAX_BODY_BYTES, readBodyCapped } from "./lib/httpKit";
 import { rateLimits } from "./lib/rateLimits";
 import { accountId, log, logError, logWarn, now, parseObject, str } from "./lib/util";
@@ -58,6 +67,14 @@ const MAX_PENDING_PER_USER = 2;
 const MAX_NOTE_CHARS = 200;
 /** Short REST timeout for calls made synchronously inside an interaction handler (Discord enforces a 3 s reply deadline). */
 const INTERACTION_REST_TIMEOUT_MS = 2_000;
+
+/** Best effort: re-renders posted Control Panels when one exists. */
+async function refreshPanelsIfPosted(ctx: MutationCtx): Promise<void> {
+  const rows = await ctx.db.query("discordConfig").collect();
+  if (rows.some((row) => row.controlChannelId && row.controlMessageId)) {
+    await ctx.scheduler.runAfter(0, internal.discord.refreshControlPanels, {});
+  }
+}
 
 // ---- internal queries & mutations -----------------------------------------------------------
 
@@ -72,7 +89,74 @@ export const getConfig = internalQuery({
       guildId,
       requestChannelIds: row?.requestChannelIds ?? [],
       reviewChannelId: row?.reviewChannelId ?? null,
+      autoAccept: resolveAutoAccept(row?.autoAccept, now()),
     };
+  },
+});
+
+/** Enables or disables auto-accepting Discord invite requests for a guild, with optional
+ * expiry (`expiresAt`, unix seconds) and/or request count cap (`count`). */
+export const setAutoAccept = internalMutation({
+  args: {
+    guildId: v.string(),
+    enabled: v.boolean(),
+    expiresAt: v.optional(v.union(v.number(), v.null())),
+    count: v.optional(v.union(v.number(), v.null())),
+    enabledBy: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<AutoAcceptStatus> => {
+    const at = now();
+    const row = await ctx.db
+      .query("discordConfig")
+      .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
+      .unique();
+    let next: {
+      enabled: boolean;
+      expiresAt?: number;
+      remaining?: number;
+      limit?: number;
+      enabledBy?: string;
+      updatedAt: number;
+    };
+    if (!args.enabled) {
+      next = { enabled: false, updatedAt: at };
+    } else {
+      let expiresAt: number | undefined;
+      if (args.expiresAt != null) {
+        if (!Number.isInteger(args.expiresAt) || args.expiresAt <= at || args.expiresAt > at + MAX_EXPIRY_SECS) {
+          badRequest("Expiry must be in the future and at most 90 days ahead.");
+        }
+        expiresAt = args.expiresAt;
+      }
+      let count: number | undefined;
+      if (args.count != null) {
+        if (!Number.isInteger(args.count) || args.count < 1 || args.count > MAX_AUTO_ACCEPT_COUNT) {
+          badRequest(`Count must be a whole number between 1 and ${MAX_AUTO_ACCEPT_COUNT}.`);
+        }
+        count = args.count;
+      }
+      next = {
+        enabled: true,
+        ...(expiresAt !== undefined ? { expiresAt } : {}),
+        ...(count !== undefined ? { remaining: count, limit: count } : {}),
+        ...(args.enabledBy ? { enabledBy: args.enabledBy } : {}),
+        updatedAt: at,
+      };
+    }
+    if (row) {
+      await ctx.db.patch(row._id, { autoAccept: next, updatedAt: at });
+    } else {
+      await ctx.db.insert("discordConfig", {
+        guildId: args.guildId,
+        requestChannelIds: [],
+        autoAccept: next,
+        updatedAt: at,
+      });
+    }
+    await refreshPanelsIfPosted(ctx);
+    const resolved = resolveAutoAccept(next, at);
+    log({}, `discord: auto-accept ${formatAutoAcceptDetail(resolved)}`);
+    return resolved;
   },
 });
 
@@ -187,17 +271,136 @@ export const createRequest = internalMutation({
       .query("inviteRequests")
       .withIndex("by_user_status", (q) => q.eq("discordUserId", args.discordUserId).eq("status", "pending"))
       .collect();
-    if (pendingByUser.some((r) => r.regno === regno)) {
-      return { ok: false as const, reason: "already_pending" as const, regno };
-    }
-    if (pendingByUser.length >= MAX_PENDING_PER_USER) {
-      return { ok: false as const, reason: "too_many_pending" as const };
+
+    const at = now();
+    const autoAccept = resolveAutoAccept(config?.autoAccept, at);
+    if (config && config.autoAccept?.enabled && !autoAccept.active) {
+      // Lazily clear expired auto-accept so stored state and Control Panels stay in sync.
+      await ctx.db.patch(config._id, {
+        autoAccept: { ...config.autoAccept, enabled: false, updatedAt: at },
+        updatedAt: at,
+      });
+      await refreshPanelsIfPosted(ctx);
     }
 
     const reviewChannelId = config?.reviewChannelId ?? args.channelId;
     const inline = reviewChannelId === args.channelId;
     const trimmedNote = args.note?.trim() ?? "";
     const cleanedNote = trimmedNote ? [...trimmedNote].slice(0, MAX_NOTE_CHARS).join("") : undefined;
+
+    if (autoAccept.active && config?.autoAccept) {
+      if (autoAccept.remaining !== null) {
+        const nextRemaining = autoAccept.remaining - 1;
+        await ctx.db.patch(config._id, {
+          autoAccept: {
+            ...config.autoAccept,
+            enabled: nextRemaining > 0,
+            remaining: nextRemaining,
+            updatedAt: at,
+          },
+          updatedAt: at,
+        });
+        await refreshPanelsIfPosted(ctx);
+      }
+
+      const existingPending = pendingByUser.find((r) => r.regno === regno);
+      const effectiveNote = cleanedNote ?? existingPending?.note;
+      let requestId: Id<"inviteRequests">;
+      let existingReviewMessageId: string | undefined;
+      if (existingPending) {
+        requestId = existingPending._id;
+        existingReviewMessageId = existingPending.reviewMessageId;
+        await ctx.db.patch(existingPending._id, {
+          ...(effectiveNote ? { note: effectiveNote } : {}),
+          status: "approved",
+          decidedBy: AUTO_ACCEPT_DECIDED_BY,
+          decidedAt: at,
+        });
+      } else {
+        requestId = await ctx.db.insert("inviteRequests", {
+          regno,
+          guildId: args.guildId,
+          requestChannelId: args.channelId,
+          reviewChannelId,
+          discordUserId: args.discordUserId,
+          discordUsername: args.discordUsername,
+          ...(effectiveNote ? { note: effectiveNote } : {}),
+          status: "approved",
+          decidedBy: AUTO_ACCEPT_DECIDED_BY,
+          decidedAt: at,
+          createdAt: at,
+        });
+      }
+
+      const baseNote = `discord:${args.discordUsername} (${args.discordUserId}) [auto]`;
+      const inviteNote = effectiveNote ? `${baseNote} — ${effectiveNote}` : baseNote;
+      const { resolvedRequests } = await allowRegnos(ctx, [regno], {
+        note: inviteNote,
+        decidedBy: AUTO_ACCEPT_DECIDED_BY,
+        preserveExistingNote: true,
+        pendingStatus: "denied",
+      });
+      for (const sibling of resolvedRequests) {
+        if (!sibling.reviewMessageId) continue;
+        await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
+          requestId: sibling.requestId,
+          regno: sibling.regno,
+          discordUserId: sibling.discordUserId,
+          discordUsername: sibling.discordUsername,
+          ...(sibling.note ? { note: sibling.note } : {}),
+          status: sibling.status,
+          ...(sibling.decidedBy ? { decidedBy: sibling.decidedBy } : {}),
+          reviewChannelId: sibling.reviewChannelId,
+          reviewMessageId: sibling.reviewMessageId,
+        });
+      }
+      await ctx.scheduler.runAfter(0, internal.discord.syncInvitedRole, {
+        guildId: args.guildId,
+        discordUserId: args.discordUserId,
+        action: "add",
+        regno,
+      });
+      if (existingPending && existingReviewMessageId) {
+        await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
+          requestId: String(requestId),
+          regno,
+          discordUserId: args.discordUserId,
+          discordUsername: args.discordUsername,
+          ...(effectiveNote ? { note: effectiveNote } : {}),
+          status: "approved",
+          decidedBy: AUTO_ACCEPT_DECIDED_BY,
+          reviewChannelId: existingPending.reviewChannelId,
+          reviewMessageId: existingReviewMessageId,
+        });
+      } else if (!inline) {
+        await ctx.scheduler.runAfter(0, internal.discord.postAutoApprovedCard, {
+          requestId,
+          regno,
+          reviewChannelId,
+          discordUserId: args.discordUserId,
+          discordUsername: args.discordUsername,
+          ...(effectiveNote ? { note: effectiveNote } : {}),
+        });
+      }
+
+      log({ regno }, `discord: invite request auto-approved for ${args.discordUserId} (${inline ? "inline" : "review"})`);
+      return {
+        ok: true as const,
+        autoApproved: true as const,
+        requestId: String(requestId),
+        regno,
+        reviewChannelId,
+        inline,
+        note: effectiveNote ?? null,
+      };
+    }
+
+    if (pendingByUser.some((r) => r.regno === regno)) {
+      return { ok: false as const, reason: "already_pending" as const, regno };
+    }
+    if (pendingByUser.length >= MAX_PENDING_PER_USER) {
+      return { ok: false as const, reason: "too_many_pending" as const };
+    }
 
     const id = await ctx.db.insert("inviteRequests", {
       regno,
@@ -208,7 +411,7 @@ export const createRequest = internalMutation({
       discordUsername: args.discordUsername,
       ...(cleanedNote ? { note: cleanedNote } : {}),
       status: "pending",
-      createdAt: now(),
+      createdAt: at,
     });
 
     if (!inline) {
@@ -225,6 +428,7 @@ export const createRequest = internalMutation({
     log({ regno }, `discord: invite request created by ${args.discordUserId} (${inline ? "inline" : "review"})`);
     return {
       ok: true as const,
+      autoApproved: false as const,
       requestId: String(id),
       regno,
       reviewChannelId,
@@ -358,6 +562,7 @@ export const statusSummary = internalQuery({
       inviteOnly: flagRow?.enabled === true,
       message: flagRow?.message?.trim() || null,
       discordUrl: flagRow?.discordUrl?.trim() || null,
+      autoAccept: resolveAutoAccept(config?.autoAccept, now()),
       invitedCount: invites.length,
       pendingCount: pending.length,
       requestChannelIds: config?.requestChannelIds ?? [],
@@ -550,6 +755,39 @@ export const postReviewCard = internalAction({
   },
 });
 
+export const postAutoApprovedCard = internalAction({
+  args: {
+    requestId: v.id("inviteRequests"),
+    regno: v.string(),
+    reviewChannelId: v.string(),
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const card = requestCard({
+      requestId: String(args.requestId),
+      regno: args.regno,
+      discordUserId: args.discordUserId,
+      discordUsername: args.discordUsername,
+      note: args.note ?? null,
+      status: "approved",
+      decidedBy: AUTO_ACCEPT_DECIDED_BY,
+    });
+    const posted = await postChannelMessage(args.reviewChannelId, card);
+    if (posted.ok) {
+      if (posted.messageId) {
+        await ctx.runMutation(internal.discord.attachReviewMessage, {
+          requestId: args.requestId,
+          reviewMessageId: posted.messageId,
+        });
+      }
+      return;
+    }
+    logWarn({ regno: args.regno }, `discord: could not post auto-approved audit card: ${posted.error}`);
+  },
+});
+
 export const syncReviewMessage = internalAction({
   args: {
     requestId: v.string(),
@@ -634,11 +872,21 @@ export const setControlPanel = internalMutation({
 
 export const controlPanels = internalQuery({
   args: {},
-  handler: async (ctx): Promise<Array<{ guildId: string; channelId: string; messageId: string }>> => {
+  handler: async (
+    ctx,
+  ): Promise<Array<{ guildId: string; channelId: string; messageId: string; autoAccept: AutoAcceptStatus }>> => {
+    const at = now();
     const rows = await ctx.db.query("discordConfig").collect();
     return rows.flatMap((row) =>
       row.controlChannelId && row.controlMessageId
-        ? [{ guildId: row.guildId, channelId: row.controlChannelId, messageId: row.controlMessageId }]
+        ? [
+            {
+              guildId: row.guildId,
+              channelId: row.controlChannelId,
+              messageId: row.controlMessageId,
+              autoAccept: resolveAutoAccept(row.autoAccept, at),
+            },
+          ]
         : [],
     );
   },
@@ -656,8 +904,8 @@ export const refreshControlPanels = internalAction({
       ctx.runQuery(internal.config.adminSnapshot, {}),
       ctx.runQuery(internal.access.flagsSnapshot, {}),
     ]);
-    const message = controlPanelMessage(config, accessFlags);
     for (const panel of panels) {
+      const message = controlPanelMessage(config, accessFlags, panel.autoAccept);
       const res = await editChannelMessage(panel.channelId, panel.messageId, message);
       if (!res.ok) logWarn({}, `discord: could not refresh the control panel in ${panel.channelId}: ${res.error}`);
     }
@@ -748,6 +996,28 @@ async function submitInviteRequest(
       case "rate_limited":
         return ephemeral("You've submitted too many requests recently. Please try again later.");
     }
+  }
+
+  if (created.autoApproved) {
+    if (created.inline) {
+      const card = requestCard({
+        requestId: created.requestId,
+        regno: created.regno,
+        discordUserId: params.actorUserId,
+        discordUsername: params.actorUsername,
+        note: created.note,
+        status: "approved",
+        decidedBy: AUTO_ACCEPT_DECIDED_BY,
+      });
+      return channelMessage({
+        ...card,
+        content: `<@${params.actorUserId}> Your invite request for \`${created.regno}\` has been approved! Your access is now active and unlocks automatically in the app.`,
+        allowed_mentions: { parse: [], users: [params.actorUserId] },
+      });
+    }
+    return ephemeral(
+      `Your invite request for \`${created.regno}\` has been approved! Your access is now active and unlocks automatically in the app.`,
+    );
   }
 
   if (created.inline) {
@@ -844,6 +1114,37 @@ async function handleInviteAdminCommand(
       );
     }
 
+    case "auto-accept": {
+      const enabledOpt = typeof opts.enabled === "boolean" ? opts.enabled : undefined;
+      const durationRaw = str(opts.duration);
+      const countOpt = typeof opts.count === "number" ? opts.count : undefined;
+      if (enabledOpt === undefined && durationRaw === undefined && countOpt === undefined) {
+        const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId: params.guildId });
+        const detail = formatAutoAcceptDetail(cfg.autoAccept).replace(/^(ON|OFF)/, "**$1**");
+        return ephemeral(`Auto-accept is currently ${detail}.`);
+      }
+      const enabled = enabledOpt ?? true;
+      if (!enabled) {
+        await ctx.runMutation(internal.discord.setAutoAccept, { guildId: params.guildId, enabled: false });
+        return ephemeral("Auto-accept is now **OFF**. Incoming requests will require manual review.");
+      }
+      const at = now();
+      const expiry = parseExpiry(durationRaw, at);
+      if (!expiry.ok) return ephemeral(expiry.error);
+      if (countOpt !== undefined && (!Number.isInteger(countOpt) || countOpt < 1 || countOpt > MAX_AUTO_ACCEPT_COUNT)) {
+        return ephemeral(`Count must be a whole number between 1 and ${MAX_AUTO_ACCEPT_COUNT}.`);
+      }
+      const updated = await ctx.runMutation(internal.discord.setAutoAccept, {
+        guildId: params.guildId,
+        enabled: true,
+        expiresAt: expiry.value,
+        count: countOpt ?? null,
+        enabledBy: params.actorUserId,
+      });
+      const detail = formatAutoAcceptDetail(updated).replace(/^ON/, "**ON**");
+      return ephemeral(`Auto-accept is now ${detail}.`);
+    }
+
     case "link": {
       const clear = opts.clear === true;
       const url = str(opts.url);
@@ -863,9 +1164,11 @@ async function handleInviteAdminCommand(
 
     case "status": {
       const s = await ctx.runQuery(internal.discord.statusSummary, { guildId: params.guildId });
+      const autoAcceptLabel = formatAutoAcceptDetail(s.autoAccept).replace(/^(ON|OFF)/, "**$1**");
       return ephemeral(
         [
           `Invite-only: **${s.inviteOnly ? "ON" : "OFF"}**`,
+          `Auto-accept: ${autoAcceptLabel}`,
           `Message: ${s.message ?? "*(default)*"}`,
           `Discord link: ${s.discordUrl ?? "*(unset)*"}`,
           `Invited students: **${s.invitedCount}**`,
@@ -988,8 +1291,13 @@ function snapshot(ctx: ActionCtx): Promise<ClientConfigPayload> {
   return ctx.runQuery(internal.config.adminSnapshot, {});
 }
 
-function panelState(ctx: ActionCtx): Promise<[ClientConfigPayload, AccessFlagsSnapshot]> {
-  return Promise.all([snapshot(ctx), ctx.runQuery(internal.access.flagsSnapshot, {})]);
+async function panelState(ctx: ActionCtx, guildId: string): Promise<[ClientConfigPayload, AccessFlagsSnapshot, AutoAcceptStatus]> {
+  const [config, accessFlags, guildConfig] = await Promise.all([
+    snapshot(ctx),
+    ctx.runQuery(internal.access.flagsSnapshot, {}),
+    ctx.runQuery(internal.discord.getConfig, { guildId }),
+  ]);
+  return [config, accessFlags, guildConfig.autoAccept];
 }
 
 /** Runs a config mutation; its `bad_request` becomes an ephemeral reply. */
@@ -1005,18 +1313,18 @@ async function tryConfig(run: () => Promise<unknown>): Promise<Response | null> 
 }
 
 /** The panel, freshly rendered, in place of the message the click came from. */
-async function updatedPanel(ctx: ActionCtx): Promise<Response> {
-  const [config, accessFlags] = await panelState(ctx);
-  return updateMessage(controlPanelMessage(config, accessFlags));
+async function updatedPanel(ctx: ActionCtx, guildId: string): Promise<Response> {
+  const [config, accessFlags, autoAccept] = await panelState(ctx, guildId);
+  return updateMessage(controlPanelMessage(config, accessFlags, autoAccept));
 }
 
 /** Paused: resume in one tap and update the panel. Active: open the pause form. */
-async function toggleScope(ctx: ActionCtx, scope: string, actorUserId: string): Promise<Response> {
+async function toggleScope(ctx: ActionCtx, guildId: string, scope: string, actorUserId: string): Promise<Response> {
   const config = await snapshot(ctx);
   if (!switchesByScope(config).has(scope)) return killSwitchModal(scope);
   await ctx.runMutation(internal.config.clearKillSwitch, { scope });
   log({}, `discord: ${actorUserId} resumed ${scope}`);
-  return await updatedPanel(ctx);
+  return await updatedPanel(ctx, guildId);
 }
 
 async function handleControlCommand(
@@ -1026,14 +1334,16 @@ async function handleControlCommand(
   const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
   const subName = str(top?.name);
   if (subName === "status") {
-    const [config, accessFlags] = await panelState(ctx);
-    return ephemeral(controlStatusText(config, accessFlags));
+    const [config, accessFlags, autoAccept] = await panelState(ctx, params.guildId);
+    return ephemeral(controlStatusText(config, accessFlags, autoAccept));
   }
   if (subName !== "panel") return ephemeral("Please choose a `/control` subcommand.");
   const target = str(optionsToMap(top?.options).channel) || params.channelId;
   if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
-  const [config, accessFlags] = await panelState(ctx);
-  const posted = await postChannelMessage(target, controlPanelMessage(config, accessFlags), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
+  const [config, accessFlags, autoAccept] = await panelState(ctx, params.guildId);
+  const posted = await postChannelMessage(target, controlPanelMessage(config, accessFlags, autoAccept), {
+    timeoutMs: INTERACTION_REST_TIMEOUT_MS,
+  });
   if (!posted.ok || !isDiscordSnowflake(posted.messageId)) {
     logError({}, `discord: failed to post the control panel to ${target}: ${posted.ok ? "no message id" : posted.error}`);
     return ephemeral(`Could not post the control panel to <#${target}>. Check the bot's channel permissions.`);
@@ -1042,11 +1352,17 @@ async function handleControlCommand(
   return ephemeral(`Posted the control panel in <#${target}>. Keep that channel private: anyone who sees it can read the config (only you can change it).`);
 }
 
-async function handleControlComponent(ctx: ActionCtx, customId: string, data: JsonObj | null, actorUserId: string): Promise<Response> {
+async function handleControlComponent(
+  ctx: ActionCtx,
+  guildId: string,
+  customId: string,
+  data: JsonObj | null,
+  actorUserId: string,
+): Promise<Response> {
   if (customId.startsWith(CTL.togglePrefix)) {
     const scope = customId.slice(CTL.togglePrefix.length);
     if (!isGlobalScope(scope)) return ephemeral("Unknown switch.");
-    return await toggleScope(ctx, scope, actorUserId);
+    return await toggleScope(ctx, guildId, scope, actorUserId);
   }
   if (customId.startsWith(CTL.flagPrefix)) {
     const key = customId.slice(CTL.flagPrefix.length);
@@ -1060,13 +1376,20 @@ async function handleControlComponent(ctx: ActionCtx, customId: string, data: Js
           : flags.serverFeatures;
     await ctx.runMutation(internal.access.setFlag, { key, enabled: !current });
     log({}, `discord: ${actorUserId} set flag ${key} = ${!current}`);
-    return await updatedPanel(ctx);
+    return await updatedPanel(ctx, guildId);
   }
   const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
   switch (customId) {
+    case CTL.autoAccept: {
+      const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });
+      if (!cfg.autoAccept.active) return autoAcceptModal();
+      await ctx.runMutation(internal.discord.setAutoAccept, { guildId, enabled: false });
+      log({}, `discord: ${actorUserId} disabled auto-accept`);
+      return await updatedPanel(ctx, guildId);
+    }
     case CTL.pageSelect:
       if (!picked || !isPageScope(picked)) return ephemeral("Unknown page.");
-      return await toggleScope(ctx, picked, actorUserId);
+      return await toggleScope(ctx, guildId, picked, actorUserId);
     case CTL.noticeAdd:
       return noticeAddModal();
     case CTL.noticeManage: {
@@ -1084,13 +1407,19 @@ async function handleControlComponent(ctx: ActionCtx, customId: string, data: Js
     case CTL.versionPolicy:
       return versionPolicyModal((await snapshot(ctx)).versionPolicy);
     case CTL.refresh:
-      return await updatedPanel(ctx);
+      return await updatedPanel(ctx, guildId);
     default:
       return ephemeral("Unknown control action.");
   }
 }
 
-async function handleControlModal(ctx: ActionCtx, customId: string, values: Record<string, string>, actorUserId: string): Promise<Response> {
+async function handleControlModal(
+  ctx: ActionCtx,
+  guildId: string,
+  customId: string,
+  values: Record<string, string>,
+  actorUserId: string,
+): Promise<Response> {
   const at = now();
   if (customId.startsWith(CTL.killSwitchModalPrefix)) {
     const scope = customId.slice(CTL.killSwitchModalPrefix.length);
@@ -1110,7 +1439,7 @@ async function handleControlModal(ctx: ActionCtx, customId: string, values: Reco
     );
     if (failed) return failed;
     log({}, `discord: ${actorUserId} paused ${scope}`);
-    return await updatedPanel(ctx);
+    return await updatedPanel(ctx, guildId);
   }
   if (customId === CTL.noticeAddModal) {
     const severity = parseSeverity(values.severity);
@@ -1131,7 +1460,7 @@ async function handleControlModal(ctx: ActionCtx, customId: string, values: Reco
     );
     if (failed) return failed;
     log({}, `discord: ${actorUserId} posted a notice`);
-    return await updatedPanel(ctx);
+    return await updatedPanel(ctx, guildId);
   }
   if (customId === CTL.versionPolicyModal) {
     const minBuild = parseOptionalBuild(values.min_build, "Min build");
@@ -1149,7 +1478,25 @@ async function handleControlModal(ctx: ActionCtx, customId: string, values: Reco
     );
     if (failed) return failed;
     log({}, `discord: ${actorUserId} updated the version policy`);
-    return await updatedPanel(ctx);
+    return await updatedPanel(ctx, guildId);
+  }
+  if (customId === CTL.autoAcceptModal) {
+    const expiry = parseExpiry(values.duration, at);
+    if (!expiry.ok) return ephemeral(expiry.error);
+    const count = parseOptionalCount(values.count);
+    if (!count.ok) return ephemeral(count.error);
+    const failed = await tryConfig(() =>
+      ctx.runMutation(internal.discord.setAutoAccept, {
+        guildId,
+        enabled: true,
+        expiresAt: expiry.value,
+        count: count.value,
+        enabledBy: actorUserId,
+      }),
+    );
+    if (failed) return failed;
+    log({}, `discord: ${actorUserId} enabled auto-accept`);
+    return await updatedPanel(ctx, guildId);
   }
   return ephemeral("Unknown control form.");
 }
@@ -1226,7 +1573,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     const customId = str(data?.custom_id) ?? "";
     if (customId.startsWith("ctl:")) {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      return await handleControlComponent(ctx, customId, data, actorUserId);
+      return await handleControlComponent(ctx, guildId, customId, data, actorUserId);
     }
     if (customId === "inv:open_modal") {
       const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });
@@ -1277,7 +1624,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     const customId = str(data?.custom_id) ?? "";
     if (customId.startsWith("ctl:")) {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      return await handleControlModal(ctx, customId, modalValues(data?.components), actorUserId);
+      return await handleControlModal(ctx, guildId, customId, modalValues(data?.components), actorUserId);
     }
     if (customId === "inv:submit_modal") {
       const values = modalValues(data?.components);

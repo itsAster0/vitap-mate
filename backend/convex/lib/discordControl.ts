@@ -22,6 +22,7 @@ import { type DiscordMessageData, escapeDiscordMarkdown } from "./discordVerify"
 export const CTL = {
   togglePrefix: "ctl:toggle:",
   flagPrefix: "ctl:flag:",
+  autoAccept: "ctl:auto_accept",
   pageSelect: "ctl:page_select",
   noticeAdd: "ctl:notice_add",
   noticeManage: "ctl:notice_manage",
@@ -31,6 +32,7 @@ export const CTL = {
   killSwitchModalPrefix: "ctl:modal:ks:",
   noticeAddModal: "ctl:modal:notice_add",
   versionPolicyModal: "ctl:modal:version_policy",
+  autoAcceptModal: "ctl:modal:auto_accept",
 } as const;
 
 export const CONTROL_ACCESS_FLAGS = [INVITE_ONLY_FLAG, SERVER_INVITE_ONLY_FLAG, SERVER_FEATURES_FLAG] as const;
@@ -42,6 +44,53 @@ export const DEFAULT_ACCESS_FLAGS: AccessFlagsSnapshot = {
   serverFeatures: true,
 };
 
+export type AutoAcceptStored = {
+  enabled: boolean;
+  expiresAt?: number;
+  remaining?: number;
+  limit?: number;
+  enabledBy?: string;
+  updatedAt: number;
+};
+
+export type AutoAcceptStatus = {
+  active: boolean;
+  expiresAt: number | null;
+  remaining: number | null;
+  limit: number | null;
+};
+
+export const DEFAULT_AUTO_ACCEPT: AutoAcceptStatus = {
+  active: false,
+  expiresAt: null,
+  remaining: null,
+  limit: null,
+};
+
+export const MAX_AUTO_ACCEPT_COUNT = 10_000;
+
+export function resolveAutoAccept(stored: AutoAcceptStored | undefined, nowSecs: number): AutoAcceptStatus {
+  if (!stored || !stored.enabled) return DEFAULT_AUTO_ACCEPT;
+  const expiresAt = stored.expiresAt ?? null;
+  const remaining = stored.remaining ?? null;
+  const limit = stored.limit ?? null;
+  if (expiresAt !== null && expiresAt <= nowSecs) return DEFAULT_AUTO_ACCEPT;
+  if (remaining !== null && remaining <= 0) return DEFAULT_AUTO_ACCEPT;
+  return { active: true, expiresAt, remaining, limit };
+}
+
+export function formatAutoAcceptDetail(status: AutoAcceptStatus): string {
+  if (!status.active) return "OFF";
+  const parts: string[] = [];
+  if (status.remaining !== null) {
+    parts.push(status.limit !== null ? `${status.remaining}/${status.limit} left` : `${status.remaining} left`);
+  }
+  if (status.expiresAt !== null) {
+    parts.push(`ends <t:${status.expiresAt}:R>`);
+  }
+  return parts.length > 0 ? `ON (${parts.join(" · ")})` : "ON (no limit)";
+}
+
 export const isControlAccessFlag = (key: string): key is ControlAccessFlag =>
   (CONTROL_ACCESS_FLAGS as readonly string[]).includes(key);
 
@@ -49,7 +98,7 @@ const COLOR_OK = 0x57f287;
 const COLOR_PAUSED = 0xed4245;
 const COLOR_PAGES_PAUSED = 0xfee75c;
 const MAX_FIELD = 1024;
-const MAX_EXPIRY_SECS = 90 * 86_400;
+export const MAX_EXPIRY_SECS = 90 * 86_400;
 const UNIT_SECS: Record<string, number> = { m: 60, h: 3600, d: 86_400 };
 
 const GLOBAL_LABELS: Record<(typeof KNOWN_GLOBAL_SCOPES)[number], string> = {
@@ -110,7 +159,7 @@ function switchLines(config: ClientConfigPayload): string {
   return lines.join("\n");
 }
 
-function accessFlagLines(flags: AccessFlagsSnapshot): string {
+function accessFlagLines(flags: AccessFlagsSnapshot, autoAccept: AutoAcceptStatus): string {
   const serverInviteDetail = flags.serverInviteOnly
     ? "ON (server features)"
     : flags.inviteOnly
@@ -120,6 +169,7 @@ function accessFlagLines(flags: AccessFlagsSnapshot): string {
     `${flags.inviteOnly ? "🔒" : "🔓"} \`${INVITE_ONLY_FLAG}\` ${flags.inviteOnly ? "ON (whole app)" : "OFF"}`,
     `${flags.serverInviteOnly ? "🔒" : "🔓"} \`${SERVER_INVITE_ONLY_FLAG}\` ${serverInviteDetail}`,
     `${flags.serverFeatures ? "🟢" : "🔴"} \`${SERVER_FEATURES_FLAG}\` ${flags.serverFeatures ? "ON" : "OFF"}`,
+    `${autoAccept.active ? "⚡" : "⚪"} \`auto_accept\` ${formatAutoAcceptDetail(autoAccept)}`,
   ].join("\n");
 }
 
@@ -134,6 +184,7 @@ function noticeLines(config: ClientConfigPayload): string {
 export function controlPanelMessage(
   config: ClientConfigPayload,
   accessFlags: AccessFlagsSnapshot = DEFAULT_ACCESS_FLAGS,
+  autoAccept: AutoAcceptStatus = DEFAULT_AUTO_ACCEPT,
 ): DiscordMessageData {
   const byScope = switchesByScope(config);
   const anyGlobalPaused = GLOBAL_ORDER.some((s) => byScope.has(s)) || !accessFlags.serverFeatures;
@@ -144,10 +195,10 @@ export function controlPanelMessage(
     fields: [
       { name: "Version policy", value: clip(versionLines(config.versionPolicy), MAX_FIELD) },
       { name: "Kill-switches", value: clip(switchLines(config), MAX_FIELD) },
-      { name: "Access & invite flags", value: clip(accessFlagLines(accessFlags), MAX_FIELD) },
+      { name: "Access & invite flags", value: clip(accessFlagLines(accessFlags, autoAccept), MAX_FIELD) },
       { name: `Active notices (${config.notices.length})`, value: clip(noticeLines(config), MAX_FIELD) },
     ],
-    footer: { text: "Pause opens a form; resume and access flags are one tap." },
+    footer: { text: "Pause & Auto-accept open a form; resume and access flags are one tap." },
   };
   if (config.updatedAt > 0) embed.timestamp = new Date(config.updatedAt * 1000).toISOString();
   return {
@@ -216,6 +267,12 @@ export function controlPanelMessage(
             label: `Server features: ${accessFlags.serverFeatures ? "ON" : "OFF"}`,
             custom_id: `${CTL.flagPrefix}${SERVER_FEATURES_FLAG}`,
           },
+          {
+            type: 2,
+            style: autoAccept.active ? 3 : 2,
+            label: `Auto-accept: ${autoAccept.active ? "ON" : "OFF"}`,
+            custom_id: CTL.autoAccept,
+          },
         ],
       },
     ],
@@ -227,6 +284,7 @@ export function controlPanelMessage(
 export function controlStatusText(
   config: ClientConfigPayload,
   accessFlags: AccessFlagsSnapshot = DEFAULT_ACCESS_FLAGS,
+  autoAccept: AutoAcceptStatus = DEFAULT_AUTO_ACCEPT,
 ): string {
   return [
     "**Version policy**",
@@ -236,7 +294,7 @@ export function controlStatusText(
     switchLines(config),
     "",
     "**Access & invite flags**",
-    accessFlagLines(accessFlags),
+    accessFlagLines(accessFlags, autoAccept),
     "",
     `**Active notices (${config.notices.length})**`,
     noticeLines(config),
@@ -299,6 +357,13 @@ export function versionPolicyModal(p: VersionPolicy): Response {
   ]);
 }
 
+export function autoAcceptModal(): Response {
+  return modal(CTL.autoAcceptModal, "Enable Auto-accept", [
+    { id: "duration", label: "Duration (blank = no time limit)", placeholder: "e.g. 30m, 6h or 2d", maxLength: 16 },
+    { id: "count", label: "Max requests (blank = unlimited)", placeholder: "e.g. 10 or 50", maxLength: 6 },
+  ]);
+}
+
 /** Ephemeral picker for removing an active notice. */
 export function noticeRemoveMenu(config: ClientConfigPayload): DiscordMessageData {
   return {
@@ -337,6 +402,20 @@ export function parseOptionalBuild(raw: string | undefined, what: string): Parse
   if (!text) return { ok: true, value: null };
   if (!/^\d{1,15}$/.test(text) || Number(text) < 1) return { ok: false, error: `${what} must be a positive whole number.` };
   return { ok: true, value: Number(text) };
+}
+
+/** Blank is unlimited (null); otherwise a positive whole number up to MAX_AUTO_ACCEPT_COUNT. */
+export function parseOptionalCount(raw: string | undefined): Parsed<number | null> {
+  const text = raw?.trim() ?? "";
+  if (!text) return { ok: true, value: null };
+  if (!/^\d{1,6}$/.test(text)) {
+    return { ok: false, error: `Count must be a whole number between 1 and ${MAX_AUTO_ACCEPT_COUNT}.` };
+  }
+  const n = Number(text);
+  if (n < 1 || n > MAX_AUTO_ACCEPT_COUNT) {
+    return { ok: false, error: `Count must be a whole number between 1 and ${MAX_AUTO_ACCEPT_COUNT}.` };
+  }
+  return { ok: true, value: n };
 }
 
 /** Blank is no expiry; otherwise a duration like `30m`, `6h`, `2d` (bare number = hours, decimals allowed, up to 90 days) from `nowSecs`. */
