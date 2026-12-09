@@ -1,0 +1,1 @@
+Fixed an app freeze (ANR) when tapping Resend code on the OTP prompt and a startup crash on cold launch. Also makes tall home-screen widgets scrollable and defaults Grades View to the second-to-last semester.

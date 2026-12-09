@@ -42,8 +42,9 @@ google-services.json
 # Wrangler local cache
 .wrangler/
 
-# direnv, per machine
+# direnv & mise local overrides, per machine
 .envrc
+mise.local.toml
 
 # Built Rust libraries, generated BoltFFI Kotlin bindings, and Perfetto captures
 app/jniLibs/
