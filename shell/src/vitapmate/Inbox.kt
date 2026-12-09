@@ -524,7 +524,7 @@ private fun iconOf(kind: ChangeKind): ImageVector = when (kind) {
     ChangeKind.CALENDAR -> Lucide.CalendarDays
 }
 
-internal fun pageOf(kind: ChangeKind): String = when (kind) {
+fun pageOf(kind: ChangeKind): String = when (kind) {
     ChangeKind.ATTENDANCE -> "attendance"
     ChangeKind.MARKS -> "marks"
     ChangeKind.TIMETABLE -> "timetable"

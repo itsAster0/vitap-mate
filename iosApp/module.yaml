@@ -1,0 +1,10 @@
+product: ios/app
+
+dependencies:
+  - //shell
+  - $compose.ui
+
+settings:
+  compose:
+    enabled: true
+    version: 1.13.0-rc01

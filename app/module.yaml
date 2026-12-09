@@ -1,33 +1,8 @@
 product: android/app
 dependencies:
-  - //design
-  - //themes/cyberpunk
-  - //themes/holiday
-  - //themes/liquidglass
-  - //themes/notebook
-  - //themes/nothing
-  - //themes/retropixel
+  - //shell
   - //widgets
-  - //features/account
-  - //features/developer
-  - //features/settings
-  - //features/login
-  - //features/attendance
-  - //features/timetable
-  - //features/calendar
-  - //features/marks
-  - //features/exams
-  - //features/coursepage
-  - //features/docs
-  - //features/grades
-  - //features/outing
-  - //features/profile
-  - //features/biometric
-  - //features/vtop
-  - //features/wrapped
   - androidx.activity:activity-compose:1.13.0
-  # Typed back stack and predictive back for the shell (Compose Multiplatform build).
-  - org.jetbrains.androidx.navigation3:navigation3-ui:1.2.0
   # Push from the edge (session requests, the event log); configured by `mise run firebase`.
   - com.google.firebase:firebase-messaging:26.0.2
   # Play's flexible in-app updates (PlayUpdate).

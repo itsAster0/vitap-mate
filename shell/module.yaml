@@ -1,0 +1,40 @@
+# Shared Compose Multiplatform app shell (App, Shell, Nav, NavBar, MoreScreen, Features, Onboarding,
+# UpdatesScreen, Inbox) backed by HostAppActions. Consumed by both app (Android) and iosApp (iOS).
+product:
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
+
+apply:
+  - ../kmp-lib.module-template.yaml
+
+dependencies:
+  - //design: exported
+  - //themes/cyberpunk: exported
+  - //themes/holiday: exported
+  - //themes/liquidglass: exported
+  - //themes/notebook: exported
+  - //themes/nothing: exported
+  - //themes/retropixel: exported
+  - //features/account: exported
+  - //features/developer: exported
+  - //features/settings: exported
+  - //features/login: exported
+  - //features/attendance: exported
+  - //features/timetable: exported
+  - //features/calendar: exported
+  - //features/marks: exported
+  - //features/exams: exported
+  - //features/coursepage: exported
+  - //features/docs: exported
+  - //features/grades: exported
+  - //features/outing: exported
+  - //features/profile: exported
+  - //features/biometric: exported
+  - //features/vtop: exported
+  - //features/wrapped: exported
+  # Typed back stack and predictive back for the shell (Compose Multiplatform build).
+  - org.jetbrains.androidx.navigation3:navigation3-ui:1.2.0: exported
+
+settings:
+  android:
+    namespace: vitapmate.shell

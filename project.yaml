@@ -21,6 +21,8 @@ modules:
   - features/timetable
   - features/vtop
   - features/wrapped
+  - iosApp
+  - shell
   - themes/cyberpunk
   - themes/holiday
   - themes/liquidglass

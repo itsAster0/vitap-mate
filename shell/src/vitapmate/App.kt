@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
-import androidx.compose.ui.semantics.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.launch
@@ -37,6 +36,7 @@ import vitapmate.ui.LocalUser
 import vitapmate.ui.PageHost
 import vitapmate.ui.Route
 import vitapmate.ui.ToastHost
+import vitapmate.ui.tagsAsResourceIds
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -83,7 +83,7 @@ fun App() {
         LocalOpenInsights provides openInsights,
         LocalUser provides user,
     ) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).semantics { testTagsAsResourceId = true }) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).tagsAsResourceIds()) {
             when (val s = session) {
                 AppPhase.Booting, is AppPhase.LoadingAccount -> {}
                 is AppPhase.BootFailed -> EmptyState(Lucide.TriangleAlert, "Couldn't start", Modifier.align(Alignment.Center), message = s.message)

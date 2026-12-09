@@ -74,7 +74,7 @@ val DefaultHostAppActions: HostAppActions = object : HostAppActions {}
 val LocalHostAppActions = staticCompositionLocalOf<HostAppActions> { DefaultHostAppActions }
 
 /** Shared [SettingsEnv] builder that wires cross-feature hooks once for every platform host. */
-internal fun buildSettingsEnv(
+fun buildSettingsEnv(
     classModeSupported: () -> Boolean = { false },
     classModeGranted: () -> Boolean = { false },
     allowClassMode: () -> Unit = {},
