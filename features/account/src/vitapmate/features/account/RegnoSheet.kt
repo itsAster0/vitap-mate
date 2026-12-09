@@ -49,8 +49,7 @@ fun RegnoSheet() {
     val tones = AppTheme.tones
     AppSheet({ Consent.answer(request.flow, request.id, ConsentAnswer.Regno(RegnoAnswer.DISMISSED)) }, "regno.sheet", sheet, haptic = false) {
         // No taps through an overlay another app draws over the sheet (tapjacking).
-        val view = LocalView.current
-        DisposableEffect(view) { view.filterTouchesWhenObscured = true; onDispose {} }
+        GuardTapjacking()
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.xl),
             horizontalAlignment = Alignment.CenterHorizontally,

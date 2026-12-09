@@ -158,4 +158,4 @@ internal fun OtpSheet(
     }
 }
 
-internal fun clock(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
+internal fun clock(seconds: Int) = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"

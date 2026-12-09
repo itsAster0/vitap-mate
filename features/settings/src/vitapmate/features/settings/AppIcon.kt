@@ -1,20 +1,10 @@
 package vitapmate.features.settings
 
-import android.app.Activity
-import android.content.ComponentName
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.annotation.StyleRes
 import androidx.compose.ui.graphics.Color
-import vitapmate.data.offMain
 
 /**
- * The launcher icons (Settings → Appearance → App icon): the mascot on a flat colour. Each is an
- * `activity-alias` of [MainActivity] in the manifest (`vitapmate.Icon<name>`); exactly one is
- * enabled, and Android's own record of that is the setting. The launcher may take a few seconds
- * to redraw, and moves the icon to a free spot on some phones.
+ * The launcher icons (Settings → Appearance → App icon): the mascot on a flat colour.
+ * On Android each is an `activity-alias` (`vitapmate.Icon<name>`); see `SettingsAndroid.kt`.
  */
 enum class AppIcon(val background: Color, val lightHead: Boolean) {
     Yellow(Color(0xFFFFD60A), false),
@@ -22,32 +12,4 @@ enum class AppIcon(val background: Color, val lightHead: Boolean) {
     Green(Color(0xFF00B869), true),
     Blue(Color(0xFF1A73E8), true),
     White(Color(0xFFFFFFFF), false),
-    ;
-
-    private fun component(context: Context) = ComponentName(context, "vitapmate.Icon$name")
-
-    companion object {
-        suspend fun current(context: Context): AppIcon = offMain("ui.settings", "icon read") {
-            entries.firstOrNull { context.packageManager.getComponentEnabledSetting(it.component(context)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
-        } ?: Yellow
-
-        suspend fun set(context: Context, icon: AppIcon, splashStyle: (AppIcon) -> Int) {
-            offMain("ui.settings", "icon set") {
-                // The new one first, so the app always has a launcher entry.
-                (listOf(icon) + (entries - icon)).forEach {
-                    val state = if (it == icon) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    context.packageManager.setComponentEnabledSetting(it.component(context), state, PackageManager.DONT_KILL_APP)
-                }
-            } ?: return
-            generateSequence(context) { (it as? ContextWrapper)?.baseContext }.filterIsInstance<Activity>().firstOrNull()?.let { syncSplash(it, splashStyle(icon)) }
-        }
-
-        /**
-         * Puts [splash] behind the splash mascot from the next start on (Android keeps it).
-         * API 33+; older phones keep the yellow.
-         */
-        fun syncSplash(activity: Activity, @StyleRes splash: Int) {
-            if (Build.VERSION.SDK_INT >= 33) runCatching { activity.splashScreen.setSplashScreenTheme(splash) }
-        }
-    }
 }

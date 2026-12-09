@@ -1,9 +1,6 @@
 package vitapmate.features.wrapped
 
 import vitapmate.data.attempt
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.*
@@ -23,8 +20,8 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.*
-import androidx.work.WorkInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Share
 import com.composables.icons.lucide.Sparkles
@@ -40,8 +37,6 @@ import vitapmate.core.Core
 import vitapmate.core.SettingChange
 import vitapmate.core.WrappedReport
 import vitapmate.data.AppCore
-import vitapmate.data.BiometricFetch
-import vitapmate.data.BiometricFetchWorker
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.SemesterChoice
@@ -52,6 +47,7 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
+import vitapmate.platform.Platform
 import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
@@ -84,7 +80,6 @@ private sealed interface Phase {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun WrappedScreen() {
-    val context = LocalContext.current
     val semester = SemesterChoice.selected
     var attempt by remember { mutableIntStateOf(0) }
     var loaded by remember(semester) { mutableStateOf<Loaded?>(null) }
@@ -115,8 +110,8 @@ internal fun WrappedScreen() {
             phase = problem?.let(Phase::Failed) ?: Phase.Done
         }
     }
-    val work by remember(semester) { semester?.let { BiometricFetch.state(context, it) } ?: flowOf(null) }.collectAsState(null)
-    val running = work?.state.let { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.RUNNING || it == WorkInfo.State.BLOCKED }
+    val work by remember(semester) { semester?.let { Platform.biometricFetch.state(it) } ?: flowOf(null) }.collectAsState(null)
+    val running = work?.let { it.enqueued || it.running } == true
     var sawRunning by remember(semester) { mutableStateOf(false) }
     LaunchedEffect(running) {
         if (running) sawRunning = true
@@ -143,9 +138,8 @@ internal fun WrappedScreen() {
             // A hand-over starts a fresh run whose progress is empty until its first count: keep the last one.
             var shown by remember(semester) { mutableStateOf(0 to 0) }
             LaunchedEffect(work, running) {
-                val p = work?.progress
-                val total = p?.getInt(BiometricFetchWorker.TOTAL, 0) ?: 0
-                if (!running) shown = 0 to 0 else if (p != null && total > 0) shown = p.getInt(BiometricFetchWorker.DONE, 0) to total
+                val w = work
+                if (!running) shown = 0 to 0 else if (w != null && w.total > 0) shown = w.done to w.total
             }
             val campus = CampusFetch(
                 missing,
@@ -154,7 +148,7 @@ internal fun WrappedScreen() {
                 shown.second.takeIf { it > 0 } ?: missing.size,
             ) {
                 scope.logAction("wrapped.fetch", "ui.wrapped", "campus fetch", mapOf("days" to "${missing.size}"))
-                BiometricFetch.start(context, semester, missing)
+                Platform.biometricFetch.start(semester, missing)
             }
             Story(report, semester, loaded?.name, campus)
         }
@@ -225,7 +219,8 @@ private suspend fun fetchMissing(f: String, semester: String): Problem? {
 
 @Composable
 private fun Story(report: WrappedReport, semester: String, name: String?, campus: CampusFetch) {
-    val context = LocalContext.current
+    val shareWrappedCard = rememberShareWrappedCard()
+    val close = rememberCloseWrapped()
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     val slides = remember(report) { slides(report) }
@@ -286,7 +281,7 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
         }
     }
     val share = { target: Slide, wallpaper: Boolean ->
-        export(target, wallpaper, "share") { image, _ -> shareImage(context, image, semester, target.name) }
+        export(target, wallpaper, "share") { image, _ -> shareWrappedCard(image, semester, target.name) }
     }
     val save = { target: Slide, wallpaper: Boolean ->
         export(target, wallpaper, "save") { image, f ->
@@ -316,7 +311,6 @@ private fun Story(report: WrappedReport, semester: String, name: String?, campus
     val foot by animateColorAsState(inks(slide.foot ?: slide.ink).bg, MaterialTheme.motionScheme.defaultEffectsSpec())
     val drag = remember { Animatable(0f) }
     val dragShape = AppTheme.shapes.extraLargeIncreased
-    val close = remember(context) { { context.activity()?.let { @Suppress("DEPRECATION") it.onBackPressed() }; Unit } }
     Box(
         Modifier.fillMaxSize()
             .graphicsLayer {
@@ -630,10 +624,4 @@ private fun Modifier.fixedFrame(frame: Frame) = layout { measurable, constraints
             transformOrigin = TransformOrigin(0f, 0f)
         }
     }
-}
-
-private tailrec fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
 }

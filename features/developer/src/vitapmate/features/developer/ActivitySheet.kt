@@ -29,6 +29,7 @@ import vitapmate.core.RunKind
 import vitapmate.data.OtpPrompt
 import vitapmate.data.epochDayOf
 import vitapmate.observability.Inspector
+import vitapmate.platform.nowMs
 import vitapmate.ui.ACTIVITY
 import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
@@ -49,7 +50,9 @@ fun ActivitySheet(onDismiss: () -> Unit) {
     // screen): no half-height stop, no jump when they arrive.
     val runs = Inspector.recentRuns.collectAsState().value ?: return
     val nav = LocalNav.current
-    val max = (LocalConfiguration.current.screenHeightDp * 0.8f).dp
+    val density = LocalDensity.current
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
+    val max = if (containerHeightPx > 0) with(density) { (containerHeightPx * 0.8f).toDp() } else 600.dp
     val live = liveOf(runs)
     AppSheet(onDismiss, "activity.sheet") {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -174,7 +177,7 @@ internal fun LazyListScope.runItems(
         empty?.let { item(key = "empty", contentType = "empty") { EmptyState(Lucide.SquareActivity, it, Modifier.fillMaxWidth().then(quickItem()).padding(vertical = 32.dp)) } }
         return
     }
-    val now = System.currentTimeMillis()
+    val now = nowMs()
     val shown = runs.filter { it.running } + runs.filterNot { it.running }.take(limit)
     shown.groupBy { groupOf(it, now) }.entries.forEachIndexed { gi, (g, members) ->
         item(key = "group.$g", contentType = "group") { GroupHeader(g, members, gi == 0, inset) }

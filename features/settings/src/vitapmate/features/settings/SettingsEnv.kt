@@ -1,8 +1,5 @@
 package vitapmate.features.settings
 
-import android.content.Context
-import androidx.annotation.DrawableRes
-import androidx.annotation.StyleRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import vitapmate.core.CustomRow
@@ -14,15 +11,15 @@ import vitapmate.ui.Feature
  */
 class SettingsEnv(
     val classModeSupported: () -> Boolean,
-    val classModeGranted: (Context) -> Boolean,
-    val allowClassMode: (Context) -> Unit,
+    val classModeGranted: () -> Boolean,
+    val allowClassMode: () -> Unit,
     val liveUpdatesSupported: () -> Boolean,
-    val liveUpdatesPromotable: (Context) -> Boolean,
-    val refreshLiveUpdates: suspend (Context, String) -> Unit,
+    val liveUpdatesPromotable: () -> Boolean,
+    val refreshLiveUpdates: suspend (String) -> Unit,
     val syncAvailable: () -> Boolean,
-    val applySync: (Context) -> Unit,
-    val refreshWidgets: suspend (Context) -> Unit,
-    val onInsightsChanged: suspend (Context) -> Unit,
+    val applySync: () -> Unit,
+    val refreshWidgets: suspend () -> Unit,
+    val onInsightsChanged: suspend () -> Unit,
     val otpAutofillSheet: @Composable (onDismiss: () -> Unit) -> Unit,
     val messTimingsSummary: @Composable () -> String,
     val messTimingsSheet: @Composable (onDismiss: () -> Unit) -> Unit,
@@ -32,9 +29,9 @@ class SettingsEnv(
     val featureById: (String) -> Feature?,
     val featureAvailable: (Feature) -> Boolean,
     val messOrExamsId: String,
-    @DrawableRes val launcherForeground: Int,
-    @DrawableRes val launcherForegroundLight: Int,
-    @StyleRes val splashStyle: (AppIcon) -> Int,
+    val launcherForeground: Int = 0,
+    val launcherForegroundLight: Int = 0,
+    val splashStyle: (AppIcon) -> Int = { 0 },
 )
 
 val LocalSettingsEnv = staticCompositionLocalOf<SettingsEnv> { error("no SettingsEnv") }

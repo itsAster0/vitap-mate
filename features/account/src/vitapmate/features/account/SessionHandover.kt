@@ -23,6 +23,7 @@ import vitapmate.core.SessionSource
 import vitapmate.core.SettingChange
 import vitapmate.core.VaultOptions
 import vitapmate.data.Settings
+import vitapmate.platform.nowMs
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.Chevron
@@ -217,6 +218,6 @@ private fun sessionText(session: ServerSession) = when (session) {
 
 private fun passwordText(storage: ServerStorage.OfflineSignIn): String {
     val vault = storage.vault
-    val expires = vault.expiresAt?.let { "expires in ${((it - System.currentTimeMillis() / 1000) / 3600).coerceAtLeast(0)} h" } ?: "kept until your password changes"
+    val expires = vault.expiresAt?.let { "expires in ${((it - nowMs() / 1000) / 3600).coerceAtLeast(0)} h" } ?: "kept until your password changes"
     return listOfNotNull("Saved ${ago(vault.at)}", "with Gmail access".takeIf { vault.gmail }, expires).joinToString(" · ")
 }

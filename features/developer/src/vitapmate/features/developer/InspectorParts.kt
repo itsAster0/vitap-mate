@@ -24,12 +24,11 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Unplug
 import com.composables.icons.lucide.X
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import vitapmate.core.FlowState
 import vitapmate.core.LogLevel
 import vitapmate.core.LogLine
+import vitapmate.data.DAY_MS
+import vitapmate.platform.localOffsetMs
 import vitapmate.ui.AppTheme
 import vitapmate.ui.ChoiceChip
 import vitapmate.ui.IconAction
@@ -41,14 +40,29 @@ import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberSyncedTextFieldState
 import vitapmate.ui.system.IconActionKind
 
-fun clock(t: Long): String = SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(t))
+fun clock(t: Long): String {
+    val local = t + localOffsetMs(t)
+    val secsOfDay = (local.mod(DAY_MS) / 1000L).toInt()
+    val h = secsOfDay / 3600
+    val m = (secsOfDay % 3600) / 60
+    val s = secsOfDay % 60
+    return "${pad2(h)}:${pad2(m)}:${pad2(s)}"
+}
+
+private fun pad2(n: Int): String = if (n in 0..9) "0$n" else "$n"
 
 /** A line's offset in its flow: "0", "+142ms", "+4.26s", "+12.4s". */
 internal fun offsetText(ms: Long): String = when {
     ms <= 0 -> "0"
     ms < 1_000 -> "+${ms}ms"
-    ms < 10_000 -> "+%.2fs".format(ms / 1000.0)
-    else -> "+%.1fs".format(ms / 1000.0)
+    ms < 10_000 -> {
+        val hundredths = (ms + 5L) / 10L
+        "+${hundredths / 100}.${pad2((hundredths % 100).toInt())}s"
+    }
+    else -> {
+        val tenths = (ms + 50L) / 100L
+        "+${tenths / 10}.${tenths % 10}s"
+    }
 }
 
 /** One line as text, for the clipboard. */

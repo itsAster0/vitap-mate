@@ -1,8 +1,5 @@
 package vitapmate.features.account
 
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.ui.draw.clip
@@ -34,6 +31,7 @@ import vitapmate.core.SignInOutcome
 import vitapmate.core.pairCode
 import vitapmate.data.rememberLive
 import vitapmate.observability.Log
+import vitapmate.platform.Platform
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
@@ -48,7 +46,6 @@ import vitapmate.ui.Space
 import vitapmate.ui.TimelineItem
 import vitapmate.ui.after
 import vitapmate.ui.ago
-import vitapmate.ui.canNotify
 import vitapmate.ui.nums
 import vitapmate.ui.proofStage
 import vitapmate.ui.rememberHaptics
@@ -94,13 +91,12 @@ private fun Note(text: String) = Text(text, style = MaterialTheme.typography.bod
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val deviceAuth = rememberDeviceAuth()
     val haptics = rememberHaptics()
     val typing = remember { FocusRequester() }
     // A paired app's session requests reach a phone off screen only as a notification.
-    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val notify = rememberNotificationPermissionRequester { granted ->
         Log.info("ui.connected_apps", "notifications", fields = mapOf("granted" to "$granted"))
     }
     var text by remember { mutableStateOf("") }
@@ -130,7 +126,7 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
                         haptics.confirm()
                         if (app == null) showToast("Browser paired", "The extension signs in to VTOP by itself now.")
                         else showToast("${app.name} connected", "It can read your VTOP data now; outings stay off unless you turn them on.")
-                        if (!context.canNotify()) notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (!Platform.actions.canNotify()) notify()
                         onDone()
                     }
                     .onFailure { haptics.reject() }
@@ -199,7 +195,6 @@ internal fun PairSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val deviceAuth = rememberDeviceAuth()
     val haptics = rememberHaptics()
@@ -240,10 +235,10 @@ internal fun NewMcpSheet(onDone: () -> Unit, onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth().testTag("connected_apps.mcp_create"),
             ) { if (busy) LoadingIndicator() else Text("Create key") }
         } else {
-            Copyable("Key", key.key, "connected_apps.mcp_key") { copy(context, "MCP key", key.key) }
+            Copyable("Key", key.key, "connected_apps.mcp_key") { copy("MCP key", key.key) }
             val server = rememberServer()
             val mcpUrl = key.mcpUrl.ifBlank { "$server/mcp" }
-            Copyable("MCP URL", mcpUrl, "connected_apps.mcp_url") { copy(context, "MCP URL", mcpUrl) }
+            Copyable("MCP URL", mcpUrl, "connected_apps.mcp_url") { copy("MCP URL", mcpUrl) }
             val warning = AppTheme.tones.warning
             Row(Modifier.fillMaxWidth().background(warning.subtle, AppTheme.shapes.inset).padding(horizontal = 14.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Icon(Lucide.TriangleAlert, null, Modifier.size(18.dp), tint = warning.base)

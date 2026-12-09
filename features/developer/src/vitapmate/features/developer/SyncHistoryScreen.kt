@@ -1,6 +1,5 @@
 package vitapmate.features.developer
 
-import android.content.Context
 import vitapmate.data.orNull
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,12 +7,13 @@ import androidx.compose.material3.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import vitapmate.data.Settings
 import vitapmate.data.epochDayOf
 import vitapmate.data.minuteOf
 import vitapmate.core.StepState
+import vitapmate.platform.nowMs
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Page
 import vitapmate.ui.SYNC_HISTORY
@@ -23,15 +23,14 @@ import vitapmate.ui.is24Hour
 
 @Composable
 fun SyncHistoryScreen(
-    nextRunAt: suspend (Context) -> Long?,
+    nextRunAt: suspend () -> Long?,
     setting: @Composable (@Composable ColumnScope.(on: Boolean) -> Unit) -> Unit,
 ) {
-    val context = LocalContext.current
     val all = rememberAllRuns(older = true)
     val runs = remember(all) { all?.filter { it.isBackgroundSync } }
     val unfolded = remember { mutableStateListOf<String>() }
     val s = Settings.current
-    val next by produceState<Long?>(null, s.backgroundSync, s.syncHours) { value = orNull { nextRunAt(context) } }
+    val next by produceState<Long?>(null, s.backgroundSync, s.syncHours) { value = orNull { nextRunAt() } }
     val last = runs?.firstOrNull { !it.running }
     val card = AppTheme.colors.card
     val h24 = is24Hour()
@@ -46,7 +45,7 @@ fun SyncHistoryScreen(
                     val from = last?.startT
                     val to = next
                     if (on && from != null && to != null && to > from) {
-                        val done = ((System.currentTimeMillis() - from).toFloat() / (to - from)).coerceIn(0f, 1f)
+                        val done = ((nowMs() - from).toFloat() / (to - from)).coerceIn(0f, 1f)
                         LinearProgressIndicator({ done }, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("sync.progress"), drawStopIndicator = {})
                     }
                 }
@@ -68,7 +67,7 @@ private fun RowScope.SyncStat(label: String, tag: String, value: String, note: S
 
 private fun atText(t: Long, h24: Boolean): String {
     val day = epochDayOf(t)
-    val name = when (day - epochDayOf(System.currentTimeMillis())) {
+    val name = when (day - epochDayOf(nowMs())) {
         0 -> "Today"
         1 -> "Tomorrow"
         -1 -> "Yesterday"

@@ -377,7 +377,7 @@ private val Zigzag = GenericShape { size, _ ->
 @Composable
 private fun Barcode(seed: String, color: Color) {
     Canvas(Modifier.width(200.dp).height(34.dp)) {
-        val random = java.util.Random(seed.hashCode().toLong())
+        val random = kotlin.random.Random(seed.hashCode().toLong())
         var x = 0f
         val unit = 1.dp.toPx()
         while (x < size.width) {

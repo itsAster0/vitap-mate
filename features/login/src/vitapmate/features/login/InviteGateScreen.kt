@@ -14,7 +14,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -44,6 +43,7 @@ import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.data.problemOf
 import vitapmate.data.signOut
+import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -52,7 +52,6 @@ import vitapmate.ui.IconAction
 import vitapmate.ui.Space
 import vitapmate.ui.ThemeBadge
 import vitapmate.ui.ToastTone
-import vitapmate.ui.copyText
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.safeDiscordUrl
 import vitapmate.ui.showToast
@@ -299,7 +298,6 @@ private fun CheckingContent() {
 private fun NotInvitedContent(regno: String, message: String?) {
     val scheme = MaterialTheme.colorScheme
     val cardColor = AppTheme.colors.card
-    val context = LocalContext.current
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxWidth().testTag("invite.not_invited")) {
         GateBadge(scheme.primaryContainer, scheme.onPrimaryContainer, icon = Lucide.Lock)
@@ -331,7 +329,7 @@ private fun NotInvitedContent(regno: String, message: String?) {
             IconAction(
                 Lucide.Copy,
                 {
-                    if (context.copyText("Registration number", regno)) {
+                    if (Platform.actions.copyText("Registration number", regno)) {
                         haptics.confirm()
                         showToast("Copied", regno)
                     }

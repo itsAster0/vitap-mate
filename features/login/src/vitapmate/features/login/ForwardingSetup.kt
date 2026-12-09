@@ -2,8 +2,6 @@ package vitapmate.features.login
 
 import vitapmate.ui.MailForwarding
 
-import vitapmate.ui.copyText
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +33,7 @@ import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingHint
 import vitapmate.core.GmailConfirmation
 import vitapmate.core.SetupStep
+import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonSize
@@ -51,7 +50,7 @@ import vitapmate.ui.system.IconActionKind
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: () -> Unit, onOff: () -> Unit) {
-    val context = LocalContext.current
+    val openInBrowser = rememberBrowserOpener()
     val address: String
     val sender: String
     val confirmation: GmailConfirmation?
@@ -104,7 +103,7 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
         if (current == 1) {
             collegeMail?.let { AccountChip(it) }
             ActionRow {
-                Button({ openInChrome(context, gmailUrl(GmailPage.Forwarding, collegeMail)) }, Modifier.testTag("forwarding.step1.open"), size = vitapmate.ui.ButtonSize.Sm, prefix = Lucide.ExternalLink) { Text("Open in Chrome") }
+                Button({ openInBrowser(gmailUrl(GmailPage.Forwarding, collegeMail)) }, Modifier.testTag("forwarding.step1.open"), size = vitapmate.ui.ButtonSize.Sm, prefix = Lucide.ExternalLink) { Text("Open in Chrome") }
                 ShowMe { guide = 1 }
             }
         }
@@ -119,7 +118,7 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
         {
             IconAction(
                 Lucide.ExternalLink,
-                { openInChrome(context, link) },
+                { openInBrowser(link) },
                 "Open Gmail's confirmation again",
                 Modifier.testTag("forwarding.confirm_again"),
                 kind = IconActionKind.Plain,
@@ -139,7 +138,7 @@ internal fun ForwardingSetup(status: Forwarding, onCheck: () -> Unit, onDone: ()
     Step(3, "Create the filter", null, null, state = state(3), last = true, extra = {
         if (current == 3) {
             ActionRow {
-                Button({ openInChrome(context, gmailUrl(GmailPage.Filters, collegeMail)) }, Modifier.testTag("forwarding.step3.open"), size = vitapmate.ui.ButtonSize.Sm, prefix = Lucide.Funnel) { Text("Open filters") }
+                Button({ openInBrowser(gmailUrl(GmailPage.Filters, collegeMail)) }, Modifier.testTag("forwarding.step3.open"), size = vitapmate.ui.ButtonSize.Sm, prefix = Lucide.Funnel) { Text("Open filters") }
                 ShowMe { guide = 3 }
             }
             // A local write: it never waits for a check running.
@@ -218,7 +217,6 @@ private fun statusLabel(status: Forwarding): String = when (status) {
 private fun AddressCard(address: String, label: String, on: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
-    val context = LocalContext.current
     val accent = tones.accentTone
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(accent.subtle).heroCookie()
@@ -232,7 +230,7 @@ private fun AddressCard(address: String, label: String, on: Boolean) {
                 style = MaterialTheme.typography.bodyLarge.nums().copy(fontWeight = FontWeight.SemiBold),
                 color = scheme.onSurface,
             )
-            IconAction({ copy(context, "Forwarding address", address) }, "Copy the address", Modifier.testTag("forwarding.copy"), kind = IconActionKind.Plain) {
+            IconAction({ copy("Forwarding address", address) }, "Copy the address", Modifier.testTag("forwarding.copy"), kind = IconActionKind.Plain) {
                 Icon(Lucide.Copy, "Copy the address", Modifier.size(18.dp), tint = accent.onSubtle)
             }
         }
@@ -288,7 +286,7 @@ private fun ShowMe(onClick: () -> Unit) {
 @Composable
 private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIgnore: Boolean = false) {
     val tones = AppTheme.tones
-    val context = LocalContext.current
+    val openInBrowser = rememberBrowserOpener()
     var anyway by rememberSaveable(confirm.sentAt) { mutableStateOf(false) }
     var showCode by rememberSaveable(confirm.sentAt) { mutableStateOf(false) }
     // No browser took the link: it was copied, and the student says when they confirmed.
@@ -312,7 +310,7 @@ private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIg
             if (code != null && (link == null || showCode)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(code, Modifier.weight(1f).testTag("forwarding.confirm_code"), style = MaterialTheme.typography.titleLarge.nums())
-                    IconAction(Lucide.Copy, { copy(context, "Gmail confirmation code", code) }, "Copy the code", kind = IconActionKind.Plain)
+                    IconAction(Lucide.Copy, { copy("Gmail confirmation code", code) }, "Copy the code", kind = IconActionKind.Plain)
                 }
             }
             if (noBrowser) {
@@ -326,7 +324,7 @@ private fun Confirmation(confirm: GmailConfirmation, collegeMail: String?, canIg
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (link != null) {
                     Button(
-                        { if (openInChrome(context, link)) MailForwarding.openedConfirm() else noBrowser = true },
+                        { if (openInBrowser(link)) MailForwarding.openedConfirm() else noBrowser = true },
                         Modifier.testTag("forwarding.confirm_link"),
                         size = vitapmate.ui.ButtonSize.Sm,
                         prefix = Lucide.Check,
@@ -350,12 +348,12 @@ internal fun GmailConfirmation?.link(): String? = when (val by = this?.confirmBy
 @Composable
 private fun WrongAccount(requester: String?, collegeMail: String?, onAnyway: () -> Unit, onIgnore: () -> Unit) {
     val tones = AppTheme.tones
-    val context = LocalContext.current
+    val openInBrowser = rememberBrowserOpener()
     Column(Modifier.padding(top = Space.sm).testTag("forwarding.wrong_account"), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         Callout(Lucide.User, tones.warning, "That's not your college Gmail${requester?.let { ": $it" } ?: ""}. VTOP sends OTPs to your college mail, so this Gmail never gets them.") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.xs), itemVerticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    { openInChrome(context, collegeGmailUrl(GmailPage.Forwarding, collegeMail)) },
+                    { openInBrowser(collegeGmailUrl(GmailPage.Forwarding, collegeMail)) },
                     Modifier.testTag("forwarding.wrong_account.open"),
                     size = vitapmate.ui.ButtonSize.Sm,
                     prefix = Lucide.ExternalLink,
@@ -372,7 +370,7 @@ private fun WrongAccount(requester: String?, collegeMail: String?, onAnyway: () 
 private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: String?, onShowMe: () -> Unit) {
     val tones = AppTheme.tones
     val scheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
+    val openInBrowser = rememberBrowserOpener()
     val whenTyped = when (hint) {
         is ForwardingHint.TypedOtp -> ago(hint.at)
     }
@@ -401,11 +399,11 @@ private fun TypedOtpHint(hint: ForwardingHint, sender: String, collegeMail: Stri
                         Text(check.detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
                     }
                     check.copyText?.let { text ->
-                        IconAction(Lucide.Copy, { copy(context, "VTOP's sender", text) }, "Copy VTOP's sender", Modifier.testTag("forwarding.hint.${check.tag}.copy"), kind = IconActionKind.Plain)
+                        IconAction(Lucide.Copy, { copy("VTOP's sender", text) }, "Copy VTOP's sender", Modifier.testTag("forwarding.hint.${check.tag}.copy"), kind = IconActionKind.Plain)
                     }
                     IconAction(
                         Lucide.ChevronRight,
-                        { openInChrome(context, gmailUrl(check.page, collegeMail)) },
+                        { openInBrowser(gmailUrl(check.page, collegeMail)) },
                         "Open in Gmail: ${check.title}",
                         Modifier.testTag("forwarding.hint.${check.tag}.open"),
                         kind = IconActionKind.Plain,
@@ -474,6 +472,6 @@ internal fun Step(
     }
 }
 
-internal fun copy(context: Context, label: String, text: String) {
-    if (context.copyText(label, text)) MailForwarding.note("Copied", label)
+internal fun copy(label: String, text: String) {
+    if (Platform.actions.copyText(label, text)) MailForwarding.note("Copied", label)
 }

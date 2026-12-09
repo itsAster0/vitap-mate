@@ -20,17 +20,17 @@ import com.composables.icons.lucide.School
 import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.TriangleAlert
-import java.text.DateFormat
-import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vitapmate.core.Route as VtopRoute
 import vitapmate.core.RouteStatus
 import vitapmate.core.SkippedRoute
 import vitapmate.data.Activity
+import vitapmate.data.DAY_MS
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.observability.logAction
+import vitapmate.platform.localOffsetMs
 import vitapmate.ui.AppTheme
 import vitapmate.ui.CONNECTION
 import vitapmate.ui.Dot
@@ -38,7 +38,9 @@ import vitapmate.ui.GroupItem
 import vitapmate.ui.ListGroup
 import vitapmate.ui.Page
 import vitapmate.ui.ago
+import vitapmate.ui.clock
 import vitapmate.ui.heroCookie
+import vitapmate.ui.is24Hour
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.title
@@ -190,7 +192,10 @@ private fun RowScope.PathLink(label: String?) {
 @Composable
 private fun SkipNote(skip: SkippedRoute) {
     val warning = AppTheme.tones.warning
-    val until = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(skip.until * 1000))
+    val h24 = is24Hour()
+    val ms = skip.until * 1000L
+    val localMs = ms + localOffsetMs(ms)
+    val until = clock((localMs.mod(DAY_MS) / 60_000L).toInt(), h24)
     Row(
         Modifier.padding(top = 8.dp).fillMaxWidth().background(warning.subtle, AppTheme.shapes.tile).padding(horizontal = 11.dp, vertical = 9.dp)
             .testTag("connection.skipped.${skip.route.name.lowercase()}"),

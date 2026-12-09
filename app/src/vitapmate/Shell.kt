@@ -436,7 +436,10 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             INSPECTOR -> InspectorScreen()
             ACTIVITY -> ActivityScreen()
             ACTIVITY_HISTORY -> ActivityScreen(showOlder = true)
-            SYNC_HISTORY -> SyncHistoryScreen(BackgroundSync::nextRunAt) { details -> BackgroundSyncSetting(details) }
+            SYNC_HISTORY -> {
+                val context = LocalContext.current
+                SyncHistoryScreen({ BackgroundSync.nextRunAt(context) }) { details -> BackgroundSyncSetting(details) }
+            }
             DEVELOPER -> {
                 val context = LocalContext.current
                 val rows = rememberSettingsRows(SettingsPage.DEVELOPER)

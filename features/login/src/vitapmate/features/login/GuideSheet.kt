@@ -111,7 +111,6 @@ internal fun GuideSheet(step: Int, title: String, address: String, sender: Strin
 
 @Composable
 private fun CopyChip(label: String, value: String, copyTag: String? = null) {
-    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().background(scheme.surfaceContainerHigh, MaterialTheme.shapes.medium).padding(start = Space.md),
@@ -128,7 +127,7 @@ private fun CopyChip(label: String, value: String, copyTag: String? = null) {
         )
         IconAction(
             Lucide.Copy,
-            { copy(context, label, value) },
+            { copy(label, value) },
             "Copy $label",
             if (copyTag != null) Modifier.testTag(copyTag) else Modifier,
             kind = IconActionKind.Plain,

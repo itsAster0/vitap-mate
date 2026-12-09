@@ -36,7 +36,6 @@ import vitapmate.core.CoreError
 import vitapmate.core.SignIn
 import vitapmate.data.AppCore
 import vitapmate.data.OtpPrompt
-import vitapmate.data.SavedPasswords
 import vitapmate.data.accountVersion
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
@@ -44,6 +43,7 @@ import vitapmate.data.problemOf
 import vitapmate.data.signOut
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.platform.Platform
 import vitapmate.ui.ACCOUNT
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
@@ -65,7 +65,6 @@ fun AccountScreen() {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val haptics = rememberHaptics()
-    val context = LocalContext.current
     val saved = LocalUser.current.orEmpty()
     var username by remember(saved) { mutableStateOf(saved) }
     var password by remember { mutableStateOf("") }
@@ -112,7 +111,7 @@ fun AccountScreen() {
                     if (!other) accountVersion++
                     haptics.confirm()
                     // Keeps the phone's password manager in step with what VTOP just accepted.
-                    if (changed) SavedPasswords.offerSave(context, username.trim(), password)
+                    if (changed) Platform.passwords.offerSave(username.trim(), password)
                     showToast("Account saved", "VTOP accepted the new details.")
                 }
             } catch (e: CancellationException) {

@@ -2,10 +2,6 @@ package vitapmate.features.settings
 
 import vitapmate.data.offMain
 import vitapmate.data.AppStore
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.foundation.background
@@ -28,6 +24,7 @@ import vitapmate.core.syncHourChoices
 import vitapmate.data.Settings
 import vitapmate.data.coreFlow
 import vitapmate.observability.logAction
+import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -49,21 +46,21 @@ private fun syncSummary(available: Boolean, on: Boolean, paused: String?): Strin
 
 @Composable
 fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit) {
-    val context = LocalContext.current
+    if (!Platform.actions.capabilities.backgroundSync) return
     val env = LocalSettingsEnv.current
     val scope = rememberCoroutineScope()
     var otpSheet by rememberSaveable { mutableStateOf(false) }
     val available = env.syncAvailable()
     val s = Settings.current
     val on = s.backgroundSync && available
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val ask = rememberNotificationPermissionRequester(api33Only = true) { granted ->
         scope.logAction("settings.notifications", "ui.settings", "notification permission", mapOf("granted" to "$granted"))
     }
     val set = { value: Boolean ->
         Settings.set(SettingChange.BackgroundSync(value))
         if (value) scope.launch { offMain("ui.settings", "sync health") { coreFlow("sync.health") { c, f -> c.setSyncHealth(f, SyncHealth.Active(0u)) } } }
-        scope.launch { offMain("ui.settings", "background sync schedule") { env.applySync(context) } }
-        if (value && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+        scope.launch { offMain("ui.settings", "background sync schedule") { env.applySync() } }
+        if (value) ask()
         scope.logAction("settings.background_sync", "ui.settings", "background sync ${if (value) "on" else "off"}", mapOf("hours" to "${Settings.current.syncHours}"))
     }
     val paused = AppStore.view.syncPaused?.takeIf { on }
@@ -94,7 +91,7 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
 
 @Composable
 fun SyncOptions() {
-    val context = LocalContext.current
+    if (!Platform.actions.capabilities.backgroundSync) return
     val env = LocalSettingsEnv.current
     val scope = rememberCoroutineScope()
     val s = Settings.current
@@ -113,7 +110,7 @@ fun SyncOptions() {
                     { h ->
                         if (!on) return@ConnectedChoice
                         Settings.set(SettingChange.SyncHours(h))
-                        scope.launch { offMain("ui.settings", "background sync schedule") { env.applySync(context) } }
+                        scope.launch { offMain("ui.settings", "background sync schedule") { env.applySync() } }
                         scope.logAction("settings.sync_hours", "ui.settings", "sync every $h h", mapOf("hours" to "$h"))
                     },
                     tag = "settings.sync_hours",

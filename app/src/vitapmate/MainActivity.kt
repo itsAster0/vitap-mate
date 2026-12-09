@@ -37,7 +37,8 @@ import vitapmate.features.account.RegnoSheet
 import vitapmate.features.docs.MessImportHost
 import vitapmate.features.docs.MessImport
 import vitapmate.features.docs.messFeature
-import vitapmate.features.settings.AppIcon
+import vitapmate.features.settings.currentAppIcon
+import vitapmate.features.settings.syncAppIconSplash
 import vitapmate.core.ThemeMode
 import vitapmate.platform.AndroidPlatformServices
 import vitapmate.ui.Palette
@@ -82,7 +83,7 @@ class MainActivity : ComponentActivity() {
                 Push.watchHandovers(applicationContext)
                 PlayUpdate.check(this)
                 // An icon picked before the splash followed it.
-                AppScope.launch { AppIcon.syncSplash(this@MainActivity, splashStyleOf(AppIcon.current(this@MainActivity))) }
+                AppScope.launch { syncAppIconSplash(this@MainActivity, splashStyleOf(currentAppIcon(this@MainActivity))) }
             }
         }
         // Before the first frame (Android 15 is edge-to-edge anyway); the bars' icons follow the theme below.

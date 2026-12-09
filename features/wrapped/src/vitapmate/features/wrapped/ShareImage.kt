@@ -1,10 +1,5 @@
 package vitapmate.features.wrapped
 
-import vitapmate.data.attempt
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -13,13 +8,11 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
-import androidx.core.content.FileProvider
-import java.io.ByteArrayOutputStream
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import vitapmate.data.Docs
+import vitapmate.data.attempt
 
 private const val WIDTH = 1080
 private const val HEIGHT = 1920
@@ -64,31 +57,12 @@ internal fun CaptureBox(capture: Capture) {
     }
 }
 
-private fun png(image: ImageBitmap): ByteArray = ByteArrayOutputStream().use { out ->
-    image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
-    out.toByteArray()
-}
-
 internal suspend fun saveImage(image: ImageBitmap, semester: String, semesterName: String, slide: String, flow: String) {
-    val bytes = withContext(Dispatchers.Default) { png(image) }
+    val bytes = withContext(Dispatchers.Default) { encodeImagePng(image) }
     val safe = semester.replace(Regex("[^A-Za-z0-9_-]"), "_")
     Docs.save("Wrapped ${semesterName.ifBlank { semester }} $slide.png", "image/png", bytes, source = "wrapped", id = "wrapped-$safe-$slide", flow = flow)
 }
 
-internal suspend fun shareImage(context: Context, image: ImageBitmap, semester: String, slide: String) {
-    val safe = semester.replace(Regex("[^A-Za-z0-9_-]"), "_")
-    val file = withContext(Dispatchers.IO) {
-        File(context.cacheDir, "share").apply { mkdirs() }.resolve("wrapped-$safe-$slide.png").also { f ->
-            f.outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
-    val send = Intent(Intent.ACTION_SEND)
-        .setType("image/png")
-        .putExtra(Intent.EXTRA_STREAM, uri)
-        .putExtra(Intent.EXTRA_TEXT, PLAY_LINK)
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    // The clip carries the read grant to the share sheet too, so it can preview the image.
-    send.clipData = ClipData.newRawUri(file.name, uri)
-    context.startActivity(Intent.createChooser(send, "Share"))
-}
+@Composable
+internal fun rememberShareWrappedCard(): suspend (ImageBitmap, String, String) -> Unit =
+    rememberShareWrappedCardPlatform()

@@ -17,17 +17,17 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.X
-import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import vitapmate.core.WrappedGuess
 import vitapmate.core.WrappedReport
 import vitapmate.ui.AppTheme
+import vitapmate.ui.formatDay
 import vitapmate.ui.rememberHaptics
 
 private const val TALL_FRAME = 640f
 
-private fun badge(r: WrappedReport) = shortName(r.semesterName).take(1).uppercase() + LocalDate.ofEpochDay(r.firstDay.toLong()).year % 100
+private fun badge(r: WrappedReport) = shortName(r.semesterName).take(1).uppercase() + formatDay(r.firstDay, "yyyy").toInt() % 100
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun openingSlide(r: WrappedReport) = Slide("opening", Ink.Accent, fixed = false) { c ->

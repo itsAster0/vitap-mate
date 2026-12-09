@@ -13,7 +13,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
-import java.util.Locale
 import vitapmate.core.WrappedCampus
 import vitapmate.core.WrappedReport
 import vitapmate.ui.AppTheme
@@ -115,7 +114,7 @@ internal fun movesSlide(r: WrappedReport): Slide? {
         Txt(212) {
             H(if (m.floors == 1) "floor climbed" else "floors climbed")
             val burj = m.floors / 163f
-            P("Between classes" + if (burj >= 0.1f) ", about ${String.format(Locale.US, "%.1f", burj)} Burj Khalifas" else "")
+            P("Between classes" + if (burj >= 0.1f) ", about ${formatFixed(burj.toDouble(), 1)} Burj Khalifas" else "")
         }
         Minis(
             316,

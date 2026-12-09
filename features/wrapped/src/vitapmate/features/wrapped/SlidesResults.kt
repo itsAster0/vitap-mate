@@ -10,9 +10,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
 import vitapmate.core.WrappedReport
 import vitapmate.ui.AppTheme
+import vitapmate.ui.isoWeekday
 
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
 
@@ -89,7 +89,7 @@ internal fun examsSlide(r: WrappedReport): Slide? {
     val total = e.cats + e.fats
     val hours = (e.minutes + 30) / 60
     val venue = e.topVenue?.takeIf { it.isNotBlank() && it != "-" }
-    val weekday = { d: Int -> LocalDate.ofEpochDay(d.toLong()).dayOfWeek.value - 1 }
+    val weekday = { d: Int -> isoWeekday(d) - 1 }
     return Slide("exams", Ink.Danger, tiles = listOf(Tile(Ink.Danger, "$total", (if (total == 1) "exam" else "exams") + if (hours > 0) ", $hours h in halls" else "")), fixed = false) {
         val ink = LocalInks.current
         Flow {

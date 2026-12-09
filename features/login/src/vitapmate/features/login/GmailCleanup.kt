@@ -63,7 +63,7 @@ internal fun GmailCleanup(sender: String, address: String, account: String? = nu
 @Composable
 private fun CleanupStep(number: Int, title: String, body: String, linkLabel: String, url: String, last: Boolean = false) {
     val scheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
+    val openInBrowser = rememberBrowserOpener()
     val rail = scheme.surfaceContainerHighest
     Row(
         horizontalArrangement = Arrangement.spacedBy(Space.md),
@@ -81,7 +81,7 @@ private fun CleanupStep(number: Int, title: String, body: String, linkLabel: Str
             Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             Button(
-                { openInChrome(context, url) },
+                { openInBrowser(url) },
                 Modifier.testTag("forwarding.cleanup.step$number.link"),
                 variant = ButtonVariant.Ghost,
                 size = ButtonSize.Sm,

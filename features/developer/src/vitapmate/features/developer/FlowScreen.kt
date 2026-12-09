@@ -1,6 +1,5 @@
 package vitapmate.features.developer
 
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,11 +42,11 @@ import vitapmate.core.LogLine
 import vitapmate.core.LogOrigin
 import vitapmate.observability.Inspector
 import vitapmate.observability.Log
+import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.ui.IconAction
 import vitapmate.ui.Page
 import vitapmate.ui.ToastTone
-import vitapmate.ui.copyText
 import vitapmate.ui.durationText
 import vitapmate.ui.neutralTone
 import vitapmate.ui.nums
@@ -60,7 +59,6 @@ private const val GAP_MS = 1_000L
 
 @Composable
 fun FlowScreen(flow: String) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var min by rememberSaveable { mutableStateOf(LogLevel.TRACE) }
     var source by rememberSaveable { mutableStateOf(LineSource.BOTH) }
@@ -72,8 +70,8 @@ fun FlowScreen(flow: String) {
     val summary = detail?.summary
     val shown = detail?.lines.orEmpty()
     Page(summary?.name ?: flow, "inspector.flow", actions = {
-        IconAction(Lucide.Copy, { copyLines(context, flow, shown) }, "Copy all lines", Modifier.testTag("inspector.copy"), kind = IconActionKind.Plain)
-        IconAction(Lucide.Share2, { scope.launch { shareLogs(context) } }, "Share the log file", Modifier.testTag("inspector.share"), kind = IconActionKind.Plain)
+        IconAction(Lucide.Copy, { copyLines(flow, shown) }, "Copy all lines", Modifier.testTag("inspector.copy"), kind = IconActionKind.Plain)
+        IconAction(Lucide.Share2, { scope.launch { shareLogs() } }, "Share the log file", Modifier.testTag("inspector.share"), kind = IconActionKind.Plain)
     }) { padding ->
         LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp)) {
             item(key = "head", contentType = "head") {
@@ -208,7 +206,6 @@ private fun levelColors(): LevelColors {
 /** "+Δ" offset, a rail dot in the level's colour, then the line: origin, src, level, message and wrapped fields. Tap copies it. */
 @Composable
 private fun LineRow(line: LogLine, offset: Long, first: Boolean, modifier: Modifier) {
-    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
     val rail = scheme.outlineVariant
@@ -240,7 +237,7 @@ private fun LineRow(line: LogLine, offset: Long, first: Boolean, modifier: Modif
         )
         Column(
             modifier.weight(1f).padding(vertical = 2.dp).clip(AppTheme.shapes.tile).background(fill)
-                .clickable { if (context.copyText("log line", lineText(line))) showToast("Copied", "${line.src}: ${line.msg}".take(80), tone = ToastTone.Success) }
+                .clickable { if (Platform.actions.copyText("log line", lineText(line))) showToast("Copied", "${line.src}: ${line.msg}".take(80), tone = ToastTone.Success) }
                 .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -331,6 +328,6 @@ private fun GapRow(gap: Long) {
     }
 }
 
-private fun copyLines(context: Context, flow: String, lines: List<LogLine>) {
-    if (context.copyText("flow $flow", lines.joinToString("\n", transform = ::lineText))) showToast("Copied", "${lines.size} lines of flow $flow", tone = ToastTone.Success)
+private fun copyLines(flow: String, lines: List<LogLine>) {
+    if (Platform.actions.copyText("flow $flow", lines.joinToString("\n", transform = ::lineText))) showToast("Copied", "${lines.size} lines of flow $flow", tone = ToastTone.Success)
 }

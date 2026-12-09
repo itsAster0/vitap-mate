@@ -1,8 +1,5 @@
 package vitapmate.features.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +62,7 @@ import kotlinx.coroutines.launch
 import vitapmate.core.SettingChange
 import vitapmate.data.Settings
 import vitapmate.observability.Log
+import vitapmate.platform.Platform
 import vitapmate.ui.ActionButton
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppSlider
@@ -136,6 +133,8 @@ private val motionChoices = listOf(
     MOTION_REDUCED to "Reduced",
 )
 
+private fun hexRgb(argb: Long): String = (argb and 0xFFFFFFL).toString(16).uppercase().padStart(6, '0')
+
 private fun saveDesignConfig(config: DesignConfig) {
     val clean = config.normalized()
     val encoded = if (clean == DesignConfig.Default) null else clean.encode()
@@ -150,7 +149,6 @@ fun ThemeStudioScreen() {
     val design = AppTheme.design
     val config = design.config
     val haptics = rememberHaptics()
-    val context = LocalContext.current
 
     var showSaveDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
@@ -251,10 +249,10 @@ fun ThemeStudioScreen() {
                             ) { Text("Save mix", maxLines = 1) }
                             Button(
                                 onPress = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("Vitap Mate Theme", config.encodeShareable()))
-                                    haptics.confirm()
-                                    showToast("Theme copied", "Share this JSON or import it anytime", tone = ToastTone.Success)
+                                    if (Platform.actions.copyText("Vitap Mate Theme", config.encodeShareable())) {
+                                        haptics.confirm()
+                                        showToast("Theme copied", "Share this JSON or import it anytime", tone = ToastTone.Success)
+                                    }
                                 },
                                 modifier = Modifier.testTag("theme_studio.export"),
                                 variant = ButtonVariant.Outline,
@@ -416,7 +414,7 @@ fun ThemeStudioScreen() {
                                 size = ButtonSize.Sm,
                                 prefix = Lucide.WandSparkles,
                             ) {
-                                val hex = config.customSeedArgb?.let { "#%06X".format(it and 0xFFFFFF) } ?: "Hex…"
+                                val hex = config.customSeedArgb?.let { "#${hexRgb(it)}" } ?: "Hex…"
                                 Text(hex)
                             }
                         }
@@ -517,7 +515,7 @@ fun ThemeStudioScreen() {
     }
 
     if (showHexDialog) {
-        var hex by remember { mutableStateOf(config.customSeedArgb?.let { "%06X".format(it and 0xFFFFFF) } ?: "4F46E5") }
+        var hex by remember { mutableStateOf(config.customSeedArgb?.let(::hexRgb) ?: "4F46E5") }
         val validArgb = remember(hex) {
             val clean = hex.trim().removePrefix("#")
             if (clean.length == 6 && clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {

@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
-import java.time.LocalDate
 import kotlin.math.roundToInt
 import vitapmate.core.WrappedArcShape
 import vitapmate.core.WrappedDay
@@ -21,6 +20,7 @@ import vitapmate.core.WrappedPhase
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
 import vitapmate.ui.AppTheme
+import vitapmate.ui.formatDay
 import vitapmate.ui.monthName
 
 private fun cat(exam: String) = exam.replace("CAT-II", "CAT-2").replace("CAT-I", "CAT-1")
@@ -308,11 +308,19 @@ private fun ArcChart(r: WrappedReport, modifier: Modifier) {
                     lowPoint + Offset(14.dp.toPx(), 8.dp.toPx()) to false,
                 )
             }
-            var month = LocalDate.ofEpochDay(r.firstDay.toLong()).withDayOfMonth(1)
-            while (month.toEpochDay() <= r.windowEnd) {
-                val x = px(month.toEpochDay().toInt().coerceAtLeast(r.firstDay))
-                if (x <= w - 24.dp.toPx()) text(measurer, month.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US), axis, Offset(x, h + 8.dp.toPx()))
-                month = month.plusMonths(1)
+            var year = formatDay(r.firstDay, "yyyy").toInt()
+            var month = formatDay(r.firstDay, "M").toInt()
+            while (true) {
+                val monthStart = epochDayOfMonthStart(year, month)
+                if (monthStart > r.windowEnd) break
+                val x = px(monthStart.coerceAtLeast(r.firstDay))
+                if (x <= w - 24.dp.toPx()) text(measurer, monthName(month).take(3), axis, Offset(x, h + 8.dp.toPx()))
+                if (month == 12) {
+                    year++
+                    month = 1
+                } else {
+                    month++
+                }
             }
         }
         Box(

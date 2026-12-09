@@ -1,7 +1,6 @@
 package vitapmate.features.settings
 
 import vitapmate.ui.rememberHaptics
-import android.os.Build
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -12,8 +11,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.*
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
@@ -39,7 +37,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.toPath
+import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.data.AppScope
 import vitapmate.data.Settings
@@ -64,8 +62,8 @@ import vitapmate.ui.system.BadgeRole
 @Composable
 fun AppearanceGroup() {
     val nav = LocalNav.current
-    val context = LocalContext.current
     val env = LocalSettingsEnv.current
+    val caps = Platform.actions.capabilities
     val haptics = rememberHaptics()
     val s = Settings.current
     val registry = LocalThemeRegistry.current
@@ -111,9 +109,9 @@ fun AppearanceGroup() {
         GroupSegment(Modifier.testTag("settings.theme.row")) {
             Label("Theme", Lucide.SunMoon)
             val palette = Palette.entries.firstOrNull { it.name == s.colorChoice } ?: Palette.Default
-            val wallpaper = s.colorChoice == Settings.WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            val light = if (wallpaper) dynamicLightColorScheme(context) else remember(palette) { appColorScheme(false, palette) }
-            val dark = if (wallpaper) dynamicDarkColorScheme(context) else remember(palette, s.pureBlack) { appColorScheme(true, palette, s.pureBlack) }
+            val wallpaper = s.colorChoice == Settings.WALLPAPER && caps.dynamicWallpaper
+            val light = (if (wallpaper) rememberDynamicColorScheme(false) else null) ?: remember(palette) { appColorScheme(false, palette) }
+            val dark = (if (wallpaper) rememberDynamicColorScheme(true) else null) ?: remember(palette, s.pureBlack) { appColorScheme(true, palette, s.pureBlack) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ThemeMode.entries.forEach { mode ->
                     val selected = mode == s.themeMode
@@ -125,10 +123,9 @@ fun AppearanceGroup() {
                                 .border(2.dp, if (selected) scheme.primary else Color.Transparent, Corners.inset)
                                 .selectable(selected, role = Role.RadioButton) {
                                     haptics.tick()
-                                    val appContext = context.applicationContext
                                     AppScope.launch {
                                         Settings.apply(SettingChange.ThemeMode(mode))
-                                        env.refreshWidgets(appContext)
+                                        env.refreshWidgets()
                                     }
                                     Log.info("ui.settings", "theme ${mode.name.lowercase()}")
                                 }
@@ -159,10 +156,9 @@ fun AppearanceGroup() {
         val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
         val setPureBlack: (Boolean) -> Unit = { next ->
             haptics.toggle(next)
-            val appContext = context.applicationContext
             AppScope.launch {
                 Settings.apply(SettingChange.PureBlack(next))
-                env.refreshWidgets(appContext)
+                env.refreshWidgets()
             }
         }
         GroupItem(
@@ -207,7 +203,7 @@ fun AppearanceGroup() {
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (caps.dynamicWallpaper) {
                     Swatch("Wallpaper", "settings.colors.wallpaper", wallpaper, { pick(Settings.WALLPAPER) }) {
                         Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), Alignment.Center) {
                             Icon(Lucide.Wallpaper, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -223,33 +219,32 @@ fun AppearanceGroup() {
                 }
             }
         }
-        GroupSegment {
-            Label("App icon", Lucide.Smile)
-            val scope = rememberCoroutineScope()
-            var icon by remember { mutableStateOf<AppIcon?>(null) }
-            LaunchedEffect(Unit) { icon = AppIcon.current(context) }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AppIcon.entries.forEach { i ->
-                    Swatch(i.name, "settings.icon.${i.name.lowercase()}", i == icon, ring = RoundedCornerShape(21.dp), onClick = {
-                        if (i != icon) {
-                            icon = i
-                            scope.launch { AppIcon.set(context, i, env.splashStyle) }
-                            haptics.tick()
-                            Log.info("ui.settings", "icon ${i.name.lowercase()}")
-                            showToast("App icon changed", "Your home screen may take a moment to show it.")
-                        }
-                    }) {
-                        // The adaptive icon's layers: the foreground's middle two thirds fill the squircle.
-                        val squircle = RoundedCornerShape(17.dp)
-                        Box(Modifier.size(48.dp).clip(squircle).background(i.background).border(1.dp, MaterialTheme.colorScheme.outlineVariant, squircle), Alignment.Center) {
-                            Image(
-                                painterResource(if (i.lightHead) env.launcherForegroundLight else env.launcherForeground),
-                                null,
-                                Modifier.requiredSize(72.dp),
-                            )
+        if (caps.appIconChange) {
+            GroupSegment {
+                Label("App icon", Lucide.Smile)
+                val scope = rememberCoroutineScope()
+                val loadedIcon = rememberCurrentAppIcon()
+                var icon by remember(loadedIcon) { mutableStateOf(loadedIcon) }
+                val applyIcon = rememberAppIconApplier(env.splashStyle)
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    appIconChoices().forEach { i ->
+                        Swatch(i.name, "settings.icon.${i.name.lowercase()}", i == icon, ring = RoundedCornerShape(21.dp), onClick = {
+                            if (i != icon) {
+                                icon = i
+                                scope.launch { applyIcon(i) }
+                                haptics.tick()
+                                Log.info("ui.settings", "icon ${i.name.lowercase()}")
+                                showToast("App icon changed", "Your home screen may take a moment to show it.")
+                            }
+                        }) {
+                            // The adaptive icon's layers: the foreground's middle two thirds fill the squircle.
+                            val squircle = RoundedCornerShape(17.dp)
+                            Box(Modifier.size(48.dp).clip(squircle).background(i.background).border(1.dp, MaterialTheme.colorScheme.outlineVariant, squircle), Alignment.Center) {
+                                AppIconForeground(i.lightHead, env.launcherForeground, env.launcherForegroundLight)
+                            }
                         }
                     }
                 }
@@ -295,10 +290,31 @@ private val cookieMorph by lazy { Morph(MaterialShapes.Circle, MaterialShapes.Co
 
 private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = morph.toPath(progress).asComposePath()
+        val path = morph.toComposePath(progress)
         path.transform(Matrix().apply { scale(size.width, size.height) })
         return Outline.Generic(path)
     }
+}
+
+private fun Morph.toComposePath(progress: Float, path: Path = Path()): Path {
+    path.rewind()
+    var first = true
+    forEachCubic(progress) { cubic ->
+        if (first) {
+            path.moveTo(cubic.anchor0X, cubic.anchor0Y)
+            first = false
+        }
+        path.cubicTo(
+            cubic.control0X,
+            cubic.control0Y,
+            cubic.control1X,
+            cubic.control1Y,
+            cubic.anchor1X,
+            cubic.anchor1Y,
+        )
+    }
+    if (!first) path.close()
+    return path
 }
 
 @Composable

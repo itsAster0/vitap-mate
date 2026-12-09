@@ -1,13 +1,8 @@
 package vitapmate.features.settings
 
-import android.Manifest
 import vitapmate.data.AppStore
 import vitapmate.data.demo
 import vitapmate.data.rejected
-import android.content.pm.ApplicationInfo
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -44,6 +39,7 @@ import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.data.signOut
 import vitapmate.observability.logAction
+import vitapmate.platform.Platform
 import vitapmate.ui.ACCOUNT
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
@@ -89,21 +85,22 @@ fun SettingsScreen() {
             value = loaded
         }
     }
-    val context = LocalContext.current
     val env = LocalSettingsEnv.current
+    val caps = Platform.actions.capabilities
+    val openLiveUpdates = rememberOpenLiveUpdatesSettings()
     var otpSheet by rememberSaveable { mutableStateOf(false) }
-    val dndAccess by rememberOnResume(true) { env.classModeGranted(context) }
-    val promotable by rememberOnResume(true) { env.liveUpdatesPromotable(context) }
+    val dndAccess by rememberOnResume(true) { env.classModeGranted() }
+    val promotable by rememberOnResume(true) { env.liveUpdatesPromotable() }
     val s = Settings.current
     val needs = buildList {
         if (AppStore.view.account.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
-        syncPaused(env.syncAvailable())?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
+        if (caps.backgroundSync) syncPaused(env.syncAvailable())?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
         if (!AppStore.view.account.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
         if (AppStore.view.vitian.available && !AppStore.view.account.demo && AppStore.view.vitian.status is VitianStatus.Expired) {
             add(Need("VITian backup", "Backup session expired — tap to renew", "vitian") { nav.push(Route.Screen(VITIAN_BACKUP)) })
         }
-        if (env.classModeSupported() && s.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Allow Vitap Mate so it can silence your phone during classes", "class_mode") { env.allowClassMode(context) })
-        if (env.liveUpdatesSupported() && s.liveUpdates && !promotable) add(Need("Allow Live updates", "Allow Live updates in Android settings so they appear on your lock screen and status bar", "live_updates") { allowLiveUpdates(context) })
+        if (caps.classMode && env.classModeSupported() && s.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Allow Vitap Mate so it can silence your phone during classes", "class_mode") { env.allowClassMode() })
+        if (caps.liveUpdates && env.liveUpdatesSupported() && s.liveUpdates && !promotable) add(Need("Allow Live updates", "Allow Live updates in Android settings so they appear on your lock screen and status bar", "live_updates") { openLiveUpdates() })
     }
     val rows = rememberSettingsRows(SettingsPage.MAIN)
     val groups = remember(rows) { rows.groups() }
@@ -137,11 +134,12 @@ fun SettingsPageScreen(page: SettingsPage) {
 private fun SettingsCustomRow(id: CustomRow) {
     val nav = LocalNav.current
     val env = LocalSettingsEnv.current
+    val caps = Platform.actions.capabilities
     when (id) {
         CustomRow.SEMESTER -> SemesterSetting()
         CustomRow.OTP_AUTOFILL -> OtpAutofillSetting()
         CustomRow.VITIAN_BACKUP -> VitianBackupSetting { nav.push(Route.Screen(VITIAN_BACKUP)) }
-        CustomRow.BACKGROUND_SYNC -> {
+        CustomRow.BACKGROUND_SYNC -> if (caps.backgroundSync) {
             BackgroundSyncSetting {}
             SyncOptions()
         }
@@ -154,10 +152,12 @@ private fun SettingsCustomRow(id: CustomRow) {
             onClick = { nav.push(Route.Detail("attendance", "guide", "How the numbers work")) },
             trailing = { Chevron() },
         )
-        CustomRow.ALLOW_LIVE_UPDATES -> AllowLiveUpdates()
-        CustomRow.CLASS_MODE, CustomRow.ASSISTANT, CustomRow.CALENDAR -> env.extraCustomRow(id)
+        CustomRow.ALLOW_LIVE_UPDATES -> if (caps.liveUpdates) AllowLiveUpdates()
+        CustomRow.CLASS_MODE -> if (caps.classMode) env.extraCustomRow(id)
+        CustomRow.ASSISTANT -> if (caps.assistant) env.extraCustomRow(id)
+        CustomRow.CALENDAR -> if (caps.calendarSync) env.extraCustomRow(id)
         CustomRow.APPEARANCE -> AppearanceGroup()
-        CustomRow.DOWNLOAD_FOLDER -> {
+        CustomRow.DOWNLOAD_FOLDER -> if (caps.downloadFolderPicker) {
             var open by remember { mutableStateOf(false) }
             GroupItem("Download folder", "settings.download_folder", Lucide.FolderDown, Downloads.label(), onClick = { open = true }, trailing = { Chevron() })
             if (open) DownloadFolderDialog({ open = false })
@@ -254,19 +254,20 @@ private fun SignOutButton() {
 
 @Composable
 fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
-    val context = LocalContext.current
     val env = LocalSettingsEnv.current
-    val dndAccess by rememberOnResume(true) { env.classModeSupported() && env.classModeGranted(context) }
-    val livePromoted by rememberOnResume(true) { env.liveUpdatesPromotable(context) }
+    val caps = Platform.actions.capabilities
+    val debuggable = isDebugBuild()
+    val dndAccess by rememberOnResume(true) { caps.classMode && env.classModeSupported() && env.classModeGranted() }
+    val livePromoted by rememberOnResume(true) { caps.liveUpdates && env.liveUpdatesPromotable() }
     val semesters = SemesterChoice.semesters
     val host = SettingsHost(
         demo = AppStore.view.account.demo,
         rejected = AppStore.view.account.rejected,
-        liveUpdates = env.liveUpdatesSupported(),
-        classMode = env.classModeSupported(),
-        assistant = Build.VERSION.SDK_INT >= 36,
-        httpEngine = Build.VERSION.SDK_INT >= 34,
-        debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        liveUpdates = caps.liveUpdates && env.liveUpdatesSupported(),
+        classMode = caps.classMode && env.classModeSupported(),
+        assistant = caps.assistant && isAssistantSupported(),
+        httpEngine = caps.httpEngineToggle,
+        debuggable = debuggable,
         otpReady = env.syncAvailable(),
         otpWarning = if (AppStore.view.account.demo) null else otpWarning(),
         dndAccess = dndAccess,
@@ -280,17 +281,16 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
 
 @Composable
 fun rememberSwitchEffects(): (SwitchKey, Boolean) -> Unit {
-    val context = LocalContext.current
     val env = LocalSettingsEnv.current
     val scope = rememberCoroutineScope()
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val ask = rememberNotificationPermissionRequester { granted ->
         scope.logAction("settings.notifications", "ui.settings", "notification permission", mapOf("granted" to "$granted"))
-        scope.launch { env.refreshLiveUpdates(context, "live.settings") }
+        scope.launch { env.refreshLiveUpdates("live.settings") }
     }
     return { key, on ->
         when (key) {
-            SwitchKey.CALCULATED_INSIGHTS, SwitchKey.SHOW_SKIP_ADVICE -> scope.launch { env.onInsightsChanged(context) }
-            SwitchKey.LIVE_UPDATES -> if (on) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else scope.launch { env.refreshLiveUpdates(context, "live.settings") }
+            SwitchKey.CALCULATED_INSIGHTS, SwitchKey.SHOW_SKIP_ADVICE -> scope.launch { env.onInsightsChanged() }
+            SwitchKey.LIVE_UPDATES -> if (on) ask() else scope.launch { env.refreshLiveUpdates("live.settings") }
             else -> Unit
         }
     }

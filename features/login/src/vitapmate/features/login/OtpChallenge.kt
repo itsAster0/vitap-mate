@@ -1,8 +1,6 @@
 package vitapmate.features.login
 
 import vitapmate.data.attempt
-import android.os.Handler
-import android.os.Looper
 import androidx.compose.runtime.*
 import kotlinx.coroutines.awaitCancellation
 import vitapmate.core.AutofillStep
@@ -13,6 +11,7 @@ import vitapmate.core.OtpEntryView
 import vitapmate.core.otpCodeIsValid
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.platform.postMain
 
 /**
  * One security-OTP prompt for VTOP's [vtopMessage] and the code mailed at [issuedAt] (unix
@@ -25,7 +24,6 @@ import vitapmate.observability.flow
  */
 @Stable
 class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, private val src: String) : OtpEntryListener {
-    private val main = Handler(Looper.getMainLooper())
     private val entry = OtpEntry(vtopMessage, issuedAt.toULong(), this)
 
     var view by mutableStateOf(entry.view())
@@ -41,11 +39,11 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     private var onFill: (() -> Unit)? = null
 
     override fun onEntry(view: OtpEntryView) {
-        main.post { this.view = view }
+        postMain { this.view = view }
     }
 
     override fun onAutofill(step: AutofillStep) {
-        main.post {
+        postMain {
             when (step) {
                 AutofillStep.Watching -> minimized = true
                 is AutofillStep.Fill -> {

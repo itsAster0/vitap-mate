@@ -28,6 +28,7 @@ import vitapmate.data.AppStore
 import vitapmate.data.Consent
 import vitapmate.data.byAiApp
 import vitapmate.data.who
+import vitapmate.platform.nowMs
 import vitapmate.ui.AppSheet
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
@@ -61,8 +62,7 @@ fun HandoverSheet() {
     }
     AppSheet(::close, "handover.sheet", haptic = false) {
         // No taps through an overlay another app draws over the sheet (tapjacking).
-        val view = LocalView.current
-        DisposableEffect(view) { view.filterTouchesWhenObscured = true; onDispose {} }
+        GuardTapjacking()
         Column(
             Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -210,7 +210,7 @@ private fun Countdown(ask: HandoverAsk, modifier: Modifier = Modifier) {
     val expiresAt = ask.expiresAt ?: return
     val scheme = MaterialTheme.colorScheme
     val now by rememberNow(1_000)
-    val total = remember(ask) { (expiresAt - (ask.askedAt ?: System.currentTimeMillis())).coerceAtLeast(1) }
+    val total = remember(ask) { (expiresAt - (ask.askedAt ?: nowMs())).coerceAtLeast(1) }
     val left = (expiresAt - now).coerceAtLeast(0)
     Row(modifier.fillMaxWidth().testTag("handover.countdown"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         LinearWavyProgressIndicator(
@@ -219,7 +219,7 @@ private fun Countdown(ask: HandoverAsk, modifier: Modifier = Modifier) {
             color = AppTheme.tones.accentTone.base,
             trackColor = scheme.surfaceContainerHighest,
         )
-        Text("%d:%02d left".format(left / 60_000, left / 1000 % 60), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+        Text("${left / 60_000}:${(left / 1000 % 60).toString().padStart(2, '0')} left", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
     }
 }
 

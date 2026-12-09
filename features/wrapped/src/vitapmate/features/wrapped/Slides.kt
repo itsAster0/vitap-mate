@@ -14,13 +14,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToLong
 import vitapmate.core.WrappedReport
 import vitapmate.core.WrappedTitle
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Tone
+import vitapmate.ui.formatDay
 
 /*
  * The story's slides, in design dp. On screen the frame is the screen's width over a scale of
@@ -351,19 +351,41 @@ internal fun Split(h: Int, parts: List<Triple<String, Float, Pair<Color, Color>>
     }
 }
 
-private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale.US)
+internal fun day(d: Int): String = formatDay(d, "d MMM")
 
-internal fun day(d: Int): String = LocalDate.ofEpochDay(d.toLong()).format(shortDate)
+internal fun month(d: Int): String = formatDay(d, "MMMM")
 
-internal fun month(d: Int): String = LocalDate.ofEpochDay(d.toLong()).month.getDisplayName(java.time.format.TextStyle.FULL, Locale.US)
+// Howard Hinnant's days_from_civil for the 1st of (year, month).
+internal fun epochDayOfMonthStart(year: Int, month: Int): Int {
+    val y = year.toLong() - if (month <= 2) 1L else 0L
+    val era = (if (y >= 0L) y else y - 399L) / 400L
+    val yoe = y - era * 400L
+    val mp = month.toLong() + if (month > 2) -3L else 9L
+    val doy = (153L * mp + 2L) / 5L
+    val doe = yoe * 365L + yoe / 4L - yoe / 100L + doy
+    return (era * 146097L + doe - 719468L).toInt()
+}
+
+internal fun formatFixed(v: Double, decimals: Int): String {
+    val factor = when (decimals) {
+        1 -> 10L
+        2 -> 100L
+        else -> 1L
+    }
+    val scaled = (abs(v) * factor).roundToLong()
+    val whole = scaled / factor
+    val frac = (scaled % factor).toString().padStart(decimals, '0')
+    val sign = if (v < 0.0 && scaled > 0L) "-" else ""
+    return "$sign$whole.$frac"
+}
 
 internal val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 internal fun count(n: Int, one: String, many: String = one + "s") = "$n ${if (n == 1) one else many}"
 
-internal fun gpa(v: Double) = String.format(Locale.US, "%.2f", v)
+internal fun gpa(v: Double) = formatFixed(v, 2)
 
-internal fun credits(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(Locale.US, "%.1f", v)
+internal fun credits(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else formatFixed(v, 1)
 
 internal fun titled(text: String) =
     if (text.any { it.isLowerCase() }) text else text.lowercase().split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }

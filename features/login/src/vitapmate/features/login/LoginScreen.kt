@@ -38,10 +38,10 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Problem
 import vitapmate.data.attempt
-import vitapmate.data.SavedPasswords
 import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.platform.Platform
 import vitapmate.ui.Button
 import vitapmate.ui.PasswordField
 import vitapmate.ui.ProblemBanner
@@ -79,13 +79,12 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
     val passwordMessage = passwordError ?: "VTOP didn't accept this username and password".takeIf { rejected }
     val edited = { if (rejected) phase = LoginPhase.Form }
     val haptics = rememberHaptics()
-    val context = LocalContext.current
     var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
     var offered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (offered || username.isNotEmpty()) return@LaunchedEffect
         offered = true
-        SavedPasswords.pick(context)?.let { (id, pass) ->
+        Platform.passwords.pick()?.let { (id, pass) ->
             if (username.isNotEmpty() || password.isNotEmpty()) return@let
             username = id
             password = pass
@@ -95,7 +94,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
 
     fun signedIn() {
         val typed = username.trim() to password
-        if (typed != picked) SavedPasswords.offerSave(context, typed.first, typed.second)
+        if (typed != picked) Platform.passwords.offerSave(typed.first, typed.second)
         onSignedIn()
     }
 

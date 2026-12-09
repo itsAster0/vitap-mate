@@ -30,6 +30,7 @@ import vitapmate.core.FlowSummary
 import vitapmate.core.LogLevel
 import vitapmate.data.epochDayOf
 import vitapmate.observability.Inspector
+import vitapmate.platform.nowMs
 import vitapmate.ui.AppTheme
 import vitapmate.ui.EmptyView
 import vitapmate.ui.INSPECTOR
@@ -45,7 +46,6 @@ import vitapmate.ui.system.IconActionKind
 
 @Composable
 fun InspectorScreen() {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var min by rememberSaveable { mutableStateOf(LogLevel.TRACE) }
@@ -55,7 +55,7 @@ fun InspectorScreen() {
         Inspector.tail { it.flows(min, query.trim(), filter, Inspector.startedAt) }.collect { value = it }
     }
     Page("Inspector", INSPECTOR, actions = {
-        IconAction(Lucide.Share2, { scope.launch { shareLogs(context) } }, "Share the log file", Modifier.testTag("inspector.share"), kind = IconActionKind.Plain)
+        IconAction(Lucide.Share2, { scope.launch { shareLogs() } }, "Share the log file", Modifier.testTag("inspector.share"), kind = IconActionKind.Plain)
     }) { padding ->
         LazyColumn(
             contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
@@ -90,7 +90,7 @@ fun InspectorScreen() {
                 }
                 return@LazyColumn
             }
-            val now = System.currentTimeMillis()
+            val now = nowMs()
             shown.flows.groupBy { bandOf(it, now) }.entries.forEachIndexed { gi, (band, members) ->
                 item(key = "band.$band", contentType = "band") { BandHeader(band, members, gi == 0) }
                 members.forEachIndexed { i, f ->

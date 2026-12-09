@@ -1,7 +1,5 @@
 package vitapmate.features.developer
 
-import vitapmate.ui.copyText
-import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -44,8 +42,8 @@ import vitapmate.data.accountVersion
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.observability.Log
-import vitapmate.observability.StateDump
 import vitapmate.observability.flow
+import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.ui.DEVELOPER
 import vitapmate.ui.GroupItem
@@ -83,7 +81,7 @@ class DeveloperHost(
 @Composable
 fun DeveloperScreen(host: DeveloperHost) {
     val nav = LocalNav.current
-    val context = LocalContext.current
+    val dumpState = rememberStateDumpAction()
     val scope = rememberCoroutineScope()
     var editServer by remember { mutableStateOf(false) }
     var setAccount by remember { mutableStateOf(false) }
@@ -108,7 +106,7 @@ fun DeveloperScreen(host: DeveloperHost) {
     val onAction: (SettingAction) -> Unit = { action ->
         when (action) {
             SettingAction.STATE_DUMP -> {
-                context.sendBroadcast(Intent(StateDump.ACTION).setPackage(context.packageName))
+                dumpState()
                 showToast("State dumped", "files/state.json")
             }
             SettingAction.SET_ACCOUNT -> setAccount = true
@@ -118,7 +116,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                     json == null -> showToast("Action failed", "See flow dev.copy_cookies in the Inspector.", tone = ToastTone.Error)
                     json.isEmpty() -> showToast("No saved cookies", "Refresh a page once and try again.")
                     else -> {
-                        if (context.copyText("VTOP cookies", json)) showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
+                        if (Platform.actions.copyText("VTOP cookies", json)) showToast("Copied", "Cookie-Editor JSON is on the clipboard.")
                     }
                 }
             }
@@ -184,7 +182,7 @@ fun DeveloperScreen(host: DeveloperHost) {
             }
             CustomRow.DEVELOPER_TILES -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                 Tile("Inspector", "dev.inspector", Lucide.SquareActivity, MaterialShapes.Cookie9Sided.toShape(), "Flows with their Kotlin and Rust lines", true, Modifier.weight(1f), onClick = { nav.push(Route.Screen(INSPECTOR)) })
-                Tile("Share logs", "dev.share_logs", Lucide.Share2, CircleShape, "The log file, through the share sheet", false, Modifier.weight(1f), onClick = { scope.launch { shareLogs(context) } })
+                Tile("Share logs", "dev.share_logs", Lucide.Share2, CircleShape, "The log file, through the share sheet", false, Modifier.weight(1f), onClick = { scope.launch { shareLogs() } })
             }
             CustomRow.SERVER -> GroupItem("Server", "dev.forwarding_server", Lucide.Server, server ?: "…", onClick = { editServer = true })
             CustomRow.SERVER_DEVICE -> ServerDeviceRows()

@@ -1,9 +1,6 @@
 package vitapmate.features.login
 
 import vitapmate.data.attempt
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -207,28 +204,24 @@ private fun Connected(account: Gmail.Account, connecting: Connecting, onOff: () 
 @Composable
 private fun Setup(connecting: Connecting) {
     val scheme = MaterialTheme.colorScheme
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var client by remember { mutableStateOf<Gmail.Client?>(null) }
     var help by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked: Uri? ->
-        picked ?: return@rememberLauncherForActivityResult
+    val pickJson = rememberJsonFilePicker { bytes ->
         scope.launch {
             flow("gmail.import") { id ->
+                if (bytes == null) {
+                    Log.warn(SRC, "client file unreadable", id)
+                    connecting.problem = "Couldn't read that file."
+                    return@flow
+                }
                 try {
-                    val bytes = withContext(Dispatchers.IO) { context.contentResolver.openInputStream(picked)?.use { it.readBytes() } } ?: ByteArray(0)
                     client = Gmail.parseClient(bytes)
                     connecting.problem = null
                     Log.info(SRC, "client imported", id)
                 } catch (e: Gmail.GmailException) {
                     Log.info(SRC, "client refused: ${e.id}", id)
                     connecting.problem = e.message
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // A picked file the provider won't open (OEM file managers, cloud drives).
-                    Log.warn(SRC, "client file unreadable: ${e::class.simpleName}", id)
-                    connecting.problem = "Couldn't read that file."
                 }
             }
         }
@@ -247,7 +240,7 @@ private fun Setup(connecting: Connecting) {
     client?.let { Text("${it.project} · ${it.shortId}", Modifier.testTag("gmail.client"), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant) }
     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Button(
-            if (connecting.job == null) ({ picker.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }) else null,
+            if (connecting.job == null) pickJson else null,
             Modifier.weight(1f).testTag("gmail.import"),
             variant = if (client == null) ButtonVariant.Primary else ButtonVariant.Outline,
             prefix = Lucide.FileBraces,

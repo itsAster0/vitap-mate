@@ -51,8 +51,7 @@ fun CookieConsentDialog() {
         dismissTag = "consent.cancel",
     ) {
         // No taps through an overlay another app draws over the dialog (tapjacking).
-        val view = LocalView.current
-        DisposableEffect(view) { view.filterTouchesWhenObscured = true; onDispose {} }
+        GuardTapjacking()
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(request.action) }

@@ -1,14 +1,9 @@
 package vitapmate.features.account
 
-import vitapmate.ui.copyText
-import android.Manifest
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
@@ -41,6 +36,7 @@ import vitapmate.data.Foreground
 import vitapmate.data.Settings
 import vitapmate.data.rememberLive
 import vitapmate.observability.Log
+import vitapmate.platform.Platform
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
@@ -58,7 +54,6 @@ import vitapmate.ui.ServerLoad
 import vitapmate.ui.Tile
 import vitapmate.ui.after
 import vitapmate.ui.ago
-import vitapmate.ui.canNotify
 import vitapmate.ui.ready
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberServer
@@ -73,7 +68,6 @@ private const val EXTENSION_URL = "https://github.com/itsAster0/vitap-mate/relea
 fun ConnectedAppsScreen() {
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
-    val context = LocalContext.current
     val mcpUrl = rememberServer() + "/mcp"
     var phase by remember { mutableStateOf<ServerLoad<ConnectedApps>>(ServerLoad.Loading) }
     var pairing by remember { mutableStateOf(false) }
@@ -108,7 +102,7 @@ fun ConnectedAppsScreen() {
                 ListGroup("Add", footer = "Use the browser extension for one-click VTOP sign-in in Chrome or Firefox, or connect AI apps like Claude to check your classes and marks. Neither sees your password.") {
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                         Tile("Pair an app", "connected_apps.pair", Lucide.Scan, MaterialShapes.Cookie9Sided.toShape(), "Scan the QR code from the browser extension or an AI app", true, Modifier.weight(1f), onClick = { pairing = true })
-                        Tile("Copy AI app link", "connected_apps.copy_mcp", Lucide.Copy, MaterialShapes.Sunny.toShape(), "Paste into Claude or another MCP-compatible AI app, then scan the code it shows", false, Modifier.weight(1f), onClick = { copy(context, "AI app link", mcpUrl) })
+                        Tile("Copy AI app link", "connected_apps.copy_mcp", Lucide.Copy, MaterialShapes.Sunny.toShape(), "Paste into Claude or another MCP-compatible AI app, then scan the code it shows", false, Modifier.weight(1f), onClick = { copy("AI app link", mcpUrl) })
                     }
                     GroupItem("Create an access key", "connected_apps.new_mcp", Lucide.KeyRound, "For AI apps that ask for an API key instead of QR pairing", onClick = { newMcp = true }, trailing = { Chevron() })
                     GroupItem("Get the extension", "connected_apps.get_extension", Lucide.Download, "Download for Chrome or Firefox from GitHub", onClick = { uri.openUri(EXTENSION_URL) }, trailing = { Icon(Lucide.ExternalLink, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) })
@@ -203,10 +197,9 @@ fun ConnectedAppsScreen() {
 
 @Composable
 private fun PushWarning(push: ServerPush) {
-    val context = LocalContext.current
     val resumes = Foreground.resumes
-    val canNotify = remember(resumes) { context.canNotify() }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val canNotify = remember(resumes) { Platform.actions.canNotify() }
+    val ask = rememberNotificationPermissionRequester { granted ->
         Log.info("ui.connected_apps", "notifications", fields = mapOf("granted" to "$granted"))
     }
     when {
@@ -215,7 +208,7 @@ private fun PushWarning(push: ServerPush) {
             "connected_apps.push_warning",
             Lucide.BellOff,
             "Turn on notifications so you can approve sign-in requests when Vitap Mate is closed",
-            onClick = { ask.launch(Manifest.permission.POST_NOTIFICATIONS) },
+            onClick = ask,
             tone = AppTheme.tones.warning,
         )
         push == ServerPush.NO_TOKEN -> GroupItem(
@@ -251,6 +244,6 @@ private fun KeyTags(key: AccessKey) {
 
 internal val appsCall = ServerCalls("connected_apps", "Connected apps")
 
-internal fun copy(context: Context, label: String, text: String) {
-    if (context.copyText(label, text)) showToast("Copied", label)
+internal fun copy(label: String, text: String) {
+    if (Platform.actions.copyText(label, text)) showToast("Copied", label)
 }

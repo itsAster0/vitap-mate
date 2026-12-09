@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
@@ -80,22 +81,24 @@ fun App() {
         }
     }
     if (PlayUpdate.blocked) return UpdateRequired()
-    val settingsEnv = remember {
+    val context = LocalContext.current
+    val app = remember(context) { context.applicationContext }
+    val settingsEnv = remember(context, app) {
         SettingsEnv(
             classModeSupported = ClassMode::supported,
-            classModeGranted = ClassMode::granted,
-            allowClassMode = ClassMode::allow,
+            classModeGranted = { ClassMode.granted(app) },
+            allowClassMode = { ClassMode.allow(context) },
             liveUpdatesSupported = LiveUpdates::supported,
-            liveUpdatesPromotable = LiveUpdates::promotable,
-            refreshLiveUpdates = { ctx, trigger -> LiveUpdates.refresh(ctx, trigger); LiveUpdates.outings(ctx, trigger) },
+            liveUpdatesPromotable = { LiveUpdates.promotable(app) },
+            refreshLiveUpdates = { trigger -> LiveUpdates.refresh(app, trigger); LiveUpdates.outings(app, trigger) },
             syncAvailable = BackgroundSync::available,
-            applySync = BackgroundSync::apply,
-            refreshWidgets = Widgets::refresh,
-            onInsightsChanged = { ctx ->
-                Widgets.refresh(ctx)
-                LiveUpdates.refresh(ctx, "settings.insights")
-                ClassMode.refresh(ctx, "classmode.insights")
-                CalendarSync.sync(ctx, "calendar.insights")
+            applySync = { BackgroundSync.apply(app) },
+            refreshWidgets = { Widgets.refresh(app) },
+            onInsightsChanged = {
+                Widgets.refresh(app)
+                LiveUpdates.refresh(app, "settings.insights")
+                ClassMode.refresh(app, "classmode.insights")
+                CalendarSync.sync(app, "calendar.insights")
             },
             otpAutofillSheet = { onDismiss -> OtpAutofillSheet(onDismiss) },
             messTimingsSummary = { messTimingsSummary() },
