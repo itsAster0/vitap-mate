@@ -893,11 +893,14 @@ impl Backend for SimBackend {
         lock(&self.state).auth = jwt;
     }
 
-    fn watch(&self, _path: &str, _args: Value, _on_update: OnUpdate) -> u64 {
+    fn watch(&self, path: &str, _args: Value, _on_update: OnUpdate) -> u64 {
         let mut st = lock(&self.state);
         st.next_watch_id = st.next_watch_id.saturating_add(1);
         let id = st.next_watch_id;
-        st.active_watches.insert(id);
+        // The app-wide client config watch is not one of the live watches counted here.
+        if path != "config:status" {
+            st.active_watches.insert(id);
+        }
         id
     }
 

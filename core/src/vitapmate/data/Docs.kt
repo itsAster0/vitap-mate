@@ -42,6 +42,7 @@ abstract class DocLibrary internal constructor() {
     )
     private val ready = CompletableDeferred<Unit>()
     private val readState = mutableStateOf(false)
+    private val savedUriById = mutableMapOf<String, String>()
     private var counter = 0
 
     val docs: List<Doc> get() = AppStore.view.docs
@@ -162,8 +163,11 @@ abstract class DocLibrary internal constructor() {
     suspend fun remove(id: String) {
         ready.await()
         lock.withLock {
-            val doc = currentDocs.firstOrNull { it.id == id } ?: return@withLock
-            doc.uri?.let { deleteFile(it) }
+            val doc = currentDocs.firstOrNull { it.id == id }
+            val uri = doc?.uri ?: savedUriById.remove(id)
+            savedUriById.remove(id)
+            if (doc == null && uri == null) return@withLock
+            uri?.let { deleteFile(it) }
             flow("docs.remove") { f ->
                 val core = AppCore.await()
                 withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remove(id)) }
@@ -183,7 +187,10 @@ abstract class DocLibrary internal constructor() {
         ready.await()
         return lock.withLock {
             // Saving an [id] again replaces it (a re-download); [kept] finds the copy to reuse.
-            currentDocs.firstOrNull { id != null && it.id == id }?.uri?.takeIf { it != uri }?.let { deleteFile(it) }
+            // Check [savedUriById] too in case a second save for [id] lands before ShellHub pushes the first.
+            val previousUri = currentDocs.firstOrNull { id != null && it.id == id }?.uri ?: id?.let(savedUriById::get)
+            previousUri?.takeIf { it != uri }?.let { deleteFile(it) }
+            if (id != null) savedUriById[id] = uri
             val doc = Doc(
                 id ?: "doc-${nowMs()}-${counter++}",
                 fileName.substringBeforeLast('.').ifEmpty { fileName },

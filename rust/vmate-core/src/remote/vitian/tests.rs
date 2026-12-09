@@ -919,3 +919,34 @@ fn multi_page_vitian_sweep_caches_registered_courses_and_throttles_shell_pushes(
         "expected studentRegisteredCourse refresh after 60s TTL: {vitian_calls:?}"
     );
 }
+
+/// A kill-switch pauses VTOP, not the backup: VITian still answers, without one VTOP request,
+/// until the backup itself is paused too.
+#[test]
+fn a_paused_vtop_page_comes_from_vitian_until_the_backup_is_paused() {
+    let phone = Phone::linked();
+    let rules = |scopes: &[&str]| {
+        let switches: Vec<Value> = scopes.iter().map(|s| json!({ "scope": s })).collect();
+        vmate_domain::client_config::WireClientConfig::parse_value(
+            json!({ "schema": 1, "killSwitches": switches }),
+        )
+        .unwrap()
+    };
+    phone
+        .core
+        .set_client_config_for_test(rules(&["page:attendance"]));
+    phone.net.set(|net| net.vtop_asked.clear());
+    phone.attendance();
+    assert!(!phone.net.vitian().is_empty());
+    assert!(phone.net.0.lock().unwrap().vtop_asked.is_empty());
+
+    phone
+        .core
+        .set_client_config_for_test(rules(&["page:attendance", "vitian_backup"]));
+    let refused = phone.run(|core| async move { core.fetch(&spec::ATTENDANCE, None, &[]).await });
+    assert!(
+        matches!(refused, Err(CoreError::FeaturePaused { ref scope, .. }) if scope == "page:attendance")
+    );
+    assert!(phone.net.vitian().is_empty());
+    assert!(phone.net.0.lock().unwrap().vtop_asked.is_empty());
+}

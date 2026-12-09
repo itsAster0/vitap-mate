@@ -70,6 +70,7 @@ class AppCoreIosTest {
     private suspend fun docs() {
         val stale = Docs.loaded().map { it.id }
         stale.forEach { Docs.remove(it) }
+        Downloads.list().orEmpty().forEach { deleteFileIfExists(it.uri) }
 
         val bytes = byteArrayOf(1, 2, 3)
         val first = Docs.save("a/b:pass", "application/pdf", bytes, "outing", id = "outing:1")

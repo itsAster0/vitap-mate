@@ -186,8 +186,11 @@ describe("Discord verification, PING, and command registry", () => {
   });
 
   it("exports valid /request and admin-locked /invite command definitions and strips contexts for guild scope", async () => {
-    expect(DISCORD_COMMANDS.map((c) => c.name)).toEqual(["request", "invite"]);
-    const [reqCmd, invCmd] = DISCORD_COMMANDS;
+    expect(DISCORD_COMMANDS.map((c) => c.name)).toEqual(["request", "invite", "control"]);
+    const [reqCmd, invCmd, ctlCmd] = DISCORD_COMMANDS;
+    expect(ctlCmd.default_member_permissions).toBe("0");
+    expect(ctlCmd.contexts).toEqual([0]);
+    expect(ctlCmd.options?.map((o) => o.name)).toEqual(["panel", "status"]);
     expect(reqCmd.contexts).toEqual([0]);
     expect(invCmd.default_member_permissions).toBe("0");
     expect(invCmd.contexts).toEqual([0]);

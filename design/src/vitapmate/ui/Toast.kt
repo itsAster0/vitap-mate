@@ -70,7 +70,7 @@ fun showToast(
 fun showToast(problem: Problem, action: Pair<String, () -> Unit>? = null) {
     if (!problem.toasts) return
     val tone = when (problem.kind) {
-        ProblemKind.OFFLINE, ProblemKind.VTOP_DOWN -> ToastTone.Warning
+        ProblemKind.OFFLINE, ProblemKind.VTOP_DOWN, ProblemKind.FEATURE_PAUSED -> ToastTone.Warning
         ProblemKind.SIGN_IN_NEEDED, ProblemKind.SEMESTER_NEEDED, ProblemKind.OTP_NEEDED, ProblemKind.CONSENT_DENIED, ProblemKind.INVITE_REQUIRED -> ToastTone.Neutral
         ProblemKind.OTP_REJECTED, ProblemKind.UNEXPECTED -> ToastTone.Error
     }

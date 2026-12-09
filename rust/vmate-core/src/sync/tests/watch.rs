@@ -97,7 +97,10 @@ struct FakeFetcher {
 
 impl FakeFetcher {
     fn new(clock: &ManualClock) -> Arc<Self> {
-        let settings = Arc::new(Mutex::new(Settings::default()));
+        let settings = Arc::new(Mutex::new(Settings {
+            auto_refresh: true,
+            ..Settings::default()
+        }));
         let settings_read = settings.clone();
         let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
         let schedule = Schedule::with_settings(

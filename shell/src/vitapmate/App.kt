@@ -1,6 +1,7 @@
 package vitapmate
 
 import vitapmate.data.AppStore
+import vitapmate.data.demo
 import vitapmate.data.username
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -10,13 +11,15 @@ import androidx.compose.ui.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.launch
+import vitapmate.core.AppPhase
+import vitapmate.core.ClientNotice
+import vitapmate.core.InstallChannel
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
-import vitapmate.data.coreFlow
-import vitapmate.core.AppPhase
 import vitapmate.data.InspectorOpener
 import vitapmate.data.LocalInspector
 import vitapmate.data.attempt
+import vitapmate.data.coreFlow
 import vitapmate.features.developer.FlowScreen
 import vitapmate.features.login.ChooseSemester
 import vitapmate.features.login.FetchOtpOverlay
@@ -24,18 +27,23 @@ import vitapmate.features.login.InviteGateScreen
 import vitapmate.features.login.LoginScreen
 import vitapmate.features.settings.LocalSettingsEnv
 import vitapmate.observability.Log
+import vitapmate.platform.Platform
 import vitapmate.ui.ACCOUNT
+import vitapmate.ui.ClientNoticeSheet
 import vitapmate.ui.DownloadFolderPrompt
 import vitapmate.ui.EmptyState
 import vitapmate.ui.INSIGHTS_SETTING
 import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalOpenInsights
+import vitapmate.ui.LocalOpenNotice
+import vitapmate.ui.LocalOpenUpdateUrl
 import vitapmate.ui.LocalPage
 import vitapmate.ui.LocalSignIn
 import vitapmate.ui.LocalUser
 import vitapmate.ui.PageHost
 import vitapmate.ui.Route
 import vitapmate.ui.ToastHost
+import vitapmate.ui.noticeById
 import vitapmate.ui.tagsAsResourceIds
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -72,7 +80,15 @@ fun App() {
             nav.push(Route.Screen(INSIGHTS_SETTING))
         }
     }
-    if (host.updateBlocked) return UpdateRequired()
+    val clientConfig = AppStore.view.clientConfig
+    val remoteUpdate = clientConfig.update
+    val isDemo = AppStore.view.account.demo
+    var openNotice by remember { mutableStateOf<ClientNotice?>(null) }
+    var offlineReadOverride by remember { mutableStateOf(false) }
+    LaunchedEffect(remoteUpdate?.forceUpdate) {
+        if (remoteUpdate?.forceUpdate != true) offlineReadOverride = false
+    }
+    val showUpdateRequired = host.updateBlocked || (!isDemo && remoteUpdate?.forceUpdate == true && !offlineReadOverride)
     val settingsEnv = remember(host) { host.makeSettingsEnv() }
     CompositionLocalProvider(
         LocalNav provides nav,
@@ -81,33 +97,78 @@ fun App() {
         LocalInspector provides inspector,
         LocalSignIn provides signIn,
         LocalOpenInsights provides openInsights,
+        LocalOpenNotice provides { openNotice = it },
+        LocalOpenUpdateUrl provides { url -> host.openUpdateUrl(url) },
         LocalUser provides user,
     ) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).tagsAsResourceIds()) {
-            when (val s = session) {
-                AppPhase.Booting, is AppPhase.LoadingAccount -> {}
-                is AppPhase.BootFailed -> EmptyState(Lucide.TriangleAlert, "Couldn't start", Modifier.align(Alignment.Center), message = s.message)
-                AppPhase.SignedOut -> {
-                    // Rust's status moves the app on once signed in; addresses a sign-out couldn't
-                    // leave (offline) are left now, not at the next start.
-                    LoginScreen { AppCore.leaveOldForwarding() }
-                    (nav.top as? Route.FlowLog)?.let {
-                        host.HostBackHandler { nav.pop() }
-                        FlowScreen(it.flow)
+            if (showUpdateRequired) {
+                val effectiveRemote = remoteUpdate.takeIf { !host.updateBlocked }
+                val linkedNotice = effectiveRemote?.noticeId?.let { clientConfig.noticeById(it) }
+                val canBrowseOffline = effectiveRemote?.allowOfflineRead == true && session is AppPhase.Ready
+                UpdateRequired(
+                    remoteUpdate = effectiveRemote,
+                    config = clientConfig,
+                    canBrowseOffline = canBrowseOffline,
+                    onBrowseOffline = if (canBrowseOffline) ({ offlineReadOverride = true }) else null,
+                    onReadNote = linkedNotice?.let { notice -> { openNotice = notice } },
+                )
+            } else {
+                when (val s = session) {
+                    AppPhase.Booting, is AppPhase.LoadingAccount -> {}
+                    is AppPhase.BootFailed -> EmptyState(Lucide.TriangleAlert, "Couldn't start", Modifier.align(Alignment.Center), message = s.message)
+                    AppPhase.SignedOut -> {
+                        // Rust's status moves the app on once signed in; addresses a sign-out couldn't
+                        // leave (offline) are left now, not at the next start.
+                        LoginScreen { AppCore.leaveOldForwarding() }
+                        (nav.top as? Route.FlowLog)?.let {
+                            host.HostBackHandler { nav.pop() }
+                            FlowScreen(it.flow)
+                        }
                     }
+                    is AppPhase.InviteGate -> InviteGateScreen(s.status)
+                    is AppPhase.PickingSemester -> ChooseSemester()
+                    is AppPhase.Onboarding -> Onboarding {
+                        AppScope.launch { attempt { coreFlow("onboarding.done") { core, f -> core.onboardingDone(f) } } }
+                    }
+                    is AppPhase.Ready -> Shell(nav)
                 }
-                is AppPhase.InviteGate -> InviteGateScreen(s.status)
-                is AppPhase.PickingSemester -> ChooseSemester()
-                is AppPhase.Onboarding -> Onboarding {
-                    AppScope.launch { attempt { coreFlow("onboarding.done") { core, f -> core.onboardingDone(f) } } }
+                FetchOtpOverlay()
+                VitianExpiredPrompt(nav)
+                val forcedOverridePill = if (offlineReadOverride && !isDemo && remoteUpdate?.forceUpdate == true) {
+                    UpdatePill.RemoteAvailable(
+                        version = remoteUpdate.latestVersion,
+                        note = remoteUpdate.note ?: "Update required to keep syncing",
+                        url = remoteUpdate.updateUrl,
+                        isSideload = clientConfig.installChannel != InstallChannel.PLAY,
+                    )
+                } else {
+                    null
                 }
-                is AppPhase.Ready -> Shell(nav)
+                UpdatePillHost(
+                    overridePill = forcedOverridePill,
+                    onOverrideStart = if (forcedOverridePill != null) ({ host.openUpdateUrl(forcedOverridePill.url) }) else null,
+                    onOverrideClick = if (forcedOverridePill != null) ({ offlineReadOverride = false }) else null,
+                    overrideDismissible = false,
+                )
+                ToastHost()
+                DownloadFolderPrompt()
             }
-            FetchOtpOverlay()
-            VitianExpiredPrompt(nav)
-            UpdatePillHost()
-            ToastHost()
-            DownloadFolderPrompt()
+            openNotice?.let { notice ->
+                ClientNoticeSheet(
+                    notice = notice,
+                    config = clientConfig,
+                    onDismiss = { openNotice = null },
+                    onUpdate = { url ->
+                        openNotice = null
+                        host.openUpdateUrl(url)
+                    },
+                    onOpenVtop = {
+                        openNotice = null
+                        Platform.actions.openUrl("https://vtop.vitap.ac.in")
+                    },
+                )
+            }
         }
     }
 }

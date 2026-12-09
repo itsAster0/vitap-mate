@@ -1,11 +1,19 @@
 // Serverless Discord invite-management bot (HTTP Interactions API).
 // Handles `/request`, `/invite` (strictly single-admin via `DISCORD_ADMIN_USER_ID`),
-// the "Request Invite" modal panel, and inline or private-channel Approve/Deny cards.
+// the "Request Invite" modal panel, inline or private-channel Approve/Deny cards, and the
+// admin-only `/control` Control Panel for the public client config (`config.ts`).
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { DEMO_REGNO_ACCESS, INVITE_ONLY_FLAG, allowRegnos, revokeRegno } from "./lib/access";
+import {
+  type AccessFlagsSnapshot,
+  DEMO_REGNO_ACCESS,
+  INVITE_ONLY_FLAG,
+  SERVER_INVITE_ONLY_FLAG,
+  allowRegnos,
+  revokeRegno,
+} from "./lib/access";
 import { addGuildMemberRole, editChannelMessage, postChannelMessage, removeGuildMemberRole, sendDm } from "./lib/discordApi";
 import {
   channelMessage,
@@ -22,6 +30,24 @@ import {
   updateMessage,
   verifyDiscordSignature,
 } from "./lib/discordVerify";
+import type { ClientConfigPayload } from "./lib/clientConfig";
+import {
+  CTL,
+  controlPanelMessage,
+  controlStatusText,
+  isControlAccessFlag,
+  isGlobalScope,
+  isPageScope,
+  killSwitchModal,
+  noticeAddModal,
+  noticeRemoveMenu,
+  parseExpiresHours,
+  parseNoticeExpiry,
+  parseOptionalBuild,
+  parseSeverity,
+  switchesByScope,
+  versionPolicyModal,
+} from "./lib/discordControl";
 import { error, errorData } from "./lib/errors";
 import { MAX_BODY_BYTES, readBodyCapped } from "./lib/httpKit";
 import { rateLimits } from "./lib/rateLimits";
@@ -560,7 +586,7 @@ export const notifyDecision = internalAction({
   handler: async (_ctx, args) => {
     const content =
       args.decision === "approved"
-        ? `Your Vitap Mate invite request for \`${args.regno}\` has been approved! You can now sign in to Vitap Mate.`
+        ? `Your Vitap Mate invite request for \`${args.regno}\` has been approved! Your access is now active and unlocks automatically in the app.`
         : `Your Vitap Mate invite request for \`${args.regno}\` was not approved. Please check with the server admin if you think this was a mistake.`;
     const res = await sendDm(args.discordUserId, {
       content,
@@ -586,6 +612,54 @@ export const syncInvitedRole = internalAction({
         : await removeGuildMemberRole(args.guildId, args.discordUserId, roleId);
     if (!res.ok) {
       logWarn({ regno: args.regno }, `discord: could not ${args.action} invited role for ${args.discordUserId}: ${res.error}`);
+    }
+  },
+});
+
+export const setControlPanel = internalMutation({
+  args: { guildId: v.string(), channelId: v.string(), messageId: v.string() },
+  handler: async (ctx, { guildId, channelId, messageId }) => {
+    const at = now();
+    const row = await ctx.db
+      .query("discordConfig")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .unique();
+    if (row) {
+      await ctx.db.patch(row._id, { controlChannelId: channelId, controlMessageId: messageId, updatedAt: at });
+    } else {
+      await ctx.db.insert("discordConfig", { guildId, requestChannelIds: [], controlChannelId: channelId, controlMessageId: messageId, updatedAt: at });
+    }
+  },
+});
+
+export const controlPanels = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<Array<{ guildId: string; channelId: string; messageId: string }>> => {
+    const rows = await ctx.db.query("discordConfig").collect();
+    return rows.flatMap((row) =>
+      row.controlChannelId && row.controlMessageId
+        ? [{ guildId: row.guildId, channelId: row.controlChannelId, messageId: row.controlMessageId }]
+        : [],
+    );
+  },
+});
+
+/** Re-renders every posted Control Panel after a config change. A quiet no-op without
+ * `DISCORD_BOT_TOKEN`; never throws. */
+export const refreshControlPanels = internalAction({
+  args: {},
+  handler: async (ctx): Promise<void> => {
+    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
+    const panels = await ctx.runQuery(internal.discord.controlPanels, {});
+    if (panels.length === 0) return;
+    const [config, accessFlags]: [ClientConfigPayload, AccessFlagsSnapshot] = await Promise.all([
+      ctx.runQuery(internal.config.adminSnapshot, {}),
+      ctx.runQuery(internal.access.flagsSnapshot, {}),
+    ]);
+    const message = controlPanelMessage(config, accessFlags);
+    for (const panel of panels) {
+      const res = await editChannelMessage(panel.channelId, panel.messageId, message);
+      if (!res.ok) logWarn({}, `discord: could not refresh the control panel in ${panel.channelId}: ${res.error}`);
     }
   },
 });
@@ -666,7 +740,7 @@ async function submitInviteRequest(
       case "invalid_regno":
         return ephemeral("Please enter a valid VIT-AP registration number (6–20 letters and digits, e.g. `22BCE0001`).");
       case "already_invited":
-        return ephemeral(`\`${created.regno}\` is already on the invite list! You can sign in to Vitap Mate right away.`);
+        return ephemeral(`\`${created.regno}\` is already on the invite list! Your access is active in Vitap Mate.`);
       case "already_pending":
         return ephemeral(`You already have a pending invite request for \`${created.regno}\`. Please wait for it to be reviewed.`);
       case "too_many_pending":
@@ -906,6 +980,180 @@ async function handleInviteAdminCommand(
   }
 }
 
+// ---- Control Panel (`/control`, `ctl:*`) ------------------------------------------------------
+
+const CONTROL_ADMIN_ONLY = "Only the bot owner can use the control panel.";
+
+function snapshot(ctx: ActionCtx): Promise<ClientConfigPayload> {
+  return ctx.runQuery(internal.config.adminSnapshot, {});
+}
+
+function panelState(ctx: ActionCtx): Promise<[ClientConfigPayload, AccessFlagsSnapshot]> {
+  return Promise.all([snapshot(ctx), ctx.runQuery(internal.access.flagsSnapshot, {})]);
+}
+
+/** Runs a config mutation; its `bad_request` becomes an ephemeral reply. */
+async function tryConfig(run: () => Promise<unknown>): Promise<Response | null> {
+  try {
+    await run();
+    return null;
+  } catch (e) {
+    const data = errorData(e);
+    if (data) return ephemeral(data.error);
+    throw e;
+  }
+}
+
+/** The panel, freshly rendered, in place of the message the click came from. */
+async function updatedPanel(ctx: ActionCtx): Promise<Response> {
+  const [config, accessFlags] = await panelState(ctx);
+  return updateMessage(controlPanelMessage(config, accessFlags));
+}
+
+/** Paused: resume in one tap and update the panel. Active: open the pause form. */
+async function toggleScope(ctx: ActionCtx, scope: string, actorUserId: string): Promise<Response> {
+  const config = await snapshot(ctx);
+  if (!switchesByScope(config).has(scope)) return killSwitchModal(scope);
+  await ctx.runMutation(internal.config.clearKillSwitch, { scope });
+  log({}, `discord: ${actorUserId} resumed ${scope}`);
+  return await updatedPanel(ctx);
+}
+
+async function handleControlCommand(
+  ctx: ActionCtx,
+  params: { guildId: string; channelId: string; options: unknown },
+): Promise<Response> {
+  const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
+  const subName = str(top?.name);
+  if (subName === "status") {
+    const [config, accessFlags] = await panelState(ctx);
+    return ephemeral(controlStatusText(config, accessFlags));
+  }
+  if (subName !== "panel") return ephemeral("Please choose a `/control` subcommand.");
+  const target = str(optionsToMap(top?.options).channel) || params.channelId;
+  if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
+  const [config, accessFlags] = await panelState(ctx);
+  const posted = await postChannelMessage(target, controlPanelMessage(config, accessFlags), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
+  if (!posted.ok || !isDiscordSnowflake(posted.messageId)) {
+    logError({}, `discord: failed to post the control panel to ${target}: ${posted.ok ? "no message id" : posted.error}`);
+    return ephemeral(`Could not post the control panel to <#${target}>. Check the bot's channel permissions.`);
+  }
+  await ctx.runMutation(internal.discord.setControlPanel, { guildId: params.guildId, channelId: target, messageId: posted.messageId });
+  return ephemeral(`Posted the control panel in <#${target}>. Keep that channel private: anyone who sees it can read the config (only you can change it).`);
+}
+
+async function handleControlComponent(ctx: ActionCtx, customId: string, data: JsonObj | null, actorUserId: string): Promise<Response> {
+  if (customId.startsWith(CTL.togglePrefix)) {
+    const scope = customId.slice(CTL.togglePrefix.length);
+    if (!isGlobalScope(scope)) return ephemeral("Unknown switch.");
+    return await toggleScope(ctx, scope, actorUserId);
+  }
+  if (customId.startsWith(CTL.flagPrefix)) {
+    const key = customId.slice(CTL.flagPrefix.length);
+    if (!isControlAccessFlag(key)) return ephemeral("Unknown flag.");
+    const flags = await ctx.runQuery(internal.access.flagsSnapshot, {});
+    const current =
+      key === INVITE_ONLY_FLAG
+        ? flags.inviteOnly
+        : key === SERVER_INVITE_ONLY_FLAG
+          ? flags.serverInviteOnly
+          : flags.serverFeatures;
+    await ctx.runMutation(internal.access.setFlag, { key, enabled: !current });
+    log({}, `discord: ${actorUserId} set flag ${key} = ${!current}`);
+    return await updatedPanel(ctx);
+  }
+  const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
+  switch (customId) {
+    case CTL.pageSelect:
+      if (!picked || !isPageScope(picked)) return ephemeral("Unknown page.");
+      return await toggleScope(ctx, picked, actorUserId);
+    case CTL.noticeAdd:
+      return noticeAddModal();
+    case CTL.noticeManage: {
+      const config = await snapshot(ctx);
+      if (config.notices.length === 0) return ephemeral("No active notices.");
+      return channelMessage(noticeRemoveMenu(config));
+    }
+    case CTL.noticeRemove: {
+      if (!picked) return ephemeral("Pick a notice.");
+      const failed = await tryConfig(() => ctx.runMutation(internal.config.removeNotice, { noticeId: picked }));
+      if (failed) return failed;
+      log({}, `discord: ${actorUserId} removed notice ${picked}`);
+      return updateMessage({ content: `Removed notice \`${picked.replace(/`/g, "")}\`.`, components: [] });
+    }
+    case CTL.versionPolicy:
+      return versionPolicyModal((await snapshot(ctx)).versionPolicy);
+    case CTL.refresh:
+      return await updatedPanel(ctx);
+    default:
+      return ephemeral("Unknown control action.");
+  }
+}
+
+async function handleControlModal(ctx: ActionCtx, customId: string, values: Record<string, string>, actorUserId: string): Promise<Response> {
+  const at = now();
+  if (customId.startsWith(CTL.killSwitchModalPrefix)) {
+    const scope = customId.slice(CTL.killSwitchModalPrefix.length);
+    if (!isGlobalScope(scope) && !isPageScope(scope)) return ephemeral("Unknown switch.");
+    const below = parseOptionalBuild(values.below_build, "Below build");
+    if (!below.ok) return ephemeral(below.error);
+    const expires = parseExpiresHours(values.expires_hours, at);
+    if (!expires.ok) return ephemeral(expires.error);
+    const failed = await tryConfig(() =>
+      ctx.runMutation(internal.config.setKillSwitch, {
+        scope,
+        belowBuild: below.value,
+        expiresAt: expires.value,
+        title: values.title?.trim() || null,
+        message: values.message?.trim() || null,
+      }),
+    );
+    if (failed) return failed;
+    log({}, `discord: ${actorUserId} paused ${scope}`);
+    return await updatedPanel(ctx);
+  }
+  if (customId === CTL.noticeAddModal) {
+    const severity = parseSeverity(values.severity);
+    if (!severity.ok) return ephemeral(severity.error);
+    const below = parseOptionalBuild(values.below_build, "Below build");
+    if (!below.ok) return ephemeral(below.error);
+    const expiry = parseNoticeExpiry(values.expires, at);
+    if (!expiry.ok) return ephemeral(expiry.error);
+    const failed = await tryConfig(() =>
+      ctx.runMutation(internal.config.upsertNotice, {
+        severity: severity.value,
+        title: values.title ?? "",
+        shortMessage: values.message ?? "",
+        belowBuild: below.value,
+        expiresAt: expiry.value.expiresAt,
+        dismissible: expiry.value.dismissible,
+      }),
+    );
+    if (failed) return failed;
+    log({}, `discord: ${actorUserId} posted a notice`);
+    return await updatedPanel(ctx);
+  }
+  if (customId === CTL.versionPolicyModal) {
+    const minBuild = parseOptionalBuild(values.min_build, "Min build");
+    if (!minBuild.ok) return ephemeral(minBuild.error);
+    const latestBuild = parseOptionalBuild(values.latest_build, "Latest build");
+    if (!latestBuild.ok) return ephemeral(latestBuild.error);
+    const failed = await tryConfig(() =>
+      ctx.runMutation(internal.config.setVersionPolicy, {
+        minBuild: minBuild.value,
+        latestBuild: latestBuild.value,
+        latestVersion: values.latest_version?.trim() || null,
+        sideloadUrl: values.sideload_url?.trim() || null,
+        note: values.note?.trim() || null,
+      }),
+    );
+    if (failed) return failed;
+    log({}, `discord: ${actorUserId} updated the version policy`);
+    return await updatedPanel(ctx);
+  }
+  return ephemeral("Unknown control form.");
+}
+
 /** HTTP action handler mounted on `POST /discord/interactions`. */
 export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Promise<Response> {
   const raw = await readBodyCapped(req, MAX_BODY_BYTES);
@@ -944,7 +1192,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
 
   const data = asObj(body.data);
 
-  // Type 2: APPLICATION_COMMAND (`/request`, `/invite`).
+  // Type 2: APPLICATION_COMMAND (`/request`, `/invite`, `/control`).
   if (body.type === 2) {
     const commandName = str(data?.name);
     if (commandName === "request") {
@@ -957,6 +1205,10 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
         actorUserId,
         actorUsername,
       });
+    }
+    if (commandName === "control") {
+      if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
+      return await handleControlCommand(ctx, { guildId, channelId, options: data?.options });
     }
     if (commandName === "invite") {
       return await handleInviteAdminCommand(ctx, {
@@ -972,6 +1224,10 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
   // Type 3: MESSAGE_COMPONENT (panel button, Approve/Deny buttons).
   if (body.type === 3) {
     const customId = str(data?.custom_id) ?? "";
+    if (customId.startsWith("ctl:")) {
+      if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
+      return await handleControlComponent(ctx, customId, data, actorUserId);
+    }
     if (customId === "inv:open_modal") {
       const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });
       if (!cfg.requestChannelIds.includes(channelId)) {
@@ -1003,7 +1259,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
       if (decided.request.inline) {
         const content =
           decision === "approved"
-            ? `<@${decided.request.discordUserId}> Your invite request for \`${decided.request.regno}\` has been approved! You can now sign in to Vitap Mate.`
+            ? `<@${decided.request.discordUserId}> Your invite request for \`${decided.request.regno}\` has been approved! Your access is now active and unlocks automatically in the app.`
             : `<@${decided.request.discordUserId}> Your invite request for \`${decided.request.regno}\` was not approved.`;
         return updateMessage({
           ...card,
@@ -1019,6 +1275,10 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
   // Type 5: MODAL_SUBMIT (`inv:submit_modal`).
   if (body.type === 5) {
     const customId = str(data?.custom_id) ?? "";
+    if (customId.startsWith("ctl:")) {
+      if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
+      return await handleControlModal(ctx, customId, modalValues(data?.components), actorUserId);
+    }
     if (customId === "inv:submit_modal") {
       const values = modalValues(data?.components);
       return await submitInviteRequest(ctx, {

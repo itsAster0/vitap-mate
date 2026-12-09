@@ -450,6 +450,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                         onTestNotification = { hostActions.notifyTest() },
                         onPreviewLiveUpdates = { hostActions.previewLiveUpdates() },
                         onPreviewUpdate = { kind -> hostActions.previewUpdate(kind) },
+                        onPreviewConfig = hostActions::previewConfig,
                     )
                 }
                 DeveloperScreen(host)

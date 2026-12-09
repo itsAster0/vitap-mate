@@ -144,8 +144,8 @@ fn open_shares_live_instance_so_core_sees_updates() {
     let path = dir.to_string_lossy().into_owned();
     let store_a = SettingsStore::open(path.clone());
     let store_b = SettingsStore::open(path);
-    store_a.set(SettingChange::AutoRefresh { value: false });
-    assert!(!store_b.get().auto_refresh);
+    store_a.set(SettingChange::AutoRefresh { value: true });
+    assert!(store_b.get().auto_refresh);
     let _ = fs::remove_dir_all(&dir);
 }
 

@@ -8,6 +8,7 @@ macro_rules! signed_in {
         let core = $core;
         let slot = core.current()?;
         $crate::demo::refuse(&slot.read().await.account)?;
+        core.require_scope(vmate_domain::client_config::SCOPE_VTOP_ALL)?;
         let first = {
             let session = slot.read().await;
             let $client = &session.client;

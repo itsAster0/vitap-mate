@@ -446,6 +446,7 @@ impl Core {
         }
         self.run_effects(effects);
         self.on_access_server_changed();
+        self.on_config_server_changed();
     }
 
     /// Another student signed in over the last one: the last one's refresh token is kept aside

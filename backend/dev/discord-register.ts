@@ -1,4 +1,4 @@
-// Registers the serverless Discord bot's slash commands (`/request` and `/invite`)
+// Registers the serverless Discord bot's slash commands (`/request`, `/invite` and `/control`)
 // with Discord's Application Commands API (guild-scoped via `DISCORD_GUILD_ID` by default;
 // pass `--global` to register globally). Reads `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`, and
 // `DISCORD_GUILD_ID` from the shell environment, falling back to `bunx convex env get`.
@@ -230,6 +230,33 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
             required: false,
           },
         ],
+      },
+    ],
+  },
+  {
+    name: "control",
+    description: "Vitap Mate client config: kill-switches, notices, version policy (bot owner only)",
+    default_member_permissions: "0",
+    contexts: [0],
+    options: [
+      {
+        type: 1,
+        name: "panel",
+        description: "Post the persistent Control Panel (use a private channel)",
+        options: [
+          {
+            type: 7,
+            name: "channel",
+            description: "Target channel (defaults to the current channel)",
+            channel_types: TEXT_CHANNEL_TYPES,
+            required: false,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "status",
+        description: "Show the version policy, kill-switches and active notices",
       },
     ],
   },

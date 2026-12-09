@@ -23,6 +23,7 @@ use vtop_analytics::course_page::FileLink;
 
 use crate::pages::course_page::file_link;
 use crate::{Core, PAGES, traced, traced_sync};
+use vmate_domain::client_config::SCOPE_VTOP_WRITES;
 use vmate_domain::policy::problem::CoreError;
 
 /// Outings are not per semester; under `pages/` so signing out drops them.
@@ -137,6 +138,7 @@ impl Core {
         kind: OutingKind,
         form: GeneralOutingForm,
     ) -> Result<OutingResult, CoreError> {
+        self.require_scope(SCOPE_VTOP_WRITES)?;
         let file = if kind == OutingKind::Vacation {
             VACATION
         } else {
@@ -181,6 +183,7 @@ impl Core {
         form: WeekendOutingForm,
     ) -> Result<OutingResult, CoreError> {
         traced("apply_weekend_outing", &flow, async {
+            self.require_scope(SCOPE_VTOP_WRITES)?;
             if let Some(saved) = self.read_kept::<WeekendOutingData>(&format!("{PAGES}/{WEEKEND}"))
             {
                 let rules = WeekendOutingRules::from(&saved);
@@ -218,6 +221,7 @@ impl Core {
         cancel_id: String,
     ) -> Result<OutingResult, CoreError> {
         traced("cancel_outing", &flow, async {
+            self.require_scope(SCOPE_VTOP_WRITES)?;
             let id = OutingPassId::parse(&cancel_id)?;
             let result: OutingCancelResult = signed_in!(self, |client| async {
                 match kind {

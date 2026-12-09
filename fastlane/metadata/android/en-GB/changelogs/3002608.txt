@@ -1,0 +1,1 @@
+Adds live VTOP status notices, per-page parser pause guards so sudden VTOP changes keep your saved data readable without locking your account, and update prompts for both Google Play and sideloaded installs.

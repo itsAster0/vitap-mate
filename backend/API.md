@@ -32,6 +32,7 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | Method | Path | Auth | Summary |
 |---|---|---|---|
 | `GET` | `/healthz` | none | `{ service: "vmate-convex", version }`. |
+| `GET` | `/v1/config` | none | Public client config (version policy, kill-switches, notices) with `ETag` and `304`. |
 | `GET` | `/v1/whoami` | key | Access key's account, phone link and cache status. |
 | `POST` | `/v1/session` | key | VTOP session from cache (`200`), or a pending request (`202`). |
 | `GET` | `/v1/session/requests/{id}` | key | Polls a pending session request (`no-store`). |
@@ -49,9 +50,69 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | `POST` | `/internal/proof-done` | `VERIFIER_TOKEN` | Verifier reports a proof verdict (`204`). |
 | `POST` | `/internal/mail` | `MAIL_TOKEN` | Mail Worker delivers a forwarded OTP or Gmail confirmation. |
 | `GET` | `/guides/{path}` | none | Bundled help JSON and WebP images, with `ETag` and `304`. |
-| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, modal & Approve/Deny buttons). |
+| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, `/control`, modals & buttons). |
 
 Every other `GET`, `POST`, `DELETE`, `PUT` or `PATCH` answers `404 not_found`.
+
+## Client config (`GET /v1/config`, `config:status`)
+
+Public, no auth. The HTTP route and the zero-arg Convex query `config:status`
+(called with `{}` so every phone shares one subscription) return the same JSON
+(`convex/lib/clientConfig.ts`), with fixed key order:
+
+```ts
+type ClientConfigPayload = {
+  schema: 1;
+  updatedAt: number; // newest change across the policy, switches and notices; 0 if none
+  versionPolicy: {
+    minBuild: number | null;
+    latestBuild: number | null;
+    latestVersion: string | null;
+    allowOfflineRead: boolean; // default true
+    playUrl: string; // default https://play.google.com/store/apps/details?id=com.vitap_pal.app
+    sideloadUrl: string; // default https://github.com/itsAster0/vitap-mate/releases/latest
+    noticeId: string | null;
+    note: string | null;
+  };
+  killSwitches: Array<{ // enabled and unexpired only, by scope asc
+    scope: string; // vtop_all, vtop_login, vtop_writes, background_sync, vitian_backup, page:<name>, ...
+    belowBuild: number | null; // null = every build, else builds < belowBuild
+    title: string | null;
+    message: string | null;
+    noticeId: string | null;
+    expiresAt: number | null;
+  }>;
+  notices: Array<{ // active and unexpired only, by updatedAt desc then id asc
+    id: string;
+    revision: number; // bumps on every edit; a dismissed notice shows again
+    severity: "info" | "warning" | "danger";
+    title: string;
+    shortMessage: string;
+    body: string;
+    belowBuild: number | null;
+    minBuild: number | null;
+    channels: Array<"play" | "sideload" | "debug"> | null; // null = all
+    dismissible: boolean;
+    actionLabel: string | null;
+    actionUrl: string | null; // https only
+    affectedScopes: string[];
+    expiresAt: number | null;
+    updatedAt: number;
+  }>;
+};
+```
+
+`GET /v1/config` answers `200` with a strong `ETag` (`"<sha256 hex of the
+body>"`) and `cache-control: public, max-age=60, must-revalidate`, or `304`
+with the same headers when `If-None-Match` matches. It applies CORS like the
+key routes (and exposes `ETag`), so the extension and web tools can read it.
+Clients should also honour `expiresAt` themselves, as a cached copy can
+outlive it. Scopes and notice ids are `[a-z0-9_:.-]{1,64}`; builds are
+positive integers.
+
+Admins change it with internal mutations (`config:setKillSwitch`,
+`clearKillSwitch`, `upsertNotice`, `removeNotice`, `setVersionPolicy`), from
+`bunx convex run` or the Discord Control Panel.
 
 ## Access keys & pairing (extension, MCP)
 
@@ -144,6 +205,18 @@ and Approve/Deny buttons strictly to `DISCORD_ADMIN_USER_ID` (fails closed when
 unset). Register guild slash commands with `bun run discord:register` (pass
 `-- --global` explicitly for global commands, `dev/discord-register.ts`).
 
+`/control panel [channel]` (admin only) posts the persistent **Vitap Mate
+Control Panel** in a private channel and remembers it in `discordConfig`
+(`controlChannelId`, `controlMessageId`); `/control status` replies with the
+same summary ephemerally. The panel shows the version policy, kill-switches and
+active notices, with buttons to pause (a form: below build, expiry in hours,
+title, message) or resume in one tap `vtop_login`, `vtop_all`, `vtop_writes`,
+`background_sync` and `vitian_backup`, a menu doing the same for each
+`page:*` scope, and buttons to add or remove notices, edit the version policy
+and refresh. Every `ctl:*` button, menu and form checks `DISCORD_ADMIN_USER_ID`
+and the guild. Any config change re-renders posted panels
+(`discord:refreshControlPanels`; a no-op without `DISCORD_BOT_TOKEN`).
+
 ## Convex functions (phones & extension)
 
 Phones talk to Convex over `/api/*` using signed `vm1` calls (`auth:proveStart`,
@@ -152,7 +225,7 @@ Phones talk to Convex over `/api/*` using signed `vm1` calls (`auth:proveStart`,
 `account:forgetCredentials`, `account:setSemester`, `account:removeDevice`,
 `account:clearSignIns`, `account:remove`, `app:*`, `auth:signOut`, `devices:*`,
 `keys:*`, `mail:*`, `pair:info`, `sessions:*`),
-plus public queries (`guides:*`, `proxy:info`). `account:view`
+plus public queries (`config:status`, `guides:*`, `proxy:info`). `account:view`
 includes `sessionSavedAt`, `sessionSource`, `vaultExpiresAt` and
 `settings.cacheSession` (`false` by default for new accounts; missing on legacy
 rows reads as `sealedVault !== null`); `sessions:pending` reports `pushSent` per

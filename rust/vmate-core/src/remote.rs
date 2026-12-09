@@ -6,6 +6,7 @@
 pub(crate) mod access;
 pub(crate) mod account_proof;
 pub(crate) mod backend;
+pub(crate) mod config;
 pub(crate) mod consent;
 pub(crate) mod edge;
 pub(crate) mod forwarding;

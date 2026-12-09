@@ -8,8 +8,15 @@ import { accountId, now } from "./util";
 
 export const INVITE_ONLY_FLAG = "invite_only";
 export const SERVER_INVITE_ONLY_FLAG = "server_invite_only";
+export const SERVER_FEATURES_FLAG = "server_features";
 export const DEMO_REGNO_ACCESS = "DEMO2026";
 export const NOT_INVITED_MESSAGE = "Vitap Mate is currently invite-only. Your registration number isn't on the invite list yet.";
+
+export type AccessFlagsSnapshot = {
+  inviteOnly: boolean;
+  serverInviteOnly: boolean;
+  serverFeatures: boolean;
+};
 
 export type AccessStatus = {
   inviteOnly: boolean;
@@ -108,6 +115,17 @@ async function readFeatureFlags(ctx: QueryCtx): Promise<{
         enabledAt: serverEnabledAt,
       };
   return { globalGate, serverGate, flags };
+}
+
+/** Reads the raw runtime access/invite flags for the Discord Control Panel.
+ * `server_features` defaults to `true` when absent, matching `FeatureFlags::resolve` in Rust. */
+export async function readAccessFlagsSnapshot(ctx: QueryCtx): Promise<AccessFlagsSnapshot> {
+  const { flags } = await readFeatureFlags(ctx);
+  return {
+    inviteOnly: Boolean(flags[INVITE_ONLY_FLAG]),
+    serverInviteOnly: Boolean(flags[SERVER_INVITE_ONLY_FLAG]),
+    serverFeatures: flags[SERVER_FEATURES_FLAG] ?? true,
+  };
 }
 
 /** Evaluates global (`invite_only`) and server-feature (`invite_only || server_invite_only`)

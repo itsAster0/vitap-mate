@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tracing::warn;
 
 use crate::Core;
+use vmate_domain::client_config::ClientConfigView;
 use vmate_domain::forwarding::Forwarding;
 use vmate_domain::foundations::docs::Doc;
 use vmate_domain::gmail::GmailAccount;
@@ -110,6 +111,10 @@ impl ShellHub {
 
     pub(crate) fn set_features(&self, features: FeatureFlags) {
         self.update(|view| view.set_features(features));
+    }
+
+    pub(crate) fn set_client_config(&self, config: ClientConfigView) {
+        self.update(|view| view.set_client_config(config));
     }
 
     /// Puts the OTP prompt in the view.

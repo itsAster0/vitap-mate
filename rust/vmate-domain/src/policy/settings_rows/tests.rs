@@ -10,7 +10,7 @@ fn defaults_match_kotlin() {
     assert!(!s.storage_note_seen);
     assert_eq!(s.otp_source, None);
     assert!(s.haptics);
-    assert!(s.auto_refresh);
+    assert!(!s.auto_refresh);
     assert!(!s.show_background_errors);
     assert!(s.semester_picker);
     assert_eq!(s.timetable_view, TimetableViewMode::Agenda);
@@ -389,7 +389,7 @@ fn stored_roundtrip() {
         storage_note_seen: true,
         otp_source: Some(OtpSource::Forwarding),
         haptics: false,
-        auto_refresh: false,
+        auto_refresh: true,
         show_background_errors: true,
         timetable_view: TimetableViewMode::Weekly,
         theme_mode: ThemeMode::Light,

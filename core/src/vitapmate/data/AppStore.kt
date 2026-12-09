@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import vitapmate.core.AccountStatus
 import vitapmate.core.AppPhase
 import vitapmate.core.AutofillState
+import vitapmate.core.ClientConfigView
 import vitapmate.core.ConsentAsk
 import vitapmate.core.Core
 import vitapmate.core.DownloadFolder
@@ -19,6 +20,7 @@ import vitapmate.core.ForwardingAutofill
 import vitapmate.core.ForwardingReadiness
 import vitapmate.core.ForwardingUses
 import vitapmate.core.GmailAutofill
+import vitapmate.core.InstallChannel
 import vitapmate.core.SemesterState
 import vitapmate.core.Setup
 import vitapmate.core.ShellListener
@@ -114,7 +116,7 @@ private fun initialBootView(): ShellView = ShellView(
         storageNoteSeen = false,
         otpSource = null,
         haptics = true,
-        autoRefresh = true,
+        autoRefresh = false,
         showBackgroundErrors = false,
         timetableView = TimetableViewMode.AGENDA,
         themeMode = ThemeMode.SYSTEM,
@@ -175,6 +177,17 @@ private fun initialBootView(): ShellView = ShellView(
         mailForwarding = false,
         proxy = false,
         vitianBackup = false,
+    ),
+    clientConfig = ClientConfigView(
+        synced = false,
+        updatedAt = 0u,
+        appBuild = 0u,
+        appVersion = "",
+        installChannel = InstallChannel.SIDELOAD,
+        update = null,
+        notices = emptyList(),
+        allMatchingNotices = emptyList(),
+        pausedScopes = emptyList(),
     ),
 )
 

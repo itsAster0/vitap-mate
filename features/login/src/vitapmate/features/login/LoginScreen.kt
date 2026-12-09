@@ -45,7 +45,16 @@ import vitapmate.data.problemOf
 import vitapmate.observability.Log
 import vitapmate.observability.flow
 import vitapmate.platform.Platform
+import vitapmate.core.ClientNotice
+import vitapmate.data.AppStore
 import vitapmate.ui.Button
+import vitapmate.ui.ClientNoticeBanner
+import vitapmate.ui.ClientNoticeSheet
+import vitapmate.ui.LocalOpenNotice
+import vitapmate.ui.LocalOpenUpdateUrl
+import vitapmate.ui.LoginPausedCard
+import vitapmate.ui.noticeById
+import vitapmate.ui.pausedFor
 import vitapmate.ui.PasswordField
 import vitapmate.ui.ProblemBanner
 import vitapmate.ui.Space
@@ -82,6 +91,17 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
     val passwordMessage = passwordError ?: "VTOP didn't accept this username and password".takeIf { rejected }
     val edited = { if (rejected) phase = LoginPhase.Form }
     val haptics = rememberHaptics()
+    val config = AppStore.view.clientConfig
+    val loginPaused = config.pausedFor("vtop_login")
+    val topNotice = config.notices.firstOrNull()
+    var checkingConfig by remember { mutableStateOf(false) }
+    // Shown here when the shell gives no notice sheet (LocalOpenNotice).
+    var sheetNotice by remember { mutableStateOf<ClientNotice?>(null) }
+    val openNoticeLocal = LocalOpenNotice.current
+    val openNotice: (ClientNotice) -> Unit = { openNoticeLocal?.invoke(it) ?: run { sheetNotice = it } }
+    val openUpdateLocal = LocalOpenUpdateUrl.current
+    val openUrl: (String) -> Unit = { url -> openUpdateLocal?.invoke(url) ?: Platform.actions.openUrl(url) }
+    val openVtop = { Platform.actions.openUrl(VTOP_URL); Unit }
     var picked by remember { mutableStateOf<Pair<String, String>?>(null) }
     var offered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -101,7 +121,9 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
         onSignedIn()
     }
 
-    fun submit() {
+    // The demo account never reaches VTOP, so a paused sign-in doesn't stop it.
+    fun submit(demo: Boolean = false) {
+        if (loginPaused != null && !demo) return
         when (val p = phase) {
             LoginPhase.SigningIn -> return
             // A collapsed OTP prompt is still this sign-in: open it again instead of starting over.
@@ -192,9 +214,41 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(Space.xl))
+                if (loginPaused != null) {
+                    LoginPausedCard(
+                        loginPaused,
+                        config,
+                        onUpdate = { (loginPaused.updateUrl ?: config.update?.updateUrl)?.takeIf { it.isNotBlank() }?.let(openUrl) },
+                        onReadNote = loginPaused.noticeId?.let(config::noticeById)?.let { n -> { openNotice(n) } },
+                        onCheckAgain = {
+                            if (!checkingConfig) scope.launch {
+                                checkingConfig = true
+                                // Offline or server down: the card stays as it was.
+                                attempt { flow("config.refresh") { id -> withContext(Dispatchers.IO) { core().refreshClientConfig(id) } } }
+                                checkingConfig = false
+                            }
+                        },
+                        modifier = Modifier.padding(bottom = Space.lg),
+                        checking = checkingConfig,
+                    )
+                } else if (topNotice != null) {
+                    val noticeUpdate = config.update?.updateUrl?.takeIf { it.isNotBlank() && topNotice.belowBuild != null }
+                    ClientNoticeBanner(
+                        topNotice,
+                        onDetails = { openNotice(topNotice) },
+                        onDismiss = if (topNotice.dismissible) ({
+                            scope.launch {
+                                // Not dismissed (signed out of Core meanwhile): logged by flow(); it shows again.
+                                attempt { flow("notice.dismiss") { id -> withContext(Dispatchers.IO) { core().dismissNotice(id, topNotice.id, topNotice.revision) } } }
+                            }
+                        }) else null,
+                        modifier = Modifier.padding(bottom = Space.lg),
+                        onUpdate = noticeUpdate?.let { url -> { openUrl(url) } },
+                    )
+                }
                 AnimatedVisibility(problem != null) {
                     problem?.let {
-                        ProblemBanner(it, { phase = LoginPhase.Form }, Modifier.padding(bottom = Space.lg), onRetry = ::submit, onSignIn = null)
+                        ProblemBanner(it, { phase = LoginPhase.Form }, Modifier.padding(bottom = Space.lg), onRetry = { submit() }, onSignIn = null)
                     }
                 }
                 Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
@@ -206,7 +260,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                         edited()
                     },
                     Modifier.fillMaxWidth().padding(4.dp).testTag("login.username").semantics { contentType = ContentType.Username },
-                    enabled = !signingIn,
+                    enabled = !signingIn && loginPaused == null,
                     label = { Text("Username") },
                     leadingIcon = { circle(Lucide.User, usernameError != null || rejected) },
                     supportingText = usernameError?.let { { Text(it, Modifier.testTag("login.username.error")) } },
@@ -234,7 +288,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                     "Password",
                     "login.password",
                     Modifier.fillMaxWidth().padding(4.dp).focusRequester(passwordFocus),
-                    enabled = !signingIn,
+                    enabled = !signingIn && loginPaused == null,
                     isError = passwordMessage != null,
                     leadingIcon = { circle(Lucide.Lock, passwordMessage != null) },
                     supportingText = passwordMessage?.let { { Text(it, Modifier.testTag("login.password.error")) } },
@@ -246,14 +300,28 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                 }
                 Spacer(Modifier.height(Space.xl))
                 Button(
-                    if (signingIn) null else ::submit,
+                    if (signingIn || loginPaused != null) null else ({ submit() }),
                     Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight).testTag("login.submit"),
                 ) {
                     if (signingIn) {
                         LoadingIndicator(Modifier.size(24.dp).testTag("login.loading"))
                         Text("Signing in…", style = MaterialTheme.typography.titleSmall)
                     } else {
-                        Text("Sign in", style = MaterialTheme.typography.titleSmall)
+                        Text(if (loginPaused != null) "Sign-in paused" else "Sign in", style = MaterialTheme.typography.titleSmall)
+                    }
+                }
+                if (loginPaused != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = Space.xs), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(
+                            {
+                                username = DEMO_USERNAME
+                                password = DEMO_PASSWORD
+                                submit(demo = true)
+                            },
+                            Modifier.testTag("login.paused.demo"),
+                            enabled = !signingIn,
+                        ) { Text("Try demo account") }
+                        TextButton(openVtop, Modifier.testTag("login.paused.vtop")) { Text("Open VTOP in browser") }
                     }
                 }
                 Spacer(Modifier.height(Space.lg))
@@ -270,6 +338,10 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                 }
             }
         }
+    }
+
+    sheetNotice?.let { n ->
+        ClientNoticeSheet(n, config, onDismiss = { sheetNotice = null }, onUpdate = openUrl, onOpenVtop = openVtop)
     }
 
     (phase as? LoginPhase.Otp)?.challenge?.let { challenge ->
@@ -304,3 +376,9 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
         )
     }
 }
+
+private const val VTOP_URL = "https://vtop.vitap.ac.in"
+
+// The demo account (vmate-core/src/demo.rs): canned data, never VTOP.
+private const val DEMO_USERNAME = "DEMO2026"
+private const val DEMO_PASSWORD = "vitapmate-demo"

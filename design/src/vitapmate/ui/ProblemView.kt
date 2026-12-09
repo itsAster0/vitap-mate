@@ -5,17 +5,21 @@ import vitapmate.data.AppStore
 import vitapmate.data.rejected
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCw
 import vitapmate.data.LocalInspector
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
+import vitapmate.data.coreFlow
+import vitapmate.data.orNull
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Button as M3Button
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -53,7 +57,9 @@ fun ProblemView(
         }
         Spacer(Modifier.height(Space.xl))
         val action = if (signIn) onSignIn else onRetry?.takeIf { problem.retryable }
-        if (action != null) {
+        if (problem.kind == ProblemKind.FEATURE_PAUSED) {
+            PausedActions(problem, onRetry, busy)
+        } else if (action != null) {
             M3Button(action, modifier = Modifier.testTag("problem.action"), enabled = !busy, shapes = ButtonDefaults.shapes()) {
                 if (busy) LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
                 else Icon(if (signIn) Lucide.LogIn else Lucide.RotateCw, null, Modifier.size(ButtonDefaults.IconSize))
@@ -68,6 +74,56 @@ fun ProblemView(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
+        }
+    }
+}
+
+/** Update, Read note and Check again for a page or action the server paused on this version. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PausedActions(problem: Problem, onRetry: (() -> Unit)?, busy: Boolean) {
+    val config = AppStore.view.clientConfig
+    val routeScope = (LocalRoute.current as? Route.Screen)?.id?.let(::featureRouteToPageScope)
+    val paused = routeScope?.let(config::pausedFor)
+        ?: config.pausedScopes.firstOrNull { it.title == problem.title }
+        ?: config.pausedScopes.firstOrNull()
+    val notice = paused?.noticeId?.let(config::noticeById)
+    val updateUrl = config.updateUrlFor(paused)?.takeIf { paused?.fixBuild != null || config.update?.updateAvailable == true || paused?.updateUrl != null }
+    val openUpdate = LocalOpenUpdateUrl.current
+    val openNotice = LocalOpenNotice.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        if (updateUrl != null && openUpdate != null) {
+            M3Button({ openUpdate(updateUrl) }, modifier = Modifier.testTag("problem.update"), shapes = ButtonDefaults.shapes()) {
+                Icon(Lucide.Download, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text("Update app")
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            if (notice != null && openNotice != null) {
+                OutlinedButton({ openNotice(notice) }, modifier = Modifier.testTag("problem.note"), shapes = ButtonDefaults.shapes()) { Text("Read note") }
+            }
+            OutlinedButton(
+                {
+                    if (!checking) scope.launch {
+                        checking = true
+                        // Offline or server down: the pause stays, and the retry below says so.
+                        orNull { coreFlow("config.refresh") { c, f -> c.refreshClientConfig(f) } }
+                        checking = false
+                        onRetry?.invoke()
+                    }
+                },
+                modifier = Modifier.testTag("problem.check"),
+                enabled = !checking && !busy,
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                if (checking || busy) LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
+                else Icon(Lucide.RotateCw, null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text("Check again")
+            }
         }
     }
 }

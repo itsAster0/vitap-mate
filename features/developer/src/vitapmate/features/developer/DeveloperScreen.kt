@@ -23,6 +23,7 @@ import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CacheScope
+import vitapmate.core.ConfigPreviewKind
 import vitapmate.core.Core
 import vitapmate.core.CustomRow
 import vitapmate.core.DevAction
@@ -75,6 +76,7 @@ class DeveloperHost(
     val onTestNotification: suspend () -> Unit,
     val onPreviewLiveUpdates: suspend () -> Unit,
     val onPreviewUpdate: (UpdatePreviewKind) -> Unit,
+    val onPreviewConfig: (ConfigPreviewKind) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -197,7 +199,7 @@ fun DeveloperScreen(host: DeveloperHost) {
         }
     }
 
-    if (previewUpdate) UpdatePreviewDialog(host.onPreviewUpdate) { previewUpdate = false }
+    if (previewUpdate) UpdatePreviewDialog(host.onPreviewUpdate, host.onPreviewConfig) { previewUpdate = false }
     if (setAccount) CredentialsDialog({ setAccount = false }) { username, password ->
         scope.launch {
             dev("dev.set_account") { c, f -> c.devAction(f, DevAction.SetAccount(username, password)) }?.let {

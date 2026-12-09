@@ -42,6 +42,8 @@ pub(crate) struct Locks {
     pub(crate) regno: Mutex<()>,
     /// `access.json`.
     pub(crate) access: Mutex<()>,
+    /// `client_config.json`; may nest `Shared::client_config` ([`crate::remote::config`]).
+    pub(crate) config: Mutex<()>,
     /// `vitian_session.sealed`, one change at a time ([`vitian`]). Async (Level 1): sealing
     /// calls the Keystore, which no `Mutex` may be held across.
     pub(crate) vitian: futures::lock::Mutex<()>,

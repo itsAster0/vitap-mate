@@ -10,12 +10,14 @@ vitapmate is built by students and is independent of VIT-AP University. More at 
 
 ## Install
 
-- **APK (open to everyone)**: download `vitapmate.apk` from the [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) (`vitapmate-32bit.apk` for phones running 32-bit Android) and open it on your phone. Every push to `main` rebuilds it.
+- **APK**: download `vitapmate.apk` from the [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) (`vitapmate-32bit.apk` for phones running 32-bit Android) and open it on your phone. Every push to `main` rebuilds it.
 - **Google Play (invite-only)**: [Vitap Mate](https://play.google.com/store/apps/details?id=com.vitap_pal.app) (`com.vitap_pal.app`).
 
 > [!NOTE]
-> **Why is Google Play invite-only?**
-> VIT-AP actively discourages third-party VTOP clients and sends emails asking students to uninstall them. Out of respect for that—and because the app depends on VTOP—I'm not pushing vitapmate publicly on Google Play, so the Play Store build stays invite-only. The project remains open source if you still choose to use it via the GitHub APK above or by building from source (no invite needed). If you know me, feel free to reach out with your registration number and I'll add you to the Play Store invite list for automatic updates.
+> **About invite-only access**
+> vitapmate is a small, independent student project and is not affiliated with VIT-AP University. To keep growth gradual, stay light on VTOP, and keep hosted server usage manageable, the Google Play release and hosted server features (`vmate.aster0.dev`) are invite-only and may remain limited over time.
+>
+> The source code is public under the MIT license if you want to inspect how it works, build from source, or self-host the backend (configurable in **Settings → Advanced → Server URL**). For Play Store or hosted server access, you can request an invite via the Discord server linked in the app.
 
 Requires an ARM phone running Android 9 (API 28) or newer.
 
@@ -63,7 +65,7 @@ Requires an ARM phone running Android 9 (API 28) or newer.
 
 The vitapmate browser extension signs you into VTOP on desktop using your phone's session—no CAPTCHA, no typing OTPs, and the extension never sees your password. It also adds a sign-in button directly on VTOP's login page and can sign you back in when VTOP times out.
 
-Pair it from **More → Connected apps → Pair an app** (or **Settings → Calendar & apps → Connected apps**). Download the latest Chrome `.zip` and signed Firefox `.xpi` from the [extension-latest release](https://github.com/itsAster0/vitap-mate/releases/tag/extension-latest).
+Pair it from **More → Connected apps → Pair an app** (or **Settings → Calendar & apps → Connected apps**). Using the hosted `vmate.aster0.dev` server requires an invite, or you can self-host via **Settings → Advanced → Server URL**. Download the latest Chrome `.zip` and signed Firefox `.xpi` from the [extension-latest release](https://github.com/itsAster0/vitap-mate/releases/tag/extension-latest).
 
 ### AI assistants (MCP)
 

@@ -1,16 +1,19 @@
-//! Runtime feature flags, invite-only access (using Convex's `invite_only` flag and `invites`
-//! table), and live Discord link synced from Convex `access:check` and cached on disk in
-//! `access.json`.
+//! Global invite-only gate (`invite_only`), per-feature server gate (`server_invite_only` +
+//! `invites` table), runtime feature flags, and live Discord link synced from Convex `access:check`
+//! and cached on disk in `access.json`.
 //!
 //! Offline invariants:
-//! - Cached feature flags, invite status, and `discord_url` survive restarts and offline launches;
-//!   transient network errors or disconnects never clear cached access.
-//! - Fresh installs (or builds compiled without `VMATE_SERVER_URL`) start with all server-side
-//!   feature flags and VITian backup disabled until a server confirms them enabled for this
-//!   student.
-//! - Sign-in is never blocked by an invite gate: students can always use local VTOP features, while
-//!   server-side features check live `access:check({ regno })` and surface `CoreError::NotInvited`
-//!   (`ProblemKind::InviteRequired`) when the server requires an invite.
+//! - Cached global admission, feature flags, and `discord_url` survive restarts and offline
+//!   launches; transient network errors or disconnects never lock out an already-admitted student.
+//! - Fresh installs (with a configured server URL) fail closed on `InviteStatus::Checking` /
+//!   `InviteStatus::Failed` until Convex answers whether the global `invite_only` gate is enabled.
+//! - When global `invite_only` is ON and the student isn't in `invites`, the whole app shows
+//!   `InviteGateScreen` and unlocks live when invited or when `invite_only` is turned off.
+//! - When global `invite_only` is OFF and `server_invite_only` is ON, every student enters the app
+//!   and uses local VTOP directly while server-side features and VITian backup stay gated on the
+//!   shared `invites` table.
+//! - Builds compiled without `VMATE_SERVER_URL` (and no server configured in Settings → Advanced)
+//!   run in local-only mode with no Convex calls and all server features disabled.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -20,11 +23,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::{info, warn};
 
+use crate::device::EdgeError;
 use crate::host::PlatformCleanup;
 use crate::obs::mint_flow_id;
 use crate::remote::backend::{Backend, Kind, auth};
 use crate::{Core, demo, traced};
-use vmate_domain::policy::problem::CoreError;
+use vmate_domain::foundations::session_phase::{InviteFailureKind, InviteStatus, SessionEvent};
+use vmate_domain::policy::problem::{CoreError, Problem, ProblemKind};
 use vmate_domain::shell::FeatureFlags;
 
 pub(crate) const FILE: &str = "access.json";
@@ -103,14 +108,17 @@ struct StoredAccess {
     /// Last live `flags` map pushed by Convex `access:check`, cached for offline launches.
     #[serde(default)]
     feature_flags: BTreeMap<String, bool>,
-    /// Upper-cased registration number for which `allowed` / `invite_message` was confirmed on
-    /// `flags_server` (from Convex `access:check({ regno })` using the `invites` table).
+    /// Upper-cased registration number for which `global_allowed`, `allowed`, and `invite_message`
+    /// were confirmed on `flags_server` (from Convex `access:check({ regno })`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     allowed_regno: Option<String>,
-    /// Last confirmed `allowed` value from Convex `access:check({ regno })`.
+    /// Last confirmed global-gate admission (`!inviteOnly || allowed`) for `allowed_regno`.
+    #[serde(default)]
+    global_allowed: bool,
+    /// Last confirmed server-feature access (`serverAllowed`) for `allowed_regno`.
     #[serde(default)]
     allowed: bool,
-    /// Last custom invite-only message pushed by Convex `access:check` when `allowed` is false.
+    /// Last custom invite-only message pushed by Convex `access:check` when gated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     invite_message: Option<String>,
 }
@@ -124,6 +132,21 @@ impl StoredAccess {
         } else {
             None
         }
+    }
+
+    fn matches_server_and_regno(&self, server: &str, regno: &str) -> bool {
+        let normalized = auth::normalize_server(server);
+        self.flags_server
+            .as_deref()
+            .is_some_and(|saved| auth::normalize_server(saved) == normalized)
+            && self
+                .allowed_regno
+                .as_deref()
+                .is_some_and(|saved| saved.eq_ignore_ascii_case(regno))
+    }
+
+    fn is_globally_admitted(&self, server: &str, regno: &str) -> bool {
+        self.matches_server_and_regno(server, regno) && self.global_allowed
     }
 
     fn effective_state(
@@ -145,11 +168,7 @@ impl StoredAccess {
         let Some(regno) = regno else {
             return (FeatureFlags::server_only(), self.invite_message.clone());
         };
-        if self
-            .allowed_regno
-            .as_deref()
-            .is_some_and(|saved| saved.eq_ignore_ascii_case(regno))
-        {
+        if self.matches_server_and_regno(server, regno) {
             let flags = FeatureFlags::resolve(true, self.allowed, &self.feature_flags);
             let message = (!self.allowed)
                 .then(|| self.invite_message.clone())
@@ -199,6 +218,8 @@ pub(crate) struct State {
     /// Upper-cased registration number passed to `access:check({ regno })`, or `None` for demo /
     /// flag-only sync.
     regno: Option<String>,
+    /// Whether the student has been admitted past the global `invite_only` gate for `generation`.
+    admitted: bool,
     /// Whether we want the live watch subscribed while `app_shown` is true.
     want_watch: bool,
     /// Active subscription on `access:check`, if currently subscribed.
@@ -232,6 +253,17 @@ fn saved_non_demo_regno(core: &Core) -> Option<String> {
     let resolved = regno.unwrap_or(username);
     let trimmed = resolved.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_ascii_uppercase())
+}
+
+fn gate_failure(error: EdgeError, flow: &str) -> (InviteFailureKind, String) {
+    let core_err = CoreError::from(error);
+    let problem = Problem::of(&core_err, flow, true);
+    let kind = match problem.kind {
+        ProblemKind::Offline => InviteFailureKind::Offline,
+        ProblemKind::SignInNeeded => InviteFailureKind::SignInAgain,
+        _ => InviteFailureKind::Retry,
+    };
+    (kind, problem.message)
 }
 
 /// Loads cached Discord link, invite message, and feature flags from `access.json` on `Core::open`
@@ -304,26 +336,43 @@ impl Core {
             .unwrap_or_default()
     }
 
-    /// Saves `discord_url`, invite access for `regno`, and `flags` for `server` to `access.json`
-    /// and pushes them to `ShellHub`.
-    fn save_access_answer(&self, server: &str, regno: Option<&str>, answer: AccessAnswer) {
+    /// Saves `discord_url`, global & server invite access for `regno`, and `flags` for `server` to
+    /// `access.json`, pushes them to `ShellHub`, and enforces the global `invite_only` gate.
+    fn apply_access_answer(
+        self: &Arc<Self>,
+        generation: u64,
+        server: &str,
+        regno: Option<&str>,
+        answer: AccessAnswer,
+    ) {
+        if !self.is_access_generation(generation) {
+            return;
+        }
         let normalized_server = auth::normalize_server(server);
         let next_discord = answer.discord_url.and_then(|raw| {
             let trimmed = raw.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_owned())
         });
-        let server_allowed = answer.server_allowed.unwrap_or(answer.allowed);
-        let next_message = answer.server_message.or(answer.message).and_then(|raw| {
+        let global_allowed = regno.is_none() || !answer.invite_only || answer.allowed;
+        let server_allowed = global_allowed && answer.server_allowed.unwrap_or(answer.allowed);
+        let global_message = answer.message.and_then(|raw| {
             let trimmed = raw.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_owned())
         });
+        let server_message = answer
+            .server_message
+            .and_then(|raw| {
+                let trimmed = raw.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            })
+            .or_else(|| global_message.clone());
         let next_features = match regno {
             Some(_) => FeatureFlags::resolve(true, server_allowed, &answer.flags),
             None => FeatureFlags::server_only(),
         };
         let shown_message = match regno {
             Some(_) if server_allowed => None,
-            _ => next_message.clone(),
+            _ => server_message.clone(),
         };
         {
             let _guard = self
@@ -341,6 +390,7 @@ impl Core {
             next_stored.invite_message = shown_message.clone();
             if let Some(regno) = regno {
                 next_stored.allowed_regno = Some(regno.to_ascii_uppercase());
+                next_stored.global_allowed = global_allowed;
                 next_stored.allowed = server_allowed;
             }
             let unchanged = cached
@@ -350,9 +400,61 @@ impl Core {
                 self.write_plain(FILE, &next_stored);
             }
         }
-        self.shared.events.shell.set_discord_url(next_discord);
+        self.shared
+            .events
+            .shell
+            .set_discord_url(next_discord.clone());
         self.shared.events.shell.set_invite_message(shown_message);
         self.apply_feature_flags(next_features);
+
+        let Some(regno) = regno else {
+            return;
+        };
+
+        if !global_allowed {
+            let still_current = {
+                let mut state = self
+                    .shared
+                    .access
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                if state.generation != generation {
+                    false
+                } else {
+                    state.admitted = false;
+                    true
+                }
+            };
+            if still_current {
+                self.stop_live_watches();
+                self.step_phase(SessionEvent::AccessGate {
+                    status: InviteStatus::NotInvited {
+                        regno: regno.to_owned(),
+                        message: global_message,
+                        discord_url: next_discord,
+                    },
+                });
+            }
+            return;
+        }
+
+        let should_admit = {
+            let mut state = self
+                .shared
+                .access
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if state.generation != generation || state.admitted {
+                false
+            } else {
+                state.admitted = true;
+                true
+            }
+        };
+        if should_admit {
+            info!(server_allowed, "access gate passed: admitting account");
+            self.admit_account(next_features.any_server());
+        }
     }
 
     /// Updates in-memory and shell feature flags, refreshing dependent subsystems on transitions.
@@ -400,6 +502,7 @@ impl Core {
             state.generation = state.generation.saturating_add(1);
             state.student = None;
             state.regno = None;
+            state.admitted = false;
             state.want_watch = false;
             state.take_watch()
         };
@@ -481,6 +584,7 @@ impl Core {
             let student = state.student.clone();
             let regno = state.regno.clone();
             state.generation = state.generation.saturating_add(1);
+            state.admitted = false;
             state.want_watch = false;
             drop(state);
             unwatch(old);
@@ -523,10 +627,10 @@ impl Core {
         }
     }
 
-    /// Entry point from [`Core::on_account`] once a student is signed in: always admits the
-    /// student immediately (no whole-app login blocker) and watches Convex `access:check` for
-    /// live invite status (`invites` table), feature flags, and Discord link updates when a server
-    /// URL is configured.
+    /// Entry point from [`Core::on_account`] once a student is signed in: enforces the global
+    /// `invite_only` gate when enabled on Convex (with offline admission cache for returning
+    /// students), and watches `access:check({ regno })` for live global + server-feature access
+    /// and Discord link updates.
     pub(crate) async fn run_access_gate(self: Arc<Self>, student: String) {
         if !self.has_convex_backend() {
             self.stop_access_watch();
@@ -534,7 +638,8 @@ impl Core {
             return;
         }
         let server = self.forwarding_server();
-        let regno = if student.eq_ignore_ascii_case(demo::USERNAME) {
+        let is_demo = student.eq_ignore_ascii_case(demo::USERNAME);
+        let regno = if is_demo {
             None
         } else {
             let resolved = self
@@ -544,16 +649,23 @@ impl Core {
             let trimmed = resolved.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_ascii_uppercase())
         };
-        let (cached_flags, cached_message) = {
+        let (cached_flags, cached_message, cached_global) = {
             let _guard = self
                 .shared
                 .locks
                 .access
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            self.read_access_cached()
-                .map(|stored| stored.effective_state(Some(&server), regno.as_deref()))
-                .unwrap_or_else(|| (FeatureFlags::server_only(), None))
+            let stored = self
+                .read_access_cached()
+                .map(Arc::unwrap_or_clone)
+                .unwrap_or_default();
+            let (flags, msg) = stored.effective_state(Some(&server), regno.as_deref());
+            let global = is_demo
+                || regno
+                    .as_deref()
+                    .is_some_and(|r| stored.is_globally_admitted(&server, r));
+            (flags, msg, global)
         };
         self.shared.events.shell.set_invite_message(cached_message);
         self.apply_feature_flags(cached_flags);
@@ -569,13 +681,20 @@ impl Core {
             let generation = state.generation;
             state.student = Some(student);
             state.regno = regno.clone();
+            state.admitted = cached_global;
             state.want_watch = true;
             drop(state);
             unwatch(old);
             generation
         };
 
-        self.admit_account(cached_flags.any_server());
+        if cached_global {
+            self.admit_account(cached_flags.any_server());
+        } else {
+            self.step_phase(SessionEvent::AccessGate {
+                status: InviteStatus::Checking,
+            });
+        }
         self.subscribe_access_watch(generation, regno.clone());
 
         let core = self.clone();
@@ -595,7 +714,7 @@ impl Core {
         server: String,
         regno: Option<String>,
     ) {
-        let Ok(raw) = self
+        let raw = match self
             .public_call(
                 &flow,
                 Kind::Query,
@@ -603,15 +722,57 @@ impl Core {
                 watch_args(regno.as_deref()),
             )
             .await
-        else {
-            return;
+        {
+            Ok(raw) => raw,
+            Err(error) => {
+                let show_failed = {
+                    let state = self
+                        .shared
+                        .access
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    state.generation == generation && !state.admitted
+                };
+                if show_failed {
+                    let (kind, message) = gate_failure(error, &flow);
+                    self.step_phase(SessionEvent::AccessGate {
+                        status: InviteStatus::Failed {
+                            regno,
+                            message,
+                            kind,
+                        },
+                    });
+                }
+                return;
+            }
         };
         if !self.is_access_generation(generation) {
             return;
         }
         match serde_json::from_value::<AccessAnswer>(raw) {
-            Ok(answer) => self.save_access_answer(&server, regno.as_deref(), answer),
-            Err(error) => warn!(%error, "unexpected access:check payload"),
+            Ok(answer) => {
+                self.apply_access_answer(generation, &server, regno.as_deref(), answer);
+            }
+            Err(error) => {
+                warn!(%error, "unexpected access:check payload");
+                let show_failed = {
+                    let state = self
+                        .shared
+                        .access
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    state.generation == generation && !state.admitted
+                };
+                if show_failed {
+                    self.step_phase(SessionEvent::AccessGate {
+                        status: InviteStatus::Failed {
+                            regno,
+                            message: "Couldn't read the server's access response.".into(),
+                            kind: InviteFailureKind::Retry,
+                        },
+                    });
+                }
+            }
         }
     }
 
@@ -676,14 +837,17 @@ impl Core {
                     core.schedule
                         .runtime
                         .spawn("access.watch", async move {
-                            if task_core.is_access_generation(generation) {
-                                task_core.save_access_answer(&server, regno.as_deref(), answer);
-                            }
+                            task_core.apply_access_answer(
+                                generation,
+                                &server,
+                                regno.as_deref(),
+                                answer,
+                            );
                         })
                         .detach();
                 }
                 Err(error) => {
-                    // Offline / transient socket drop: keep cached flags intact.
+                    // Offline / transient socket drop: keep cached admission & flags intact.
                     info!(?error, "access live watch transient error");
                 }
             }

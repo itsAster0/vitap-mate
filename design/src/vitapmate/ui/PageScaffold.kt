@@ -17,6 +17,8 @@ import kotlinx.coroutines.launch
 import vitapmate.core.PageActivity
 import vitapmate.data.PageState
 import vitapmate.data.ProblemKind
+import vitapmate.data.coreFlow
+import vitapmate.data.orNull
 
 /**
  * Every screen's states in one place. [PageState.Loading]: [loading] (a skeleton). [PageState.Ready]:
@@ -83,6 +85,7 @@ fun <T> PageScaffold(
             CompositionLocalProvider(LocalUpdated provides (s.updatedAt to (activity is PageActivity.Refreshing))) {
                 Column(Modifier.fillMaxSize()) {
                     Waiting((activity as? PageActivity.Refreshing)?.waiting)
+                    PausedBanner(s.updatedAt, refresh)
                     Box(Modifier.weight(1f)) { if (isEmpty(s.data)) ScrollCentered(content = empty) else content(s.data) }
                 }
             }
@@ -127,6 +130,33 @@ fun <T> PageScaffold(
             is PageState.Ready -> readyContent(s, Modifier.fillMaxSize())
         }
     }
+}
+
+/** The server paused this screen's page on this version: say so above the saved data, which stays. */
+@Composable
+private fun PausedBanner(savedAt: Long, refresh: () -> Unit) {
+    val pageScope = (LocalRoute.current as? Route.Screen)?.id?.let(::featureRouteToPageScope) ?: return
+    val config = AppStore.view.clientConfig
+    val paused = config.pausedFor(pageScope) ?: return
+    val openUpdate = LocalOpenUpdateUrl.current
+    val openNotice = LocalOpenNotice.current
+    val updateUrl = config.updateUrlFor(paused)?.takeIf { paused.fixBuild != null || config.update?.updateAvailable == true || paused.updateUrl != null }
+    val notice = paused.noticeId?.let(config::noticeById)
+    val scope = rememberCoroutineScope()
+    PausedScopeBanner(
+        paused,
+        onUpdate = if (updateUrl != null && openUpdate != null) ({ openUpdate(updateUrl) }) else null,
+        onDetails = if (notice != null && openNotice != null) ({ openNotice(notice) }) else null,
+        onCheckAgain = {
+            scope.launch {
+                // Offline or server down: the banner stays as it was.
+                orNull { coreFlow("config.refresh") { c, f -> c.refreshClientConfig(f) } }
+                if (AppStore.view.clientConfig.pausedFor(pageScope) == null) refresh()
+            }
+        },
+        modifier = Modifier.padding(horizontal = Space.page, vertical = Space.xs),
+        savedAt = savedAt,
+    )
 }
 
 @Composable

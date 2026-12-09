@@ -50,6 +50,15 @@ function decodeSegment(raw: string): string {
   }
 }
 
+/** `If-None-Match` holds `etag` (a list, weak validators and `*` included). */
+function etagMatches(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  return header.split(",").some((tag) => {
+    const t = tag.trim();
+    return t === "*" || t.replace(/^W\//, "") === etag;
+  });
+}
+
 /** Checks per-IP limit first so one throttled caller cannot burn the global allowance. */
 async function rateLimited(
   ctx: ActionCtx,
@@ -145,6 +154,15 @@ for (const spec of [
     if (ok.limited) return error(429, "rate_limited", "Too many token requests for this account.", { headers: { "retry-after": "60" } });
     const { jwt, expiresAt } = await signAccessJwt({ sub: keyHash, kind: "key" }, now());
     return Response.json({ jwt, expiresAt }, { headers: NO_STORE });
+  }),
+  // Public client config (config:status as JSON), for phones before sign-in, the extension and
+  // web tools. Revalidated with the ETag; 60 s so a kill-switch reaches everyone within a minute.
+  ...corsRoutes("GET", { path: "/v1/config" }, async (ctx, req) => {
+    const json = JSON.stringify(await ctx.runQuery(internal.config.adminSnapshot, {}));
+    const etag = `"${await sha256Hex(json)}"`;
+    const headers = { etag, "cache-control": "public, max-age=60, must-revalidate", "access-control-expose-headers": "ETag" };
+    if (etagMatches(req.headers.get("if-none-match"), etag)) return new Response(null, { status: 304, headers });
+    return new Response(json, { headers: { ...headers, "content-type": "application/json" } });
   }),
   // The extension polls for the key the app made with its code.
   ...corsRoutes("POST", { path: "/v1/pair" }, async (ctx, req) => {

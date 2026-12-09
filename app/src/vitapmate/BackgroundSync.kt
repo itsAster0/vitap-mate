@@ -37,6 +37,7 @@ import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.AppStore
 import vitapmate.data.Settings
+import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.data.enforceStoreCap
 import vitapmate.core.activitySave
@@ -217,6 +218,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         flow("sync.background", unattended = true) { f ->
             val core = AppCore.await()
             AppStore.awaitSync()
+            attempt { coreFlow("config.bg_sync") { c, cf -> c.syncClientConfigBackground(cf) } }
+                .onFailure { e -> Log.warn("sync", "config check failed: ${e::class.simpleName}", f) }
             withContext(Dispatchers.IO) { core.pauseSyncIfBlocked(f) }?.let { reason ->
                 Log.info("sync", "skipped: ${reason::class.simpleName}", f)
                 return@flow

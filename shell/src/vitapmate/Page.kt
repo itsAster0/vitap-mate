@@ -9,11 +9,21 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.Lucide
+import kotlinx.coroutines.launch
+import vitapmate.data.AppScope
+import vitapmate.data.AppStore
+import vitapmate.data.attempt
+import vitapmate.data.coreFlow
 import vitapmate.ui.AppTopBar
+import vitapmate.ui.ClientNoticeBanner
 import vitapmate.ui.LocalNav
+import vitapmate.ui.LocalOpenNotice
+import vitapmate.ui.LocalOpenUpdateUrl
 import vitapmate.ui.LocalRoute
 import vitapmate.ui.Route
 import vitapmate.ui.SETTINGS
+import vitapmate.ui.featureRouteToPageScope
+import vitapmate.ui.pausedFor
 
 val BarSpace = 96.dp
 
@@ -77,15 +87,63 @@ fun ShellPage(
         val dir = LocalLayoutDirection.current
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
             if (root) BarSpace else 16.dp
-        Box {
-            content(
-                PaddingValues(
-                    start = padding.calculateStartPadding(dir),
-                    top = padding.calculateTopPadding(),
-                    end = padding.calculateEndPadding(dir),
-                    bottom = bottom,
-                ),
-            )
+        val clientConfig = AppStore.view.clientConfig
+        val pagePaused = if (root) featureRouteToPageScope(tag)?.let { clientConfig.pausedFor(it) } else null
+        val topNotice = if (root) {
+            clientConfig.notices.firstOrNull()?.takeUnless { pagePaused != null && pagePaused.noticeId == it.id }
+        } else {
+            null
+        }
+        val openNotice = LocalOpenNotice.current
+        val openUpdateUrl = LocalOpenUpdateUrl.current
+        val updateUrl = topNotice?.let { notice ->
+            notice.actionUrl?.takeIf { it.isNotBlank() }
+                ?: clientConfig.update?.updateUrl?.takeIf { it.isNotBlank() }
+                ?: clientConfig.pausedScopes.firstOrNull { it.noticeId == notice.id }?.updateUrl?.takeIf { it.isNotBlank() }
+                ?: clientConfig.pausedScopes.firstNotNullOfOrNull { it.updateUrl?.takeIf(String::isNotBlank) }
+        }
+        Column(Modifier.fillMaxSize()) {
+            if (topNotice != null) {
+                Box(
+                    Modifier.padding(
+                        top = padding.calculateTopPadding(),
+                        start = padding.calculateStartPadding(dir),
+                        end = padding.calculateEndPadding(dir),
+                    ),
+                ) {
+                    ClientNoticeBanner(
+                        notice = topNotice,
+                        onDetails = { openNotice?.invoke(topNotice) },
+                        onDismiss = if (topNotice.dismissible) {
+                            {
+                                AppScope.launch {
+                                    attempt {
+                                        coreFlow("notice.dismiss") { c, f -> c.dismissNotice(f, topNotice.id, topNotice.revision) }
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        onUpdate = if (topNotice.belowBuild != null && updateUrl != null) {
+                            { openUpdateUrl?.invoke(updateUrl) }
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                content(
+                    PaddingValues(
+                        start = padding.calculateStartPadding(dir),
+                        top = if (topNotice != null) 0.dp else padding.calculateTopPadding(),
+                        end = padding.calculateEndPadding(dir),
+                        bottom = bottom,
+                    ),
+                )
+            }
         }
     }
 }

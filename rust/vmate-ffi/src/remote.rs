@@ -1,8 +1,9 @@
 //! Remote routes, server account, connected apps/keys, handover, forwarding, consent, regno
-//! sharing, live watch and account proof exports on [`Core`].
+//! sharing, live watch, account proof and remote client config exports on [`Core`].
 
 use std::sync::Arc;
 
+use vmate_domain::client_config::ConfigPreviewKind;
 use vmate_domain::forwarding::Forwarding;
 use vmate_domain::gmail::GmailGrant;
 use vmate_domain::policy::consent::{
@@ -115,6 +116,26 @@ impl Core {
 
     pub async fn retry_access_check(&self, flow: String) {
         catch_async_unit(self.0.clone().retry_access_check(flow)).await;
+    }
+
+    // --- Remote client config (notices, kill-switches, version policy) ---
+
+    /// "Check again" on a paused banner.
+    pub async fn refresh_client_config(&self, flow: String) {
+        catch_async_unit(self.0.clone().refresh_client_config(flow)).await;
+    }
+
+    /// For `BackgroundSync`: at most one short `GET /v1/config` per cooldown.
+    pub async fn sync_client_config_background(&self, flow: String) {
+        catch_async_unit(self.0.sync_client_config_if_stale(flow)).await;
+    }
+
+    pub fn dismiss_notice(&self, flow: String, notice_id: String, revision: u32) {
+        self.0.dismiss_notice(flow, notice_id, revision);
+    }
+
+    pub fn set_config_preview(&self, flow: String, preview: ConfigPreviewKind) {
+        self.0.set_config_preview(flow, preview);
     }
 
     // --- Consent & Routes ---

@@ -144,7 +144,8 @@ pub fn is_fallback_eligible(error: &CoreError) -> bool {
         | CoreError::ConsentDenied
         | CoreError::RegnoNotShared
         | CoreError::NotInvited { .. }
-        | CoreError::ForwardingOff { .. } => false,
+        | CoreError::ForwardingOff { .. }
+        | CoreError::FeaturePaused { .. } => false,
     }
 }
 
@@ -292,7 +293,7 @@ mod tests {
 
     #[test]
     fn is_fallback_eligible_covers_every_core_error_variant() {
-        let cases: [(CoreError, bool); 13] = [
+        let cases: [(CoreError, bool); 14] = [
             (CoreError::Offline, true),
             (
                 CoreError::VtopUnavailable {
@@ -336,6 +337,14 @@ mod tests {
                 CoreError::ForwardingOff {
                     kind: ForwardingOffKind::NotSetUp,
                     reason: "off".into(),
+                },
+                false,
+            ),
+            (
+                CoreError::FeaturePaused {
+                    scope: "page:attendance".into(),
+                    title: "Attendance refresh paused".into(),
+                    reason: "Update Vitap Mate.".into(),
                 },
                 false,
             ),

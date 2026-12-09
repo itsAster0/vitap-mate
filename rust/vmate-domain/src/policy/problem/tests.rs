@@ -52,6 +52,28 @@ fn every_core_error_has_a_kind() {
     let off = Problem::of(&off, "f1", false);
     assert_eq!(off.kind, K::Unexpected);
     assert_eq!(off.title, "Something went wrong");
+    let paused = CoreError::FeaturePaused {
+        scope: "vtop_login".into(),
+        title: "Sign-in paused on this version".into(),
+        reason: "Update Vitap Mate to sign in safely.".into(),
+    };
+    assert_eq!(paused.kind(), "FeaturePaused");
+    assert_eq!(paused.to_string(), "Update Vitap Mate to sign in safely.");
+    let paused_problem = Problem::of(&paused, "f2", false);
+    assert_eq!(paused_problem.kind, K::FeaturePaused);
+    assert_eq!(paused_problem.title, "Sign-in paused on this version");
+    assert_eq!(
+        paused_problem.message,
+        "Update Vitap Mate to sign in safely."
+    );
+    assert!(!paused_problem.retryable);
+    assert!(paused_problem.toasts(false));
+    let bg_paused = Problem {
+        user_initiated: false,
+        ..paused_problem
+    };
+    assert!(!bg_paused.toasts(false));
+    assert!(bg_paused.toasts(true));
 }
 
 #[test]

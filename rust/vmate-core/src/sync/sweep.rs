@@ -103,6 +103,7 @@ impl Sweep {
             || schedule.flight.slow_link()
             || !settings.auto_refresh
             || !fetcher.on_screen()
+            || fetcher.background_sync_paused()
         {
             return false;
         }

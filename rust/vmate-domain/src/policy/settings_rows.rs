@@ -664,7 +664,7 @@ impl Default for Settings {
             storage_note_seen: false,
             otp_source: None,
             haptics: true,
-            auto_refresh: true,
+            auto_refresh: false,
             show_background_errors: false,
             timetable_view: TimetableViewMode::Agenda,
             theme_mode: ThemeMode::System,

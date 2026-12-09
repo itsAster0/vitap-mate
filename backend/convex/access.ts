@@ -3,18 +3,29 @@
 // registration numbers.
 
 import { v } from "convex/values";
-import { internalMutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { type MutationCtx, internalMutation, internalQuery, query } from "./_generated/server";
 import { badRequest } from "./lib/errors";
 import {
+  type AccessFlagsSnapshot,
   DEMO_REGNO_ACCESS,
   INVITE_ONLY_FLAG,
   SERVER_INVITE_ONLY_FLAG,
   accessStatus,
   allowRegnos,
   cleanDiscordUrl,
+  readAccessFlagsSnapshot,
   revokeRegno,
 } from "./lib/access";
 import { accountId, now } from "./lib/util";
+
+/** Best effort: re-renders posted Discord Control Panels when one exists. */
+async function refreshPanels(ctx: MutationCtx): Promise<void> {
+  const rows = await ctx.db.query("discordConfig").collect();
+  if (rows.some((row) => row.controlChannelId && row.controlMessageId)) {
+    await ctx.scheduler.runAfter(0, internal.discord.refreshControlPanels, {});
+  }
+}
 
 /** Live access check: `{ inviteOnly, allowed, message, discordUrl, flags }`. Takes no `flow` arg so
  * identical subscriptions share Convex's reactive cache. Calling with `{}` checks the flags
@@ -22,6 +33,12 @@ import { accountId, now } from "./lib/util";
 export const check = query({
   args: { regno: v.optional(v.string()) },
   handler: (ctx, { regno }) => accessStatus(ctx, regno),
+});
+
+/** Raw invite/access flag states for the Discord Control Panel. */
+export const flagsSnapshot = internalQuery({
+  args: {},
+  handler: (ctx): Promise<AccessFlagsSnapshot> => readAccessFlagsSnapshot(ctx),
 });
 
 /** Enables or disables the `invite_only` feature flag (with an optional custom message and
@@ -62,6 +79,7 @@ export const setInviteOnly = internalMutation({
         updatedAt: at,
       });
     }
+    await refreshPanels(ctx);
     return { enabled, message: nextMessage, discordUrl: nextDiscordUrl };
   },
 });
@@ -136,6 +154,7 @@ export const setFlag = internalMutation({
         updatedAt: at,
       });
     }
+    await refreshPanels(ctx);
     return { key: cleanedKey, enabled };
   },
 });

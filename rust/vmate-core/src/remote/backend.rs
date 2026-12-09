@@ -319,6 +319,7 @@ impl Core {
             }
         }
         self.on_access_app_shown(on_screen);
+        self.on_config_app_shown(on_screen);
     }
 
     /// Stops every live watch before the server signs this install out, so the server doesn't

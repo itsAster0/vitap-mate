@@ -168,6 +168,11 @@ pub(crate) trait PageFetcher: Send + Sync {
         Some(0)
     }
 
+    /// A remote kill-switch pauses automatic background fetching.
+    fn background_sync_paused(&self) -> bool {
+        false
+    }
+
     fn otp_opened_since(&self, _mark: Option<u64>) -> bool {
         false
     }
@@ -290,6 +295,11 @@ impl PageFetcher for Core {
 
     fn otp_mark(&self) -> Option<u64> {
         self.shared.otp.mark()
+    }
+
+    fn background_sync_paused(&self) -> bool {
+        self.paused_for(vmate_domain::client_config::SCOPE_BACKGROUND_SYNC)
+            .is_some()
     }
 
     fn otp_opened_since(&self, mark: Option<u64>) -> bool {
@@ -862,6 +872,14 @@ impl Core {
         page_timeout_ms: Option<u64>,
         source: Arc<dyn SyncSource>,
     ) -> SyncResult {
+        if kind == SyncKind::Background && self.background_sync_paused() {
+            sync_log("info", "sync", &flow, "skipped: background sync paused", []);
+            return SyncResult {
+                outcome: SyncOutcome::Done,
+                fetched: 0,
+                failed: 0,
+            };
+        }
         if kind == SyncKind::FetchAll {
             let core = self.clone();
             let flow_run = flow.clone();

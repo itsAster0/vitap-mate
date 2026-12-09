@@ -8,10 +8,12 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
+import platform.Foundation.NSBundle
 import platform.Foundation.NSFileManager
 import platform.UIKit.UIDevice
 import vitapmate.core.Core
 import vitapmate.core.DevConfig
+import vitapmate.core.InstallChannel
 import vitapmate.core.PlatformCleanup
 import vitapmate.core.PlatformConfig
 import vitapmate.core.TunableKey
@@ -55,10 +57,17 @@ actual object AppCore : CoreHolder() {
         val s = Settings.current
         val port = IosNetPort(inspectTraffic = s.inspectTraffic)
         net = port
+        val info = NSBundle.mainBundle.infoDictionary
+        val appVersionCode = (info?.get("CFBundleVersion") as? String)?.toULongOrNull() ?: 0uL
+        val appVersionName = (info?.get("CFBundleShortVersionString") as? String).orEmpty()
+        val installChannel = if (debug) InstallChannel.DEBUG else InstallChannel.PLAY
         val config = PlatformConfig(
             // Debug builds allow Developer server overrides; never enabled in release.
             dev = DevConfig(s.tunable(TunableKey.SESSION_REUSE).toUInt(), s.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debug, clockShiftMin),
             deviceLabel = device,
+            appVersionCode = appVersionCode,
+            appVersionName = appVersionName,
+            installChannel = installChannel,
         )
         return create { id ->
             Core(id, filesDir, cacheDir, config, port, IosCookiePort, IosSecretPort, system).also(port::attach)

@@ -7,7 +7,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
+import kotlinx.coroutines.launch
+import vitapmate.core.ConfigPreviewKind
 import vitapmate.core.CustomRow
+import vitapmate.data.AppScope
+import vitapmate.data.attempt
+import vitapmate.data.coreFlow
 import vitapmate.features.developer.UpdatePreviewKind
 import vitapmate.features.docs.MessTimingsSheet
 import vitapmate.features.docs.messTimingsSummary
@@ -15,11 +20,17 @@ import vitapmate.features.login.OtpAutofillSheet
 import vitapmate.features.settings.AppIcon
 import vitapmate.features.settings.SettingsEnv
 
-/** In-app update banner state surfaced by the host store (Google Play on Android). */
+/** In-app update banner state surfaced by the host store (Google Play on Android) or remote client config. */
 sealed interface UpdatePill {
     data object Available : UpdatePill
     data class Downloading(val fraction: Float) : UpdatePill
     data object Ready : UpdatePill
+    data class RemoteAvailable(
+        val version: String?,
+        val note: String?,
+        val url: String,
+        val isSideload: Boolean,
+    ) : UpdatePill
 }
 
 /**
@@ -43,11 +54,17 @@ interface HostAppActions {
     fun notifyTest() = Unit
     fun previewLiveUpdates() = Unit
     fun previewUpdate(kind: UpdatePreviewKind) = Unit
+    fun previewConfig(kind: ConfigPreviewKind) {
+        AppScope.launch {
+            attempt { coreFlow("dev.config_preview") { core, f -> core.setConfigPreview(f, kind) } }
+        }
+    }
     suspend fun nextBackgroundSyncAt(): Long? = null
 
     fun startUpdate() = Unit
     fun completeUpdate() = Unit
     fun dismissUpdate() = Unit
+    fun openUpdateUrl(url: String) = Unit
     suspend fun openStoreForUpdate() = Unit
 
     fun makeSettingsEnv(): SettingsEnv = buildSettingsEnv(

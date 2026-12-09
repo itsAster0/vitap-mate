@@ -5,6 +5,7 @@ use std::fmt;
 
 use crate::account::{AccountStatus, SemesterState};
 use crate::activity::ActivityEntry;
+use crate::client_config::ClientConfigView;
 use crate::forwarding::Forwarding;
 use crate::foundations::docs::Doc;
 use crate::foundations::session_phase::AppPhase;
@@ -189,6 +190,8 @@ pub struct ShellView {
     pub invite_message: Option<String>,
     /// Runtime feature flags pushed by Convex `access:check` and cached in `access.json`.
     pub features: FeatureFlags,
+    /// Evaluated remote notices, parser kill-switches and version policy for this build.
+    pub client_config: ClientConfigView,
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
@@ -216,6 +219,7 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         discord_url: None,
         invite_message: None,
         features: FeatureFlags::default(),
+        client_config: ClientConfigView::default(),
     };
     view.set_settings(settings);
     view
@@ -246,6 +250,10 @@ impl ShellView {
     pub fn set_features(&mut self, features: FeatureFlags) {
         self.features = features;
         self.refresh_autofill();
+    }
+
+    pub fn set_client_config(&mut self, config: ClientConfigView) {
+        self.client_config = config;
     }
 
     fn refresh_autofill(&mut self) {

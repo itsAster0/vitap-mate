@@ -142,6 +142,10 @@
         {
           "text": "Optional VITian backup session (in Settings and during setup) steps in automatically when VTOP is unreachable for timetable, attendance, marks, exams, semesters, and mentor, with Activity & Inspector tracking and renewal prompts when the session expires.",
           "since": 3002508
+        },
+        {
+          "text": "Live VTOP notices and automatic parser pauses alert you when VTOP changes, keep your saved data readable without risking account lockouts, and show update prompts on both Play Store and sideloaded builds.",
+          "since": 3002608
         }
       ]
     }
@@ -158,7 +162,11 @@
             "Theme Studio & six complete theme packs in Settings → Appearance: Liquid Glass, Retro Pixel, Holiday (Xmas & NY), Notebook (Campus Paper & Chalkboard), Nothing (Dot-Matrix), and Cyberpunk (Neon HUD)—each with custom icons, shapes, atmospheres, Light & Dark palettes, tuning sliders, saved mixes, and JSON export/import.",
             "Optional VITian backup session fallback (in Settings above Notifications and during setup) keeps attendance, timetable, marks, exams, semesters, and mentor refreshing when VTOP is down, with renewal prompts when the session expires and fallback badges in Activity and Inspector.",
             "Pure-black dark theme setting now applies to all four home-screen widgets (Timetable, Attendance, Exams, and Mess).",
-            "Invite-only access gate for Play Store installs with an instant in-memory Demo preview."
+            "Invite-only access gate for Play Store installs with an instant in-memory Demo preview.",
+            {
+              "text": "Live VTOP status notices, collapsible parser-pause banners that keep saved data readable during VTOP changes, and update prompts for both Google Play and sideloaded builds.",
+              "since": 3002608
+            }
           ]
         },
         {

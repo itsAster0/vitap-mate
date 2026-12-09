@@ -71,6 +71,13 @@ pub enum CoreError {
         kind: ForwardingOffKind,
         reason: String,
     },
+    /// Paused by a remote kill-switch (for example, VTOP changed a page layout on this build).
+    /// Extra metadata (`notice_id`, `fix_build`, `update_url`) lives on `ShellView.client_config.paused_scopes`.
+    FeaturePaused {
+        scope: String,
+        title: String,
+        reason: String,
+    },
     Other {
         reason: String,
     },
@@ -95,6 +102,7 @@ impl std::fmt::Display for CoreError {
             | Self::OtpRejected { reason, .. }
             | Self::NotInvited { reason }
             | Self::ForwardingOff { reason, .. }
+            | Self::FeaturePaused { reason, .. }
             | Self::Other { reason } => formatter.write_str(reason),
         }
     }
@@ -118,6 +126,7 @@ impl CoreError {
             Self::RegnoNotShared => "RegnoNotShared",
             Self::NotInvited { .. } => "NotInvited",
             Self::ForwardingOff { .. } => "ForwardingOff",
+            Self::FeaturePaused { .. } => "FeaturePaused",
             Self::Other { .. } => "Other",
         }
     }
@@ -173,6 +182,7 @@ pub enum ProblemKind {
     SemesterNeeded,
     ConsentDenied,
     InviteRequired,
+    FeaturePaused,
     Unexpected,
 }
 
@@ -286,6 +296,15 @@ impl Problem {
                 &or(
                     reason,
                     "Vitap Mate server features are currently invite-only. Your registration number isn't on the invite list yet.",
+                ),
+            )
+            .not_retryable(),
+            CoreError::FeaturePaused { title, reason, .. } => p(
+                K::FeaturePaused,
+                &or(title, "Temporarily paused"),
+                &or(
+                    reason,
+                    "This feature is temporarily paused. Please check back soon.",
                 ),
             )
             .not_retryable(),

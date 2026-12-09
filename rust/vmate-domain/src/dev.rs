@@ -2,6 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::client_config::InstallChannel;
+
 /// Signed-in URLs for the in-app VTOP WebView.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -39,6 +41,9 @@ pub struct PlatformConfig {
     pub dev: DevConfig,
     /// The name the server shows for this phone ("OnePlus CPH2573").
     pub device_label: String,
+    pub app_version_code: u64,
+    pub app_version_name: String,
+    pub install_channel: InstallChannel,
 }
 
 /// Which cached pages to clear in Developer settings.

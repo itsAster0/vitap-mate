@@ -37,7 +37,10 @@ struct FakeFetcher {
 
 impl FakeFetcher {
     fn new(clock: ManualClock) -> Arc<Self> {
-        let settings = Arc::new(Mutex::new(Settings::default()));
+        let settings = Arc::new(Mutex::new(Settings {
+            auto_refresh: true,
+            ..Settings::default()
+        }));
         let settings_read = settings.clone();
         let runtime = Arc::new(Runtime::new(Arc::new(clock.clone())));
         let schedule = Schedule::with_settings(
@@ -425,6 +428,8 @@ fn sweep_over_the_core_runs_on_one_lane() {
     let clock = ManualClock::default();
     let (core, vtop) = crate::test_vtop::signed_in("sweep-core", &clock);
     core.events.set_shown_for_test(true);
+    core.settings
+        .set(SettingChange::AutoRefresh { value: true });
     core.settings.set(SettingChange::Tunable {
         key: TunableKey::FetchLanesMax,
         value: Some(1),

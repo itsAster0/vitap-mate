@@ -470,6 +470,9 @@ fn core_new_wires_host_ports_and_ws_callbacks() {
             clock_shift_min: 0,
         },
         device_label: "Test Phone".into(),
+        app_version_code: 3_002_607,
+        app_version_name: "3.2.6".into(),
+        install_channel: vmate_domain::client_config::InstallChannel::default(),
     };
     let core = Core::new(
         ctx.id,

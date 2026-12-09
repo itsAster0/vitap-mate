@@ -19,6 +19,7 @@ boltffi::scaffolding!();
 pub mod account;
 pub mod activity;
 pub mod biometric_job;
+pub mod client_config;
 pub mod dev;
 pub mod forwarding;
 pub mod foundations;

@@ -145,7 +145,11 @@ object PlayUpdate {
             try {
                 activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")))
             } catch (_: ActivityNotFoundException) {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")))
+                runCatching {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$id")))
+                }.onFailure { e ->
+                    Log.warn("update", "open store fallback failed: ${e::class.simpleName}", f)
+                }
             }
             if (preview) { blocked = false; preview = false }
         }

@@ -21,14 +21,16 @@
 //! 2. **Session slot** (`Core::slot`) — dropped before calling `account_changed()`,
 //!    `identity_may_have_changed()`, or `otp::Board::close_all()`.
 //! 3. **File locks** (`store::Locks`: `account` → `forwarding`; `changes`; `device`; `demo`;
-//!    `regno`; `forwarding_leave`; `SettingsStore::write_lock`; `Shared::consent_write`;
-//!    `Shared::docs_write`) — `account` may nest `forwarding` (`Core::forget_held`);
-//!    `SettingsStore::write_lock` may nest `SettingsStore::state`; `consent_write` may nest
-//!    `Shared::consent`; `docs_write` may nest `Shared::docs`.
+//!    `regno`; `access`; `config`; `forwarding_leave`; `SettingsStore::write_lock`;
+//!    `Shared::consent_write`; `Shared::docs_write`) — `account` may nest `forwarding`
+//!    (`Core::forget_held`); `SettingsStore::write_lock` may nest `SettingsStore::state`;
+//!    `consent_write` may nest `Shared::consent`; `docs_write` may nest `Shared::docs`; `config`
+//!    may nest `Shared::client_config`.
 //! 4. **Cookie stores** (`store::cookies::Shared::active` → `SessionCookies`) — `active` is
 //!    dropped before locking `SessionCookies`; neither is held across `CookiePort` JNI calls.
 //! 5. **Subsystem state locks** (`Shared::backend`, `Shared::route`, `Shared::consent`,
-//!    `Shared::handover`, `Shared::docs`, `Shared::gmail`, `Shared::vitian`, `Core::phase`,
+//!    `Shared::handover`, `Shared::docs`, `Shared::gmail`, `Shared::vitian`,
+//!    `Shared::client_config` (may nest `ShellHub` so its pushes stay in order), `Core::phase`,
 //!    `SettingsStore::state`, `otp::Board`, `sync::watch::PageWatch::state`, `sync::flight::Inner::state`,
 //!    `sync::activity::Activity::state`, `host::WsHub::listeners`) — independent siblings; never
 //!    acquire two subsystem locks at once.
@@ -104,6 +106,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tracing::field::Empty;
 use tracing::{Instrument, Span, info, info_span, warn};
+use vmate_domain::client_config::page_scope;
 use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
@@ -376,6 +379,10 @@ struct Shared {
     access: Mutex<remote::access::State>,
     /// Lock-free snapshot of active [`vmate_domain::shell::FeatureFlags`].
     features: remote::access::FeatureFlagsCell,
+    /// Evaluated remote client config and its live `config:status` watch ([`remote::config`]).
+    client_config: Mutex<remote::config::State>,
+    /// This build's version code, name and install channel, for the client config.
+    client_runtime: vmate_domain::client_config::ClientRuntimeInfo,
     /// Pure-RAM temporary demo preview: zero disk writes, leaves real
     /// credentials and cached files untouched.
     demo_preview: Mutex<Option<demo::DemoPreview>>,
@@ -466,6 +473,8 @@ impl Shared {
             backend: Mutex::default(),
             access: Mutex::default(),
             features: remote::access::FeatureFlagsCell::default(),
+            client_config: Mutex::default(),
+            client_runtime: vmate_domain::client_config::ClientRuntimeInfo::default(),
             demo_preview: Mutex::default(),
             identity_turn: futures::lock::Mutex::default(),
             consent_write: Mutex::default(),
@@ -523,6 +532,11 @@ impl Shared {
         );
         let ws = Arc::new(host::WsHub::default());
         Self {
+            client_runtime: vmate_domain::client_config::ClientRuntimeInfo {
+                app_build: config.app_version_code,
+                app_version: config.app_version_name,
+                install_channel: config.install_channel,
+            },
             dev: Some(config.dev),
             http: Some(Arc::new(transport::NetTransport(net.clone()))),
             cookies: store::cookies::Shared::new(cookies),
@@ -654,9 +668,6 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
-        let all = vmate_domain::shell::FeatureFlags::all_enabled();
-        shared.features.store(all);
-        events.shell.set_features(all);
         let shared = Arc::new(shared);
         let phase = teardown::Phase::for_shared(&shared);
         let core = Self {
@@ -678,6 +689,7 @@ impl Core {
             remote::route::load(&core);
             remote::consent::load(&core);
             remote::access::init(&core);
+            remote::config::init(&core);
             core.upgrade_account();
             let signed = core.restore_saved()?;
             *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
@@ -688,7 +700,9 @@ impl Core {
             core.push_forwarding();
             Ok(())
         })?;
-        Ok(core.into_arc())
+        let core = core.into_arc();
+        remote::config::start(&core);
+        Ok(core)
     }
 
     /// This core in an `Arc` that its queued VTOP requests hold on to.
@@ -867,6 +881,7 @@ impl Core {
         remote::route::load(&core);
         remote::consent::load(&core);
         remote::access::init(&core);
+        remote::config::init(&core);
         core.upgrade_account();
         let signed = core.restore_saved()?;
         *core.slot.lock().unwrap_or_else(PoisonError::into_inner) = signed;
@@ -875,7 +890,9 @@ impl Core {
         core.push_docs();
         core.push_gmail();
         core.push_forwarding();
-        Ok(core.into_arc())
+        let core = core.into_arc();
+        remote::config::start(&core);
+        Ok(core)
     }
 
     /// Deterministic single-threaded [`Core`] over [`store::fs::InMemoryFs`] and a zero-thread
@@ -1286,6 +1303,17 @@ impl Core {
         args: &[(&str, &str)],
         save: Option<&str>,
     ) -> Result<T, CoreError> {
+        let query = Query { semester, args };
+        // Cached copies (`cached_x`) never come here, so a paused page still shows what was saved.
+        if let Err(paused) = self.require_scope(&page_scope(spec.name)) {
+            // A pause is about VTOP: the VITian backup, when on and not paused, may still answer.
+            if policy == SecondaryPolicy::Allow
+                && let Some(data) = Box::pin(self.vitian_only(spec, &query, save)).await?
+            {
+                return Ok(data);
+            }
+            return Err(paused);
+        }
         #[cfg(test)]
         if let Some(pages) = &self.shared.test_pages {
             let values = args.iter().map(|(_, value)| (*value).to_owned()).collect();
@@ -1297,7 +1325,6 @@ impl Core {
         if let Some(page) = self.demo_page(spec.name, semester, args).await {
             return page;
         }
-        let query = Query { semester, args };
         if policy == SecondaryPolicy::Allow {
             match Box::pin(self.page_without_relogin(spec, &query, save)).await? {
                 remote::vitian::SecondaryOutcome::Served(data) => return Ok(data),

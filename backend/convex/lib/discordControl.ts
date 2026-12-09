@@ -1,0 +1,368 @@
+// Pure builders for the Discord Control Panel (`/control`): the panel embed and its components,
+// the kill-switch / notice / version-policy modals, and parsers for what the modals send back.
+// Every custom_id starts with `ctl:`; `discord.ts` checks the admin and guild on each one.
+
+import {
+  type AccessFlagsSnapshot,
+  INVITE_ONLY_FLAG,
+  SERVER_FEATURES_FLAG,
+  SERVER_INVITE_ONLY_FLAG,
+} from "./access";
+import {
+  type ClientConfigPayload,
+  type KillSwitch,
+  KNOWN_GLOBAL_SCOPES,
+  KNOWN_PAGE_SCOPES,
+  NOTICE_SEVERITIES,
+  type NoticeSeverity,
+  type VersionPolicy,
+} from "./clientConfig";
+import { type DiscordMessageData, escapeDiscordMarkdown } from "./discordVerify";
+
+export const CTL = {
+  togglePrefix: "ctl:toggle:",
+  flagPrefix: "ctl:flag:",
+  pageSelect: "ctl:page_select",
+  noticeAdd: "ctl:notice_add",
+  noticeManage: "ctl:notice_manage",
+  noticeRemove: "ctl:notice_remove",
+  versionPolicy: "ctl:version_policy",
+  refresh: "ctl:refresh",
+  killSwitchModalPrefix: "ctl:modal:ks:",
+  noticeAddModal: "ctl:modal:notice_add",
+  versionPolicyModal: "ctl:modal:version_policy",
+} as const;
+
+export const CONTROL_ACCESS_FLAGS = [INVITE_ONLY_FLAG, SERVER_INVITE_ONLY_FLAG, SERVER_FEATURES_FLAG] as const;
+export type ControlAccessFlag = (typeof CONTROL_ACCESS_FLAGS)[number];
+
+export const DEFAULT_ACCESS_FLAGS: AccessFlagsSnapshot = {
+  inviteOnly: false,
+  serverInviteOnly: false,
+  serverFeatures: true,
+};
+
+export const isControlAccessFlag = (key: string): key is ControlAccessFlag =>
+  (CONTROL_ACCESS_FLAGS as readonly string[]).includes(key);
+
+const COLOR_OK = 0x57f287;
+const COLOR_PAUSED = 0xed4245;
+const COLOR_PAGES_PAUSED = 0xfee75c;
+const MAX_FIELD = 1024;
+const MAX_HOURS = 24 * 90;
+
+const GLOBAL_LABELS: Record<(typeof KNOWN_GLOBAL_SCOPES)[number], string> = {
+  vtop_login: "VTOP login",
+  vtop_all: "All VTOP",
+  vtop_writes: "VTOP writes",
+  background_sync: "Background sync",
+  vitian_backup: "Vitian backup",
+};
+
+/** Row 1 order (login first: the switch most likely needed in a hurry). */
+const GLOBAL_ORDER = ["vtop_login", "vtop_all", "vtop_writes", "background_sync", "vitian_backup"] as const;
+
+export const isGlobalScope = (scope: string): scope is (typeof KNOWN_GLOBAL_SCOPES)[number] =>
+  (KNOWN_GLOBAL_SCOPES as readonly string[]).includes(scope);
+export const isPageScope = (scope: string): boolean => (KNOWN_PAGE_SCOPES as readonly string[]).includes(scope);
+
+function scopeLabel(scope: string): string {
+  if (isGlobalScope(scope)) return GLOBAL_LABELS[scope];
+  return scope.startsWith("page:") ? scope.slice("page:".length).replace(/_/g, " ") : scope;
+}
+
+function clip(text: string, max: number): string {
+  const chars = [...text];
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("")}…`;
+}
+
+function pausedDetail(ks: KillSwitch): string {
+  const parts = [ks.belowBuild !== null ? `< ${ks.belowBuild}` : "all builds"];
+  if (ks.expiresAt !== null) parts.push(`lifts <t:${ks.expiresAt}:R>`);
+  return parts.join(" · ");
+}
+
+export function switchesByScope(config: ClientConfigPayload): Map<string, KillSwitch> {
+  return new Map(config.killSwitches.map((ks) => [ks.scope, ks]));
+}
+
+function versionLines(p: VersionPolicy): string {
+  const latest =
+    p.latestVersion || p.latestBuild !== null ? `${p.latestVersion ?? "?"}${p.latestBuild !== null ? ` (${p.latestBuild})` : ""}` : "not set";
+  return [
+    `Min build: ${p.minBuild ?? "none"}`,
+    `Latest: ${latest}`,
+    `Offline read: ${p.allowOfflineRead ? "allowed" : "blocked"}`,
+    `Sideload: ${p.sideloadUrl}`,
+    ...(p.note ? [`Note: ${escapeDiscordMarkdown(p.note)}`] : []),
+  ].join("\n");
+}
+
+function switchLines(config: ClientConfigPayload): string {
+  const byScope = switchesByScope(config);
+  const lines = GLOBAL_ORDER.map((scope) => {
+    const ks = byScope.get(scope);
+    return ks ? `🔴 \`${scope}\` paused (${pausedDetail(ks)})` : `🟢 \`${scope}\` active`;
+  });
+  const others = config.killSwitches.filter((ks) => !isGlobalScope(ks.scope));
+  lines.push(...(others.length === 0 ? ["No pages paused."] : others.map((ks) => `⏸️ \`${ks.scope}\` paused (${pausedDetail(ks)})`)));
+  return lines.join("\n");
+}
+
+function accessFlagLines(flags: AccessFlagsSnapshot): string {
+  const serverInviteDetail = flags.serverInviteOnly
+    ? "ON (server features)"
+    : flags.inviteOnly
+      ? "OFF (covered by invite_only)"
+      : "OFF";
+  return [
+    `${flags.inviteOnly ? "🔒" : "🔓"} \`${INVITE_ONLY_FLAG}\` ${flags.inviteOnly ? "ON (whole app)" : "OFF"}`,
+    `${flags.serverInviteOnly ? "🔒" : "🔓"} \`${SERVER_INVITE_ONLY_FLAG}\` ${serverInviteDetail}`,
+    `${flags.serverFeatures ? "🟢" : "🔴"} \`${SERVER_FEATURES_FLAG}\` ${flags.serverFeatures ? "ON" : "OFF"}`,
+  ].join("\n");
+}
+
+function noticeLines(config: ClientConfigPayload): string {
+  if (config.notices.length === 0) return "None.";
+  return config.notices
+    .map((n) => `• **[${n.severity}]** ${escapeDiscordMarkdown(clip(n.title, 80))} — \`${n.id}\` rev ${n.revision}${n.expiresAt !== null ? ` · ends <t:${n.expiresAt}:R>` : ""}`)
+    .join("\n");
+}
+
+/** The persistent Control Panel message. */
+export function controlPanelMessage(
+  config: ClientConfigPayload,
+  accessFlags: AccessFlagsSnapshot = DEFAULT_ACCESS_FLAGS,
+): DiscordMessageData {
+  const byScope = switchesByScope(config);
+  const anyGlobalPaused = GLOBAL_ORDER.some((s) => byScope.has(s)) || !accessFlags.serverFeatures;
+  const color = anyGlobalPaused ? COLOR_PAUSED : config.killSwitches.length > 0 ? COLOR_PAGES_PAUSED : COLOR_OK;
+  const embed: Record<string, unknown> = {
+    title: "Vitap Mate Control Panel",
+    color,
+    fields: [
+      { name: "Version policy", value: clip(versionLines(config.versionPolicy), MAX_FIELD) },
+      { name: "Kill-switches", value: clip(switchLines(config), MAX_FIELD) },
+      { name: "Access & invite flags", value: clip(accessFlagLines(accessFlags), MAX_FIELD) },
+      { name: `Active notices (${config.notices.length})`, value: clip(noticeLines(config), MAX_FIELD) },
+    ],
+    footer: { text: "Pause opens a form; resume and access flags are one tap." },
+  };
+  if (config.updatedAt > 0) embed.timestamp = new Date(config.updatedAt * 1000).toISOString();
+  return {
+    embeds: [embed],
+    components: [
+      {
+        type: 1,
+        components: GLOBAL_ORDER.map((scope) => {
+          const paused = byScope.has(scope);
+          return {
+            type: 2,
+            style: paused ? 3 : 2,
+            label: `${paused ? "Resume" : "Pause"} ${GLOBAL_LABELS[scope]}`,
+            custom_id: `${CTL.togglePrefix}${scope}`,
+          };
+        }),
+      },
+      {
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: CTL.pageSelect,
+            placeholder: "Pause or resume a page…",
+            min_values: 1,
+            max_values: 1,
+            options: KNOWN_PAGE_SCOPES.map((scope) => {
+              const ks = byScope.get(scope);
+              return {
+                label: scopeLabel(scope),
+                value: scope,
+                description: clip(ks ? `Paused (${ks.belowBuild !== null ? `< ${ks.belowBuild}` : "all builds"}) · pick to resume` : "Active · pick to pause", 100),
+                emoji: { name: ks ? "⏸️" : "🟢" },
+              };
+            }),
+          },
+        ],
+      },
+      {
+        type: 1,
+        components: [
+          { type: 2, style: 1, label: "Add notice", custom_id: CTL.noticeAdd },
+          { type: 2, style: 2, label: "Manage notices", custom_id: CTL.noticeManage },
+          { type: 2, style: 2, label: "Version policy", custom_id: CTL.versionPolicy },
+          { type: 2, style: 2, label: "Refresh", custom_id: CTL.refresh },
+        ],
+      },
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: accessFlags.inviteOnly ? 1 : 2,
+            label: `Invite-only: ${accessFlags.inviteOnly ? "ON" : "OFF"}`,
+            custom_id: `${CTL.flagPrefix}${INVITE_ONLY_FLAG}`,
+          },
+          {
+            type: 2,
+            style: accessFlags.serverInviteOnly ? 1 : 2,
+            label: `Server invite: ${accessFlags.serverInviteOnly ? "ON" : "OFF"}`,
+            custom_id: `${CTL.flagPrefix}${SERVER_INVITE_ONLY_FLAG}`,
+          },
+          {
+            type: 2,
+            style: accessFlags.serverFeatures ? 3 : 4,
+            label: `Server features: ${accessFlags.serverFeatures ? "ON" : "OFF"}`,
+            custom_id: `${CTL.flagPrefix}${SERVER_FEATURES_FLAG}`,
+          },
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** `/control status`: the same facts as plain text. */
+export function controlStatusText(
+  config: ClientConfigPayload,
+  accessFlags: AccessFlagsSnapshot = DEFAULT_ACCESS_FLAGS,
+): string {
+  return [
+    "**Version policy**",
+    versionLines(config.versionPolicy),
+    "",
+    "**Kill-switches**",
+    switchLines(config),
+    "",
+    "**Access & invite flags**",
+    accessFlagLines(accessFlags),
+    "",
+    `**Active notices (${config.notices.length})**`,
+    noticeLines(config),
+  ].join("\n");
+}
+
+type TextInput = { id: string; label: string; style?: 1 | 2; required?: boolean; value?: string; placeholder?: string; maxLength?: number };
+
+function modal(customId: string, title: string, inputs: TextInput[]): Response {
+  return Response.json({
+    type: 9,
+    data: {
+      custom_id: customId,
+      title: clip(title, 45),
+      components: inputs.map((input) => ({
+        type: 1,
+        components: [
+          {
+            type: 4,
+            custom_id: input.id,
+            label: input.label,
+            style: input.style ?? 1,
+            required: input.required ?? false,
+            ...(input.maxLength ? { max_length: input.maxLength } : {}),
+            ...(input.placeholder ? { placeholder: input.placeholder } : {}),
+            ...(input.value ? { value: input.value } : {}),
+          },
+        ],
+      })),
+    },
+  });
+}
+
+export function killSwitchModal(scope: string): Response {
+  return modal(`${CTL.killSwitchModalPrefix}${scope}`, `Pause ${scopeLabel(scope)}`, [
+    { id: "below_build", label: "Below build (blank = all builds)", placeholder: "e.g. 3002607", maxLength: 12 },
+    { id: "expires_hours", label: "Expires in hours (blank = no expiry)", placeholder: "e.g. 6", maxLength: 6 },
+    { id: "title", label: "Title (optional)", maxLength: 100 },
+    { id: "message", label: "Message (optional)", style: 2, maxLength: 500 },
+  ]);
+}
+
+export function noticeAddModal(): Response {
+  return modal(CTL.noticeAddModal, "Add notice", [
+    { id: "title", label: "Title", required: true, maxLength: 100 },
+    { id: "message", label: "Message", style: 2, required: true, maxLength: 200 },
+    { id: "severity", label: "Severity (info | warning | danger)", value: "info", maxLength: 10 },
+    { id: "below_build", label: "Below build (blank = all builds)", placeholder: "e.g. 3002607", maxLength: 12 },
+    { id: "expires", label: 'Expires in hours (+ "sticky" = no dismiss)', placeholder: "e.g. 24 or 24 sticky", maxLength: 20 },
+  ]);
+}
+
+export function versionPolicyModal(p: VersionPolicy): Response {
+  return modal(CTL.versionPolicyModal, "Version policy", [
+    { id: "min_build", label: "Min build (blank = none)", value: p.minBuild?.toString(), maxLength: 12 },
+    { id: "latest_build", label: "Latest build (blank = none)", value: p.latestBuild?.toString(), maxLength: 12 },
+    { id: "latest_version", label: "Latest version (blank = none)", value: p.latestVersion ?? undefined, maxLength: 32 },
+    { id: "sideload_url", label: "Sideload URL (blank = default)", value: p.sideloadUrl, maxLength: 2048 },
+    { id: "note", label: "Note (blank = none)", style: 2, value: p.note ?? undefined, maxLength: 500 },
+  ]);
+}
+
+/** Ephemeral picker for removing an active notice. */
+export function noticeRemoveMenu(config: ClientConfigPayload): DiscordMessageData {
+  return {
+    content: "Pick a notice to remove:",
+    flags: 64,
+    components: [
+      {
+        type: 1,
+        components: [
+          {
+            type: 3,
+            custom_id: CTL.noticeRemove,
+            placeholder: "Remove a notice…",
+            min_values: 1,
+            max_values: 1,
+            options: config.notices.slice(0, 25).map((n) => ({
+              label: clip(n.title, 100),
+              value: n.id,
+              description: clip(`[${n.severity}] ${n.id} · rev ${n.revision}`, 100),
+            })),
+          },
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+// ---- modal input parsing ------------------------------------------------------------------
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/** Blank is null; otherwise a positive whole build number. */
+export function parseOptionalBuild(raw: string | undefined, what: string): Parsed<number | null> {
+  const text = raw?.trim() ?? "";
+  if (!text) return { ok: true, value: null };
+  if (!/^\d{1,15}$/.test(text) || Number(text) < 1) return { ok: false, error: `${what} must be a positive whole number.` };
+  return { ok: true, value: Number(text) };
+}
+
+/** Blank is no expiry; otherwise hours (decimals allowed, up to 90 days) from `nowSecs`. */
+export function parseExpiresHours(raw: string | undefined, nowSecs: number): Parsed<number | null> {
+  const text = raw?.trim() ?? "";
+  if (!text) return { ok: true, value: null };
+  const hours = Number(text);
+  if (!/^\d+(\.\d+)?$/.test(text) || !(hours > 0) || hours > MAX_HOURS) {
+    return { ok: false, error: `Expiry must be a number of hours between 0 and ${MAX_HOURS}.` };
+  }
+  return { ok: true, value: nowSecs + Math.max(60, Math.round(hours * 3600)) };
+}
+
+export function parseSeverity(raw: string | undefined): Parsed<NoticeSeverity> {
+  const text = (raw?.trim() || "info").toLowerCase();
+  return (NOTICE_SEVERITIES as readonly string[]).includes(text)
+    ? { ok: true, value: text as NoticeSeverity }
+    : { ok: false, error: "Severity must be info, warning or danger." };
+}
+
+/** The notice modal's last field: hours and/or the word `sticky` (not dismissible). */
+export function parseNoticeExpiry(raw: string | undefined, nowSecs: number): Parsed<{ expiresAt: number | null; dismissible: boolean }> {
+  const tokens = (raw ?? "").trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const sticky = tokens.includes("sticky");
+  const rest = tokens.filter((t) => t !== "sticky");
+  if (rest.length > 1) return { ok: false, error: 'Expiry takes hours and optionally the word "sticky".' };
+  const hours = parseExpiresHours(rest[0], nowSecs);
+  if (!hours.ok) return hours;
+  return { ok: true, value: { expiresAt: hours.value, dismissible: !sticky } };
+}

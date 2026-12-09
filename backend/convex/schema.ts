@@ -330,8 +330,64 @@ export default defineSchema({
     guildId: v.string(),
     requestChannelIds: v.array(v.string()),
     reviewChannelId: v.optional(v.string()),
+    /** The persistent Control Panel message (`/control panel`), refreshed when config changes. */
+    controlChannelId: v.optional(v.string()),
+    controlMessageId: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_guild", ["guildId"]),
+
+  /** Public client config (`config:status`, `GET /v1/config`): one `"default"` row holding the
+   * version policy (`lib/clientConfig.ts`). */
+  clientConfig: defineTable({
+    key: v.string(),
+    versionPolicy: v.object({
+      minBuild: nullable(v.number()),
+      latestBuild: nullable(v.number()),
+      latestVersion: nullable(v.string()),
+      allowOfflineRead: v.boolean(),
+      playUrl: v.string(),
+      sideloadUrl: v.string(),
+      noticeId: nullable(v.string()),
+      note: nullable(v.string()),
+    }),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
+
+  /** Remote kill-switches for VTOP features and parsers (`vtop_login`, `page:attendance`, …).
+   * Cleared switches stay as `enabled: false` rows so the config's `updatedAt` keeps moving. */
+  killSwitches: defineTable({
+    scope: v.string(),
+    enabled: v.boolean(),
+    /** Applies only to builds below this one; unset = every build. */
+    belowBuild: v.optional(v.number()),
+    title: v.optional(v.string()),
+    message: v.optional(v.string()),
+    noticeId: v.optional(v.string()),
+    expiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_scope", ["scope"]),
+
+  /** In-app notices; removed ones stay as `active: false`. `revision` bumps on every edit so a
+   * dismissed notice shows again once changed. */
+  clientNotices: defineTable({
+    noticeId: v.string(),
+    revision: v.number(),
+    active: v.boolean(),
+    severity: v.union(v.literal("info"), v.literal("warning"), v.literal("danger")),
+    title: v.string(),
+    shortMessage: v.string(),
+    body: v.string(),
+    belowBuild: v.optional(v.number()),
+    minBuild: v.optional(v.number()),
+    /** Unset = every channel. */
+    channels: v.optional(v.array(v.union(v.literal("play"), v.literal("sideload"), v.literal("debug")))),
+    dismissible: v.boolean(),
+    actionLabel: v.optional(v.string()),
+    actionUrl: v.optional(v.string()),
+    affectedScopes: v.array(v.string()),
+    expiresAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_noticeId", ["noticeId"]),
 
   /** Student invite requests submitted via Discord (`/request` or the invite panel modal). */
   inviteRequests: defineTable({

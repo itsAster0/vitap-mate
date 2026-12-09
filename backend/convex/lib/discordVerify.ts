@@ -243,7 +243,7 @@ export function panelMessage(): DiscordMessageData {
       {
         title: "Vitap Mate Invite Requests",
         description:
-          "Click **Request Invite** below (or run `/request`) and enter your VIT-AP registration number to request access.",
+          "Click **Request Invite** below (or run `/request`) and enter your VIT-AP registration number to request access.\n\nDepending on current access settings, an invite covers the Play Store app and/or hosted server features (Connected apps, mail forwarding, Data saver, push notifications and VITian backup).",
         color: DISCORD_COLOR.pending,
       },
     ],

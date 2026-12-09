@@ -36,6 +36,7 @@ use vtop_client::types::{
 
 use crate::store::account::SavedPassword;
 use crate::{Core, PAGES, SEMESTERS, Shared, Slot, demo, traced, transport};
+use vmate_domain::client_config::SCOPE_VITIAN_BACKUP;
 use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
 use vmate_domain::policy::source_plan::{
@@ -250,6 +251,7 @@ impl Core {
             if !self.feature_flags().vitian_backup {
                 return Err(other("VITian backup isn't available right now."));
             }
+            self.require_scope(SCOPE_VITIAN_BACKUP)?;
             let _turn = self.shared.locks.vitian.lock().await;
             self.vitian_load();
             let (students, linked) = {
@@ -856,6 +858,28 @@ impl Core {
         })
     }
 
+    /// With VTOP paused for `spec` by a kill-switch: the page from VITian alone, never VTOP; None
+    /// when the backup is off, paused, or has no answer.
+    pub(crate) async fn vitian_only<T: DeserializeOwned>(
+        &self,
+        spec: &PageSpec<T>,
+        query: &Query<'_>,
+        save: Option<&str>,
+    ) -> Result<Option<T>, CoreError> {
+        if !is_supported_spec(spec.name)
+            || !self.feature_flags().vitian_backup
+            || !self.vitian_backup().is_active()
+        {
+            return Ok(None);
+        }
+        let slot = self.current()?;
+        let data = self.vitian_page(&slot, spec, query, save).await;
+        if !self.is_current(&slot) {
+            return Err(CoreError::NotSignedIn);
+        }
+        Ok(data)
+    }
+
     /// One VTOP read on the session as it is, noting the outcome and the session's `logins`
     /// counter so the caller can relogin directly if needed.
     async fn vtop_live<T>(
@@ -893,6 +917,10 @@ impl Core {
         query: &Query<'_>,
         save: Option<&str>,
     ) -> Option<T> {
+        if self.paused_for(SCOPE_VITIAN_BACKUP).is_some() {
+            info!(spec = spec.name, "vitian backup paused");
+            return None;
+        }
         let link = self.shared.vitian().link.clone()?;
         let page = match self.vitian_read(slot, &link, spec.name, query, save).await {
             Ok(Some(page)) => page,

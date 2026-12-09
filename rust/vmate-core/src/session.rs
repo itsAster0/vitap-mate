@@ -14,6 +14,7 @@ use crate::{
 };
 use vmate_domain::account::SavedAccount;
 use vmate_domain::account::SignIn;
+use vmate_domain::client_config::SCOPE_VTOP_LOGIN;
 use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::{CoreError, OtpRejection};
 use vmate_domain::policy::sync_health::SyncResume;
@@ -85,6 +86,7 @@ impl Core {
             if demo::is(&account) && account.password.expose() == demo::PASSWORD {
                 return self.sign_in_demo(&flow, account).await;
             }
+            self.check_scope(SCOPE_VTOP_LOGIN)?;
             let mut session = Session::new(account, &self.shared)?;
             let outcome = match Box::pin(session.client.login()).await {
                 Ok(()) => SignIn::Done,
@@ -380,6 +382,8 @@ impl Core {
     /// rejected ([`Core::reject_password`]).
     async fn log_in(&self, slot: &Arc<Slot>, session: &mut Session) -> Result<(), CoreError> {
         self.is_current(slot).ok_or(CoreError::NotSignedIn)?;
+        // A paused sign-in never retries in the background: repeated failures lock the account.
+        self.require_scope(SCOPE_VTOP_LOGIN)?;
         if session.is_password_rejected() {
             info!("the saved password was rejected, not signing in again");
             return Err(CoreError::InvalidCredentials);
