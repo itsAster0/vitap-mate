@@ -287,6 +287,7 @@ impl Phone {
             Fs::new(disk.clone()),
         ));
         let core = Core::open_with_fs_and_runtime(DIR, DIR, disk, runtime.clone(), shared).unwrap();
+        core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
         Self {
             core,
             runtime,
@@ -717,6 +718,9 @@ fn the_link_leaves_with_the_student() {
     let phone = Phone::linked();
     phone.net.set(|net| net.regno = "23BCE0002".into());
     phone.sign_in("MEERAP");
+    phone
+        .core
+        .set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
     assert!(!phone.has(FILE));
     let backup = phone.backup();
     assert!(backup.available && !backup.enabled);

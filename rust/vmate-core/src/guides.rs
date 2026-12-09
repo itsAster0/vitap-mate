@@ -232,10 +232,11 @@ impl Core {
             {
                 headers.push(("If-None-Match".to_owned(), etag));
             }
+            let server = self.configured_server().ok_or(GuideError::Unreachable)?;
             let started = self.shared.runtime.clock().now_ms();
             let hop = Hop {
                 method: "GET".to_owned(),
-                url: format!("{}/guides/{path}", self.forwarding_server()),
+                url: format!("{server}/guides/{path}"),
                 headers,
                 body: Vec::new(),
                 timeout: TIMEOUT,

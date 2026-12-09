@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,27 +11,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Copy
-import com.composables.icons.lucide.Github
-import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.Info
-import com.composables.icons.lucide.Instagram
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.RefreshCw
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.TriangleAlert
@@ -47,21 +37,13 @@ import vitapmate.platform.Platform
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
-import vitapmate.ui.DiscordIcon
+import vitapmate.ui.ContactLinks
 import vitapmate.ui.IconAction
 import vitapmate.ui.Space
-import vitapmate.ui.ThemeBadge
-import vitapmate.ui.ToastTone
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.safeDiscordUrl
 import vitapmate.ui.showToast
-import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.system.IconActionKind
-import vitapmate.ui.tappable
-
-private const val INSTAGRAM_URL = "https://www.instagram.com/itsaster0/"
-private const val WEBSITE_URL = "https://aster0.dev/vitapmate"
-private const val GITHUB_URL = "https://github.com/itsAster0/vitap-mate"
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -157,97 +139,6 @@ fun InviteGateScreen(status: InviteStatus) {
                 prefix = Lucide.LogOut,
             ) {
                 Text(if (signInAgain) "Sign in again" else "Sign out", style = MaterialTheme.typography.titleSmall)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun ContactLinks(discordUrl: String?) {
-    val uri = LocalUriHandler.current
-    fun open(url: String) {
-        runCatching { uri.openUri(url) }
-            .onFailure { showToast("Couldn't open the link", "No app on this phone can open it.", tone = ToastTone.Error) }
-    }
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge),
-        horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-    ) {
-        if (discordUrl != null) {
-            ContactLinkLogo(
-                label = "Vitap Mate Discord",
-                icon = DiscordIcon,
-                badgeShape = MaterialShapes.Sunny.toShape(),
-                tag = "invite.link.discord",
-                pinned = true,
-                modifier = Modifier.weight(1f),
-                onClick = { open(discordUrl) },
-            )
-        }
-        ContactLinkLogo(
-            label = "Instagram, itsaster0",
-            icon = Lucide.Instagram,
-            badgeShape = MaterialShapes.Cookie7Sided.toShape(),
-            tag = "invite.link.instagram",
-            pinned = discordUrl == null,
-            modifier = Modifier.weight(1f),
-            onClick = { open(INSTAGRAM_URL) },
-        )
-        ContactLinkLogo(
-            label = "Vitap Mate website",
-            icon = Lucide.Globe,
-            badgeShape = CircleShape,
-            tag = "invite.link.website",
-            modifier = Modifier.weight(1f),
-            onClick = { open(WEBSITE_URL) },
-        )
-        ContactLinkLogo(
-            label = "GitHub, source code",
-            icon = Lucide.Github,
-            badgeShape = MaterialShapes.Clover4Leaf.toShape(),
-            tag = "invite.link.github",
-            modifier = Modifier.weight(1f),
-            onClick = { open(GITHUB_URL) },
-        )
-    }
-}
-
-@Composable
-private fun ContactLinkLogo(
-    label: String,
-    icon: ImageVector,
-    badgeShape: Shape,
-    tag: String,
-    pinned: Boolean = false,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val tones = AppTheme.tones
-    Box(
-        modifier
-            .height(56.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(AppTheme.colors.card)
-            .tappable(onClick, label, Role.Button)
-            .semantics { contentDescription = label }
-            .testTag(tag),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(38.dp).background(if (pinned) scheme.primary else scheme.secondaryContainer, badgeShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, null, Modifier.size(18.dp), tint = if (pinned) scheme.onPrimary else scheme.onSecondaryContainer)
-        }
-        if (pinned) {
-            ThemeBadge(
-                BadgeRole.Avatar,
-                tones.accentTone.subtle,
-                Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(20.dp),
-            ) {
-                Icon(Lucide.Pin, null, Modifier.size(12.dp), tint = tones.accentTone.onSubtle)
             }
         }
     }

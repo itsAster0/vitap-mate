@@ -62,6 +62,7 @@ jobs:
       - name: Build Rust library
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
         run: mise run rust-android
       # KEY_STORE: base64 of keystore.properties; UPLOAD_RELEASE: base64 of the
       # upload keystore; ENV_JSON: .env.json as is (Firebase values);
@@ -86,6 +87,8 @@ jobs:
       - name: Write Firebase resources
         run: mise run firebase
       - name: Build signed AAB
+        env:
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
         run: mise run bundle
       - name: Install fastlane
         if: startsWith(github.ref, 'refs/tags/') || inputs.upload

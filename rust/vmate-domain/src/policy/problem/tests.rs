@@ -37,6 +37,12 @@ fn every_core_error_has_a_kind() {
     assert_eq!(kind(otp), K::OtpNeeded);
     assert_eq!(kind(rejected("Invalid OTP")), K::OtpRejected);
     assert_eq!(kind(CoreError::SemesterNeeded), K::SemesterNeeded);
+    assert_eq!(
+        kind(CoreError::NotInvited {
+            reason: "Invite needed".into()
+        }),
+        K::InviteRequired
+    );
     assert_eq!(kind(other("parse error")), K::Unexpected);
     // Kotlin's non-CoreException case; ForwardingOff took that branch too.
     let off = CoreError::ForwardingOff {

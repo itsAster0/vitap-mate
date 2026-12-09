@@ -59,7 +59,6 @@ actual object AppCore : CoreHolder() {
             // Debug builds allow Developer server overrides; never enabled in release.
             dev = DevConfig(s.tunable(TunableKey.SESSION_REUSE).toUInt(), s.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debug, clockShiftMin),
             deviceLabel = device,
-            inviteExempt = debug,
         )
         return create { id ->
             Core(id, filesDir, cacheDir, config, port, IosCookiePort, IosSecretPort, system).also(port::attach)

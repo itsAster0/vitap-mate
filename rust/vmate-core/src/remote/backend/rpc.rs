@@ -109,14 +109,18 @@ fn with_flow(flow: &str, mut args: Value) -> Value {
 }
 
 impl Core {
-    /// The client, made on first use for the server; None before Kotlin set a network.
+    /// The client, made on first use for the server; None before Kotlin set a network or when no
+    /// server URL is configured.
     pub(crate) fn backend(&self) -> Result<Arc<dyn Backend>, EdgeError> {
         let mut state = self.shared.backend_state();
         if let Some(backend) = &state.backend {
             return Ok(backend.clone());
         }
+        let Some(server) = self.configured_server() else {
+            return Err(EdgeError::Offline);
+        };
         #[cfg(test)]
-        if let Some(fake) = crate::test_edge::backend_for(&self.forwarding_server()) {
+        if let Some(fake) = crate::test_edge::backend_for(&server) {
             state.backend = Some(fake.clone());
             return Ok(fake);
         }
@@ -125,7 +129,7 @@ impl Core {
             EdgeError::Offline
         })?;
         let shared = Arc::downgrade(&self.shared);
-        let client = ConvexClient::new(&self.forwarding_server(), network, move || {
+        let client = ConvexClient::new(&server, network, move || {
             if let Some(shared) = shared.upgrade() {
                 shared.on_socket_auth_error();
             }

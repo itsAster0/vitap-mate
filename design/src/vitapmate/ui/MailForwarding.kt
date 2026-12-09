@@ -27,6 +27,8 @@ sealed interface ForwardingFeedback {
 
     data class Failed(override val title: String, override val message: String) : ForwardingFeedback
 
+    data class InviteRequired(override val title: String, override val message: String) : ForwardingFeedback
+
     data class Note(override val title: String, override val message: String) : ForwardingFeedback
 }
 
@@ -157,7 +159,7 @@ object MailForwarding {
             throw e
         } catch (e: Throwable) {
             Log.warn("ui.forwarding", "${op.tag()} failed: ${e::class.simpleName}", flowId)
-            problem(e).let { failed(it.first, it.second) }
+            feedback = feedbackFor(e)
         }
     }
 
@@ -179,7 +181,7 @@ object MailForwarding {
         } catch (e: Throwable) {
             Log.warn("ui.forwarding", "${op.tag()} failed: ${e::class.simpleName}", flowId)
             askedOtp(e)
-            problem(e).let { failed(it.first, it.second) }
+            feedback = feedbackFor(e)
             null
         } finally {
             busy = null
@@ -209,6 +211,11 @@ object MailForwarding {
                 "busy" to busy?.tag(),
             ),
         )
+    }
+
+    private fun feedbackFor(e: Throwable): ForwardingFeedback = when (e) {
+        is CoreError.NotInvited -> ForwardingFeedback.InviteRequired("Invite required", e.reason)
+        else -> problem(e).let { ForwardingFeedback.Failed(it.first, it.second) }
     }
 
     private fun problem(e: Throwable): Pair<String, String> = when (e) {

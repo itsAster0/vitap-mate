@@ -420,6 +420,7 @@ impl Core {
         if self.saved_regno().as_deref() != Some(regno.as_str()) {
             info!("saving the regno VTOP gave");
             self.save(slot, &session);
+            self.on_access_regno_updated(&regno);
         }
     }
 

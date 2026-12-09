@@ -770,6 +770,7 @@ fn sign_out_forgets_the_connection_choice() {
     fs::create_dir_all(&dir).unwrap();
     let dir_s = dir.to_string_lossy().into();
     let core = Core::open("route-new".into(), dir_s, shared_cache(), Shared::default()).unwrap();
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
     core.set_route(
         "route-set".into(),
         vmate_domain::policy::route_plan::Route::Proxy,

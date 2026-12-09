@@ -46,23 +46,9 @@ actual object AppCore : CoreHolder() {
         val config = PlatformConfig(
             dev = DevConfig(s.tunable(TunableKey.SESSION_REUSE).toUInt(), s.tunable(TunableKey.VTOP_TIMEOUT).toUInt(), debuggable, clockShiftMin),
             deviceLabel = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
-            inviteExempt = isSideloaded(app),
         )
         return create { id ->
             Core(id, app.filesDir.path, app.cacheDir.path, config, net, VtopCookies, AndroidSecretPort, system).also(net::attach)
         }
     }
 }
-
-private const val PLAY_STORE_INSTALLER = "com.android.vending"
-
-/** True when the APK was not installed from Google Play (sideloaded); fails closed on errors. */
-private fun isSideloaded(context: Context): Boolean = runCatching {
-    val installer = if (Build.VERSION.SDK_INT >= 30) {
-        context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
-    } else {
-        @Suppress("DEPRECATION")
-        context.packageManager.getInstallerPackageName(context.packageName)
-    }
-    installer != PLAY_STORE_INSTALLER
-}.getOrDefault(false)

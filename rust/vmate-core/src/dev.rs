@@ -313,9 +313,16 @@ impl Core {
                 .filter(|url| !url.is_empty())
             {
                 Some(url) => {
-                    if !(url.starts_with("http://") || url.starts_with("https://")) {
+                    let loopback =
+                        url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost");
+                    let allow_http = debuggable(&self.shared) || loopback;
+                    if !url.starts_with("https://") && !(allow_http && url.starts_with("http://")) {
                         return Err(CoreError::Other {
-                            reason: "Server URL must start with http:// or https://.".to_string(),
+                            reason: if allow_http {
+                                "Server URL must start with http:// or https://.".to_string()
+                            } else {
+                                "Server URL must start with https://.".to_string()
+                            },
                         });
                     }
                     let line = format!("{url}\n");

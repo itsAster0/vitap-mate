@@ -7,6 +7,7 @@ import { badRequest } from "./errors";
 import { accountId, now } from "./util";
 
 export const INVITE_ONLY_FLAG = "invite_only";
+export const SERVER_INVITE_ONLY_FLAG = "server_invite_only";
 export const DEMO_REGNO_ACCESS = "DEMO2026";
 export const NOT_INVITED_MESSAGE = "Vitap Mate is currently invite-only. Your registration number isn't on the invite list yet.";
 
@@ -15,6 +16,10 @@ export type AccessStatus = {
   allowed: boolean;
   message: string | null;
   discordUrl: string | null;
+  serverInviteOnly: boolean;
+  serverAllowed: boolean;
+  serverMessage: string | null;
+  flags: Record<string, boolean>;
 };
 
 export type InviteOnlyFlag = {
@@ -61,35 +66,106 @@ export async function inviteOnlyFlag(ctx: QueryCtx): Promise<InviteOnlyFlag> {
   return { enabled: true, message: trimmed ? trimmed : null, discordUrl, enabledAt: row.enabledAt ?? row.updatedAt };
 }
 
-/** Evaluates invite-only access for `regno` (or flag-only when omitted). Demo always passes.
- * Always includes `discordUrl` when configured so every client can cache and show the live server
- * link on both the invite gate and About screens. */
-export async function accessStatus(ctx: QueryCtx, regno?: string): Promise<AccessStatus> {
-  const flag = await inviteOnlyFlag(ctx);
-  if (!flag.enabled) return { inviteOnly: false, allowed: true, message: null, discordUrl: flag.discordUrl };
-  if (regno === undefined) return { inviteOnly: true, allowed: false, message: flag.message, discordUrl: flag.discordUrl };
-  const normalized = accountId(regno);
-  if (!normalized) return { inviteOnly: true, allowed: false, message: flag.message, discordUrl: flag.discordUrl };
-  if (normalized === DEMO_REGNO_ACCESS) return { inviteOnly: true, allowed: true, message: null, discordUrl: flag.discordUrl };
-  const invited = await ctx.db
-    .query("invites")
-    .withIndex("by_regno", (q) => q.eq("regno", normalized))
-    .unique();
-  return invited
-    ? { inviteOnly: true, allowed: true, message: null, discordUrl: flag.discordUrl }
-    : { inviteOnly: true, allowed: false, message: flag.message, discordUrl: flag.discordUrl };
+/** Reads every row in `featureFlags` as a `{ [key]: enabled }` map plus the global `invite_only`
+ * and per-feature `server_invite_only` gate state. */
+async function readFeatureFlags(ctx: QueryCtx): Promise<{
+  globalGate: InviteOnlyFlag;
+  serverGate: InviteOnlyFlag;
+  flags: Record<string, boolean>;
+}> {
+  const rows = await ctx.db.query("featureFlags").collect();
+  const flags: Record<string, boolean> = {};
+  let inviteRow: (typeof rows)[number] | null = null;
+  let serverInviteRow: (typeof rows)[number] | null = null;
+  for (const row of rows) {
+    flags[row.key] = row.enabled;
+    if (row.key === INVITE_ONLY_FLAG) inviteRow = row;
+    if (row.key === SERVER_INVITE_ONLY_FLAG) serverInviteRow = row;
+  }
+  const discordUrl = serverInviteRow?.discordUrl?.trim() || inviteRow?.discordUrl?.trim() || null;
+  const globalGate: InviteOnlyFlag =
+    !inviteRow || !inviteRow.enabled
+      ? { enabled: false, message: null, discordUrl, enabledAt: null }
+      : {
+          enabled: true,
+          message: inviteRow.message?.trim() || null,
+          discordUrl,
+          enabledAt: inviteRow.enabledAt ?? inviteRow.updatedAt,
+        };
+  const serverGateEnabled = globalGate.enabled || Boolean(serverInviteRow?.enabled);
+  const serverEnabledAt = (() => {
+    const times: number[] = [];
+    if (globalGate.enabled && globalGate.enabledAt !== null) times.push(globalGate.enabledAt);
+    if (serverInviteRow?.enabled) times.push(serverInviteRow.enabledAt ?? serverInviteRow.updatedAt);
+    return times.length > 0 ? Math.min(...times) : null;
+  })();
+  const serverGate: InviteOnlyFlag = !serverGateEnabled
+    ? { enabled: false, message: null, discordUrl, enabledAt: null }
+    : {
+        enabled: true,
+        message: serverInviteRow?.message?.trim() || inviteRow?.message?.trim() || null,
+        discordUrl,
+        enabledAt: serverEnabledAt,
+      };
+  return { globalGate, serverGate, flags };
 }
 
-/** Whether `regno` may use the server right now. When `linkedAt` is passed (for an already-linked
- * device on `renew` / authenticated calls), devices linked strictly before `invite_only` was
- * enabled remain allowed until unlinked or explicitly revoked. */
+/** Evaluates global (`invite_only`) and server-feature (`invite_only || server_invite_only`)
+ * access for `regno` against the shared `invites` table and returns all runtime feature flags.
+ * Turning `invite_only` off opens the app for everyone while `server_invite_only` can keep
+ * server-side features invite-only. Always includes `discordUrl` when configured. */
+export async function accessStatus(ctx: QueryCtx, regno?: string): Promise<AccessStatus> {
+  const { globalGate, serverGate, flags } = await readFeatureFlags(ctx);
+  if (!globalGate.enabled && !serverGate.enabled) {
+    return {
+      inviteOnly: false,
+      allowed: true,
+      message: null,
+      discordUrl: globalGate.discordUrl,
+      serverInviteOnly: false,
+      serverAllowed: true,
+      serverMessage: null,
+      flags,
+    };
+  }
+  let isInvited = false;
+  if (regno !== undefined) {
+    const normalized = accountId(regno);
+    if (normalized === DEMO_REGNO_ACCESS) {
+      isInvited = true;
+    } else if (normalized) {
+      const invited = await ctx.db
+        .query("invites")
+        .withIndex("by_regno", (q) => q.eq("regno", normalized))
+        .unique();
+      isInvited = invited !== null;
+    }
+  }
+  const allowed = !globalGate.enabled || isInvited;
+  const serverAllowed = !serverGate.enabled || isInvited;
+  return {
+    inviteOnly: globalGate.enabled,
+    allowed,
+    message: allowed ? null : globalGate.message,
+    discordUrl: globalGate.discordUrl,
+    serverInviteOnly: serverGate.enabled,
+    serverAllowed,
+    serverMessage: serverAllowed ? null : serverGate.message,
+    flags,
+  };
+}
+
+/** Whether `regno` may use the server right now (enforcing either `invite_only` or
+ * `server_invite_only` against the shared `invites` table). When `linkedAt` is passed (for an
+ * already-linked device on `renew` / authenticated calls), devices linked strictly before the gate
+ * was enabled remain allowed until unlinked or explicitly revoked. */
 export async function isAccessAllowed(ctx: QueryCtx, regno: string, linkedAt?: number): Promise<boolean> {
-  const flag = await inviteOnlyFlag(ctx);
-  if (!flag.enabled) return true;
+  const { serverGate } = await readFeatureFlags(ctx);
+  if (!serverGate.enabled) return true;
   const normalized = accountId(regno);
   if (!normalized) return false;
   if (normalized === DEMO_REGNO_ACCESS) return true;
-  if (linkedAt !== undefined && flag.enabledAt !== null && linkedAt < flag.enabledAt) return true;
+  if (linkedAt !== undefined && serverGate.enabledAt !== null && linkedAt < serverGate.enabledAt) return true;
   const invited = await ctx.db
     .query("invites")
     .withIndex("by_regno", (q) => q.eq("regno", normalized))

@@ -19,11 +19,13 @@ import com.composables.icons.lucide.FolderDown
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Network
+import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.launch
 import vitapmate.core.Core
 import vitapmate.core.CustomRow
+import vitapmate.core.DevAction
 import vitapmate.core.Route as VtopRoute
 import vitapmate.core.SettingRow
 import vitapmate.core.SettingsHost
@@ -35,6 +37,7 @@ import vitapmate.data.Downloads
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.accountVersion
+import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.data.orNull
 import vitapmate.data.signOut
@@ -53,6 +56,9 @@ import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalUser
 import vitapmate.ui.Page
 import vitapmate.ui.Route
+import vitapmate.ui.TextDialog
+import vitapmate.ui.ToastTone
+import vitapmate.ui.showToast
 import vitapmate.ui.SETTINGS
 import vitapmate.ui.SettingsGroup
 import vitapmate.ui.StatusChip
@@ -96,7 +102,7 @@ fun SettingsScreen() {
         if (AppStore.view.account.rejected) add(Need("Your account", "VTOP rejected the saved password", "account") { nav.push(Route.Screen(ACCOUNT)) })
         if (caps.backgroundSync) syncPaused(env.syncAvailable())?.let { add(Need("Check for changes", "Paused: $it", "sync") { nav.push(Route.Settings(SettingsPage.NOTIFICATIONS)) }) }
         if (!AppStore.view.account.demo) otpWarning()?.let { add(Need("OTP auto-fill", it, "otp") { otpSheet = true }) }
-        if (AppStore.view.vitian.available && !AppStore.view.account.demo && AppStore.view.vitian.status is VitianStatus.Expired) {
+        if (AppStore.view.features.vitianBackup && AppStore.view.vitian.available && !AppStore.view.account.demo && AppStore.view.vitian.status is VitianStatus.Expired) {
             add(Need("VITian backup", "Backup session expired — tap to renew", "vitian") { nav.push(Route.Screen(VITIAN_BACKUP)) })
         }
         if (caps.classMode && env.classModeSupported() && s.classMode && !dndAccess) add(Need("Allow Do Not Disturb access", "Allow Vitap Mate so it can silence your phone during classes", "class_mode") { env.allowClassMode() })
@@ -144,6 +150,7 @@ private fun SettingsCustomRow(id: CustomRow) {
             SyncOptions()
         }
         CustomRow.CONNECTION -> ConnectionRow()
+        CustomRow.SERVER -> ServerRow()
         CustomRow.ATTENDANCE_GUIDE -> GroupItem(
             "How the numbers work",
             "settings.attendance_guide",
@@ -260,6 +267,7 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
     val dndAccess by rememberOnResume(true) { caps.classMode && env.classModeSupported() && env.classModeGranted() }
     val livePromoted by rememberOnResume(true) { caps.liveUpdates && env.liveUpdatesPromotable() }
     val semesters = SemesterChoice.semesters
+    val features = AppStore.view.features
     val host = SettingsHost(
         demo = AppStore.view.account.demo,
         rejected = AppStore.view.account.rejected,
@@ -273,7 +281,9 @@ fun rememberSettingsRows(page: SettingsPage): List<SettingRow> {
         dndAccess = dndAccess,
         livePromoted = livePromoted,
         semester = semesters?.items?.firstOrNull { it.id == semesters.selected }?.let(::shortSemesterName),
-        vitianAvailable = AppStore.view.vitian.available,
+        vitianAvailable = features.vitianBackup && AppStore.view.vitian.available,
+        connectedApps = features.serverConfigured,
+        proxy = features.proxy,
     )
     val settings = Settings.current
     return remember(page, settings, host) { settingsRows(page, settings, host) }
@@ -304,3 +314,58 @@ fun SettingsRows(page: SettingsPage, custom: @Composable (CustomRow) -> Unit = {
 
 @Composable
 fun InsightsSetting() = SettingsRows(SettingsPage.INSIGHTS)
+
+@Composable
+private fun ServerRow() {
+    val scope = rememberCoroutineScope()
+    val debuggable = isDebugBuild()
+    var edit by remember { mutableStateOf(false) }
+    var serverRead by remember { mutableIntStateOf(0) }
+    val server by produceState<String?>(null, serverRead) {
+        value = orNull { coreFlow("settings.server") { c, f -> c.devForwardingServer(f) } }
+    }
+    val detail = when (val current = server) {
+        null -> "…"
+        "" -> "Not set (local only)"
+        else -> current
+    }
+    GroupItem("Server", "settings.server", Lucide.Server, detail, onClick = { edit = true }, trailing = { Chevron() })
+    if (edit) {
+        val hint = if (debuggable) {
+            "Convex server URL (https://..., or http://... in debug builds). Leave empty or tap Default to reset."
+        } else {
+            "Convex server URL (https://...). Leave empty or tap Default to reset."
+        }
+        TextDialog(
+            "Server",
+            hint,
+            server.orEmpty(),
+            number = false,
+            check = { raw ->
+                val trimmed = raw.trim()
+                trimmed.isEmpty() || trimmed.startsWith("https://") || (debuggable && trimmed.startsWith("http://"))
+            },
+            onDismiss = { edit = false },
+            onDefault = {
+                scope.launch {
+                    attempt { coreFlow("settings.server") { c, f -> c.devAction(f, DevAction.SetForwardingServer(null)) } }
+                        .onSuccess {
+                            serverRead++
+                            showToast("Server reset", "Using the build default.")
+                        }
+                        .onFailure { showToast("Couldn't reset server", "Try again in a moment.", tone = ToastTone.Error) }
+                }
+            },
+        ) { url ->
+            val trimmed = url.trim().ifEmpty { null }
+            scope.launch {
+                attempt { coreFlow("settings.server") { c, f -> c.devAction(f, DevAction.SetForwardingServer(trimmed)) } }
+                    .onSuccess {
+                        serverRead++
+                        showToast(if (trimmed == null) "Server cleared" else "Server set", trimmed ?: "Local-only mode.")
+                    }
+                    .onFailure { showToast("Invalid server URL", if (debuggable) "Use https:// or http://." else "Use an https:// URL.", tone = ToastTone.Error) }
+            }
+        }
+    }
+}

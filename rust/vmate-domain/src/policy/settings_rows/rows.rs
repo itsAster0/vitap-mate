@@ -52,6 +52,10 @@ pub struct SettingsHost {
     pub semester: Option<String>,
     /// Whether the VITian backup session option is available for this account.
     pub vitian_available: bool,
+    /// Whether the Connected apps feature flag is enabled.
+    pub connected_apps: bool,
+    /// Whether the Data saver / Proxy route feature flag is enabled.
+    pub proxy: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -428,7 +432,7 @@ fn summary(page: SettingsPage, s: &Settings, host: &SettingsHost) -> String {
         SettingsPage::CalendarApps => vec![
             on_off(s.calendar_sync, "Calendar on", "Calendar off"),
             (host.assistant && s.assistant).then(|| "Assistant on".into()),
-            (!host.demo).then(|| "Connected apps".into()),
+            (!host.demo && host.connected_apps).then(|| "Connected apps".into()),
         ],
         SettingsPage::MessDownloads => vec![
             on_off(
@@ -443,7 +447,8 @@ fn summary(page: SettingsPage, s: &Settings, host: &SettingsHost) -> String {
             ),
         ],
         SettingsPage::Advanced => vec![
-            (!host.demo).then(|| "How the app reaches VTOP".into()),
+            (!host.demo && host.proxy).then(|| "How the app reaches VTOP".into()),
+            (!host.demo).then(|| "Server".into()),
             Some("Activity".into()),
             s.developer_enabled.then(|| "Developer".into()),
         ],
@@ -533,7 +538,7 @@ fn calendar_apps(rows: &mut Vec<SettingRow>, host: &SettingsHost) {
         rows.push(block(CustomRow::Assistant));
     }
     // The demo account reaches nothing.
-    if !host.demo {
+    if !host.demo && host.connected_apps {
         rows.push(group());
         rows.push(link(
             item(
@@ -549,8 +554,11 @@ fn calendar_apps(rows: &mut Vec<SettingRow>, host: &SettingsHost) {
 
 fn advanced(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     rows.push(group());
-    if !host.demo {
+    if !host.demo && host.proxy {
         rows.push(custom(CustomRow::Connection));
+    }
+    if !host.demo {
+        rows.push(custom(CustomRow::Server));
     }
     rows.push(link(
         item(

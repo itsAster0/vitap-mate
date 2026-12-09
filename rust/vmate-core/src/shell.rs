@@ -13,7 +13,7 @@ use vmate_domain::forwarding::Forwarding;
 use vmate_domain::foundations::docs::Doc;
 use vmate_domain::gmail::GmailAccount;
 use vmate_domain::policy::settings_rows::Settings;
-pub use vmate_domain::shell::{ShellView, shell_boot};
+pub use vmate_domain::shell::{FeatureFlags, ShellView, shell_boot};
 use vmate_domain::vitian::VitianBackup;
 
 /// Hears the [`ShellView`] on the core's threads, never the main one. A call that panics (a
@@ -102,6 +102,14 @@ impl ShellHub {
 
     pub(crate) fn set_discord_url(&self, discord_url: Option<String>) {
         self.update(|view| view.discord_url = discord_url);
+    }
+
+    pub(crate) fn set_invite_message(&self, invite_message: Option<String>) {
+        self.update(|view| view.invite_message = invite_message);
+    }
+
+    pub(crate) fn set_features(&self, features: FeatureFlags) {
+        self.update(|view| view.set_features(features));
     }
 
     /// Puts the OTP prompt in the view.

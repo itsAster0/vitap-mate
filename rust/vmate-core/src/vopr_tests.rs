@@ -1192,6 +1192,7 @@ impl VoprSim {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .replace_backend_for_sim(backend);
+        core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
         core.set_events(events);
         core.watch_shell_for_test(shell);
         core.app_shown("vopr.boot".to_owned(), true);

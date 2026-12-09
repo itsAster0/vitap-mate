@@ -25,6 +25,9 @@ impl Core {
     /// tap, drop expired requests and duplicates. No I/O.
     pub fn handover(&self, flow: String, event: HandoverEvent) -> Vec<HandoverEffect> {
         traced_sync("handover", &flow, || {
+            if !self.feature_flags().connected_apps {
+                return Ok(Vec::new());
+            }
             let now = self.shared.runtime.clock().now_ms();
             let (kind, effects) = self.shared.handover().handle_event(event, now);
             let count =
@@ -53,6 +56,9 @@ impl Core {
         limit_secs: u32,
     ) -> Result<(), CoreError> {
         traced("answer_handover", &flow, async {
+            if !self.feature_flags().connected_apps {
+                return Ok(());
+            }
             let now = self.shared.runtime.clock().now_ms();
             match self.shared.handover().start(&request_id, attempt, now) {
                 Start::Run => {}

@@ -370,6 +370,7 @@ const MATRIX: &[PersistedFileCase] = &[
             assert_eq!(core.route_status("f".into()).chosen, Route::Direct, "{ctx}");
         },
         assert_subsequent_write: |core, harness, ctx| {
+            core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
             core.set_route("f".into(), Route::Proxy).expect(ctx);
             let reopened = harness.boot();
             assert_eq!(
@@ -524,6 +525,7 @@ fn in_memory_fs_corruption_and_truncation_recover_cleanly_on_simulated_core() {
     assert_eq!(core.route_status("f".into()).chosen, Route::Direct);
 
     // Subsequent writes succeed and survive a simulated restart on the same InMemoryFs.
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
     core.set_route("f".into(), Route::Proxy).unwrap();
     core.settings.set(SettingChange::PureBlack { value: true });
     let valid_att: serde_json::Value = serde_json::from_str(VALID_ATTENDANCE).unwrap();
@@ -547,6 +549,7 @@ fn in_memory_fs_power_loss_crash_preserves_previous_committed_files_and_sweeps_o
     let clock = Arc::new(ManualClock::default());
 
     let core = Core::open_simulated(&dir, fs.clone(), clock.clone()).unwrap();
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
     core.set_route("f".into(), Route::Proxy).unwrap();
     core.settings.set(SettingChange::ThemeMode {
         value: ThemeMode::Dark,
@@ -619,6 +622,7 @@ fn in_memory_fs_enospc_leaves_in_memory_and_on_disk_state_uncorrupted() {
     // Core::try_write_plain reports StorageFull and preserves previously committed file.
     fs.fail_writes_enospc(false);
     let core = Core::open_simulated(&dir, fs.clone(), clock.clone()).unwrap();
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
     core.set_route("f".into(), Route::Proxy).unwrap();
     let route_before = fs.read_raw(dir.join(route::FILE)).unwrap();
 

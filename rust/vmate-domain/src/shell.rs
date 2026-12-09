@@ -1,5 +1,6 @@
 //! App shell snapshot (`ShellView`, `shell_boot`) and OTP prompt view models.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::account::{AccountStatus, SemesterState};
@@ -13,6 +14,74 @@ use crate::policy::otp_autofill::AutofillState;
 use crate::policy::settings_rows::Settings;
 use crate::policy::sync_health::SyncHealth;
 use crate::vitian::VitianBackup;
+
+/// Convex `featureFlags` key controlling all server-side features and VITian backup for now.
+pub const SERVER_FEATURES_FLAG: &str = "server_features";
+
+/// Runtime feature flags synced from Convex `access:check` (`invite_only` + `invites` table +
+/// optional `server_features` kill-switch) and cached on disk.
+/// All fields default to `false` until a server is configured and confirms access.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct FeatureFlags {
+    /// Whether a server URL is configured (compile-time `VMATE_SERVER_URL` or Settings → Advanced).
+    pub server_configured: bool,
+    pub connected_apps: bool,
+    pub account_sync: bool,
+    pub mail_forwarding: bool,
+    pub proxy: bool,
+    pub vitian_backup: bool,
+}
+
+impl FeatureFlags {
+    /// Resolves typed app capabilities from server configuration, the server's `invite_only` +
+    /// `invites` check (`allowed`), and raw Convex `featureFlags` rows.
+    /// Every capability reads [`SERVER_FEATURES_FLAG`] (defaulting to `true` when absent so the
+    /// existing `invite_only` + `invites` table controls access without breaking current servers).
+    pub fn resolve(server_configured: bool, allowed: bool, flags: &BTreeMap<String, bool>) -> Self {
+        if !server_configured {
+            return Self::default();
+        }
+        let on = allowed && flags.get(SERVER_FEATURES_FLAG).copied().unwrap_or(true);
+        Self {
+            server_configured: true,
+            connected_apps: on,
+            account_sync: on,
+            mail_forwarding: on,
+            proxy: on,
+            vitian_backup: on,
+        }
+    }
+
+    /// Server configured, but no server features enabled yet (offline/uninvited).
+    pub const fn server_only() -> Self {
+        Self {
+            server_configured: true,
+            connected_apps: false,
+            account_sync: false,
+            mail_forwarding: false,
+            proxy: false,
+            vitian_backup: false,
+        }
+    }
+
+    /// Convenience constructor with every capability enabled (for tests).
+    pub const fn all_enabled() -> Self {
+        Self {
+            server_configured: true,
+            connected_apps: true,
+            account_sync: true,
+            mail_forwarding: true,
+            proxy: true,
+            vitian_backup: true,
+        }
+    }
+
+    /// True when at least one server-backed capability is enabled.
+    pub const fn any_server(&self) -> bool {
+        self.connected_apps || self.account_sync || self.mail_forwarding || self.proxy
+    }
+}
 
 /// The security-OTP challenge the app's sheet shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,6 +185,10 @@ pub struct ShellView {
     pub vitian: VitianBackup,
     /// Live Discord invite URL pushed by Convex `access:check` and cached in `access.json`.
     pub discord_url: Option<String>,
+    /// Live invite-only message pushed by Convex `access:check` when not invited.
+    pub invite_message: Option<String>,
+    /// Runtime feature flags pushed by Convex `access:check` and cached in `access.json`.
+    pub features: FeatureFlags,
 }
 
 /// The shell before the core started: `settings` (read from disk), and nothing else yet.
@@ -141,6 +214,8 @@ pub fn shell_boot(settings: Settings) -> ShellView {
         autofill: AutofillState::default(),
         vitian: VitianBackup::default(),
         discord_url: None,
+        invite_message: None,
+        features: FeatureFlags::default(),
     };
     view.set_settings(settings);
     view
@@ -168,11 +243,17 @@ impl ShellView {
         self.refresh_autofill();
     }
 
+    pub fn set_features(&mut self, features: FeatureFlags) {
+        self.features = features;
+        self.refresh_autofill();
+    }
+
     fn refresh_autofill(&mut self) {
         self.autofill = AutofillState::from_parts(
             self.settings.otp_source,
             self.forwarding.uses(),
             self.gmail.as_ref(),
+            self.features.mail_forwarding,
         );
     }
 }
@@ -194,6 +275,42 @@ mod tests {
         assert_eq!(
             format!("{:?}", AutofillStep::Ended { open: true }),
             "Ended { open: true }"
+        );
+    }
+
+    #[test]
+    fn feature_flags_resolve_server_invite_and_kill_switch() {
+        let empty = BTreeMap::new();
+        assert_eq!(
+            FeatureFlags::default(),
+            FeatureFlags::resolve(false, true, &empty)
+        );
+        assert!(!FeatureFlags::default().any_server());
+        assert_eq!(
+            FeatureFlags::server_only(),
+            FeatureFlags::resolve(true, false, &empty)
+        );
+        assert!(!FeatureFlags::server_only().any_server());
+
+        let enabled = FeatureFlags::resolve(true, true, &empty);
+        assert_eq!(enabled, FeatureFlags::all_enabled());
+        assert!(enabled.any_server());
+
+        let mut map = BTreeMap::new();
+        map.insert(SERVER_FEATURES_FLAG.to_owned(), true);
+        assert_eq!(
+            FeatureFlags::resolve(true, true, &map),
+            FeatureFlags::all_enabled()
+        );
+        assert_eq!(
+            FeatureFlags::resolve(true, false, &map),
+            FeatureFlags::server_only()
+        );
+
+        map.insert(SERVER_FEATURES_FLAG.to_owned(), false);
+        assert_eq!(
+            FeatureFlags::resolve(true, true, &map),
+            FeatureFlags::server_only()
         );
     }
 }

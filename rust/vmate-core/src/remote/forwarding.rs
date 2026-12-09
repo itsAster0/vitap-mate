@@ -72,6 +72,12 @@ impl Core {
     /// them. Does nothing when this phone already has one.
     pub async fn set_up_forwarding(&self, flow: String) -> Result<Forwarding, CoreError> {
         traced("set_up_forwarding", &flow, async {
+            if !self.feature_flags().mail_forwarding {
+                return Err(CoreError::ForwardingOff {
+                    kind: ForwardingOffKind::NotSetUp,
+                    reason: "Mail forwarding isn't available right now.".into(),
+                });
+            }
             let slot = self.current()?;
             // The demo account has no address to forward to.
             crate::demo::refuse(&slot.read().await.account)?;
@@ -110,6 +116,12 @@ impl Core {
     /// setting up, or an OTP.
     pub async fn check_forwarding(&self, flow: String) -> Result<Forwarding, CoreError> {
         traced("check_forwarding", &flow, async {
+            if !self.feature_flags().mail_forwarding {
+                return Err(CoreError::ForwardingOff {
+                    kind: ForwardingOffKind::NotSetUp,
+                    reason: "Mail forwarding isn't available right now.".into(),
+                });
+            }
             // Kept to rejoin (the student shared their regno again since): the student asked,
             // so it may prove who they are.
             if self.mailbox_state().is_needs_rejoin()
@@ -214,6 +226,12 @@ impl Core {
         since: i64,
     ) -> Result<Option<String>, CoreError> {
         traced("fetch_forwarded_otp", &flow, async {
+            if !self.feature_flags().mail_forwarding {
+                return Err(CoreError::ForwardingOff {
+                    kind: ForwardingOffKind::NotSetUp,
+                    reason: "Mail forwarding isn't available right now.".into(),
+                });
+            }
             let pending = match self.current() {
                 Ok(slot) => slot.read().await.client.otp_issued_at(),
                 Err(_) => None,
@@ -242,6 +260,9 @@ impl Core {
     /// no cookie). Does nothing once joined, without an address, or for one on another server.
     pub async fn keep_forwarding(&self, flow: String) -> Result<(), CoreError> {
         traced("keep_forwarding", &flow, async {
+            if !self.feature_flags().mail_forwarding {
+                return Ok(());
+            }
             // At an open nobody asked for forwarding: no sheet, only an answer given already.
             let prove = self.identity_shared().await;
             self.rejoin_kept(&flow, prove).await.map(drop)

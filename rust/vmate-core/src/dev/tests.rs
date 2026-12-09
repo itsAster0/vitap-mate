@@ -153,10 +153,21 @@ fn saved_attendance_cleared_and_histories_trimmed() {
 fn forwarding_server_override() {
     let (core, dir) = core("server");
     let default = core.dev_forwarding_server("f".into());
-    assert!(default.starts_with("https://"));
+    assert_eq!(default, edge::default_server());
     assert!(
         core.dev_set_forwarding_server("f".into(), Some("ftp://x".into()))
             .is_err()
+    );
+    // Non-loopback http:// is rejected in non-debuggable builds.
+    assert!(
+        core.dev_set_forwarding_server("f".into(), Some("http://example.com".into()))
+            .is_err()
+    );
+    core.dev_set_forwarding_server("f".into(), Some(" https://server.example.com/ ".into()))
+        .unwrap();
+    assert_eq!(
+        core.dev_forwarding_server("f".into()),
+        "https://server.example.com"
     );
     core.dev_set_forwarding_server("f".into(), Some(" http://127.0.0.1:8787 ".into()))
         .unwrap();

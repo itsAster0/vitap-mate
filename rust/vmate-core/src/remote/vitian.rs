@@ -247,6 +247,9 @@ impl Core {
             if self.is_demo() {
                 return Err(demo::unavailable());
             }
+            if !self.feature_flags().vitian_backup {
+                return Err(other("VITian backup isn't available right now."));
+            }
             let _turn = self.shared.locks.vitian.lock().await;
             self.vitian_load();
             let (students, linked) = {
@@ -397,6 +400,9 @@ impl Core {
         traced("vitian_set_enabled", &flow, async {
             if self.is_demo() {
                 return Err(demo::unavailable());
+            }
+            if !self.feature_flags().vitian_backup {
+                return Err(other("VITian backup isn't available right now."));
             }
             let _turn = self.shared.locks.vitian.lock().await;
             self.vitian_load();
@@ -574,8 +580,12 @@ impl Core {
         }
     }
 
-    /// The signed-in student's regno, when VITian can back this account up.
+    /// The signed-in student's regno, when VITian is enabled by feature flag and can back this
+    /// account up.
     fn vitian_regno(&self) -> Option<String> {
+        if !self.feature_flags().vitian_backup {
+            return None;
+        }
         let username = self.student()?;
         let regno = self.saved_regno_of(&username);
         vitian_available(&username, regno.as_deref(), username == demo::USERNAME)
@@ -769,7 +779,7 @@ impl Core {
         query: &Query<'_>,
         save: Option<&str>,
     ) -> Result<SecondaryOutcome<T>, CoreError> {
-        if !is_supported_spec(spec.name) {
+        if !is_supported_spec(spec.name) || !self.feature_flags().vitian_backup {
             return Ok(SecondaryOutcome::UseVtop);
         }
         // Fast path: once loaded, an inactive backup skips `vitian_regno()` / account reads.

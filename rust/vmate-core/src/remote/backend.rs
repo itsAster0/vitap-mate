@@ -115,17 +115,6 @@ impl State {
     pub(crate) fn set_backend_for_sim(&mut self, backend: Arc<dyn Backend>) {
         self.backend = Some(backend);
     }
-
-    pub(crate) fn set_proved_for_test(
-        &mut self,
-        server: &str,
-        regno: &str,
-        ticket: &str,
-        now_ms: i64,
-    ) {
-        self.auth
-            .on_proved(server, regno, ticket.to_owned(), now_ms);
-    }
 }
 
 impl Shared {
@@ -175,6 +164,13 @@ impl Core {
     /// registration number, so a live watch can follow; read on the phone alone.
     pub async fn has_server_identity(&self, flow: String) -> bool {
         crate::traced("has_server_identity", &flow, async {
+            let flags = self.feature_flags();
+            if !flags.connected_apps && !flags.account_sync {
+                return Ok(false);
+            }
+            let Some(server) = self.configured_server() else {
+                return Ok(false);
+            };
             let regno = self.signed_in_regno().await;
             if self
                 .regno_allowed(&flow, regno.as_deref(), false)
@@ -183,7 +179,6 @@ impl Core {
             {
                 return Ok(false);
             }
-            let server = self.forwarding_server();
             let refresh = self.device().refresh;
             Ok(self.shared.backend_state().auth.has_usable_identity(
                 &server,
@@ -222,6 +217,19 @@ impl Core {
         listener: Arc<dyn LiveListener>,
     ) -> Result<Arc<LiveWatch>, CoreError> {
         crate::traced("live_watch", &flow, async {
+            let flags = self.feature_flags();
+            let allowed = match topic {
+                LiveTopic::Account | LiveTopic::SignIns => {
+                    flags.account_sync || flags.connected_apps
+                }
+                LiveTopic::MailInbox => flags.mail_forwarding,
+                LiveTopic::SessionRequests => flags.connected_apps,
+            };
+            if !allowed {
+                return Err(CoreError::Other {
+                    reason: "This feature isn't enabled right now.".into(),
+                });
+            }
             let (path, args) = match topic {
                 LiveTopic::Account => ("account:view", json!({})),
                 LiveTopic::MailInbox => {
@@ -278,14 +286,22 @@ impl Core {
 }
 
 impl Core {
-    /// Whether this core is wired to a Convex backend (always true on Android; false in isolated
-    /// host tests that didn't set up a fake edge).
+    /// Whether this core has a configured Convex server URL and network (false when compiled
+    /// without `VMATE_SERVER_URL` and no override is saved, or in isolated host tests without a
+    /// fake edge).
     pub(crate) fn has_convex_backend(&self) -> bool {
-        #[cfg(test)]
-        if crate::test_edge::backend_for(&self.forwarding_server()).is_some() {
+        if self.shared.backend_state().backend.is_some() {
             return true;
         }
-        self.shared.convex.is_some() || self.shared.backend_state().backend.is_some()
+        let Some(server) = self.configured_server() else {
+            return false;
+        };
+        #[cfg(test)]
+        if crate::test_edge::backend_for(&server).is_some() {
+            return true;
+        }
+        let _ = server;
+        self.shared.convex.is_some()
     }
 
     /// Pauses all live watches when the app leaves the screen and resumes them when it comes back.
@@ -338,6 +354,9 @@ impl Core {
             opts,
             async move {
                 crate::traced("prove_in_background", &flow_run, async {
+                    if !core.feature_flags().any_server() || !core.has_convex_backend() {
+                        return Ok(false);
+                    }
                     if let Some(regno) = core.signed_in_regno().await {
                         core.ask_regno(
                             &flow_run,

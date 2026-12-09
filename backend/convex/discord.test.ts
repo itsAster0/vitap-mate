@@ -794,6 +794,10 @@ describe("Discord admin commands, validation, pending cap, and rate limiting", (
       allowed: false,
       message: "Beta invites via Discord",
       discordUrl: "https://discord.gg/vitapmate",
+      serverInviteOnly: true,
+      serverAllowed: false,
+      serverMessage: "Beta invites via Discord",
+      flags: { invite_only: true },
     });
 
     // Toggling without `message` preserves the existing message.
@@ -842,6 +846,10 @@ describe("Discord admin commands, validation, pending cap, and rate limiting", (
       allowed: false,
       message: null,
       discordUrl: null,
+      serverInviteOnly: true,
+      serverAllowed: false,
+      serverMessage: null,
+      flags: { invite_only: true },
     });
   });
 

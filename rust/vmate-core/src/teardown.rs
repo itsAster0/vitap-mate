@@ -92,6 +92,7 @@ impl Drop for Phase {
 }
 
 impl Core {
+    #[cfg(test)]
     pub(crate) fn current_phase(&self) -> AppPhase {
         self.phase
             .now

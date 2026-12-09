@@ -322,11 +322,15 @@ async fn setup_guards_sign_in_proof_demo_offline_and_device_sig() {
     // Offline preserves saved address across check and turn-off.
     let off_dir = TestDir::new("offline");
     let off_core = Core::for_test(off_dir.path());
+    off_core
+        .dev_set_forwarding_server("f".into(), Some("http://127.0.0.1:9".into()))
+        .unwrap();
+    off_core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
     off_core.write(
         FILE,
         &json!({ "server": "http://127.0.0.1:9", "id": ID, "address": "a@b" }),
     );
-    keep_token(&off_core, crate::remote::edge::DEFAULT_SERVER);
+    keep_token(&off_core, "http://127.0.0.1:9");
     assert_eq!(
         off_core.check_forwarding("f".into()).await,
         Err(CoreError::Offline)

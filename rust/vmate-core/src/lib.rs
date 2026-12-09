@@ -372,11 +372,11 @@ struct Shared {
     route: Mutex<remote::route::State>,
     /// The server's client and its JWT.
     backend: Mutex<remote::backend::State>,
-    /// Invite-only gate and live `access:check` subscription ([`remote::access`]).
+    /// Runtime feature flags and live `access:check` subscription ([`remote::access`]).
     access: Mutex<remote::access::State>,
-    /// True when the platform marked this install exempt from the invite gate (sideloaded).
-    invite_exempt: bool,
-    /// Pure-RAM temporary demo preview (from `InviteGate`): zero disk writes, leaves real
+    /// Lock-free snapshot of active [`vmate_domain::shell::FeatureFlags`].
+    features: remote::access::FeatureFlagsCell,
+    /// Pure-RAM temporary demo preview: zero disk writes, leaves real
     /// credentials and cached files untouched.
     demo_preview: Mutex<Option<demo::DemoPreview>>,
     /// One identity fetch at a time ([`remote::backend`]): a refresh token works once.
@@ -465,7 +465,7 @@ impl Shared {
             route: Mutex::default(),
             backend: Mutex::default(),
             access: Mutex::default(),
-            invite_exempt: false,
+            features: remote::access::FeatureFlagsCell::default(),
             demo_preview: Mutex::default(),
             identity_turn: futures::lock::Mutex::default(),
             consent_write: Mutex::default(),
@@ -524,7 +524,6 @@ impl Shared {
         let ws = Arc::new(host::WsHub::default());
         Self {
             dev: Some(config.dev),
-            invite_exempt: config.invite_exempt,
             http: Some(Arc::new(transport::NetTransport(net.clone()))),
             cookies: store::cookies::Shared::new(cookies),
             convex: Some(host::convex_network(net.clone(), ws.clone())),
@@ -655,6 +654,9 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
+        let all = vmate_domain::shell::FeatureFlags::all_enabled();
+        shared.features.store(all);
+        events.shell.set_features(all);
         let shared = Arc::new(shared);
         let phase = teardown::Phase::for_shared(&shared);
         let core = Self {
@@ -770,6 +772,9 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = schedule.runtime.clone();
         shared.settings = Some(settings.clone());
+        let all = vmate_domain::shell::FeatureFlags::all_enabled();
+        shared.features.store(all);
+        events.shell.set_features(all);
         let shared = Arc::new(shared);
         let phase = teardown::Phase::for_shared(&shared);
         Self {
@@ -801,6 +806,9 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
+        let all = vmate_domain::shell::FeatureFlags::all_enabled();
+        shared.features.store(all);
+        events.shell.set_features(all);
         let shared = Arc::new(shared);
         let phase = teardown::Phase::for_shared(&shared);
         Self {
@@ -836,6 +844,9 @@ impl Core {
         shared.otp.set_listener(events.shell.otp_listener());
         shared.runtime = runtime;
         shared.settings = Some(settings.clone());
+        let all = vmate_domain::shell::FeatureFlags::all_enabled();
+        shared.features.store(all);
+        events.shell.set_features(all);
         let shared = Arc::new(shared);
         let phase = teardown::Phase::for_shared(&shared);
         let core = Self {
@@ -885,6 +896,16 @@ impl Core {
     /// Current app settings from [`SettingsStore`].
     pub(crate) fn settings(&self) -> Settings {
         self.settings.get()
+    }
+
+    /// Active runtime feature flags (lock-free read).
+    pub(crate) fn feature_flags(&self) -> vmate_domain::shell::FeatureFlags {
+        self.shared.features.load()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_feature_flags_for_test(&self, flags: vmate_domain::shell::FeatureFlags) {
+        self.apply_feature_flags(flags);
     }
 
     /// Makes `session` the signed-in one, in its own slot.

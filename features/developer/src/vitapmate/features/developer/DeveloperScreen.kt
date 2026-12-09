@@ -184,7 +184,7 @@ fun DeveloperScreen(host: DeveloperHost) {
                 Tile("Inspector", "dev.inspector", Lucide.SquareActivity, MaterialShapes.Cookie9Sided.toShape(), "Flows with their Kotlin and Rust lines", true, Modifier.weight(1f), onClick = { nav.push(Route.Screen(INSPECTOR)) })
                 Tile("Share logs", "dev.share_logs", Lucide.Share2, CircleShape, "The log file, through the share sheet", false, Modifier.weight(1f), onClick = { scope.launch { shareLogs() } })
             }
-            CustomRow.SERVER -> GroupItem("Server", "dev.forwarding_server", Lucide.Server, server ?: "…", onClick = { editServer = true })
+            CustomRow.SERVER -> GroupItem("Server", "dev.forwarding_server", Lucide.Server, server?.ifEmpty { "Not set (local only)" } ?: "…", onClick = { editServer = true })
             CustomRow.SERVER_DEVICE -> ServerDeviceRows()
             else -> Unit
         }

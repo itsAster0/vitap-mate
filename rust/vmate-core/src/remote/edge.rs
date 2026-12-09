@@ -7,29 +7,42 @@ use crate::remote::consent;
 use vmate_domain::policy::handover_board::{HandoverAsk, HandoverStatus};
 use vmate_domain::policy::problem::CoreError;
 
-/// Optional one-line server URL (e.g. `http://127.0.0.1:3210` for a local Convex behind
-/// `adb reverse`), read when the server's client is made; an address keeps the server it was
-/// made on.
+/// Optional one-line server URL (e.g. `https://vmate.example.com` or `http://127.0.0.1:3210`
+/// for a local Convex behind `adb reverse`), read when the server's client is made; an address
+/// keeps the server it was made on.
 pub(crate) const SERVER_FILE: &str = "forwarding_server";
-/// The server (`backend/`, Convex). Point a debug build at a local one from
-/// Settings → Developer → Server.
-pub(crate) const DEFAULT_SERVER: &str = "https://vmate.aster0.dev";
+/// Compile-time default server URL (`VMATE_SERVER_URL`). Unset when compiled without one
+/// (sideloaded / local-only build without a server).
+const COMPILED_SERVER: Option<&str> = option_env!("VMATE_SERVER_URL");
 
-/// [`DEFAULT_SERVER`], for the app's plain HTTP reads on the same host (the help pages).
+/// Normalized compile-time server URL, or `None` when built without `VMATE_SERVER_URL`.
+pub(crate) fn compiled_server() -> Option<&'static str> {
+    COMPILED_SERVER
+        .map(|url| url.trim().trim_end_matches('/'))
+        .filter(|url| !url.is_empty())
+}
+
+/// Compile-time default server URL (empty when compiled without `VMATE_SERVER_URL`).
 pub fn default_server() -> String {
-    DEFAULT_SERVER.into()
+    compiled_server().unwrap_or_default().to_owned()
 }
 
 impl Core {
-    pub(crate) fn forwarding_server(&self) -> String {
+    /// Active server URL (user override in [`SERVER_FILE`], else compile-time `VMATE_SERVER_URL`),
+    /// or `None` when no server is configured.
+    pub(crate) fn configured_server(&self) -> Option<String> {
         self.shared
             .fs
             .read_bytes(&self.at(SERVER_FILE))
             .ok()
             .and_then(|bytes| String::from_utf8(bytes).ok())
-            .map(|text| text.trim().to_string())
+            .map(|text| text.trim().trim_end_matches('/').to_string())
             .filter(|text| !text.is_empty())
-            .unwrap_or_else(|| DEFAULT_SERVER.to_string())
+            .or_else(|| compiled_server().map(str::to_owned))
+    }
+
+    pub(crate) fn forwarding_server(&self) -> String {
+        self.configured_server().unwrap_or_default()
     }
 
     /// The signed-in VTOP session's cookies for a connected app's request, after VTOP confirmed

@@ -26,6 +26,7 @@ fun VitianExpiredPrompt(nav: Nav) {
     val expiredAt = (vitian.status as? VitianStatus.Expired)?.linkedAt
     val eligible = phase is AppPhase.Ready &&
         !AppStore.view.account.demo &&
+        AppStore.view.features.vitianBackup &&
         vitian.available &&
         vitian.enabled &&
         expiredAt != null

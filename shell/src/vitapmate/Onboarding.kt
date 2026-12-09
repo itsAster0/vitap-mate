@@ -64,7 +64,7 @@ fun Onboarding(onDone: () -> Unit) {
                 if (!AppStore.view.account.demo) {
                     ListGroup("OTP auto-fill", footer = "Fills in VTOP's login OTP for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
                 }
-                if (AppStore.view.vitian.available && !AppStore.view.account.demo) {
+                if (AppStore.view.features.vitianBackup && AppStore.view.vitian.available && !AppStore.view.account.demo) {
                     ListGroup("Backup session", footer = "Stays signed in longer so attendance, timetable, marks, and exams keep refreshing without VTOP OTP prompts.") {
                         VitianBackupSetting { vitianSheet = true }
                     }

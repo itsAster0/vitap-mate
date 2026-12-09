@@ -141,11 +141,11 @@ fun MoreScreen() {
                         on = FetchAll.running,
                         below = { if (FetchAll.running) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) },
                     )
-                    // The demo account reaches no server, so it has no keys to make.
-                    if (!demo) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
                     appItems.forEach { f ->
                         GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })
                     }
+                    // The demo account reaches no server; uninvited users see the invite-only screen on open.
+                    if (!demo && AppStore.view.features.serverConfigured) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
                     GroupItem("About", "more.about", Lucide.Info, version?.let { "Version $it · What's new and credits" } ?: "What's new and credits", onClick = { nav.push(Route.Screen(UPDATES)) }, trailing = { Chevron() })
                 }
             }

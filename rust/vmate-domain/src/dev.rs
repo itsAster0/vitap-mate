@@ -39,9 +39,6 @@ pub struct PlatformConfig {
     pub dev: DevConfig,
     /// The name the server shows for this phone ("OnePlus CPH2573").
     pub device_label: String,
-    /// True for non-Play-Store (sideloaded) installs: initializes `access.json` with
-    /// `invite_exempt: true` on first boot.
-    pub invite_exempt: bool,
 }
 
 /// Which cached pages to clear in Developer settings.

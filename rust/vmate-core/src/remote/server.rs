@@ -270,6 +270,11 @@ impl Core {
     /// and what the server stores for connected apps. Proves first when there is no identity.
     pub async fn server_account(&self, flow: String) -> Result<ServerAccount, CoreError> {
         traced("server_account", &flow, async {
+            if !self.feature_flags().account_sync {
+                return Err(CoreError::Other {
+                    reason: "Vitap Mate account sync isn't available right now.".into(),
+                });
+            }
             let account = self.account_view(&flow, "Load your server account").await?;
             info!(
                 linked = account.this_phone,
@@ -485,6 +490,9 @@ impl Core {
         gmail: Option<GmailGrant>,
     ) -> Result<bool, CoreError> {
         traced("resend_server_password", &flow, async {
+            if !self.feature_flags().connected_apps {
+                return Ok(false);
+            }
             let action = "Send your password to the server again";
             let account = self
                 .account_call(&flow, Kind::Query, "account:view", action, false, json!({}))

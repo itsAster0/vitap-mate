@@ -40,7 +40,7 @@ run = [
 ]
 
 [tasks.rust-android]
-description = "Build libvmate_ffi.so (arm64: phones and Apple-silicon emulators; armeabi-v7a: phones on 32-bit Android) into app/jniLibs and generate the Kotlin bindings"
+description = "Build libvmate_ffi.so (arm64: phones and Apple-silicon emulators; armeabi-v7a: phones on 32-bit Android) into app/jniLibs and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 dir = "rust"
 run = [
   # API 28 = the app's minSdk (ATrace needs 23+). armeabi-v7a: budget phones with a 64-bit
@@ -68,7 +68,7 @@ run = [
 ]
 
 [tasks.rust-android-dev]
-description = "Faster rust-android for iterating: arm64-v8a only, no full LTO, prebuilt std (bigger .so); same bindings"
+description = "Faster rust-android for iterating: arm64-v8a only, no full LTO, prebuilt std (bigger .so); same bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 dir = "rust"
 run = [
   # Tradeoff: a bigger, slightly slower .so for a much faster build. It skips armeabi-v7a, full
@@ -87,7 +87,7 @@ run = [
 ]
 
 [tasks.rust-ios-dev]
-description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones), and generate the Kotlin bindings"
+description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones), and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
 run = [
   'CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 scripts/build-rust-ios.sh ${usage_device:+--device}',

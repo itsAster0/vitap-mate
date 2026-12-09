@@ -32,7 +32,9 @@ import vitapmate.core.KeyKind
 import vitapmate.core.LiveTopic
 import vitapmate.core.ServerPush
 import vitapmate.core.SettingChange
+import vitapmate.data.AppStore
 import vitapmate.data.Foreground
+import vitapmate.data.ProblemKind
 import vitapmate.data.Settings
 import vitapmate.data.rememberLive
 import vitapmate.observability.Log
@@ -43,6 +45,7 @@ import vitapmate.ui.Button
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.Chevron
 import vitapmate.ui.GroupItem
+import vitapmate.ui.InviteOnlyView
 import vitapmate.ui.ListGroup
 import vitapmate.ui.LiveProblemBanner
 import vitapmate.ui.Page
@@ -51,6 +54,7 @@ import vitapmate.ui.ProblemView
 import vitapmate.ui.ProofProgress
 import vitapmate.ui.ServerCalls
 import vitapmate.ui.ServerLoad
+import vitapmate.ui.Space
 import vitapmate.ui.Tile
 import vitapmate.ui.after
 import vitapmate.ui.ago
@@ -80,11 +84,19 @@ fun ConnectedAppsScreen() {
     var moving by remember { mutableStateOf<KeyPhone?>(null) }
     val actions = rememberServerActions(appsCall)
 
+    val connectedAppsEnabled = AppStore.view.features.connectedApps
+
     fun load() {
         scope.launch { phase = phase.after(appsCall("load") { c, f -> c.connectedApps(f) }) }
     }
-    val change by rememberLive(LiveTopic.ACCOUNT, phase is ServerLoad.Ready)
-    LaunchedEffect(change) { if (change > 0) load() }
+    LaunchedEffect(connectedAppsEnabled) {
+        if (connectedAppsEnabled) {
+            phase = ServerLoad.Loading
+            load()
+        }
+    }
+    val change by rememberLive(LiveTopic.ACCOUNT, connectedAppsEnabled && phase is ServerLoad.Ready)
+    LaunchedEffect(change) { if (connectedAppsEnabled && change > 0) load() }
     fun change(title: String, name: String, done: String, call: suspend (Core, String) -> Unit) {
         deviceAuth.confirm(title) {
             scope.launch {
@@ -95,8 +107,22 @@ fun ConnectedAppsScreen() {
         }
     }
 
+    val failedInvite = (phase as? ServerLoad.Failed)?.problem?.takeIf { it.kind == ProblemKind.INVITE_REQUIRED }
+    val inviteRequired = !connectedAppsEnabled || failedInvite != null
+
     Page("Connected apps", CONNECTED_APPS) { padding ->
-        LazyColumn(contentPadding = padding) {
+        if (inviteRequired) {
+            Box(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = Space.xl, vertical = Space.lg),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                InviteOnlyView(
+                    modifier = Modifier.fillMaxSize(),
+                    message = failedInvite?.message,
+                    fillHeight = true,
+                )
+            }
+        } else LazyColumn(contentPadding = padding) {
             if (phase is ServerLoad.Ready) item { LiveProblemBanner(LiveTopic.ACCOUNT, ::load) }
             item {
                 ListGroup("Add", footer = "Use the browser extension for one-click VTOP sign-in in Chrome or Firefox, or connect AI apps like Claude to check your classes and marks. Neither sees your password.") {

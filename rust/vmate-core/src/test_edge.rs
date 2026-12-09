@@ -295,6 +295,7 @@ fn answer(edge: &mut Edge, path: &str, body: &Value) -> Result<Value, CallError>
             "allowed": true,
             "message": null,
             "discordUrl": null,
+            "flags": { "server_features": true },
         })),
         "auth:proveStart" => Ok(json!({ "ticket": CHALLENGE, "expiresAt": 0 })),
         "auth:token" => {

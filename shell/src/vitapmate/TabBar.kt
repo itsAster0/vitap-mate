@@ -116,7 +116,7 @@ fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     val pdf = feature?.pdf
     val otp by OtpPrompt.challenge.collectAsState()
     val vitian = AppStore.view.vitian
-    val vitianExpired = vitian.available && !AppStore.view.account.demo && vitian.enabled && vitian.status is VitianStatus.Expired
+    val vitianExpired = AppStore.view.features.vitianBackup && vitian.available && !AppStore.view.account.demo && vitian.enabled && vitian.status is VitianStatus.Expired
     val dot = when {
         otp != null -> tones.accentTone.base
         vitianExpired || Activity.latestFinished?.problem != null -> tones.warning.base

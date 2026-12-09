@@ -267,6 +267,9 @@ impl Core {
         traced("set_push_token", &flow, async {
             self.device();
             self.update_device(|d| d.push_token = Some(SecretString::from(token.clone())));
+            if !self.feature_flags().connected_apps || !self.has_convex_backend() {
+                return Ok(());
+            }
             let body = json!({ "fcmToken": token });
             match self
                 .device_call(&flow, Kind::Mutation, "devices:update", body)

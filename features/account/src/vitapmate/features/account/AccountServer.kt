@@ -54,7 +54,7 @@ internal class AccountServer(private val scope: CoroutineScope, val actions: Ser
     var phase by mutableStateOf<ServerLoad<ServerAccount>>(ServerLoad.Loading)
         private set
 
-    val shown get() = !AppStore.view.account.demo && sharing != null
+    val shown get() = !AppStore.view.account.demo && AppStore.view.features.accountSync && sharing != null
     val shared get() = shown && sharing == RegnoSharing.SHARED
     val linked get() = shared && phase.ready?.link is ServerLink.Linked
 

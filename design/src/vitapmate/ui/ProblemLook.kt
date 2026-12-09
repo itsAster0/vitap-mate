@@ -6,6 +6,7 @@ import com.composables.icons.lucide.CalendarRange
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Cookie
 import com.composables.icons.lucide.KeyRound
+import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MailCheck
 import com.composables.icons.lucide.ServerCrash
@@ -18,7 +19,7 @@ internal fun ProblemKind.look(): Pair<ImageVector, Tone> = AppTheme.tones.let { 
     icon to when (this) {
         ProblemKind.OFFLINE, ProblemKind.CONSENT_DENIED -> neutralTone
         ProblemKind.VTOP_DOWN -> t.warning
-        ProblemKind.SIGN_IN_NEEDED, ProblemKind.OTP_NEEDED, ProblemKind.SEMESTER_NEEDED -> t.accentTone
+        ProblemKind.SIGN_IN_NEEDED, ProblemKind.OTP_NEEDED, ProblemKind.SEMESTER_NEEDED, ProblemKind.INVITE_REQUIRED -> t.accentTone
         ProblemKind.OTP_REJECTED, ProblemKind.UNEXPECTED -> t.danger
     }
 }
@@ -31,6 +32,7 @@ internal val ProblemKind.icon: ImageVector get() = when (this) {
     ProblemKind.OTP_REJECTED -> Lucide.ShieldX
     ProblemKind.SEMESTER_NEEDED -> Lucide.CalendarRange
     ProblemKind.CONSENT_DENIED -> Lucide.Cookie
+    ProblemKind.INVITE_REQUIRED -> Lucide.Lock
     ProblemKind.UNEXPECTED -> Lucide.TriangleAlert
 }
 

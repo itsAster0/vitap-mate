@@ -13,6 +13,7 @@ import vitapmate.core.AutofillState
 import vitapmate.core.ConsentAsk
 import vitapmate.core.Core
 import vitapmate.core.DownloadFolder
+import vitapmate.core.FeatureFlags
 import vitapmate.core.Forwarding
 import vitapmate.core.ForwardingAutofill
 import vitapmate.core.ForwardingReadiness
@@ -165,6 +166,15 @@ private fun initialBootView(): ShellView = ShellView(
     autofill = AutofillState(null, ForwardingAutofill.OFF, GmailAutofill.DISCONNECTED),
     vitian = VitianBackup(available = false, enabled = false, status = VitianStatus.Disconnected, lastUsedAt = null),
     discordUrl = null,
+    inviteMessage = null,
+    features = FeatureFlags(
+        serverConfigured = false,
+        connectedApps = false,
+        accountSync = false,
+        mailForwarding = false,
+        proxy = false,
+        vitianBackup = false,
+    ),
 )
 
 val AccountStatus.username: String? get() = (this as? AccountStatus.SignedIn)?.username

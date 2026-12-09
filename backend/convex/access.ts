@@ -4,11 +4,20 @@
 
 import { v } from "convex/values";
 import { internalMutation, query } from "./_generated/server";
-import { DEMO_REGNO_ACCESS, INVITE_ONLY_FLAG, accessStatus, allowRegnos, cleanDiscordUrl, revokeRegno } from "./lib/access";
+import { badRequest } from "./lib/errors";
+import {
+  DEMO_REGNO_ACCESS,
+  INVITE_ONLY_FLAG,
+  SERVER_INVITE_ONLY_FLAG,
+  accessStatus,
+  allowRegnos,
+  cleanDiscordUrl,
+  revokeRegno,
+} from "./lib/access";
 import { accountId, now } from "./lib/util";
 
-/** Live access check: `{ inviteOnly, allowed, message, discordUrl }`. Takes no `flow` arg so
- * identical subscriptions share Convex's reactive cache. Calling with `{}` checks the flag
+/** Live access check: `{ inviteOnly, allowed, message, discordUrl, flags }`. Takes no `flow` arg so
+ * identical subscriptions share Convex's reactive cache. Calling with `{}` checks the flags
  * without sending a registration number. */
 export const check = query({
   args: { regno: v.optional(v.string()) },
@@ -87,6 +96,47 @@ export const setDiscordUrl = internalMutation({
       });
     }
     return { discordUrl: cleanedUrl };
+  },
+});
+
+/** Sets any runtime feature flag row in `featureFlags` (e.g. `server_features`). Preserves extra
+ * fields when patching an existing row. Callable via Convex dashboard or `bunx convex run`. */
+export const setFlag = internalMutation({
+  args: {
+    key: v.string(),
+    enabled: v.boolean(),
+  },
+  handler: async (ctx, { key, enabled }) => {
+    const cleanedKey = key.trim();
+    if (!cleanedKey) return badRequest("Feature flag key must not be empty.");
+    const at = now();
+    const existing = await ctx.db
+      .query("featureFlags")
+      .withIndex("by_key", (q) => q.eq("key", cleanedKey))
+      .unique();
+    const tracksEnabledAt = cleanedKey === INVITE_ONLY_FLAG || cleanedKey === SERVER_INVITE_ONLY_FLAG;
+    if (existing) {
+      const enabledAt = tracksEnabledAt
+        ? enabled
+          ? existing.enabled
+            ? (existing.enabledAt ?? existing.updatedAt)
+            : at
+          : undefined
+        : existing.enabledAt;
+      await ctx.db.patch(existing._id, {
+        enabled,
+        enabledAt,
+        updatedAt: at,
+      });
+    } else {
+      await ctx.db.insert("featureFlags", {
+        key: cleanedKey,
+        enabled,
+        ...(tracksEnabledAt && enabled ? { enabledAt: at } : {}),
+        updatedAt: at,
+      });
+    }
+    return { key: cleanedKey, enabled };
   },
 });
 

@@ -47,7 +47,12 @@ impl Core {
     pub(crate) fn autofill_state(&self, flow: &str) -> AutofillState {
         let uses = self.forwarding_status(flow.into()).uses();
         let gmail = self.gmail_account(flow.into());
-        AutofillState::from_parts(self.settings().otp_source, uses, gmail.as_ref())
+        AutofillState::from_parts(
+            self.settings().otp_source,
+            uses,
+            gmail.as_ref(),
+            self.feature_flags().mail_forwarding,
+        )
     }
 
     /// One look in `source` for VTOP's code mailed since `since` (unix seconds), skipping the

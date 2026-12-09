@@ -23,12 +23,18 @@ import kotlinx.coroutines.delay
 import vitapmate.core.ForwardingOp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
+import vitapmate.ui.InviteOnlyView
 import vitapmate.ui.Space
 import vitapmate.ui.proofStage
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ForwardingIntro(onSetUp: () -> Unit) {
+    val inviteFeedback = MailForwarding.feedback as? ForwardingFeedback.InviteRequired
+    if (inviteFeedback != null) {
+        InviteOnlyView(message = inviteFeedback.message)
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     Text(
         "Gmail forwards VTOP's OTP mail to a private address, and the code fills in here by itself. About 2 minutes, once.",
@@ -66,6 +72,7 @@ internal fun ForwardingFeedbackNote() {
     }
     val (icon, tone, tag) = when (shown) {
         is ForwardingFeedback.Failed -> Triple(Lucide.CircleAlert, AppTheme.tones.danger, "forwarding.error")
+        is ForwardingFeedback.InviteRequired -> Triple(Lucide.Lock, AppTheme.tones.accentTone, "forwarding.invite_required")
         is ForwardingFeedback.Note -> Triple(Lucide.Info, AppTheme.tones.accentTone, "forwarding.note")
     }
     Box(Modifier.testTag(tag)) { Callout(icon, tone, "${shown.title}. ${shown.message}") }

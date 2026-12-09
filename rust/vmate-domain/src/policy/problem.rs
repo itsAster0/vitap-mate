@@ -172,6 +172,7 @@ pub enum ProblemKind {
     OtpRejected,
     SemesterNeeded,
     ConsentDenied,
+    InviteRequired,
     Unexpected,
 }
 
@@ -280,11 +281,11 @@ impl Problem {
                 "Share your registration number with Vitap Mate to use this feature. Turn it on in Settings → Your account.",
             ),
             CoreError::NotInvited { reason } => p(
-                K::ConsentDenied,
-                "Invite only",
+                K::InviteRequired,
+                "Invite required",
                 &or(
                     reason,
-                    "Vitap Mate is currently invite-only. Your registration number isn't on the invite list yet.",
+                    "Vitap Mate server features are currently invite-only. Your registration number isn't on the invite list yet.",
                 ),
             )
             .not_retryable(),

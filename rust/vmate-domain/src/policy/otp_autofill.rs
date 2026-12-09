@@ -55,18 +55,27 @@ pub struct AutofillState {
 }
 
 impl AutofillState {
-    /// Builds an [`AutofillState`] from the student's pick, forwarding uses and Gmail account.
+    /// Builds an [`AutofillState`] from the student's pick, forwarding uses, Gmail account, and
+    /// whether the mail-forwarding feature flag is enabled.
     pub fn from_parts(
         picked: Option<OtpSource>,
         forwarding_uses: ForwardingUses,
         gmail: Option<&GmailAccount>,
+        forwarding_enabled: bool,
     ) -> Self {
-        let forwarding = if forwarding_uses.ready_for_sync {
+        let forwarding = if !forwarding_enabled {
+            ForwardingAutofill::Off
+        } else if forwarding_uses.ready_for_sync {
             ForwardingAutofill::ReadyForSync
         } else if forwarding_uses.usable_for_autofill {
             ForwardingAutofill::AutofillOnly
         } else {
             ForwardingAutofill::Off
+        };
+        let picked = if forwarding_enabled {
+            picked
+        } else {
+            Some(OtpSource::Gmail)
         };
         let gmail = match gmail {
             None => GmailAutofill::Disconnected,
@@ -424,6 +433,39 @@ mod tests {
         };
         assert_eq!(confirmed.in_use(), Some(OtpSource::Forwarding));
         assert!(confirmed.background_sync_available());
+    }
+
+    #[test]
+    fn forwarding_disabled_flag_forces_gmail_selection_and_hides_forwarding_readiness() {
+        let gmail = GmailAccount {
+            email: "student@vitapstudent.ac.in".into(),
+            client: crate::gmail::GmailClient {
+                id: "client".into(),
+                secret: None,
+                project: "proj".into(),
+            },
+            refresh_token: "token".into(),
+            delete_after_reading: false,
+            grant_ends_at_ms: 0,
+            ended: false,
+            needs_reconnect: false,
+            days_left: None,
+        };
+        let uses = ForwardingUses {
+            usable_for_autofill: true,
+            ready_for_sync: true,
+        };
+        let disabled =
+            AutofillState::from_parts(Some(OtpSource::Forwarding), uses, Some(&gmail), false);
+        assert_eq!(disabled.selected(), OtpSource::Gmail);
+        assert_eq!(disabled.forwarding, ForwardingAutofill::Off);
+        assert_eq!(disabled.in_use(), Some(OtpSource::Gmail));
+        assert!(disabled.background_sync_available());
+
+        let no_gmail = AutofillState::from_parts(None, uses, None, false);
+        assert_eq!(no_gmail.selected(), OtpSource::Gmail);
+        assert_eq!(no_gmail.in_use(), None);
+        assert!(!no_gmail.background_sync_available());
     }
 
     fn forwarding() -> AutofillState {

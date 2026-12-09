@@ -234,10 +234,12 @@ fn on_network(core: Core, network: Option<Arc<FakeNetwork>>) -> Core {
         settings: Some(core.settings.clone()),
         ..Default::default()
     };
-    Core {
+    let core = Core {
         shared: Arc::new(shared),
         ..core
-    }
+    };
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
+    core
 }
 
 fn can(edge: &Arc<Mutex<Edge>>, path: &str, status: u16, body: Value) {

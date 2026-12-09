@@ -108,6 +108,9 @@ impl Core {
     /// With the Proxy route chosen, the proxy's URL from the server when none is kept or it is
     /// [`PROXY_KEEP_SECS`] old; a server without one leaves the route to fail over to Direct.
     pub(crate) async fn ensure_proxy(&self, flow: &str) {
+        if !self.feature_flags().proxy {
+            return;
+        }
         let now = self.shared.unix_now();
         {
             let state = self.shared.routes();
@@ -160,6 +163,11 @@ impl Core {
     /// Saves the choice; earlier failures are forgotten so it is tried straight away.
     pub fn set_route(&self, flow: String, route: Route) -> Result<(), CoreError> {
         traced_sync("set_route", &flow, || {
+            if route == Route::Proxy && !self.feature_flags().proxy {
+                return Err(CoreError::Other {
+                    reason: "Data saver isn't available right now.".into(),
+                });
+            }
             self.try_write(FILE, &Stored { route })?;
             self.shared.routes().plan.choose(route);
             info!(?route, "route chosen");
@@ -259,7 +267,7 @@ impl Transport for Routed {
             }
             // Downloads go straight to VTOP, as Android's DownloadManager does.
             let download = hop.method == "HEAD" || hop.download_to.is_some();
-            if !download && self.1.active(Route::Proxy) {
+            if !download && self.1.features.load().proxy && self.1.active(Route::Proxy) {
                 let proxy = self
                     .1
                     .routes()

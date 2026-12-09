@@ -262,6 +262,11 @@ impl Core {
     /// for connected apps and whether it can wake this phone.
     pub async fn connected_apps(&self, flow: String) -> Result<ConnectedApps, CoreError> {
         traced("connected_apps", &flow, async {
+            if !self.feature_flags().connected_apps {
+                return Err(CoreError::Other {
+                    reason: "Connected apps aren't available right now.".into(),
+                });
+            }
             let view = self.account_view(&flow, "Load your connected apps").await?;
             let linked = view.this_phone;
             let elsewhere = if linked {
@@ -309,6 +314,11 @@ impl Core {
     /// made before show again).
     pub async fn link_phone(&self, flow: String) -> Result<(), CoreError> {
         traced("link_phone", &flow, async {
+            if !self.feature_flags().connected_apps {
+                return Err(CoreError::Other {
+                    reason: "Connected apps aren't available right now.".into(),
+                });
+            }
             let action = "Link this phone to your account";
             self.link_with(&flow, action).await
         })
@@ -326,6 +336,11 @@ impl Core {
         name: Option<String>,
     ) -> Result<NewKey, CoreError> {
         traced("create_key", &flow, async {
+            if !self.feature_flags().connected_apps {
+                return Err(CoreError::Other {
+                    reason: "Connected apps aren't available right now.".into(),
+                });
+            }
             self.create_key_with(&flow, "Connect an app", outings, pair_code, name)
                 .await
         })
@@ -354,6 +369,11 @@ impl Core {
     /// The MCP client behind a pairing code from its sign-in page; None for the extension's codes.
     pub async fn pair_app(&self, flow: String, code: String) -> Result<Option<PairApp>, CoreError> {
         traced("pair_app", &flow, async {
+            if !self.feature_flags().connected_apps {
+                return Err(CoreError::Other {
+                    reason: "Connected apps aren't available right now.".into(),
+                });
+            }
             self.pair_app_with(&flow, &code).await
         })
         .await

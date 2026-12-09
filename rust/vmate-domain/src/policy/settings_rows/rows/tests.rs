@@ -34,6 +34,8 @@ fn phone() -> SettingsHost {
         dnd_access: true,
         live_promoted: true,
         semester: Some("Fall 2026-27".into()),
+        connected_apps: true,
+        proxy: true,
         ..SettingsHost::default()
     }
 }
@@ -96,6 +98,7 @@ fn every_option_is_on_one_hub_page() {
         (P::MessDownloads, Reach::Custom(CustomRow::MessTimings)),
         (P::MessDownloads, Reach::Custom(CustomRow::DownloadFolder)),
         (P::Advanced, Reach::Custom(CustomRow::Connection)),
+        (P::Advanced, Reach::Custom(CustomRow::Server)),
         (P::Advanced, Reach::Link("activity.history".into())),
         (P::Advanced, Reach::Link("developer".into())),
     ];
@@ -120,7 +123,11 @@ fn every_option_is_on_one_hub_page() {
     };
     for page in std::iter::once(SettingsPage::Main).chain(GROUPS.map(|(page, ..)| page)) {
         let rows = settings_rows(page, Settings::default(), demo.clone());
-        for gone in [CustomRow::OtpAutofill, CustomRow::Connection] {
+        for gone in [
+            CustomRow::OtpAutofill,
+            CustomRow::Connection,
+            CustomRow::Server,
+        ] {
             assert!(!rows.contains(&SettingRow::Custom { id: gone }));
         }
     }
@@ -234,7 +241,7 @@ fn hub_rows_sum_up_their_page_and_show_its_warning() {
             P::Advanced,
             Settings::default(),
             phone(),
-            "How the app reaches VTOP · Activity",
+            "How the app reaches VTOP · Server · Activity",
             false,
         ),
     ];
@@ -347,4 +354,31 @@ fn vitian_backup_row_sits_above_notifications_only_when_available() {
             id: CustomRow::VitianBackup
         }
     )));
+}
+
+#[test]
+fn feature_flags_hide_connected_apps_and_connection_while_keeping_server_row() {
+    let off = SettingsHost {
+        connected_apps: false,
+        proxy: false,
+        ..phone()
+    };
+    let cal_rows = settings_rows(SettingsPage::CalendarApps, Settings::default(), off.clone());
+    assert!(!cal_rows.iter().any(|row| matches!(
+        row,
+        SettingRow::Link { to, .. } if to == "connected_apps"
+    )));
+    let adv_rows = settings_rows(SettingsPage::Advanced, Settings::default(), off.clone());
+    assert!(!adv_rows.contains(&SettingRow::Custom {
+        id: CustomRow::Connection,
+    }));
+    assert!(adv_rows.contains(&SettingRow::Custom {
+        id: CustomRow::Server,
+    }));
+
+    let adv_summary = hub(&Settings::default(), &off)
+        .into_iter()
+        .find(|(p, ..)| *p == SettingsPage::Advanced)
+        .unwrap();
+    assert_eq!(adv_summary.1, "Server · Activity");
 }
