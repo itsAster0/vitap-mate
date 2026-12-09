@@ -178,6 +178,10 @@
             {
               "text": "Redesigned maintenance notices, paused-page strips, status sheets, login/update gates, and outing write-pause alerts with live expected-back ETAs and a priority bottom dock so OTP prompts, toasts, and update pills never overlap.",
               "since": 3002609
+            },
+            {
+              "text": "Cut mobile data usage by 65–78%+ with incremental academic calendar refreshes, tiered background sync cadences, per-kind outing checks, cached course sections, cold-restart cache freshness, and conditional Data saver caching.",
+              "since": 3002610
             }
           ]
         },

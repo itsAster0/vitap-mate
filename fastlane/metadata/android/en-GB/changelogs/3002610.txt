@@ -1,0 +1,1 @@
+Cut mobile data usage by 65–78%+ with incremental academic calendar refreshes, smarter tiered background sync cadences, per-kind outing checks, cached course sections, cold-restart freshness checks, and conditional Data saver caching.
