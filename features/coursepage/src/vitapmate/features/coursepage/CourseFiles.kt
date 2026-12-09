@@ -3,6 +3,7 @@ package vitapmate.features.coursepage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.Doc
@@ -29,6 +30,9 @@ internal interface CourseFilePlatform {
 
     fun openExternal(doc: Doc, flow: String): Boolean
 }
+
+@Composable
+internal expect fun rememberCourseFilePlatform(): CourseFilePlatform
 
 @Composable
 internal fun rememberCourseFileOpener(

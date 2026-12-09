@@ -31,13 +31,19 @@ import vitapmate.observability.flow
 import vitapmate.ui.showToast
 import vitapmate.ui.startSafely
 
+private val pickable = arrayOf(
+    "application/pdf", "image/*", "text/*", "application/json", "application/xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroEnabled.12",
+    "application/vnd.ms-excel", "application/vnd.oasis.opendocument.spreadsheet",
+)
+
 @Composable
-internal fun DocsBackHandler(enabled: Boolean, onBack: () -> Unit) {
+internal actual fun DocsBackHandler(enabled: Boolean, onBack: () -> Unit) {
     BackHandler(enabled, onBack)
 }
 
 @Composable
-internal fun rememberDocImportPicker(onImported: (Doc) -> Unit = {}): () -> Unit {
+internal actual fun rememberDocImportPicker(onImported: (Doc) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentOnImported by rememberUpdatedState(onImported)
@@ -60,7 +66,7 @@ internal fun rememberDocImportPicker(onImported: (Doc) -> Unit = {}): () -> Unit
 }
 
 @Composable
-internal fun rememberMessImportPicker(onPicked: (String) -> Unit): () -> Unit {
+internal actual fun rememberMessImportPicker(onPicked: (String) -> Unit): () -> Unit {
     val currentOnPicked by rememberUpdatedState(onPicked)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let { currentOnPicked(it.toString()) }
@@ -77,7 +83,7 @@ internal fun rememberMessImportPicker(onPicked: (String) -> Unit): () -> Unit {
 }
 
 @Composable
-internal fun rememberStageMessFile(): suspend (String) -> StagedMessFile {
+internal actual fun rememberStageMessFile(): suspend (String) -> StagedMessFile {
     val context = LocalContext.current
     return remember(context) {
         { rawUri ->
@@ -100,27 +106,26 @@ private class AndroidStagedMessFile(private val staged: Docs.Staged) : StagedMes
 }
 
 @Composable
-internal fun rememberDocExternalOpener(): (Doc) -> Unit {
+internal actual fun rememberDocExternalOpener(): (Doc) -> Unit {
     val context = LocalContext.current
     return remember(context) { { doc -> openDocExternallyAndroid(context, doc) } }
 }
 
 @Composable
-internal fun rememberSingleDocSharer(): (Doc) -> Unit {
+internal actual fun rememberSingleDocSharer(): (Doc) -> Unit {
     val context = LocalContext.current
     return remember(context) { { doc -> shareSingleDocAndroid(context, doc) } }
 }
 
 @Composable
-internal fun rememberMultiDocSharer(): (List<Doc>) -> Unit {
+internal actual fun rememberMultiDocSharer(): (List<Doc>) -> Unit {
     val context = LocalContext.current
     return remember(context) { { docs -> shareMultipleDocsAndroid(context, docs) } }
 }
 
-internal fun canOpenDoc(doc: Doc): Boolean = Docs.exists(doc)
+internal actual fun canOpenDoc(doc: Doc): Boolean = Docs.exists(doc)
 
-/** Decoded at most 4096 px on a side, so a camera photo fits a texture. */
-internal fun loadDocImage(doc: Doc): ImageBitmap {
+internal actual fun loadDocImage(doc: Doc): ImageBitmap {
     val bytes = Docs.readBytes(doc)
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -131,9 +136,9 @@ internal fun loadDocImage(doc: Doc): ImageBitmap {
     return bitmap.asImageBitmap()
 }
 
-internal fun loadDocText(doc: Doc): String = Docs.readBytes(doc).decodeToString().take(1_000_000)
+internal actual fun loadDocText(doc: Doc): String = Docs.readBytes(doc).decodeToString().take(1_000_000)
 
-internal fun loadDocSpreadsheet(doc: Doc): Map<String, List<List<String>>> = Docs.withFile(doc, ::readSpreadsheet)
+internal actual fun loadDocSpreadsheet(doc: Doc): Map<String, List<List<String>>> = Docs.withFile(doc, ::readSpreadsheet)
 
 private fun shareableUriOf(context: Context, doc: Doc): Uri? = Docs.shareableUriOf(context, doc) ?: run {
     showToast("Not ready yet", "This document is still moving to your download folder.")

@@ -20,6 +20,7 @@ import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc

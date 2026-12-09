@@ -15,7 +15,7 @@ import vitapmate.data.Docs
 import vitapmate.observability.Log
 
 @Composable
-internal fun rememberCourseFilePlatform(): CourseFilePlatform {
+internal actual fun rememberCourseFilePlatform(): CourseFilePlatform {
     val context = LocalContext.current
     return remember(context) { AndroidCourseFilePlatform(context) }
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
@@ -35,7 +36,7 @@ import vitapmate.data.orNull
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 
-/** Platform-neutral open PDF document (implemented by `PdfViewAndroid.kt` / future `PdfViewIos.kt`). */
+/** Platform-neutral open PDF document (implemented by `PdfViewAndroid.kt` and `PdfViewIos.kt`). */
 internal interface PdfDocument {
     val ratios: List<Float>
     suspend fun renderPage(index: Int, widthPx: Int): ImageBitmap

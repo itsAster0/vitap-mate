@@ -1,6 +1,9 @@
 package vitapmate.features.vtop
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import vitapmate.core.WebSession
 
 internal const val VTOP_LOG_SRC = "ui.vtop"
@@ -8,8 +11,8 @@ internal const val VTOP_LOG_SRC = "ui.vtop"
 internal data class VtopPage(val url: String, val title: String, val section: String = "")
 
 /**
- * Platform-neutral controller for the in-app VTOP browser (implemented by Android's `VtopBrowser`
- * via `VtopAndroid.kt`, ready for an iOS `WKWebView` implementation in `VtopIos.kt`).
+ * Platform-neutral controller for the in-app VTOP browser: Android's `VtopBrowser` (`WebView`) and
+ * iOS's `VtopIosBrowser` (`WKWebView`).
  */
 @Stable
 internal interface VtopBrowserController {
@@ -45,6 +48,36 @@ internal interface VtopAssetCache {
     fun bytes(): Long
     fun clear()
 }
+
+@Composable
+internal expect fun rememberVtopBrowserController(
+    onLoginPage: () -> Unit,
+    onAuthenticated: () -> Unit,
+    onLost: (flow: String) -> Unit,
+): VtopBrowserController
+
+@Composable
+internal expect fun rememberVtopAssetCache(): VtopAssetCache
+
+/**
+ * Steps back through VTOP pages while [enabled] is true; otherwise lets the platform close the
+ * screen. Returns the callback for the toolbar's back arrow: on Android it always closes the
+ * screen, on iOS (no back button) it steps back first.
+ */
+@Composable
+internal expect fun rememberVtopBackHandler(
+    enabled: Boolean,
+    onStepBack: (onUnhandled: () -> Unit) -> Unit,
+): () -> Unit
+
+@Composable
+internal expect fun VtopWebSurface(
+    state: VtopWebState,
+    controller: VtopBrowserController,
+    background: Color,
+    onViewAttached: (generation: Int) -> Unit,
+    modifier: Modifier = Modifier,
+)
 
 /** A URL for logs: its path only, never the query (VTOP puts tokens there). */
 internal fun vtopUrlPath(url: String): String {

@@ -1,13 +1,15 @@
 # A feature: depends on design (and through it core), never on another feature.
 product:
-  type: lib
-  platforms: [android]
+  type: kmp/lib
+  platforms: [android, iosArm64, iosSimulatorArm64]
 
 apply:
-  - ../../android-lib.module-template.yaml
+  - ../../kmp-lib.module-template.yaml
 
 dependencies:
   - //design
+
+dependencies@android:
   # Already the app's: the file picker (Storage Access Framework).
   - androidx.activity:activity-compose:1.13.0
 

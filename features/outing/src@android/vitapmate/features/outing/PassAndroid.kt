@@ -14,7 +14,7 @@ import vitapmate.core.FileLink
 import vitapmate.data.Docs
 
 @Composable
-internal fun rememberPassPlatform(): PassPlatform {
+internal actual fun rememberPassPlatform(): PassPlatform {
     val context = LocalContext.current
     return remember(context) { AndroidPassPlatform(context) }
 }
@@ -29,8 +29,7 @@ private class AndroidPassPlatform(private val context: Context) : PassPlatform {
     ): Pair<Doc, Boolean> = Docs.download(context, id, source, flow, reuse, link)
 }
 
-/** Each page of [doc] [widthPx] pixels wide, on white (a PDF page has no background). */
-internal fun renderPassPdf(doc: Doc, widthPx: Int): List<ImageBitmap> =
+internal actual fun renderPassPdf(doc: Doc, widthPx: Int): List<ImageBitmap> =
     PdfRenderer(Docs.open(doc)).use { pdf ->
         (0 until pdf.pageCount).map { i ->
             pdf.openPage(i).use { page ->

@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
 import vitapmate.data.Docs
 
-internal fun openPdfDocument(doc: Doc): PdfDocument = AndroidPdfDocument(Docs.open(doc))
+internal actual fun openPdfDocument(doc: Doc): PdfDocument = AndroidPdfDocument(Docs.open(doc))
 
 /** An open PDF: page sizes up front, pages rendered one at a time on its own thread (PdfRenderer allows one). */
 private class AndroidPdfDocument(fd: ParcelFileDescriptor) : PdfDocument {

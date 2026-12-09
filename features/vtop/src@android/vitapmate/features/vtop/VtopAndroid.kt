@@ -22,7 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-internal fun rememberVtopBrowserController(
+internal actual fun rememberVtopBrowserController(
     onLoginPage: () -> Unit,
     onAuthenticated: () -> Unit,
     onLost: (flow: String) -> Unit,
@@ -57,7 +57,7 @@ internal fun rememberVtopBrowserController(
 }
 
 @Composable
-internal fun rememberVtopAssetCache(): VtopAssetCache {
+internal actual fun rememberVtopAssetCache(): VtopAssetCache {
     val context = LocalContext.current
     return remember(context) {
         val assets = VtopAssets(context.cacheDir)
@@ -68,12 +68,8 @@ internal fun rememberVtopAssetCache(): VtopAssetCache {
     }
 }
 
-/**
- * Steps back through VTOP pages while [enabled] is true; otherwise lets the platform close the
- * screen. Returns a `close` callback for the toolbar back arrow.
- */
 @Composable
-internal fun rememberVtopBackHandler(
+internal actual fun rememberVtopBackHandler(
     enabled: Boolean,
     onStepBack: (onUnhandled: () -> Unit) -> Unit,
 ): () -> Unit {
@@ -98,12 +94,12 @@ internal fun rememberVtopBackHandler(
 }
 
 @Composable
-internal fun VtopWebSurface(
+internal actual fun VtopWebSurface(
     state: VtopWebState,
     controller: VtopBrowserController,
     background: Color,
     onViewAttached: (generation: Int) -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val browser = controller as VtopBrowser
     val currentOnViewAttached by rememberUpdatedState(onViewAttached)

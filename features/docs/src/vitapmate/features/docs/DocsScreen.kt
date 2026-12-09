@@ -35,12 +35,6 @@ import vitapmate.ui.LocalOpenDetail
 import vitapmate.ui.Space
 import vitapmate.ui.showToast
 
-internal val pickable = arrayOf(
-    "application/pdf", "image/*", "text/*", "application/json", "application/xml",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel.sheet.macroEnabled.12",
-    "application/vnd.ms-excel", "application/vnd.oasis.opendocument.spreadsheet",
-)
-
 @Composable
 internal fun DocsScreen() {
     val scope = rememberCoroutineScope()

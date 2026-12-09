@@ -2,7 +2,9 @@ package vitapmate.features.outing
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
 import vitapmate.core.FileLink
@@ -19,6 +21,12 @@ internal interface PassPlatform {
         link: suspend () -> FileLink,
     ): Pair<Doc, Boolean>
 }
+
+@Composable
+internal expect fun rememberPassPlatform(): PassPlatform
+
+/** Each page of [doc] [widthPx] pixels wide, on white (a PDF page has no background). Blocking: off the main thread. */
+internal expect fun renderPassPdf(doc: Doc, widthPx: Int): List<ImageBitmap>
 
 @Composable
 internal fun rememberPassDocLoader(): suspend (OutingKind, String, String) -> Doc {

@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.FileX
 import com.composables.icons.lucide.Lucide
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.OutingKind
 import vitapmate.data.Docs

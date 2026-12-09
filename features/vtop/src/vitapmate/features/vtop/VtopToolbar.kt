@@ -1,12 +1,12 @@
 package vitapmate.features.vtop
 
 import vitapmate.ui.rememberHaptics
+import vitapmate.ui.tagsAsResourceIds
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowLeft
@@ -59,7 +59,7 @@ internal fun VtopToolbar(
             Box {
                 IconAction(if (enabled) ({ menu = true; onMenu() }) else null, "More", Modifier.testTag("vtop.menu")) { Icon(Lucide.EllipsisVertical, "More", Modifier.size(20.dp)) }
                 // A popup window: its tags need their own resource-id switch.
-                DropdownMenu(menu, { menu = false }, Modifier.semantics { testTagsAsResourceId = true }, shape = MaterialTheme.shapes.large) {
+                DropdownMenu(menu, { menu = false }, Modifier.tagsAsResourceIds(), shape = MaterialTheme.shapes.large) {
                     DropdownMenuItem(
                         { Text("Reload VTOP from scratch") },
                         { menu = false; onClearSaved() },

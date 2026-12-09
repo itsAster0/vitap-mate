@@ -16,6 +16,7 @@ import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
