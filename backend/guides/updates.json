@@ -74,6 +74,10 @@
           "text": "On exam days a live update counts down to your paper with the venue and seat. A class you can't skip shows in red, on Android 17.",
           "since": 3001010
         },
+        {
+          "text": "Live updates lets you toggle Classes, Exams, and Outings individually in Settings → Notifications & updates.",
+          "since": 3002605
+        },
         "In class mode turns on Do Not Disturb while a class is on.",
         {
           "text": "Calendar sync puts your classes for the next two weeks, your exams and the academic calendar's holidays in your phone's calendar. Turn it on in Settings.",

@@ -20,7 +20,7 @@ object IosHostAppActions : HostAppActions {
         get() = info?.get("CFBundleShortVersionString") as? String ?: "3.2.6"
 
     override val appVersionCode: Long
-        get() = (info?.get("CFBundleVersion") as? String)?.toLongOrNull() ?: 3002604L
+        get() = (info?.get("CFBundleVersion") as? String)?.toLongOrNull() ?: 3002605L
 
     override val updateStoreName: String = "App Store"
 

@@ -1,0 +1,1 @@
+Everyone can now sign in and use local VTOP features directly, with Connected apps and Mail forwarding showing an invite-only screen when access is required, plus a Server URL option in Settings → Advanced. Live updates now lets you toggle Classes, Exams, and Outings individually with expandable cards.
