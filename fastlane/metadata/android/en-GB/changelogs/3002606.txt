@@ -1,0 +1,1 @@
+Home-screen widgets (Timetable, Attendance, Exams, and Mess) now scroll smoothly when there are more items than fit on screen, and Grades View now defaults to the second-to-last semester chronologically (falling back when only one semester exists).
