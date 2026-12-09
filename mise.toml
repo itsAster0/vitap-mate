@@ -17,7 +17,7 @@ fi
 if [ "${usage_both:-false}" = true ]; then
   mise run rust-android
 else
-  mise run rust-android-dev
+  [ "${SKIP_RUST:-0}" = "1" ] || mise run rust-android-dev
 fi
 if [ -f .env.json ]; then
   mise run firebase
@@ -206,10 +206,14 @@ echo "wrote app/keystore.properties (keystore $store)"
 
 [tasks.release]
 description = "Signed, minified release APK for 64-bit phones: build/vitapmate-release.apk (--both: also build/vitapmate-release-32bit.apk)"
-depends = ["rust-android", "signing"]
+depends = ["signing"]
 usage = 'flag "--both" help="Also build build/vitapmate-release-32bit.apk, for phones on 32-bit Android"'
 run = '''
 set -eu
+if [ -f .env.json ]; then
+  mise run firebase
+fi
+[ "${SKIP_RUST:-0}" = "1" ] || mise run rust-android
 ./kotlin build -v release
 tools="$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/build-tools/* | tail -1)"
 # English only: the app has no translations, but its libraries bring ~80 locales (about 445 KB of
@@ -236,16 +240,28 @@ rm -rf "$tmp"
 '''
 
 [tasks.bundle]
-description = "Signed, minified release App Bundle for Play, 64-bit and 32-bit: build/vitapmate-release.aab"
-depends = ["rust-android", "signing"]
+description = "Signed, minified release App Bundle for Play, 64-bit and 32-bit: build/vitapmate-release.aab (requires VMATE_SERVER_URL unless VMATE_LOCAL_ONLY=1)"
+depends = ["signing"]
 run = '''
 set -eu
+if [ -z "${VMATE_SERVER_URL:-}" ] && [ "${VMATE_LOCAL_ONLY:-0}" != "1" ]; then
+  echo "VMATE_SERVER_URL is not set (set VMATE_SERVER_URL=https://vmate.aster0.dev, or VMATE_LOCAL_ONLY=1 to build local-only)" >&2
+  exit 1
+fi
+if [ -f .env.json ]; then
+  mise run firebase
+fi
+[ "${SKIP_RUST:-0}" = "1" ] || mise run rust-android
 ./kotlin package -m app -p android -f aab -v release
 aab=build/vitapmate-release.aab
 cp build/tasks/_app_bundleAndroid/gradle-project-release.aab "$aab"
 # jarsigner exits 0 on an unsigned bundle too, so look for the verdict.
 jarsigner -verify "$aab" | grep -q '^jar verified' || { echo "$aab is not signed" >&2; exit 1; }
-echo "$aab (Play: bundle exec fastlane android upload_internal)"
+# Verify both 64-bit and 32-bit native libraries are bundled.
+for abi in arm64-v8a armeabi-v7a; do
+  unzip -l "$aab" | grep -q "base/lib/$abi/libvmate_ffi.so" || { echo "$aab is missing $abi libvmate_ffi.so" >&2; exit 1; }
+done
+echo "$aab (server: ${VMATE_SERVER_URL:-local-only}; Play: bundle exec fastlane android upload_internal)"
 '''
 
 [tasks.distribute]
@@ -261,9 +277,32 @@ flag "--build-only" help="Build build/vitapmate-test.apk without uploading to Fi
 run = 'scripts/firebase-distribute.sh'
 
 [tasks.notes]
-description = "Draft the release notes from the commits since the last release (or [since]): prints them and stubs this versionCode's Play changelog and updates.json entry"
-usage = 'arg "[since]" help="The revision to start from (default: the last v* tag, else chore(release) commit)"'
-run = 'bun fastlane/notes.ts "${usage_since:-}"'
+description = "Draft user-facing release notes from commits since the last release (or [since]), plus server-drift checklist (--append adds to CHANGELOG.md [Unreleased])"
+usage = '''
+arg "[since]" help="The revision to start from (default: the last v* tag, else chore(release) commit)"
+flag "--append" help="Append draft bullets into CHANGELOG.md [Unreleased]"
+'''
+run = 'bun scripts/release.ts notes ${usage_since:+"$usage_since"} ${usage_append:+--append}'
+
+[tasks.release-prep]
+description = "Promote CHANGELOG.md [Unreleased] into <version> and update app/module.yaml, Play changelog, updates.json, guideFiles.ts, and fastlane/priorities.json"
+usage = '''
+arg "<version>" help="Version to release, e.g. 3.2.8"
+flag "--code <code>" help="Explicit versionCode (default: auto from M mmm p bb)"
+flag "--priority <priority>" help="Play in-app update priority 0-5 (default: 2)"
+flag "--date <date>" help="Release date YYYY-MM-DD (default: today)"
+flag "--summary <summary>" help="One-sentence release summary"
+flag "--allow-empty" help="Allow promoting when [Unreleased] has no bullets"
+'''
+run = 'bun scripts/release.ts prep "$usage_version" ${usage_code:+--code "$usage_code"} ${usage_priority:+--priority "$usage_priority"} ${usage_date:+--date "$usage_date"} ${usage_summary:+--summary "$usage_summary"} ${usage_allow_empty:+--allow-empty}'
+
+[tasks.release-sync]
+description = "Regenerate Play changelog, updates.json releases, guideFiles.ts, and fastlane/priorities.json from CHANGELOG.md"
+run = "bun scripts/release.ts sync"
+
+[tasks.release-check]
+description = "Verify CHANGELOG.md matches app/module.yaml, Play changelog (<=500 chars), updates.json, and fastlane/priorities.json"
+run = "bun scripts/release.ts check"
 
 [tasks.detekt]
 description = "Lint the Kotlin with detekt (brew install detekt): detekt.yml on top of the defaults, as CI runs it"

@@ -348,6 +348,10 @@ export default defineSchema({
     /** The persistent Control Panel message (`/control panel`), refreshed when config changes. */
     controlChannelId: v.optional(v.string()),
     controlMessageId: v.optional(v.string()),
+    /** Announcement channel for automated release embeds (overrides `DISCORD_UPDATES_CHANNEL_ID`). */
+    updatesChannelId: v.optional(v.string()),
+    /** Optional opt-in role pinged on release announcements (overrides `DISCORD_UPDATES_ROLE_ID`). */
+    updatesRoleId: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_guild", ["guildId"]),
 
@@ -403,6 +407,37 @@ export default defineSchema({
     expiresAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_noticeId", ["noticeId"]),
+
+  /** Tracked app releases waiting for Google Play review to finish, or already announced.
+   * Keyed by `versionCode` for idempotent Discord / GitHub / version-policy fan-out. */
+  releases: defineTable({
+    versionCode: v.number(),
+    versionName: v.string(),
+    track: v.string(),
+    summary: v.string(),
+    sections: v.array(v.object({ title: v.string(), items: v.array(v.string()) })),
+    status: v.union(v.literal("pending"), v.literal("announced"), v.literal("skipped")),
+    /** Last Google Play `releaseLifecycleState` observed by `releases:pollPlay`. */
+    playState: v.optional(v.string()),
+    /** Last observed Play rollout fraction (0..1), when staged. */
+    rolloutFraction: v.optional(v.number()),
+    lastCheckedAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    /** Optional draft GitHub Release to publish (`draft: false`) when live. */
+    githubReleaseId: v.optional(v.number()),
+    githubReleaseUrl: v.optional(v.string()),
+    githubPublishedAt: v.optional(v.number()),
+    /** Discord announcement channel & message id (stored for idempotency and rollout edits). */
+    discordChannelId: v.optional(v.string()),
+    discordMessageId: v.optional(v.string()),
+    discordCrossposted: v.optional(v.boolean()),
+    announcedAt: v.optional(v.number()),
+    announcedBy: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_versionCode", ["versionCode"])
+    .index("by_status_updatedAt", ["status", "updatedAt"]),
 
   /** Student invite requests submitted via Discord (`/request` or the invite panel modal). */
   inviteRequests: defineTable({

@@ -29,8 +29,9 @@ convex/mail.ts          forwarding addresses (register, join), the sealed inbox,
 convex/oauth.ts         MCP OAuth (register, authorize, token)
 convex/http.ts          HTTP actions: key routes, /v1/config, pairing, OAuth, /mcp, /guides/*, /discord/interactions, /internal/*
 convex/push.ts          FCM (off without FIREBASE_CREDENTIALS_JSON)
+convex/releases.ts      Google Play release watcher (`pollPlay` cron) & idempotent multi-channel fan-out (`announce`: Discord, GitHub draft publish, versionPolicy)
 convex/sweeps.ts        periodic cleanup backstops for expired rows, run by crons.ts
-convex/crons.ts         cron schedules (5 min and 15 min sweeps)
+convex/crons.ts         cron schedules (5 min, 10 min Play watcher, and 15 min sweeps)
 convex/lib/             pure rules (accountState.ts), clientConfig (config wire shape & validation), crypto, discordVerify/discordApi/discordControl, mailSeal, vm1 (device_sig), engine/engineApi, httpKit (over @vmate/edge-kit), rateLimits, helpers
 guides/                 help JSON and WebP images (bundled into convex/lib/guideFiles.ts by dev/gen-guides.ts)
 test/kit.ts             convex-test setup, fake phones, a stub engine

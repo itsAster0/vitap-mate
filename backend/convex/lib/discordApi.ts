@@ -182,3 +182,31 @@ export function removeGuildMemberRole(
 ): Promise<DiscordApiResult> {
   return updateGuildMemberRole("DELETE", guildId, userId, roleId, opts);
 }
+
+/** Publishes a message in a Discord Announcement (News) channel to follower servers
+ * (`POST /channels/{id}/messages/{msgId}/crosspost`). Never throws. */
+export async function crosspostChannelMessage(
+  channelId: string,
+  messageId: string,
+  opts?: { timeoutMs?: number },
+): Promise<DiscordApiResult> {
+  const token = botToken();
+  if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
+  if (!isDiscordSnowflake(channelId) || !isDiscordSnowflake(messageId)) {
+    return { ok: false, error: "Invalid Discord channel or message id" };
+  }
+  try {
+    const res = await fetch(`${apiBase()}/channels/${channelId}/messages/${messageId}/crosspost`, {
+      method: "POST",
+      headers: { authorization: `Bot ${token}` },
+      signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: `Discord crosspost returned ${res.status}` };
+    }
+    return { ok: true, messageId };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Discord crosspost failed";
+    return { ok: false, timedOut: isTimeoutError(e), error: msg };
+  }
+}

@@ -537,6 +537,42 @@ http.route({
 // Serverless Discord Interactions endpoint (Ed25519-signed by Discord).
 post("/discord/interactions", handleDiscordInteraction);
 
+/** Registers a built release with the Google Play watcher (`releases:register`). */
+internalRoute(
+  "/internal/releases/register",
+  () => [process.env.RELEASE_TOKEN, process.env.INTERNAL_TOKEN],
+  async (ctx, req) => {
+    const body = await jsonBody(req);
+    if (!body) return error(400, "bad_request", "Invalid JSON body.");
+    const versionCode = typeof body.versionCode === "number" ? body.versionCode : NaN;
+    const versionName = str(body.versionName) ?? "";
+    const track = str(body.track);
+    const summary = str(body.summary) ?? "";
+    const rawSections = Array.isArray(body.sections) ? body.sections : [];
+    const sections = rawSections
+      .filter((s): s is Record<string, unknown> => s !== null && typeof s === "object" && !Array.isArray(s))
+      .map((s) => ({
+        title: str(s.title) ?? "",
+        items: Array.isArray(s.items) ? s.items.filter((i): i is string => typeof i === "string") : [],
+      }));
+    const githubReleaseId = typeof body.githubReleaseId === "number" ? body.githubReleaseId : undefined;
+    const githubReleaseUrl = str(body.githubReleaseUrl);
+    if (!Number.isInteger(versionCode) || versionCode < 1 || !versionName) {
+      return error(400, "bad_request", "Expected positive integer versionCode and non-empty versionName.");
+    }
+    const result = await ctx.runMutation(internal.releases.register, {
+      versionCode,
+      versionName,
+      ...(track ? { track } : {}),
+      summary,
+      sections,
+      ...(githubReleaseId !== undefined ? { githubReleaseId } : {}),
+      ...(githubReleaseUrl ? { githubReleaseUrl } : {}),
+    });
+    return Response.json({ ok: true, ...result });
+  },
+);
+
 // Return JSON `not_found` instead of Convex's default page for unknown paths.
 for (const method of ["GET", "POST", "DELETE", "PUT", "PATCH"] as const) {
   http.route({ pathPrefix: "/", method, handler: route(async () => error(404, "not_found", "No such route.")) });

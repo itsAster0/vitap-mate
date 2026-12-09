@@ -18,6 +18,7 @@ export type RequestCardStatus = "pending" | "approved" | "denied";
 export type DiscordAllowedMentions = {
   parse: string[];
   users?: string[];
+  roles?: string[];
 };
 
 export type DiscordMessageData = {

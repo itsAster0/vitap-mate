@@ -18,6 +18,7 @@ import {
   type VersionPolicy,
 } from "./clientConfig";
 import { type DiscordMessageData, escapeDiscordMarkdown } from "./discordVerify";
+import { type ReleaseSummaryView, formatReleaseControlStatus } from "./releaseFormat";
 
 export const CTL = {
   togglePrefix: "ctl:toggle:",
@@ -29,6 +30,9 @@ export const CTL = {
   noticeRemove: "ctl:notice_remove",
   versionPolicy: "ctl:version_policy",
   refresh: "ctl:refresh",
+  releaseAnnouncePrefix: "ctl:release_announce:",
+  releaseSkipPrefix: "ctl:release_skip:",
+  releaseCheck: "ctl:release_check",
   killSwitchModalPrefix: "ctl:modal:ks:",
   noticeAddModal: "ctl:modal:notice_add",
   versionPolicyModal: "ctl:modal:version_policy",
@@ -185,6 +189,7 @@ export function controlPanelMessage(
   config: ClientConfigPayload,
   accessFlags: AccessFlagsSnapshot = DEFAULT_ACCESS_FLAGS,
   autoAccept: AutoAcceptStatus = DEFAULT_AUTO_ACCEPT,
+  release: ReleaseSummaryView | null = null,
 ): DiscordMessageData {
   const byScope = switchesByScope(config);
   const anyGlobalPaused = GLOBAL_ORDER.some((s) => byScope.has(s)) || !accessFlags.serverFeatures;
@@ -194,6 +199,7 @@ export function controlPanelMessage(
     color,
     fields: [
       { name: "Version policy", value: clip(versionLines(config.versionPolicy), MAX_FIELD) },
+      { name: "Release", value: clip(formatReleaseControlStatus(release), MAX_FIELD) },
       { name: "Kill-switches", value: clip(switchLines(config), MAX_FIELD) },
       { name: "Access & invite flags", value: clip(accessFlagLines(accessFlags, autoAccept), MAX_FIELD) },
       { name: `Active notices (${config.notices.length})`, value: clip(noticeLines(config), MAX_FIELD) },
@@ -201,9 +207,7 @@ export function controlPanelMessage(
     footer: { text: "Pause & Auto-accept open a form; resume and access flags are one tap." },
   };
   if (config.updatedAt > 0) embed.timestamp = new Date(config.updatedAt * 1000).toISOString();
-  return {
-    embeds: [embed],
-    components: [
+  const components: Array<Record<string, unknown>> = [
       {
         type: 1,
         components: GLOBAL_ORDER.map((scope) => {
@@ -275,7 +279,35 @@ export function controlPanelMessage(
           },
         ],
       },
-    ],
+  ];
+  if (release?.status === "pending") {
+    components.push({
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 3,
+          label: clip(`Announce ${release.versionName}`, 80),
+          custom_id: `${CTL.releaseAnnouncePrefix}${release.versionCode}`,
+        },
+        {
+          type: 2,
+          style: 2,
+          label: "Check Play",
+          custom_id: CTL.releaseCheck,
+        },
+        {
+          type: 2,
+          style: 4,
+          label: clip(`Skip ${release.versionName}`, 80),
+          custom_id: `${CTL.releaseSkipPrefix}${release.versionCode}`,
+        },
+      ],
+    });
+  }
+  return {
+    embeds: [embed],
+    components,
     allowed_mentions: { parse: [] },
   };
 }
@@ -285,10 +317,14 @@ export function controlStatusText(
   config: ClientConfigPayload,
   accessFlags: AccessFlagsSnapshot = DEFAULT_ACCESS_FLAGS,
   autoAccept: AutoAcceptStatus = DEFAULT_AUTO_ACCEPT,
+  release: ReleaseSummaryView | null = null,
 ): string {
   return [
     "**Version policy**",
     versionLines(config.versionPolicy),
+    "",
+    "**Release**",
+    formatReleaseControlStatus(release),
     "",
     "**Kill-switches**",
     switchLines(config),

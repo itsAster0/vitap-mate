@@ -14,13 +14,14 @@ else
   files=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
 fi
 
-crates=() whole=false deny=false kotlin=false edge_kit=false backend=false workers=false deploy=false ext=false
+crates=() whole=false deny=false kotlin=false edge_kit=false backend=false workers=false deploy=false ext=false release=false
 add_crate() {
   local c=$1
   [[ " ${crates[*]-} " == *" $c "* ]] || crates+=("$c")
 }
 while IFS= read -r f; do
   case "$f" in
+    CHANGELOG.md | scripts/release.ts | scripts/lib/changelog.ts | scripts/lib/changelog.test.ts | fastlane/priorities.json | fastlane/metadata/android/en-GB/changelogs/* | backend/guides/updates.json) release=true ;;
     packages/edge-kit/*) edge_kit=true backend=true workers=true ext=true ;;
     backend/*) backend=true ;;
     mail/* | proxy/*) workers=true ;;
@@ -109,8 +110,12 @@ $backend && run . mise run check-backend
 $workers && run . mise run check-workers
 $deploy && run . mise run check-deploy
 $ext && run . mise run check-ext
+if $release; then
+  run . mise run release-check
+  run . bun test scripts/lib/changelog.test.ts
+fi
 
-if [ ${#pkgs[@]} -eq 0 ] && ! $deny && ! $kotlin && ! $edge_kit && ! $backend && ! $workers && ! $deploy && ! $ext; then
+if [ ${#pkgs[@]} -eq 0 ] && ! $deny && ! $kotlin && ! $edge_kit && ! $backend && ! $workers && ! $deploy && ! $ext && ! $release; then
   echo "no checks for the changed files"
 fi
 if [ ${#failed[@]} -gt 0 ]; then

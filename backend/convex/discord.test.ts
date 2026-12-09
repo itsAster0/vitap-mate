@@ -190,7 +190,7 @@ describe("Discord verification, PING, and command registry", () => {
     const [reqCmd, invCmd, ctlCmd] = DISCORD_COMMANDS;
     expect(ctlCmd.default_member_permissions).toBe("0");
     expect(ctlCmd.contexts).toEqual([0]);
-    expect(ctlCmd.options?.map((o) => o.name)).toEqual(["panel", "status"]);
+    expect(ctlCmd.options?.map((o) => o.name)).toEqual(["panel", "status", "updates-channel"]);
     expect(reqCmd.contexts).toEqual([0]);
     expect(invCmd.default_member_permissions).toBe("0");
     expect(invCmd.contexts).toEqual([0]);

@@ -1,6 +1,6 @@
 ---
 name: release
-description: Prepare an app release for Google Play (version, changelog, updates.json, update priority, tag). Use only when the user asks for a release; every step that uploads or deploys needs their explicit OK.
+description: Prepare an app release for Google Play (version, CHANGELOG.md, Play changelog, updates.json, update priority, tag, Play watcher). Use only when the user asks for a release; every step that uploads or deploys needs their explicit OK.
 ---
 
 # Release
@@ -9,8 +9,9 @@ Google Play tracks the app as `com.vitap_pal.app` (the Flutter app's id) and tak
 
 ## Version & priority scheme
 
-- **`versionCode`** in `app/module.yaml`: `M mmm p bb` from `3000000` (`3.0.0` → `3000000`, `3.0.4` → `3000410`, `3.1.0` → `3001000`). Play refuses a code it has seen.
-- **In-app update priority** (`UPDATE_PRIORITIES` in `fastlane/Fastfile`, `DEFAULT_UPDATE_PRIORITY = 2`):
+- **`CHANGELOG.md`** (repo root) is the single source of truth for release notes, `versionCode`, Play changelog (`### Play`), `backend/guides/updates.json` (`releases`), `fastlane/priorities.json`, GitHub Release notes, and Discord `#◆・app-updates` announcements.
+- **`versionCode`** in `app/module.yaml`: `M mmm p bb` from `3000000` (`3.0.0` → `3000000`, `3.0.4` → `3000410`, `3.1.0` → `3001000`, `3.2.7` → `3002700`). Play refuses a code it has seen.
+- **In-app update priority** (`priority=2` default in `CHANGELOG.md` → `fastlane/priorities.json`):
   - `0–1`: nothing
   - `2`: pill above the nav bar
   - `3`: Play flexible dialog on start
@@ -20,21 +21,23 @@ Google Play tracks the app as `com.vitap_pal.app` (the Flutter app's id) and tak
 
 ## Order
 
-1. Check the last release commit (`jj --no-pager log -r 'description(glob:"chore(release)*")' -n 1`, or the last `v*` tag).
-2. Run `mise run notes` to draft release notes from commits since then and stub this `versionCode`'s Play changelog and `updates.json` entry. Edit the drafts.
-3. In one change:
-   - Raise `versionCode` and `versionName` in `app/module.yaml`.
-   - Write `fastlane/metadata/android/en-GB/changelogs/<versionCode>.txt`, at most 500 characters (`wc -m` it).
-   - Add the release (newest first) in `backend/guides/updates.json`, with `"since": <versionCode>` on features it adds.
-   - Add a line in `UPDATE_PRIORITIES` in `fastlane/Fastfile` if the priority differs from `2`.
-4. Check: `mise run check`, then verify on the emulator. Prefer `mise run distribute` (arm64 `rust-android-dev` test APK) for quick sanity checks, or `mise run release` + `adb install -r build/vitapmate-release.apk` when testing the minified release APK locally.
-5. Commit only when asked (`chore(release): <versionName>`), with `jj --no-pager`.
-6. **ask** `bun dev/gen-guides.ts` and `bunx convex deploy` in `backend/` (`updates.json` is bundled into Convex).
-7. **ask** Push the tag `v<versionName>`. Prefer letting CI (`android-release.yml`) verify `versionName`, build the signed 64-bit + 32-bit AAB, and upload it to `internal` rather than tying up a local agent turn.
-8. **ask** Promotion: Play Console, or `bundle exec fastlane android promote_testing` (friends, alpha, beta). Production is its own lane:
+1. Draft user-facing bullets into `CHANGELOG.md` under `## [Unreleased]`:
+   - `mise run notes` prints app-facing commits since the last `v*` tag / `chore(release)` commit and lists any server/worker dirs (`backend/`, `proxy/`, `mail/`, `deploy/`) that changed. Pass `--append` to append draft bullets into `CHANGELOG.md`, then edit them into students' words.
+2. Promote `[Unreleased]` in one command:
+   - `mise run release-prep <version>` (optional `--code`, `--priority 0-5`, `--summary`).
+   - Updates `CHANGELOG.md`, `app/module.yaml`, `fastlane/metadata/android/en-GB/changelogs/<code>.txt` (enforcing ≤500 chars), `backend/guides/updates.json`, `backend/convex/lib/guideFiles.ts`, and `fastlane/priorities.json`.
+   - If you tweak `CHANGELOG.md` afterwards (e.g. `> summary` or `### Play`), run `mise run release-sync`.
+   - If the release adds entries to `features` in `backend/guides/updates.json`, add `"since": <versionCode>` manually and re-run `bun dev/gen-guides.ts` in `backend/`.
+3. Check: `mise run release-check` and `mise run check`, then verify on the emulator. Prefer `mise run distribute` (arm64 `rust-android-dev` test APK) for quick sanity checks, or `mise run release` + `adb install -r build/vitapmate-release.apk` when testing the minified release APK locally.
+4. Commit only when asked (`chore(release): <versionName>`), with `jj --no-pager`.
+5. **ask** Deploy Convex (`cd backend && bunx convex deploy`) and any server/worker changes flagged by `mise run notes` (plus `bun run discord:register` if `backend/dev/discord-register.ts` changed).
+6. **ask** Push the tag `v<versionName>`. CI (`android-release.yml`) verifies `CHANGELOG.md` sync & `versionName`, builds the signed 64-bit + 32-bit AAB + APKs, uploads to `internal`, creates a **draft** GitHub Release with the APKs, and registers the pending release with Convex.
+7. **ask** Promotion: Play Console, or `bundle exec fastlane android promote_testing` (friends, alpha, beta). Production is its own lane:
    - `promote_production` (default `rollout:0.2`), `widen_rollout rollout:0.5` (or `1`).
+   - **Caution:** Never run `promote_testing`, `promote_production`, or `widen_rollout` while a production release is already `IN_REVIEW` on Play — Fastlane `supply` cancels and restarts in-flight reviews.
    - `status` only reads and shows each track's release.
-   - From a laptop (with `keystore/` and `keystore/play-service-account.json`, `bundle install`): `upload_internal`, `upload_testing` (internal → friends/alpha/beta), or `upload_all` (adds production).
+   - Local `mise run bundle` requires `VMATE_SERVER_URL=https://vmate.aster0.dev` (unless `VMATE_LOCAL_ONLY=1`), refreshes production `app/res/values/firebase.xml`, and verifies both ABIs + signature.
+8. **Go-live announcements (automatic):** Once Play finishes reviewing production and reports `PUBLISHED`, Convex's 10-minute `releases:pollPlay` cron automatically posts the Discord `#◆・app-updates` embed (and edits it if a staged rollout widens), un-drafts the GitHub Release, and updates `config:setVersionPolicy` (`latestBuild` / `latestVersion`). You can also trigger **Announce** / **Check Play** / **Skip** at any time from the Discord `/control` panel.
 
 ## Don't
 

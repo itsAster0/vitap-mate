@@ -33,6 +33,7 @@ import {
   verifyDiscordSignature,
 } from "./lib/discordVerify";
 import type { ClientConfigPayload } from "./lib/clientConfig";
+import type { ReleaseSummaryView } from "./lib/releaseFormat";
 import {
   type AutoAcceptStatus,
   CTL,
@@ -89,6 +90,8 @@ export const getConfig = internalQuery({
       guildId,
       requestChannelIds: row?.requestChannelIds ?? [],
       reviewChannelId: row?.reviewChannelId ?? null,
+      updatesChannelId: row?.updatesChannelId ?? null,
+      updatesRoleId: row?.updatesRoleId ?? null,
       autoAccept: resolveAutoAccept(row?.autoAccept, now()),
     };
   },
@@ -222,6 +225,41 @@ export const setReviewChannel = internalMutation({
       });
     }
     return { reviewChannelId: cleaned ?? null };
+  },
+});
+
+export const setUpdatesChannel = internalMutation({
+  args: {
+    guildId: v.string(),
+    channelId: v.optional(v.union(v.string(), v.null())),
+    roleId: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, { guildId, channelId, roleId }) => {
+    const at = now();
+    const row = await ctx.db
+      .query("discordConfig")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .unique();
+    const nextChannel =
+      channelId === undefined ? row?.updatesChannelId : (channelId?.trim() || undefined);
+    const nextRole =
+      roleId === undefined ? row?.updatesRoleId : (roleId?.trim() || undefined);
+    if (row) {
+      await ctx.db.patch(row._id, {
+        updatesChannelId: nextChannel,
+        updatesRoleId: nextRole,
+        updatedAt: at,
+      });
+    } else {
+      await ctx.db.insert("discordConfig", {
+        guildId,
+        requestChannelIds: [],
+        ...(nextChannel ? { updatesChannelId: nextChannel } : {}),
+        ...(nextRole ? { updatesRoleId: nextRole } : {}),
+        updatedAt: at,
+      });
+    }
+    return { updatesChannelId: nextChannel ?? null, updatesRoleId: nextRole ?? null };
   },
 });
 
@@ -900,12 +938,14 @@ export const refreshControlPanels = internalAction({
     if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
     const panels = await ctx.runQuery(internal.discord.controlPanels, {});
     if (panels.length === 0) return;
-    const [config, accessFlags]: [ClientConfigPayload, AccessFlagsSnapshot] = await Promise.all([
-      ctx.runQuery(internal.config.adminSnapshot, {}),
-      ctx.runQuery(internal.access.flagsSnapshot, {}),
-    ]);
+    const [config, accessFlags, release]: [ClientConfigPayload, AccessFlagsSnapshot, ReleaseSummaryView | null] =
+      await Promise.all([
+        ctx.runQuery(internal.config.adminSnapshot, {}),
+        ctx.runQuery(internal.access.flagsSnapshot, {}),
+        ctx.runQuery(internal.releases.latestSummary, {}),
+      ]);
     for (const panel of panels) {
-      const message = controlPanelMessage(config, accessFlags, panel.autoAccept);
+      const message = controlPanelMessage(config, accessFlags, panel.autoAccept, release);
       const res = await editChannelMessage(panel.channelId, panel.messageId, message);
       if (!res.ok) logWarn({}, `discord: could not refresh the control panel in ${panel.channelId}: ${res.error}`);
     }
@@ -1291,13 +1331,17 @@ function snapshot(ctx: ActionCtx): Promise<ClientConfigPayload> {
   return ctx.runQuery(internal.config.adminSnapshot, {});
 }
 
-async function panelState(ctx: ActionCtx, guildId: string): Promise<[ClientConfigPayload, AccessFlagsSnapshot, AutoAcceptStatus]> {
-  const [config, accessFlags, guildConfig] = await Promise.all([
+async function panelState(
+  ctx: ActionCtx,
+  guildId: string,
+): Promise<[ClientConfigPayload, AccessFlagsSnapshot, AutoAcceptStatus, ReleaseSummaryView | null]> {
+  const [config, accessFlags, guildConfig, release] = await Promise.all([
     snapshot(ctx),
     ctx.runQuery(internal.access.flagsSnapshot, {}),
     ctx.runQuery(internal.discord.getConfig, { guildId }),
+    ctx.runQuery(internal.releases.latestSummary, {}),
   ]);
-  return [config, accessFlags, guildConfig.autoAccept];
+  return [config, accessFlags, guildConfig.autoAccept, release];
 }
 
 /** Runs a config mutation; its `bad_request` becomes an ephemeral reply. */
@@ -1314,8 +1358,8 @@ async function tryConfig(run: () => Promise<unknown>): Promise<Response | null> 
 
 /** The panel, freshly rendered, in place of the message the click came from. */
 async function updatedPanel(ctx: ActionCtx, guildId: string): Promise<Response> {
-  const [config, accessFlags, autoAccept] = await panelState(ctx, guildId);
-  return updateMessage(controlPanelMessage(config, accessFlags, autoAccept));
+  const [config, accessFlags, autoAccept, release] = await panelState(ctx, guildId);
+  return updateMessage(controlPanelMessage(config, accessFlags, autoAccept, release));
 }
 
 /** Paused: resume in one tap and update the panel. Active: open the pause form. */
@@ -1334,14 +1378,44 @@ async function handleControlCommand(
   const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
   const subName = str(top?.name);
   if (subName === "status") {
-    const [config, accessFlags, autoAccept] = await panelState(ctx, params.guildId);
-    return ephemeral(controlStatusText(config, accessFlags, autoAccept));
+    const [config, accessFlags, autoAccept, release] = await panelState(ctx, params.guildId);
+    return ephemeral(controlStatusText(config, accessFlags, autoAccept, release));
+  }
+  if (subName === "updates-channel") {
+    const opts = optionsToMap(top?.options);
+    const clear = opts.clear === true;
+    const channel = str(opts.channel);
+    const role = str(opts.role);
+    if (clear) {
+      await ctx.runMutation(internal.discord.setUpdatesChannel, {
+        guildId: params.guildId,
+        channelId: null,
+        roleId: null,
+      });
+      return ephemeral("Cleared release updates channel and role override (falls back to env vars if set).");
+    }
+    if (channel === undefined && role === undefined) {
+      const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId: params.guildId });
+      const ch = cfg.updatesChannelId ? `<#${cfg.updatesChannelId}>` : "*(unset; uses DISCORD_UPDATES_CHANNEL_ID)*";
+      const rl = cfg.updatesRoleId ? `<@&${cfg.updatesRoleId}>` : "*(none)*";
+      return ephemeral(`Updates channel: ${ch}\nPing role: ${rl}`);
+    }
+    if (channel !== undefined && !isDiscordSnowflake(channel)) return ephemeral("Select a valid channel.");
+    if (role !== undefined && !isDiscordSnowflake(role)) return ephemeral("Select a valid role.");
+    const saved = await ctx.runMutation(internal.discord.setUpdatesChannel, {
+      guildId: params.guildId,
+      ...(channel !== undefined ? { channelId: channel } : {}),
+      ...(role !== undefined ? { roleId: role } : {}),
+    });
+    const ch = saved.updatesChannelId ? `<#${saved.updatesChannelId}>` : "*(unset)*";
+    const rl = saved.updatesRoleId ? `<@&${saved.updatesRoleId}>` : "*(none)*";
+    return ephemeral(`Release updates configured.\nChannel: ${ch}\nPing role: ${rl}`);
   }
   if (subName !== "panel") return ephemeral("Please choose a `/control` subcommand.");
   const target = str(optionsToMap(top?.options).channel) || params.channelId;
   if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
-  const [config, accessFlags, autoAccept] = await panelState(ctx, params.guildId);
-  const posted = await postChannelMessage(target, controlPanelMessage(config, accessFlags, autoAccept), {
+  const [config, accessFlags, autoAccept, release] = await panelState(ctx, params.guildId);
+  const posted = await postChannelMessage(target, controlPanelMessage(config, accessFlags, autoAccept, release), {
     timeoutMs: INTERACTION_REST_TIMEOUT_MS,
   });
   if (!posted.ok || !isDiscordSnowflake(posted.messageId)) {
@@ -1378,8 +1452,33 @@ async function handleControlComponent(
     log({}, `discord: ${actorUserId} set flag ${key} = ${!current}`);
     return await updatedPanel(ctx, guildId);
   }
+  if (customId.startsWith(CTL.releaseAnnouncePrefix)) {
+    const rawCode = customId.slice(CTL.releaseAnnouncePrefix.length);
+    if (!/^\d{1,12}$/.test(rawCode)) return ephemeral("Invalid release build code.");
+    const versionCode = Number(rawCode);
+    const rel = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode });
+    if (!rel) return ephemeral(`Release \`${versionCode}\` not found.`);
+    if (rel.status === "announced") return ephemeral(`Release **${rel.versionName}** (\`${versionCode}\`) was already announced.`);
+    await ctx.scheduler.runAfter(0, internal.releases.announce, { versionCode, announcedBy: actorUserId });
+    log({}, `discord: ${actorUserId} triggered manual announce for ${rel.versionName} (${versionCode})`);
+    return ephemeral(`Announcing **${rel.versionName}** (\`${versionCode}\`) now… The panel will update when done.`);
+  }
+  if (customId.startsWith(CTL.releaseSkipPrefix)) {
+    const rawCode = customId.slice(CTL.releaseSkipPrefix.length);
+    if (!/^\d{1,12}$/.test(rawCode)) return ephemeral("Invalid release build code.");
+    const versionCode = Number(rawCode);
+    const res = await ctx.runMutation(internal.releases.skip, { versionCode });
+    if (!res.skipped) return ephemeral(`Release \`${versionCode}\` is not pending.`);
+    log({}, `discord: ${actorUserId} skipped release ${versionCode}`);
+    return await updatedPanel(ctx, guildId);
+  }
   const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
   switch (customId) {
+    case CTL.releaseCheck: {
+      await ctx.scheduler.runAfter(0, internal.releases.pollPlay, {});
+      log({}, `discord: ${actorUserId} triggered manual Play release check`);
+      return ephemeral("Checking Google Play for pending releases… The panel will update if anything changed.");
+    }
     case CTL.autoAccept: {
       const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });
       if (!cfg.autoAccept.active) return autoAcceptModal();

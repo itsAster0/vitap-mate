@@ -288,6 +288,32 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
         name: "status",
         description: "Show the version policy, kill-switches and active notices",
       },
+      {
+        type: 1,
+        name: "updates-channel",
+        description: "Set or view the Discord channel (and optional role ping) for release announcements",
+        options: [
+          {
+            type: 7,
+            name: "channel",
+            description: "Updates channel (e.g. #app-updates)",
+            channel_types: TEXT_CHANNEL_TYPES,
+            required: false,
+          },
+          {
+            type: 8,
+            name: "role",
+            description: "Optional opt-in role to ping on new releases",
+            required: false,
+          },
+          {
+            type: 5,
+            name: "clear",
+            description: "Clear stored updates channel and role",
+            required: false,
+          },
+        ],
+      },
     ],
   },
 ];

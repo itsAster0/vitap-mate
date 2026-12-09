@@ -1,0 +1,446 @@
+// Release orchestrator driven by root `CHANGELOG.md`.
+// Subcommands:
+//   bun scripts/release.ts notes [since] [--append]
+//   bun scripts/release.ts prep <version> [--code N] [--priority 0-5] [--date YYYY-MM-DD] [--summary "..."] [--allow-empty]
+//   bun scripts/release.ts sync
+//   bun scripts/release.ts check
+//   bun scripts/release.ts github-notes [version]
+//   bun scripts/release.ts payload [version] [--track production] [--github-release-id N] [--github-release-url URL]
+//   bun scripts/release.ts register [version] [--track production] [--github-release-id N] [--github-release-url URL] [--optional]
+
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  DEFAULT_UPDATE_PRIORITY,
+  PLAY_CHANGELOG_MAX_CHARS,
+  type ParsedChangelog,
+  type ReleaseEntry,
+  type SectionTitle,
+  charCount,
+  computeVersionCode,
+  formatPlayNotes,
+  parseChangelog,
+  promoteUnreleased,
+  renderChangelog,
+  toConvexRegisterPayload,
+  toGithubReleaseBody,
+  toUpdatesRelease,
+} from "./lib/changelog";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+const CHANGELOG_PATH = `${ROOT}CHANGELOG.md`;
+const MODULE_YAML_PATH = `${ROOT}app/module.yaml`;
+const UPDATES_JSON_PATH = `${ROOT}backend/guides/updates.json`;
+const PRIORITIES_JSON_PATH = `${ROOT}fastlane/priorities.json`;
+const PLAY_CHANGELOG_DIR = `${ROOT}fastlane/metadata/android/en-GB/changelogs`;
+
+/** Historical patch-build priorities whose codes don't each have a separate section in CHANGELOG.md. */
+const HISTORICAL_PRIORITIES: Record<string, number> = {
+  "3002000": 5,
+  "3002100": 3,
+  "3002503": 5,
+  "3002602": 4,
+  "3002607": 3,
+};
+
+function git(...args: string[]): string {
+  return execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+}
+
+function lastReleaseRef(): string {
+  try {
+    return git("describe", "--tags", "--abbrev=0", "--match", "v*");
+  } catch {
+    const commit = git("log", "--format=%H", "-1", "--extended-regexp", "--grep=^chore\\(release\\)");
+    if (!commit) throw new Error("no v* tag or chore(release) commit; pass a revision explicitly");
+    return commit;
+  }
+}
+
+function readAppModuleVersion(): { version: string; code: number } {
+  const yaml = readFileSync(MODULE_YAML_PATH, "utf8");
+  const code = Number(/^\s*versionCode:\s*(\d+)/m.exec(yaml)?.[1]);
+  const version = /^\s*versionName:\s*"?([\d.]+)"?/m.exec(yaml)?.[1];
+  if (!code || !version) throw new Error("no versionCode or versionName in app/module.yaml");
+  return { version, code };
+}
+
+function writeAppModuleVersion(version: string, code: number): void {
+  const yaml = readFileSync(MODULE_YAML_PATH, "utf8");
+  const updated = yaml
+    .replace(/^(\s*versionCode:\s*)\d+/m, `$1${code}`)
+    .replace(/^(\s*versionName:\s*)"?[\d.]+"?/m, `$1"${version}"`);
+  if (updated === yaml) {
+    throw new Error("failed to update versionCode/versionName in app/module.yaml");
+  }
+  writeFileSync(MODULE_YAML_PATH, updated);
+}
+
+function existingPlayCodes(): number[] {
+  if (!existsSync(PLAY_CHANGELOG_DIR)) return [];
+  return readdirSync(PLAY_CHANGELOG_DIR)
+    .map((f) => /^(\d+)\.txt$/.exec(f)?.[1])
+    .filter((s): s is string => s !== undefined)
+    .map(Number);
+}
+
+function buildPrioritiesMap(doc: ParsedChangelog): Record<string, number> {
+  const out: Record<string, number> = { ...HISTORICAL_PRIORITIES };
+  for (const rel of doc.releases) {
+    if (rel.priority !== DEFAULT_UPDATE_PRIORITY) {
+      out[String(rel.code)] = rel.priority;
+    } else {
+      delete out[String(rel.code)];
+    }
+  }
+  const sorted: Record<string, number> = {};
+  for (const key of Object.keys(out).sort((a, b) => Number(a) - Number(b))) {
+    sorted[key] = out[key];
+  }
+  return sorted;
+}
+
+function runGenGuides(): void {
+  execFileSync("bun", ["dev/gen-guides.ts"], { cwd: `${ROOT}backend`, stdio: "inherit" });
+}
+
+function syncDerivedFiles(doc: ParsedChangelog): void {
+  const latest = doc.releases[0];
+  if (!latest) throw new Error("CHANGELOG.md has no releases");
+
+  // 1. Play changelog for the latest release
+  const playBody = formatPlayNotes(latest);
+  const playPath = `${PLAY_CHANGELOG_DIR}/${latest.code}.txt`;
+  writeFileSync(playPath, playBody);
+  console.log(`wrote ${playPath} (${charCount(playBody.trimEnd())}/${PLAY_CHANGELOG_MAX_CHARS} chars)`);
+
+  // 2. backend/guides/updates.json (`releases` synced, `features` preserved)
+  const updates = JSON.parse(readFileSync(UPDATES_JSON_PATH, "utf8")) as {
+    schema: number;
+    features: unknown[];
+    releases: unknown[];
+  };
+  updates.releases = doc.releases.map(toUpdatesRelease);
+  writeFileSync(UPDATES_JSON_PATH, `${JSON.stringify(updates, null, 2)}\n`);
+  console.log(`synced ${doc.releases.length} releases to backend/guides/updates.json`);
+
+  // 3. Bundle guides into Convex guideFiles.ts
+  runGenGuides();
+
+  // 4. fastlane/priorities.json
+  const priorities = {
+    default: DEFAULT_UPDATE_PRIORITY,
+    overrides: buildPrioritiesMap(doc),
+  };
+  writeFileSync(PRIORITIES_JSON_PATH, `${JSON.stringify(priorities, null, 2)}\n`);
+  console.log(`wrote fastlane/priorities.json`);
+}
+
+function printServerDrift(since: string): void {
+  let files: string[] = [];
+  try {
+    files = git("diff", "--name-only", `${since}..HEAD`).split("\n").filter(Boolean);
+  } catch {
+    return;
+  }
+  const checks: Array<{ label: string; match: (f: string) => boolean }> = [
+    { label: "Convex backend (`cd backend && bunx convex deploy`)", match: (f) => f.startsWith("backend/convex/") || f.startsWith("packages/edge-kit/") },
+    { label: "Discord slash commands (`cd backend && bun run discord:register`)", match: (f) => f === "backend/dev/discord-register.ts" },
+    { label: "Cloudflare Proxy Worker (`proxy/`)", match: (f) => f.startsWith("proxy/") },
+    { label: "Cloudflare Mail Worker (`mail/`)", match: (f) => f.startsWith("mail/") },
+    { label: "Alchemy deploy stack (`deploy/`)", match: (f) => f.startsWith("deploy/") },
+  ];
+  const touched = checks.filter((c) => files.some(c.match));
+  console.log(`\nServer / worker changes since ${since}:`);
+  if (touched.length === 0) {
+    console.log("  none (only updates.json guide needs `bunx convex deploy`)");
+  } else {
+    for (const item of touched) console.log(`  - [ ] ${item.label}`);
+  }
+}
+
+function parseFlags(argv: string[]): { positional: string[]; flags: Map<string, string | true> } {
+  const positional: string[] = [];
+  const flags = new Map<string, string | true>();
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      if (eq !== -1) {
+        flags.set(arg.slice(2, eq), arg.slice(eq + 1));
+      } else {
+        const key = arg.slice(2);
+        const next = argv[i + 1];
+        if (next !== undefined && !next.startsWith("--")) {
+          flags.set(key, next);
+          i++;
+        } else {
+          flags.set(key, true);
+        }
+      }
+    } else {
+      positional.push(arg);
+    }
+  }
+  return { positional, flags };
+}
+
+function flagStr(flags: Map<string, string | true>, key: string): string | undefined {
+  const v = flags.get(key);
+  return typeof v === "string" ? v : undefined;
+}
+
+function pickRelease(doc: ParsedChangelog, versionArg?: string): ReleaseEntry {
+  if (!versionArg) {
+    const latest = doc.releases[0];
+    if (!latest) throw new Error("CHANGELOG.md has no releases");
+    return latest;
+  }
+  const clean = versionArg.replace(/^v/, "");
+  const found = doc.releases.find((r) => r.version === clean || String(r.code) === clean);
+  if (!found) throw new Error(`release "${versionArg}" not found in CHANGELOG.md`);
+  return found;
+}
+
+function cmdNotes(args: string[]): void {
+  const { positional, flags } = parseFlags(args);
+  const since = positional[0] || lastReleaseRef();
+  const KINDS: Record<string, SectionTitle> = { feat: "New", perf: "Improved", fix: "Fixed" };
+  const SERVER = new Set(["edge", "extension", "ci", "gateway", "bridge", "engine", "mcp", "backend", "deploy"]);
+  const grouped: Record<SectionTitle, string[]> = { New: [], Improved: [], Fixed: [] };
+
+  for (const subject of git("log", "--no-merges", "--format=%s", `${since}..HEAD`).split("\n")) {
+    const m = /^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$/.exec(subject);
+    const kind = m && KINDS[m[1]];
+    if (!m || !kind || SERVER.has(m[2] ?? "")) continue;
+    grouped[kind].push(m[3].charAt(0).toUpperCase() + m[3].slice(1));
+  }
+
+  console.log(`App-facing commits since ${since}:`);
+  let total = 0;
+  for (const [kind, items] of Object.entries(grouped)) {
+    if (items.length === 0) continue;
+    total += items.length;
+    console.log(`\n### ${kind}`);
+    for (const item of items) console.log(`- ${item}`);
+  }
+  if (total === 0) console.log("  (none)");
+
+  if (flags.get("append") === true && total > 0) {
+    const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+    for (const title of ["New", "Improved", "Fixed"] as const) {
+      const additions = grouped[title];
+      if (additions.length === 0) continue;
+      let sec = doc.unreleased.find((s) => s.title === title);
+      if (!sec) {
+        sec = { title, items: [] };
+        doc.unreleased.push(sec);
+      }
+      const existing = new Set(sec.items.map((i) => i.text));
+      for (const text of additions) {
+        if (!existing.has(text)) sec.items.push({ text });
+      }
+    }
+    writeFileSync(CHANGELOG_PATH, renderChangelog(doc));
+    console.log(`\nappended draft bullets into CHANGELOG.md [Unreleased]`);
+  }
+
+  printServerDrift(since);
+}
+
+function cmdPrep(args: string[]): void {
+  const { positional, flags } = parseFlags(args);
+  const version = positional[0]?.replace(/^v/, "").trim();
+  if (!version) {
+    throw new Error("usage: bun scripts/release.ts prep <version> [--code N] [--priority 0-5] [--date YYYY-MM-DD]");
+  }
+  const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+  const usedCodes = new Set([...doc.releases.map((r) => r.code), ...existingPlayCodes()]);
+  const codeFlag = flagStr(flags, "code");
+  const code = codeFlag ? Number(codeFlag) : computeVersionCode(version, usedCodes);
+  if (!Number.isInteger(code) || code < 1) throw new Error(`invalid --code "${codeFlag}"`);
+  if (usedCodes.has(code)) throw new Error(`versionCode ${code} was already used`);
+
+  const prioFlag = flagStr(flags, "priority");
+  const priority = prioFlag === undefined ? DEFAULT_UPDATE_PRIORITY : Number(prioFlag);
+  if (!Number.isInteger(priority) || priority < 0 || priority > 5) {
+    throw new Error(`--priority must be 0..5, got "${prioFlag}"`);
+  }
+  const date = flagStr(flags, "date") ?? new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date must be YYYY-MM-DD, got "${date}"`);
+
+  const { doc: nextDoc, entry } = promoteUnreleased(doc, {
+    version,
+    code,
+    priority,
+    date,
+    summary: flagStr(flags, "summary"),
+    allowEmpty: flags.get("allow-empty") === true,
+  });
+
+  // Validate Play notes length before mutating any files.
+  formatPlayNotes(entry);
+
+  writeFileSync(CHANGELOG_PATH, renderChangelog(nextDoc));
+  writeAppModuleVersion(version, code);
+  syncDerivedFiles(nextDoc);
+
+  console.log(`\nPrepared release ${version} (${code}), priority ${priority}.`);
+  console.log("Review CHANGELOG.md (summary + ### Play), then run `mise run check`.");
+  try {
+    printServerDrift(lastReleaseRef());
+  } catch {
+    // ignore if repo has no prior release tag/commit
+  }
+}
+
+function cmdSync(): void {
+  const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+  const latest = doc.releases[0];
+  if (!latest) throw new Error("CHANGELOG.md has no releases");
+  const appVer = readAppModuleVersion();
+  if (appVer.version !== latest.version || appVer.code !== latest.code) {
+    throw new Error(
+      `app/module.yaml (${appVer.version} / ${appVer.code}) does not match CHANGELOG.md latest (${latest.version} / ${latest.code})`,
+    );
+  }
+  syncDerivedFiles(doc);
+}
+
+function cmdCheck(): void {
+  const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+  const latest = doc.releases[0];
+  if (!latest) throw new Error("CHANGELOG.md has no releases");
+  const errors: string[] = [];
+
+  const appVer = readAppModuleVersion();
+  if (appVer.version !== latest.version || appVer.code !== latest.code) {
+    errors.push(
+      `app/module.yaml (${appVer.version} / ${appVer.code}) != CHANGELOG.md latest (${latest.version} / ${latest.code})`,
+    );
+  }
+
+  const playPath = `${PLAY_CHANGELOG_DIR}/${latest.code}.txt`;
+  if (!existsSync(playPath)) {
+    errors.push(`missing Play changelog ${playPath}`);
+  } else {
+    const actualPlay = readFileSync(playPath, "utf8").trimEnd();
+    const expectedPlay = formatPlayNotes(latest).trimEnd();
+    if (charCount(actualPlay) > PLAY_CHANGELOG_MAX_CHARS) {
+      errors.push(`${playPath} exceeds ${PLAY_CHANGELOG_MAX_CHARS} chars (${charCount(actualPlay)})`);
+    }
+    if (actualPlay !== expectedPlay) {
+      errors.push(`${playPath} differs from CHANGELOG.md (run \`mise run release-sync\`)`);
+    }
+  }
+
+  const updates = JSON.parse(readFileSync(UPDATES_JSON_PATH, "utf8")) as { releases: unknown[] };
+  const expectedReleases = doc.releases.map(toUpdatesRelease);
+  if (JSON.stringify(updates.releases) !== JSON.stringify(expectedReleases)) {
+    errors.push("backend/guides/updates.json releases differ from CHANGELOG.md (run `mise run release-sync`)");
+  }
+
+  if (!existsSync(PRIORITIES_JSON_PATH)) {
+    errors.push("missing fastlane/priorities.json (run `mise run release-sync`)");
+  } else {
+    const actualPrio = JSON.parse(readFileSync(PRIORITIES_JSON_PATH, "utf8"));
+    const expectedPrio = { default: DEFAULT_UPDATE_PRIORITY, overrides: buildPrioritiesMap(doc) };
+    if (JSON.stringify(actualPrio) !== JSON.stringify(expectedPrio)) {
+      errors.push("fastlane/priorities.json differs from CHANGELOG.md (run `mise run release-sync`)");
+    }
+  }
+
+  if (errors.length > 0) {
+    for (const err of errors) console.error(`release-check: ${err}`);
+    process.exit(1);
+  }
+  console.log(`release-check: ok (${latest.version} / ${latest.code}, ${doc.releases.length} releases in sync)`);
+}
+
+function cmdGithubNotes(args: string[]): void {
+  const { positional } = parseFlags(args);
+  const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+  const entry = pickRelease(doc, positional[0]);
+  process.stdout.write(toGithubReleaseBody(entry));
+}
+
+function cmdPayload(args: string[]): void {
+  const { positional, flags } = parseFlags(args);
+  const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+  const entry = pickRelease(doc, positional[0]);
+  const ghIdRaw = flagStr(flags, "github-release-id");
+  const githubReleaseId = ghIdRaw ? Number(ghIdRaw) : undefined;
+  if (ghIdRaw && (!Number.isInteger(githubReleaseId) || (githubReleaseId ?? 0) < 1)) {
+    throw new Error(`invalid --github-release-id "${ghIdRaw}"`);
+  }
+  const payload = toConvexRegisterPayload(entry, {
+    track: flagStr(flags, "track") ?? "production",
+    githubReleaseId,
+    githubReleaseUrl: flagStr(flags, "github-release-url"),
+  });
+  process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+}
+
+async function cmdRegister(args: string[]): Promise<void> {
+  const { positional, flags } = parseFlags(args);
+  const optional = flags.get("optional") === true;
+  const serverUrl = (process.env.VMATE_SERVER_URL ?? "https://vmate.aster0.dev").trim().replace(/\/+$/, "");
+  const token = (process.env.RELEASE_TOKEN ?? process.env.INTERNAL_TOKEN ?? "").trim();
+  if (!token) {
+    if (optional) {
+      console.log("release-register: RELEASE_TOKEN / INTERNAL_TOKEN not set; skipping.");
+      return;
+    }
+    throw new Error("RELEASE_TOKEN or INTERNAL_TOKEN is required to register a release");
+  }
+  const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
+  const entry = pickRelease(doc, positional[0]);
+  const ghIdRaw = flagStr(flags, "github-release-id");
+  const githubReleaseId = ghIdRaw ? Number(ghIdRaw) : undefined;
+  const payload = toConvexRegisterPayload(entry, {
+    track: flagStr(flags, "track") ?? "production",
+    githubReleaseId,
+    githubReleaseUrl: flagStr(flags, "github-release-url"),
+  });
+  const res = await fetch(`${serverUrl}/internal/releases/register`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`release register failed (${res.status}): ${text}`);
+  }
+  console.log(`registered ${entry.version} (${entry.code}) on ${serverUrl}: ${text}`);
+}
+
+const [sub, ...rest] = process.argv.slice(2);
+switch (sub) {
+  case "notes":
+    cmdNotes(rest);
+    break;
+  case "prep":
+    cmdPrep(rest);
+    break;
+  case "sync":
+    cmdSync();
+    break;
+  case "check":
+    cmdCheck();
+    break;
+  case "github-notes":
+    cmdGithubNotes(rest);
+    break;
+  case "payload":
+    cmdPayload(rest);
+    break;
+  case "register":
+    await cmdRegister(rest);
+    break;
+  default:
+    console.error("Usage: bun scripts/release.ts <notes|prep|sync|check|github-notes|payload|register> [args]");
+    process.exit(1);
+}

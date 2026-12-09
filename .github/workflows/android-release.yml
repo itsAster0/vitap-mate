@@ -1,29 +1,46 @@
 name: App Release
-# A tag v<versionName> (app/module.yaml) builds the signed AAB (64-bit and
-# 32-bit) and uploads it to the Play internal track. Run by hand to build it
-# without uploading, or to upload too. The APKs come from App Build's nightly.
+# A tag v<versionName> (app/module.yaml) verifies CHANGELOG.md sync, builds the
+# signed AAB (64-bit and 32-bit) and sideload APKs, uploads the AAB to Play
+# internal, creates a draft GitHub Release, and registers the release with
+# Convex's Play watcher. Run by hand to build without uploading, or to upload
+# to internal / testing / production.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       upload:
-        description: Upload the AAB to the Play internal track
+        description: Upload the AAB to Google Play
         type: boolean
         default: false
+      track:
+        description: Play track target when upload is true
+        type: choice
+        default: internal
+        options:
+          - internal
+          - testing
+          - production
+      rollout:
+        description: Production rollout fraction (used only when track is production)
+        type: string
+        default: "0.2"
 permissions:
   contents: read
 concurrency:
   group: android-release
   cancel-in-progress: false
 env:
-  # Only the tools the release needs; mise.toml also lists bun, firebase and
+  # Only the tools the release needs; mise.toml also lists firebase and
   # the Kotlin compiler for local use.
   MISE_AUTO_INSTALL: "false"
 jobs:
   release:
     name: Build and upload to Play
     runs-on: ubuntu-latest
+    permissions:
+      # `contents: write` only to create the draft GitHub Release on `v*` tags.
+      contents: write
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -36,14 +53,16 @@ jobs:
           code=$(sed -n 's/^ *versionCode: *\([0-9]*\).*/\1/p' app/module.yaml)
           [ "v$name" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, versionName $name" >&2; exit 1; }
           echo "versionName $name, versionCode $code"
-      # Java, the Kotlin Toolchain and Ruby (fastlane) at the versions in mise.toml.
+      # Java, the Kotlin Toolchain, Ruby (fastlane) and Bun at the versions in mise.toml.
       # No caches in the release: the signed AAB is built only from fresh downloads,
       # so a poisoned cache from another run can't reach Play.
       - name: Set up mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
         with:
-          install_args: java kotlin-toolchain ruby
+          install_args: java kotlin-toolchain ruby bun
           cache: false
+      - name: Verify CHANGELOG.md sync
+        run: bun scripts/release.ts check
       # The pinned nightly from rust/rust-toolchain.toml (-Zbuild-std needs rust-src).
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
@@ -88,14 +107,65 @@ jobs:
         run: mise run firebase
       - name: Build signed AAB
         env:
+          SKIP_RUST: "1"
           VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
         run: mise run bundle
+      - name: Build signed APKs
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          SKIP_RUST: "1"
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
+        run: mise run release --both
       - name: Install fastlane
         if: startsWith(github.ref, 'refs/tags/') || inputs.upload
         run: bundle install
-      - name: Upload to Play internal track
+      - name: Upload to Play
         if: startsWith(github.ref, 'refs/tags/') || inputs.upload
-        run: bundle exec fastlane android deploy_internal build:false
+        env:
+          TRACK: ${{ startsWith(github.ref, 'refs/tags/') && 'internal' || inputs.track }}
+          ROLLOUT: ${{ inputs.rollout || '0.2' }}
+        run: |
+          case "$TRACK" in
+            internal) bundle exec fastlane android upload_internal build:false ;;
+            testing) bundle exec fastlane android upload_testing build:false ;;
+            production) bundle exec fastlane android upload_all build:false "rollout:$ROLLOUT" ;;
+            *) echo "unknown track: $TRACK" >&2; exit 1 ;;
+          esac
+      - name: Create draft GitHub Release
+        id: gh_release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          cp build/vitapmate-release.apk vitapmate.apk
+          cp build/vitapmate-release-32bit.apk vitapmate-32bit.apk
+          bun scripts/release.ts github-notes "$TAG" > release-notes.md
+          title="Vitap Mate ${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --draft --title "$title" --notes-file release-notes.md
+            gh release upload "$TAG" vitapmate.apk vitapmate-32bit.apk --clobber
+          else
+            gh release create "$TAG" vitapmate.apk vitapmate-32bit.apk \
+              --draft --title "$title" --notes-file release-notes.md
+          fi
+          info=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id)|\(.html_url)\"" | head -n 1)
+          echo "release_id=${info%%|*}" >> "$GITHUB_OUTPUT"
+          echo "release_url=${info#*|}" >> "$GITHUB_OUTPUT"
+      - name: Register release with Convex watcher
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          GH_RELEASE_ID: ${{ steps.gh_release.outputs.release_id }}
+          GH_RELEASE_URL: ${{ steps.gh_release.outputs.release_url }}
+        run: |
+          args=("$TAG" --optional --track production)
+          [ -n "$GH_RELEASE_ID" ] && args+=(--github-release-id "$GH_RELEASE_ID")
+          [ -n "$GH_RELEASE_URL" ] && args+=(--github-release-url "$GH_RELEASE_URL")
+          bun scripts/release.ts register "${args[@]}"
       - name: Remove secrets
         if: always()
         run: rm -rf keystore app/keystore.properties .env.json app/res/values/firebase.xml

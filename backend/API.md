@@ -185,6 +185,7 @@ otherwise):
 | `POST /internal/proof-ticket` | `VERIFIER_TOKEN` | `{ ticket }` (32 lower-case hex) | `200 { device }`; `404 challenge_invalid`; `429 too_many_proofs` (ticket stays open) |
 | `POST /internal/proof-done` | `VERIFIER_TOKEN` | `{ ticket, regno }` or `{ ticket, code }` | `204`; `400 bad_request`; `404 challenge_invalid`. On `regno`, Convex asks the engine's `/engine/owner-hash` for the mailbox owner hash |
 | `POST /internal/mail` | `MAIL_TOKEN` | `{ addressId, receivedAt, otp?, gmailConfirm?: { code?, link?, requester? } }` (`receivedAt` in ms) | `200 { ok: true }` (or `{ ok: true, delivered: 0 }` for unclaimed); `400 bad_request`; `404 mailbox_not_found` |
+| `POST /internal/releases/register` | `RELEASE_TOKEN` or `INTERNAL_TOKEN` | `{ versionCode, versionName, track?, summary, sections, githubReleaseId?, githubReleaseUrl? }` | `200 { ok: true, created, status, versionCode }`; `400 bad_request`. Registers a release for `releases:pollPlay` & `/control` |
 
 ## Guides (`/guides/{path}`)
 

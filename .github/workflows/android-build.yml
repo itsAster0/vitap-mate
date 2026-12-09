@@ -118,7 +118,7 @@ jobs:
       - name: Build Rust library
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL }}
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
         run: mise run rust-android
       # Firebase values (push), as in the release; skipped where ENV_JSON isn't set (forks).
       - name: Write Firebase resources
@@ -190,7 +190,8 @@ jobs:
       - name: Build signed release APK
         if: steps.signing.outputs.signed == 'true'
         env:
-          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL }}
+          SKIP_RUST: "1"
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
         run: mise run release --both
       - name: Remove secrets
         if: always()

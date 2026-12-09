@@ -1,18 +1,13 @@
+require 'json'
+
 default_platform(:android)
 
 # Paths are from the repo root (fastlane runs there); `sh` runs in fastlane/.
 AAB = 'build/vitapmate-release.aab'.freeze
 METADATA = 'fastlane/metadata/android'.freeze
-# Play's in-app update priority (0-5, see PlayUpdate.kt): the default, then any release that differs, by versionCode.
+PRIORITIES_FILE = File.expand_path('priorities.json', __dir__).freeze
+# Play's in-app update priority (0-5, see PlayUpdate.kt): sourced from CHANGELOG.md via fastlane/priorities.json.
 DEFAULT_UPDATE_PRIORITY = 2
-UPDATE_PRIORITIES = {
-  # 3001000 => 5,
-  3_002_000 => 5, # the new server: older versions stop syncing
-  3_002_100 => 3, # hung OTP sign-ins, Keystore password, no stored session: ask once on start
-  3_002_503 => 5, # VTOP's new alphanumeric+symbol OTP codes break older builds
-  3_002_602 => 4, # VTOP timetable parser fix for Select column / mixed tbody markup + live Discord link
-  3_002_607 => 3 # OTP resend deadlock ANR fix and cold-start Compose snapshot crash fix
-}.freeze
 
 # The versionCode the AAB is built with, from app/module.yaml.
 def version_code
@@ -21,7 +16,10 @@ def version_code
 end
 
 def update_priority
-  UPDATE_PRIORITIES.fetch(version_code.to_i, DEFAULT_UPDATE_PRIORITY).tap do |p|
+  priorities = File.exist?(PRIORITIES_FILE) ? JSON.parse(File.read(PRIORITIES_FILE)) : {}
+  default_prio = priorities.fetch('default', DEFAULT_UPDATE_PRIORITY)
+  overrides = priorities.fetch('overrides', {})
+  overrides.fetch(version_code.to_s, default_prio).to_i.tap do |p|
     UI.user_error!("update priority must be 0 to 5, not #{p}") unless (0..5).cover?(p)
   end
 end
@@ -77,7 +75,7 @@ platform :android do
     promote_testing
   end
 
-  desc 'upload_testing, then promote_production: one build on every track, production as a staged rollout (rollout:0.2 by default)'
+  desc 'upload_testing, then promote_production: one build on every track, production rollout (rollout:1 by default; pass rollout:0.2 for staged)'
   lane :upload_all do |options|
     rollout = rollout_fraction(options[:rollout] || '1') # checked before anything uploads
     upload_testing(options)
