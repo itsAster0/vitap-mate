@@ -34,7 +34,7 @@ use vmate_domain::now::NowPaper;
 use vmate_domain::now::NowTab;
 use vmate_domain::now::OutingUpdate;
 use vmate_domain::policy::settings_rows::MealWindow;
-use vmate_domain::policy::settings_rows::Settings;
+use vmate_domain::policy::settings_rows::{LiveUpdateKind, Settings};
 use vtop_client::dates::{self, DAY_MS};
 
 const DAY: i32 = 1440;
@@ -120,7 +120,9 @@ impl Core {
 
     /// The cached outing requests against the last look: one pending for a trip still ahead
     /// (VTOP keeps old ones pending) shows, one that went from pending to decided shows its
-    /// outcome, one gone (cancelled) or pending without a trip ahead goes.
+    /// outcome, one gone (cancelled) or pending without a trip ahead goes. With outing Live
+    /// updates off every one goes, and the look is still saved so turning them on again doesn't
+    /// replay old outcomes.
     pub fn outing_updates(&self, flow: String) -> Vec<OutingUpdate> {
         traced_sync("outing_updates", &flow, || {
             let requests: Vec<OutingRequest> = (self.cached_general_outing(flow.clone()))
@@ -139,7 +141,8 @@ impl Core {
                 )
                 .collect();
             let seen = self.read::<SeenOutings>(OUTINGS_FILE);
-            let (updates, now) = outing_updates(seen, requests);
+            let on = self.settings().live_update_enabled(LiveUpdateKind::Outings);
+            let (updates, now) = outing_updates(seen, requests, on);
             self.write_plain(OUTINGS_FILE, &now);
             info!(updates = updates.len(), "outing updates");
             Ok(updates)
@@ -262,8 +265,13 @@ pub(crate) fn now_of(at_ms: i64, inputs: &Inputs) -> Now {
         })
         .collect();
     live_papers.sort_by_key(|(start, ..)| *start);
-    let live_paper =
-        (live_papers.iter()).find(|(start, end, _)| start - EXAM_LEAD <= minute && minute < *end);
+    let s = &inputs.settings;
+    let classes_live = s.live_update_enabled(LiveUpdateKind::Timetable);
+    let exams_live = s.live_update_enabled(LiveUpdateKind::Exams);
+    // With exam Live updates off a paper doesn't take the class one's place.
+    let live_paper = (live_papers.iter())
+        .find(|(start, end, _)| start - EXAM_LEAD <= minute && minute < *end)
+        .filter(|_| exams_live);
     let exam_now = live_paper.map(|(start, _, p)| ExamNow {
         paper: p.clone(),
         from_ms: at(today, start - EXAM_LEAD),
@@ -274,18 +282,19 @@ pub(crate) fn now_of(at_ms: i64, inputs: &Inputs) -> Now {
     let current = todays.iter().find(|s| s.start <= minute && minute < s.end);
     let next = todays.iter().find(|s| s.start > minute);
     let before = todays.iter().rev().find(|s| s.end <= minute);
-    let (live_class, live_wake) = if let Some((start, end, _)) = live_paper {
+    let (live_class, class_wake, paper_wake) = if let Some((start, end, _)) = live_paper {
         let wake = if minute < *start { *start } else { *end };
-        (None, Some(wake.min(minute + TICK)))
+        (None, None, Some(wake.min(minute + TICK)))
     } else if let Some(c) = current {
         let then = todays.iter().find(|s| s.start >= c.end).cloned();
         let live = live(c, true, then, c.start, c.end, today, advice(c));
-        (Some(live), Some(c.end.min(minute + TICK)))
+        (Some(live), Some(c.end.min(minute + TICK)), None)
     } else if let Some(n) = next.filter(|n| before.is_some() || n.start - minute <= CLASS_LEAD) {
         let from = before.map_or(n.start - CLASS_LEAD, |b| b.end);
         (
             Some(live(n, false, None, from, n.start, today, advice(n))),
             Some(n.start.min(minute + TICK)),
+            None,
         )
     } else {
         let later = days
@@ -295,13 +304,23 @@ pub(crate) fn now_of(at_ms: i64, inputs: &Inputs) -> Now {
         (
             None,
             next.map(|n| n.start).or(later).map(|m| m - CLASS_LEAD),
+            None,
         )
     };
+    let live_class = live_class.filter(|_| classes_live);
     let exam_wake = live_papers
         .iter()
         .map(|(s, ..)| s - EXAM_LEAD)
         .find(|m| *m > minute);
-    let live_wake = [live_wake, exam_wake].into_iter().flatten().min();
+    // Each kind wakes only for itself, so one turned off never redraws the others early.
+    let live_wake = [
+        class_wake.filter(|_| classes_live),
+        paper_wake,
+        exam_wake.filter(|_| exams_live),
+    ]
+    .into_iter()
+    .flatten()
+    .min();
 
     let (quiet, quiet_wake) = quiet(today, minute, days, groups);
 
@@ -328,11 +347,7 @@ pub(crate) fn now_of(at_ms: i64, inputs: &Inputs) -> Now {
         windows: windows.clone(),
     };
 
-    let s = &inputs.settings;
-    let wakes = [
-        live_wake.filter(|_| s.live_updates),
-        quiet_wake.filter(|_| s.class_mode),
-    ];
+    let wakes = [live_wake, quiet_wake.filter(|_| s.class_mode)];
     Now {
         today,
         minute,
@@ -595,7 +610,7 @@ fn calendar_events(
 }
 
 /// [`OUTINGS_FILE`]: the standing each request had at the last look.
-#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SeenOutings {
     #[serde(default)]
     standings: BTreeMap<String, StoredStanding>,
@@ -624,6 +639,7 @@ impl From<OutingStanding> for StoredStanding {
 pub(crate) fn outing_updates(
     seen: Option<SeenOutings>,
     requests: Vec<OutingRequest>,
+    on: bool,
 ) -> (Vec<OutingUpdate>, SeenOutings) {
     let was = seen.unwrap_or_default().standings;
     let mut now = SeenOutings::default();
@@ -648,6 +664,18 @@ pub(crate) fn outing_updates(
         if standing == StoredStanding::Pending && !now.standings.contains_key(&key) {
             updates.push(OutingUpdate::Hide { key });
         }
+    }
+    if !on {
+        // Everything seen, so a shown one (pending, or decided within the hour) goes too.
+        updates = (now.standings.keys().cloned())
+            .map(|key| OutingUpdate::Hide { key })
+            .chain(updates.into_iter().filter_map(|u| match u {
+                OutingUpdate::Hide { key } if !now.standings.contains_key(&key) => {
+                    Some(OutingUpdate::Hide { key })
+                }
+                _ => None,
+            }))
+            .collect();
     }
     (updates, now)
 }

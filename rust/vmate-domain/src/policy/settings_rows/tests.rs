@@ -39,6 +39,7 @@ fn defaults_match_kotlin() {
     assert_eq!(s.sync_health, SyncHealth::OK);
     assert_eq!(s.sync_course, None);
     assert!(s.notify_off.is_empty());
+    assert!(s.live_updates_off.is_empty());
     assert!(s.tuned.is_empty());
 
     type ExpectedTunable = (
@@ -417,6 +418,7 @@ fn stored_roundtrip() {
         sync_otp_misses: 0,
         sync_course: Some("MAT1001".into()),
         notify_off: vec![ChangeKind::Calendar],
+        live_updates_off: vec![LiveUpdateKind::Exams],
         tuned: BTreeMap::from([("dev_fetch_lanes".into(), 3)]),
         vtop_compact: false,
         vtop_desktop: true,
@@ -435,4 +437,76 @@ fn stored_roundtrip() {
     // An empty JSON object reads back as defaults (forward/backward compatibility).
     let empty: StoredSettings = serde_json::from_str("{}").unwrap();
     assert_eq!(Settings::from(empty), Settings::default());
+}
+
+#[test]
+fn live_update_kinds_switch_on_their_own_under_live_updates() {
+    let mut s = Settings::default();
+    // Off with Live updates off, whatever the kinds say.
+    for kind in LiveUpdateKind::ALL {
+        assert!(!s.live_update_enabled(kind));
+    }
+    s.apply(SettingChange::LiveUpdates { value: true });
+    for kind in LiveUpdateKind::ALL {
+        assert!(s.live_update_enabled(kind), "{kind:?}");
+    }
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Outings,
+        on: false,
+    });
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Timetable,
+        on: false,
+    });
+    // Twice off stays one entry, sorted.
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Outings,
+        on: false,
+    });
+    assert_eq!(
+        s.live_updates_off,
+        [LiveUpdateKind::Timetable, LiveUpdateKind::Outings]
+    );
+    assert!(s.live_update_enabled(LiveUpdateKind::Exams));
+    assert!(!s.live_update_enabled(LiveUpdateKind::Timetable));
+    // Live updates off and on again keeps the kinds' choices.
+    s.apply(SettingChange::LiveUpdates { value: false });
+    s.apply(SettingChange::LiveUpdates { value: true });
+    assert!(!s.live_update_enabled(LiveUpdateKind::Outings));
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Outings,
+        on: true,
+    });
+    assert_eq!(s.live_updates_off, [LiveUpdateKind::Timetable]);
+}
+
+#[test]
+fn live_updates_off_saves_deduped_and_older_settings_read_all_on() {
+    let s = Settings {
+        live_updates: true,
+        live_updates_off: vec![
+            LiveUpdateKind::Outings,
+            LiveUpdateKind::Exams,
+            LiveUpdateKind::Outings,
+        ],
+        ..Settings::default()
+    };
+    let json = serde_json::to_value(StoredSettings::from(&s)).unwrap();
+    assert_eq!(
+        json["live_updates_off"],
+        serde_json::json!(["Exams", "Outings"])
+    );
+    let back = Settings::from(serde_json::from_value::<StoredSettings>(json).unwrap());
+    assert_eq!(
+        back.live_updates_off,
+        [LiveUpdateKind::Exams, LiveUpdateKind::Outings]
+    );
+    // Saved before the kinds had switches: every kind shows.
+    let old: StoredSettings =
+        serde_json::from_str(r#"{"live_updates": true, "notify_off": ["Marks"]}"#).unwrap();
+    let old = Settings::from(old);
+    assert!(old.live_updates_off.is_empty());
+    for kind in LiveUpdateKind::ALL {
+        assert!(old.live_update_enabled(kind));
+    }
 }

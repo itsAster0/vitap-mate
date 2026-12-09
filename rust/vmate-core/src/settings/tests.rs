@@ -72,9 +72,13 @@ fn set_persists_then_reopen_reads_it() {
             key: TunableKey::PageMaxAge,
             value: Some(24),
         });
+        store.set(SettingChange::LiveUpdate {
+            kind: LiveUpdateKind::Exams,
+            on: false,
+        });
     }
     // The shell heard each change.
-    assert_eq!(shell.view().version, 4);
+    assert_eq!(shell.view().version, 5);
     assert_eq!(shell.view().settings.theme_mode, ThemeMode::Dark);
 
     let reopened = SettingsStore::open(path);
@@ -82,6 +86,7 @@ fn set_persists_then_reopen_reads_it() {
     assert_eq!(s.theme_mode, ThemeMode::Dark);
     assert_eq!(s.nav_tabs, vec!["marks", "exams", "more"]);
     assert_eq!(s.notify_off, vec![ChangeKind::Marks]);
+    assert_eq!(s.live_updates_off, vec![LiveUpdateKind::Exams]);
     assert_eq!(s.tunable(TunableKey::PageMaxAge), 24);
     let _ = fs::remove_dir_all(&dir);
 }

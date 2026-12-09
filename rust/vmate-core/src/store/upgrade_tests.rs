@@ -30,10 +30,10 @@ use vmate_domain::foundations::docs::{DocKind, DocSort};
 use vmate_domain::foundations::session_phase::Setup;
 use vmate_domain::policy::consent::CookieKind;
 use vmate_domain::policy::consent::RegnoSharing;
-use vmate_domain::policy::settings_rows::MealWindow;
 use vmate_domain::policy::settings_rows::{
     DownloadFolder, OtpSource, ThemeMode, TimetableViewMode, TunableKey,
 };
+use vmate_domain::policy::settings_rows::{LiveUpdateKind, MealWindow};
 use vmate_domain::policy::sync_health::{PauseReason, SyncHealth};
 use vtop_analytics::changes_diff::ChangeKind;
 
@@ -335,6 +335,11 @@ fn settings_json_v324_deserializes_with_all_fields_intact() {
     );
     assert_eq!(s.sync_course.as_deref(), Some("CSE2001"));
     assert_eq!(s.notify_off, vec![ChangeKind::Files, ChangeKind::Calendar]);
+    // Saved before Live updates had a switch per kind: every kind shows.
+    assert!(s.live_updates_off.is_empty());
+    for kind in LiveUpdateKind::ALL {
+        assert!(s.live_update_enabled(kind), "{kind:?}");
+    }
     assert_eq!(s.tunable(TunableKey::PageMaxAge), 12);
     assert_eq!(s.tunable(TunableKey::FetchLanes), 8);
     assert!(!s.vtop_compact);

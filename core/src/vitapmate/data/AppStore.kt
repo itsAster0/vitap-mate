@@ -141,6 +141,7 @@ private fun initialBootView(): ShellView = ShellView(
         syncHealth = SyncHealth.Active(0u),
         syncCourse = null,
         notifyOff = emptyList(),
+        liveUpdatesOff = emptyList(),
         tuned = emptyMap(),
         vtopCompact = true,
         vtopDesktop = false,

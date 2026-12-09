@@ -87,6 +87,7 @@ fn every_option_is_on_one_hub_page() {
         (P::Notifications, Reach::Link("sync_history".into())),
         (P::Notifications, Reach::Switch(SwitchKey::LiveUpdates)),
         (P::Notifications, Reach::Custom(CustomRow::AllowLiveUpdates)),
+        (P::Notifications, Reach::Custom(CustomRow::LiveUpdateKinds)),
         (P::Notifications, Reach::Custom(CustomRow::ClassMode)),
         (P::Appearance, Reach::Custom(CustomRow::Appearance)),
         (P::Insights, Reach::Switch(SwitchKey::CalculatedInsights)),
@@ -381,4 +382,81 @@ fn feature_flags_hide_connected_apps_and_connection_while_keeping_server_row() {
         .find(|(p, ..)| *p == SettingsPage::Advanced)
         .unwrap();
     assert_eq!(adv_summary.1, "Server · Activity");
+}
+
+#[test]
+fn live_update_cards_follow_the_switch_and_the_hub_names_what_is_on() {
+    let host = phone();
+    let rows = |s: &Settings, page| settings_rows(page, s.clone(), host.clone());
+    let off = Settings::default();
+    let on = Settings {
+        live_updates: true,
+        ..Settings::default()
+    };
+    // Onboarding and Notifications both carry the switch, then the cards, then Allow.
+    for page in [SettingsPage::LiveUpdates, SettingsPage::Notifications] {
+        let shown = rows(&on, page);
+        let at = |want: &SettingRow| shown.iter().position(|r| r == want);
+        let switch = shown
+            .iter()
+            .position(|r| {
+                matches!(
+                    r,
+                    SettingRow::Switch {
+                        key: SwitchKey::LiveUpdates,
+                        ..
+                    }
+                )
+            })
+            .unwrap();
+        let cards = at(&SettingRow::Custom {
+            id: CustomRow::LiveUpdateKinds,
+        })
+        .unwrap();
+        let allow = at(&SettingRow::Custom {
+            id: CustomRow::AllowLiveUpdates,
+        })
+        .unwrap();
+        assert!(switch + 1 == cards && cards < allow, "{page:?}");
+        // While off, the cards' row stays (drawing nothing) so they can fold away.
+        let hidden = rows(&off, page);
+        assert!(hidden.contains(&SettingRow::Custom {
+            id: CustomRow::LiveUpdateKinds
+        }));
+        assert!(!hidden.contains(&SettingRow::Custom {
+            id: CustomRow::AllowLiveUpdates
+        }));
+    }
+    // Without Live updates on the phone, none of it.
+    let old_phone = SettingsHost {
+        live_updates: false,
+        ..phone()
+    };
+    assert!(settings_rows(SettingsPage::LiveUpdates, on.clone(), old_phone).is_empty());
+
+    let notifications = |s: &Settings| {
+        hub(s, &host)
+            .into_iter()
+            .find(|(p, ..)| *p == SettingsPage::Notifications)
+            .unwrap()
+            .1
+    };
+    let mut s = on.clone();
+    assert!(notifications(&s).contains("Live updates on"));
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Outings,
+        on: false,
+    });
+    assert!(notifications(&s).contains("Live classes, exams"));
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Timetable,
+        on: false,
+    });
+    assert!(notifications(&s).contains("Live exams"));
+    s.apply(SettingChange::LiveUpdate {
+        kind: LiveUpdateKind::Exams,
+        on: false,
+    });
+    assert!(notifications(&s).contains("Live updates paused"));
+    assert!(!notifications(&off).contains("Live"));
 }

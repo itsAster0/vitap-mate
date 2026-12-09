@@ -83,7 +83,9 @@ pub struct Now {
     pub today: i32,
     pub minute: i32,
     pub class_up: ClassUp,
+    /// The Live update's class; None while class Live updates are off.
     pub live_class: Option<LiveClass>,
+    /// The Live update's exam paper; None while exam Live updates are off.
     pub exam_now: Option<ExamNow>,
     pub papers_ahead: Option<Vec<NowPaper>>,
     pub meal: MealNow,

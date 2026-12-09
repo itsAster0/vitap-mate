@@ -25,6 +25,7 @@ import vitapmate.core.ClassSlot
 import vitapmate.core.Core
 import vitapmate.core.ExamNow
 import vitapmate.core.LiveClass
+import vitapmate.core.LiveUpdateKind
 import vitapmate.core.Now
 import vitapmate.core.NowPaper
 import vitapmate.core.OutingRequest
@@ -49,8 +50,10 @@ import vitapmate.ui.clock
  * outing request while VTOP has it pending, then approved or rejected once a fetched outing page
  * says so. The class one carries the course's attendance advice, in Android 17's caution or
  * danger colour when it is close to 75%. On an exam day, an exam paper from an hour before its
- * start until its end, in place of the class one. What shows and when to redraw are Rust's
- * (`now.rs`); an inexact alarm ([LiveUpdateReceiver]) redraws them. Flows `live.*`.
+ * start until its end, in place of the class one. Classes, exams and outings each have their own
+ * switch (`Settings.liveUpdatesOff`); Rust leaves a kind that is off out of `Now` and hides its
+ * outings, so a redraw cancels it. What shows and when to redraw are Rust's (`now.rs`); an
+ * inexact alarm ([LiveUpdateReceiver]) redraws them. Flows `live.*`.
  */
 object LiveUpdates {
     private const val CHANNEL = "live"
@@ -106,11 +109,14 @@ object LiveUpdates {
         channel(manager)
         val at = System.currentTimeMillis()
         val min = 60_000L
+        // The kinds that are on; all of them when every one is off, so the preview still shows something.
+        val settings = AppStore.flow.value.settings
+        val kinds = LiveUpdateKind.entries.filter { settings.liveUpdateEnabled(it) }.ifEmpty { LiveUpdateKind.entries }
         fun slot(start: Int, name: String, block: String, room: String, code: String) = ClassSlot(0, start, start + 50, "", name, ClassKind.THEORY, room, block, code, "", null)
-        post(app, manager, LiveClass(slot(600, "Data Structures", "AB1", "204", "A1"), true, slot(660, "Operating Systems", "CB", "312", "B1"), at - 25 * min, at + 25 * min, ClassAdvice("Attend 3", true)), at)
+        if (LiveUpdateKind.TIMETABLE in kinds) post(app, manager, LiveClass(slot(600, "Data Structures", "AB1", "204", "A1"), true, slot(660, "Operating Systems", "CB", "312", "B1"), at - 25 * min, at + 25 * min, ClassAdvice("Attend 3", true)), at)
         val paper = ScheduledPaper("B1.theory", "B1", "Operating Systems", ClassKind.THEORY, "ETH", "B1", null, 600, 690, 585, "FN", "AB1-204", "R6 · C6", "36")
-        postExam(app, manager, ExamNow(NowPaper("CAT-II", paper, 0, 690, at + 20 * min, at + 110 * min), at - 40 * min), at)
-        postOuting(app, manager, "preview", OutingRequest("preview", vitapmate.core.OutingKind.GENERAL, "Vijayawada", "Shopping", "Approved", OutingStanding.APPROVED, "APPROVED", listOf(vitapmate.core.OutingWhen("Out", "Sat 14 Nov, 9:00 AM")), "IN 4 DAYS", null, null))
+        if (LiveUpdateKind.EXAMS in kinds) postExam(app, manager, ExamNow(NowPaper("CAT-II", paper, 0, 690, at + 20 * min, at + 110 * min), at - 40 * min), at)
+        if (LiveUpdateKind.OUTINGS in kinds) postOuting(app, manager, "preview", OutingRequest("preview", vitapmate.core.OutingKind.GENERAL, "Vijayawada", "Shopping", "Approved", OutingStanding.APPROVED, "APPROVED", listOf(vitapmate.core.OutingWhen("Out", "Sat 14 Nov, 9:00 AM")), "IN 4 DAYS", null, null))
     }
 
     private fun channel(manager: NotificationManager) {

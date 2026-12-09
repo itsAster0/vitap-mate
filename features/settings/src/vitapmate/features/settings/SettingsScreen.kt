@@ -160,6 +160,7 @@ private fun SettingsCustomRow(id: CustomRow) {
             trailing = { Chevron() },
         )
         CustomRow.ALLOW_LIVE_UPDATES -> if (caps.liveUpdates) AllowLiveUpdates()
+        CustomRow.LIVE_UPDATE_KINDS -> if (caps.liveUpdates) LiveUpdateKinds()
         CustomRow.CLASS_MODE -> if (caps.classMode) env.extraCustomRow(id)
         CustomRow.ASSISTANT -> if (caps.assistant) env.extraCustomRow(id)
         CustomRow.CALENDAR -> if (caps.calendarSync) env.extraCustomRow(id)

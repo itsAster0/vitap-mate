@@ -571,6 +571,35 @@ pub fn sync_hour_choices() -> Vec<SyncHoursChoice> {
         .collect()
 }
 
+/// A kind of Live update, each with its own switch under Live updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum LiveUpdateKind {
+    /// The class on now or next.
+    Timetable,
+    /// Today's exam paper, from an hour before it.
+    Exams,
+    /// Outing requests while pending, then their outcome.
+    Outings,
+}
+
+impl LiveUpdateKind {
+    pub const ALL: [Self; 3] = [Self::Timetable, Self::Exams, Self::Outings];
+}
+
+#[cfg_attr(feature = "ffi", boltffi::data(impl))]
+impl LiveUpdateKind {
+    /// The kind's name on its card.
+    pub fn label(&self) -> String {
+        match self {
+            Self::Timetable => "Classes",
+            Self::Exams => "Exams",
+            Self::Outings => "Outings",
+        }
+        .to_owned()
+    }
+}
+
 /// Snapshot of every app setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -607,6 +636,8 @@ pub struct Settings {
     pub sync_health: SyncHealth,
     pub sync_course: Option<String>,
     pub notify_off: Vec<ChangeKind>,
+    /// Live update kinds turned off; empty (all on) for settings saved before they had switches.
+    pub live_updates_off: Vec<LiveUpdateKind>,
     pub tuned: BTreeMap<TunableKey, i32>,
     /// VTOP's web view: compact layout, and the desktop site.
     pub vtop_compact: bool,
@@ -660,6 +691,7 @@ impl Default for Settings {
             sync_health: SyncHealth::OK,
             sync_course: None,
             notify_off: Vec::new(),
+            live_updates_off: Vec::new(),
             tuned: BTreeMap::new(),
             vtop_compact: true,
             vtop_desktop: false,
@@ -688,6 +720,11 @@ impl Settings {
     /// Whether skip advice shows: it needs calculated insights on too.
     pub fn effective_skip_advice(&self) -> bool {
         self.calculated_insights && self.show_skip_advice
+    }
+
+    /// Whether `kind` shows: Live updates on, and `kind` not turned off.
+    pub fn live_update_enabled(&self, kind: LiveUpdateKind) -> bool {
+        self.live_updates && !self.live_updates_off.contains(&kind)
     }
 
     /// The mess timings, Breakfast to Dinner.
@@ -751,6 +788,14 @@ impl Settings {
                 } else if !self.notify_off.contains(&kind) {
                     self.notify_off.push(kind);
                     self.notify_off.sort();
+                }
+            }
+            SettingChange::LiveUpdate { kind, on } => {
+                if on {
+                    self.live_updates_off.retain(|&k| k != kind);
+                } else if !self.live_updates_off.contains(&kind) {
+                    self.live_updates_off.push(kind);
+                    self.live_updates_off.sort();
                 }
             }
             SettingChange::Switch { key, value } => *self.switch_mut(key) = value,
@@ -900,6 +945,11 @@ pub enum SettingChange {
         kind: ChangeKind,
         on: bool,
     },
+    /// One kind of Live update on or off; Live updates itself stays as it is.
+    LiveUpdate {
+        kind: LiveUpdateKind,
+        on: bool,
+    },
     /// A settings row's switch ([`rows::SettingRow::Switch`]).
     Switch {
         key: SwitchKey,
@@ -950,6 +1000,7 @@ pub struct StoredSettings {
     sync_otp_misses: i32,
     sync_course: Option<String>,
     notify_off: Vec<ChangeKind>,
+    live_updates_off: Vec<LiveUpdateKind>,
     tuned: BTreeMap<String, i32>,
     vtop_compact: bool,
     vtop_desktop: bool,
@@ -972,6 +1023,9 @@ impl From<&Settings> for StoredSettings {
         let mut notify_off = s.notify_off.clone();
         notify_off.sort();
         notify_off.dedup();
+        let mut live_updates_off = s.live_updates_off.clone();
+        live_updates_off.sort();
+        live_updates_off.dedup();
         let tuned = s
             .tuned
             .iter()
@@ -1027,6 +1081,7 @@ impl From<&Settings> for StoredSettings {
             outing_contact: s.outing_contact.clone(),
             download_folder: s.download_folder.clone(),
             notify_off,
+            live_updates_off,
             tuned,
             mess_timings: s.mess_timings.clone(),
             mess_sheet: s.mess_sheet.clone(),
@@ -1048,6 +1103,9 @@ impl From<StoredSettings> for Settings {
         let mut notify_off = stored.notify_off;
         notify_off.sort();
         notify_off.dedup();
+        let mut live_updates_off = stored.live_updates_off;
+        live_updates_off.sort();
+        live_updates_off.dedup();
         let tuned = stored
             .tuned
             .into_iter()
@@ -1096,6 +1154,7 @@ impl From<StoredSettings> for Settings {
             outing_contact: stored.outing_contact,
             download_folder: stored.download_folder,
             notify_off,
+            live_updates_off,
             tuned,
             mess_timings: stored.mess_timings,
             mess_sheet: stored.mess_sheet,

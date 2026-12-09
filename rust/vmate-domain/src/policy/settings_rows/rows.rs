@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod tests;
 
-use super::{DownloadFolder, Settings, ThemeMode, TunableKey};
+use super::{DownloadFolder, LiveUpdateKind, Settings, ThemeMode, TunableKey};
 use crate::policy::sync_health::SyncHealth;
 
 /// A page (or part of one) described here.
@@ -147,6 +147,9 @@ pub enum CustomRow {
     Connection,
     AttendanceGuide,
     AllowLiveUpdates,
+    /// A small card per Live update kind under the Live updates switch; present while the
+    /// switch is off too (drawing nothing) so the cards can open and close with it.
+    LiveUpdateKinds,
     ClassMode,
     Assistant,
     Calendar,
@@ -410,7 +413,7 @@ fn summary(page: SettingsPage, s: &Settings, host: &SettingsHost) -> String {
             } else {
                 Some("Not checking for changes".into())
             },
-            (host.live_updates && s.live_updates).then(|| "Live updates on".into()),
+            (host.live_updates && s.live_updates).then(|| live_summary(s)),
             (host.class_mode && s.class_mode).then(|| "Silent in class".into()),
         ],
         SettingsPage::Appearance => vec![
@@ -455,6 +458,21 @@ fn summary(page: SettingsPage, s: &Settings, host: &SettingsHost) -> String {
         SettingsPage::Main | SettingsPage::LiveUpdates | SettingsPage::Developer => Vec::new(),
     };
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+/// Which Live updates are on, as the hub says it.
+fn live_summary(s: &Settings) -> String {
+    let on: Vec<LiveUpdateKind> = (LiveUpdateKind::ALL.into_iter())
+        .filter(|&k| s.live_update_enabled(k))
+        .collect();
+    match on.len() {
+        0 => "Live updates paused".into(),
+        3 => "Live updates on".into(),
+        _ => {
+            let names: Vec<String> = on.iter().map(LiveUpdateKind::label).collect();
+            format!("Live {}", names.join(", ").to_lowercase())
+        }
+    }
 }
 
 /// How often checks run, as the hub says it.
@@ -650,6 +668,7 @@ fn live_updates(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
         SwitchKey::LiveUpdates,
         s.live_updates,
     ));
+    rows.push(custom(CustomRow::LiveUpdateKinds));
     if s.live_updates {
         rows.push(custom(CustomRow::AllowLiveUpdates));
     }

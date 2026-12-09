@@ -162,17 +162,122 @@ fn outings_show_while_pending_and_once_decided() {
             request("1", OutingStanding::Pending, Some("TOMORROW")),
             request("2", OutingStanding::Pending, None),
         ],
+        true,
     );
     assert!(
         matches!(&first[..], [OutingUpdate::Show { key, .. }, OutingUpdate::Hide { .. }] if key == "general.1")
     );
     let (next, _) = outing_updates(
-        Some(seen),
+        Some(seen.clone()),
         vec![request("1", OutingStanding::Approved, Some("TOMORROW"))],
+        true,
     );
     assert!(
         matches!(&next[..], [OutingUpdate::Show { .. }, OutingUpdate::Hide { key }] if key == "general.2")
     );
+
+    // Outing Live updates off: every one goes, also one just decided, and the look is kept.
+    let (off, kept) = outing_updates(
+        Some(seen),
+        vec![request("1", OutingStanding::Approved, Some("TOMORROW"))],
+        false,
+    );
+    let hidden: Vec<&str> = off
+        .iter()
+        .map(|u| match u {
+            OutingUpdate::Hide { key } => key.as_str(),
+            OutingUpdate::Show { .. } => panic!("shown while off"),
+        })
+        .collect();
+    assert_eq!(hidden, ["general.1", "general.2"]);
+    // On again, the outcome seen while off isn't replayed.
+    let (again, _) = outing_updates(
+        Some(kept),
+        vec![request("1", OutingStanding::Approved, Some("TOMORROW"))],
+        true,
+    );
+    assert!(again.is_empty());
+}
+
+fn with_live_off(off: &[LiveUpdateKind]) -> Inputs {
+    let base = inputs();
+    Inputs {
+        settings: Settings {
+            live_updates_off: off.to_vec(),
+            ..base.settings.clone()
+        },
+        ..base
+    }
+}
+
+#[test]
+fn class_live_updates_off_keeps_exams_in_class_and_the_tab() {
+    let off = with_live_off(&[LiveUpdateKind::Timetable]);
+    // Mid-class: no class update, but In class still silences and wakes at the class's end.
+    let now = now_of(at(D, 560), &off);
+    assert_eq!(now.live_class, None);
+    assert!(matches!(now.class_up, ClassUp::Up { on_now: true, .. }));
+    assert_eq!(now.quiet.as_deref(), Some("Maths"));
+    assert_eq!(now.wake_at_ms, Some(at(D, 590)));
+    // Without In class, the next wake is the exam's hour before, not the class tick.
+    let no_quiet = Inputs {
+        settings: Settings {
+            class_mode: false,
+            ..off.settings.clone()
+        },
+        ..with_live_off(&[LiveUpdateKind::Timetable])
+    };
+    assert_eq!(now_of(at(D, 560), &no_quiet).wake_at_ms, Some(at(D, 780)));
+    // The exam still shows, with its tab.
+    let exam = now_of(at(D, 800), &off);
+    assert!(exam.exam_now.is_some());
+    assert_eq!(exam.tab, NowTab::Exams);
+    assert_eq!(exam.wake_at_ms, Some(at(D, 805)));
+}
+
+#[test]
+fn exam_live_updates_off_hands_the_paper_time_back_to_classes() {
+    let off = with_live_off(&[LiveUpdateKind::Exams]);
+    let now = now_of(at(D, 800), &off);
+    assert_eq!(now.exam_now, None);
+    // The tab and papers ahead don't depend on Live updates.
+    assert_eq!(now.tab, NowTab::Exams);
+    assert!(now.papers_ahead.is_some());
+    // No paper wake: the next is tomorrow's class, 30 minutes before.
+    let none_quiet = Inputs {
+        settings: Settings {
+            class_mode: false,
+            ..off.settings.clone()
+        },
+        ..with_live_off(&[LiveUpdateKind::Exams])
+    };
+    assert_eq!(
+        now_of(at(D, 800), &none_quiet).wake_at_ms,
+        Some(at(D + 1, 450))
+    );
+    // Before the paper the class shows as ever, and its wake stays.
+    let class = now_of(at(D, 560), &none_quiet);
+    assert!(class.live_class.is_some());
+    assert_eq!(class.wake_at_ms, Some(at(D, 565)));
+}
+
+#[test]
+fn every_kind_off_wakes_only_for_in_class() {
+    let all = with_live_off(&LiveUpdateKind::ALL);
+    let now = now_of(at(D, 560), &all);
+    assert_eq!(
+        (now.live_class.is_none(), now.exam_now.is_none()),
+        (true, true)
+    );
+    assert_eq!(now.wake_at_ms, Some(at(D, 590)));
+    let quiet_off = Inputs {
+        settings: Settings {
+            class_mode: false,
+            ..all.settings.clone()
+        },
+        ..with_live_off(&LiveUpdateKind::ALL)
+    };
+    assert_eq!(now_of(at(D, 560), &quiet_off).wake_at_ms, None);
 }
 
 #[test]
