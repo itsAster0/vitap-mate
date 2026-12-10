@@ -3,6 +3,7 @@ package vitapmate.platform
 import android.Manifest
 import android.app.Activity
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -74,8 +75,24 @@ private class AndroidPlatformActions(
         Log.warn("ui", "copy failed: ${it::class.simpleName}", fields = mapOf("label" to label))
     }.isSuccess
 
+    override fun readClipboardText(): String? = runCatching {
+        val cm = app.getSystemService(ClipboardManager::class.java) ?: return null
+        if (!cm.hasPrimaryClip()) return null
+        val desc = cm.primaryClipDescription
+        if (desc != null && !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) && !desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)) {
+            return null
+        }
+        cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(app)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
     override fun openUrl(url: String): Boolean =
         startIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "open_url")
+
+    override fun openMailApp(): Boolean {
+        val selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)
+        if (startIntent(selector, "open_mail")) return true
+        return startIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL), "open_mail")
+    }
 
     override fun canNotify(): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

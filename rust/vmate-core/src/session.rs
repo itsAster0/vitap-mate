@@ -324,6 +324,30 @@ impl Core {
     }
 
     pub(crate) async fn relogin(&self, slot: &Arc<Slot>, seen: u64) -> Result<(), CoreError> {
+        let flow = crate::transport::flow();
+        // Passive refresh over cached data with no OTP auto-fill: don't trigger a fresh VTOP
+        // login (which mails an unsolicited OTP and interrupts cached reading). If an OTP prompt
+        // is already open for this session, fall through and wait on it instead.
+        if crate::sync::flight::is_passive_cached_screen()
+            && self.autofill_state(&flow).in_use().is_none()
+        {
+            let pending_prompt = {
+                let session = slot.read().await;
+                if session.logins != seen {
+                    return Ok(());
+                }
+                self.shared.otp.is_shown(session.otp_session)
+            };
+            if !pending_prompt {
+                info!(
+                    "session expired on passive cached refresh without otp auto-fill; deferring login"
+                );
+                return Err(CoreError::OtpRequired {
+                    reason: "Verify with an email code to load updates.".into(),
+                    issued_at: None,
+                });
+            }
+        }
         let (logins, result) = {
             let mut session = slot.write().await;
             if session.logins != seen {
@@ -333,8 +357,7 @@ impl Core {
             let result = self.sign_in_again(slot, &mut session).await;
             (session.logins, result)
         };
-        self.after_sign_in_again(slot, &crate::transport::flow(), logins, result)
-            .await
+        self.after_sign_in_again(slot, &flow, logins, result).await
     }
 
     /// A sign-in again's `result`, with the session's lock let go: one that wants the OTP

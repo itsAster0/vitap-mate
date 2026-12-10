@@ -93,7 +93,7 @@ internal fun OtpField(
                 Box(Modifier.fillMaxWidth().padding(horizontal = 32.dp), contentAlignment = Alignment.Center) {
                     if (state.text.isEmpty()) {
                         Text(
-                            "Enter code",
+                            "Code from email",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 color = scheme.onSurfaceVariant.copy(alpha = 0.6f),
                                 textAlign = TextAlign.Center,

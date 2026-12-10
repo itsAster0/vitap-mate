@@ -14,7 +14,8 @@ pub(crate) mod autofill;
 pub(crate) mod entry;
 
 pub use entry::{
-    OtpEntry, OtpEntryListener, otp_code_is_valid, otp_code_max_len, otp_lifetime_secs,
+    OtpEntry, OtpEntryListener, otp_clipboard_candidate, otp_code_is_valid, otp_code_max_len,
+    otp_lifetime_secs,
 };
 
 use std::future::poll_fn;
@@ -161,7 +162,7 @@ impl Board {
         self.update(|state| state.shown = None);
     }
 
-    fn is_shown(&self, session: u64) -> bool {
+    pub(crate) fn is_shown(&self, session: u64) -> bool {
         self.state()
             .shown
             .as_ref()

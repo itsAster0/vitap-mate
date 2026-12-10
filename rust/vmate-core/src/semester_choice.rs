@@ -6,10 +6,12 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::Core;
+use crate::sync::flight::{RunOpts, asking};
 use vmate_domain::account::SemesterState;
 use vmate_domain::policy::page_state::PageActivity;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::problem::Problem;
+use vmate_domain::policy::queue::RunSource;
 use vtop_analytics::records::Semesters;
 
 #[derive(Debug, Clone)]
@@ -138,6 +140,21 @@ impl Core {
 
     /// Fetches the list from VTOP; a failure is kept in the state.
     pub async fn semester_refresh(&self, flow: String, trigger: String) {
+        let has_cache = matches!(
+            *self
+                .sync
+                .choice
+                .state
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+            SemesterState::Ready { .. }
+        );
+        let opts = RunOpts {
+            source: RunSource::Screen,
+            user: trigger != "settings",
+            has_cache,
+            priority: None,
+        };
         self.on_semesters(SemesterEvent::RefreshStarted);
         let mut guard = Refreshing {
             core: self,
@@ -149,7 +166,7 @@ impl Core {
             .track(
                 "Loading semesters",
                 &flow,
-                self.fetch_semesters(flow.clone()),
+                asking(opts, self.fetch_semesters(flow.clone())),
             )
             .await;
         guard.armed = false;

@@ -1,5 +1,6 @@
 package vitapmate.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,9 @@ import vitapmate.data.AppStore
 import vitapmate.data.Gmail
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+
+/** Opens the OTP auto-fill setup sheet from anywhere in the shell (e.g. PageScaffold or OtpSheet). */
+val LocalOpenOtpAutofill = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /**
  * One OTP auto-fill at a time: the student picks mail forwarding or Gmail ([Settings.current.otpSource])

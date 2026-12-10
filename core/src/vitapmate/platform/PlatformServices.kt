@@ -30,7 +30,9 @@ data class PlatformCapabilities(
 interface PlatformActions {
     val capabilities: PlatformCapabilities
     fun copyText(label: String, text: String): Boolean
+    fun readClipboardText(): String? = null
     fun openUrl(url: String): Boolean
+    fun openMailApp(): Boolean = false
     fun canNotify(): Boolean
     fun shareText(title: String, text: String): Boolean
     fun shareFile(path: String, mime: String, title: String): Boolean

@@ -128,7 +128,10 @@ pub use host::{
 pub use inspector::LogView;
 pub use inspector::history::activity_save;
 pub use obs::log_event;
-pub use otp::{OtpEntry, OtpEntryListener, otp_code_is_valid, otp_code_max_len, otp_lifetime_secs};
+pub use otp::{
+    OtpEntry, OtpEntryListener, otp_clipboard_candidate, otp_code_is_valid, otp_code_max_len,
+    otp_lifetime_secs,
+};
 pub use pages::biometric_job::{
     BiometricProgress, BiometricStallNext, biometric_after_stall, biometric_backoff_secs,
 };

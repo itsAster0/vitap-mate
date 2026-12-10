@@ -24,6 +24,7 @@ import vitapmate.data.coreFlow
 import vitapmate.features.developer.FlowScreen
 import vitapmate.features.login.ChooseSemester
 import vitapmate.features.login.FetchOtpOverlay
+import vitapmate.features.login.OtpAutofillSheet
 import vitapmate.features.login.InviteGateScreen
 import vitapmate.features.login.LoginScreen
 import vitapmate.features.settings.LocalSettingsEnv
@@ -37,6 +38,7 @@ import vitapmate.ui.INSIGHTS_SETTING
 import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalOpenInsights
 import vitapmate.ui.LocalOpenNotice
+import vitapmate.ui.LocalOpenOtpAutofill
 import vitapmate.ui.LocalOpenPaused
 import vitapmate.ui.LocalOpenUpdateUrl
 import vitapmate.ui.LocalPage
@@ -89,6 +91,7 @@ fun App() {
     // At most one status sheet: opening either closes the other.
     var openNotice by remember { mutableStateOf<ClientNotice?>(null) }
     var openPaused by remember { mutableStateOf<PausedScope?>(null) }
+    var openOtpAutofill by remember { mutableStateOf(false) }
     val showNotice: (ClientNotice) -> Unit = remember {
         { notice ->
             openPaused = null
@@ -110,6 +113,9 @@ fun App() {
         LocalSignIn provides signIn,
         LocalOpenInsights provides openInsights,
         LocalOpenNotice provides showNotice,
+        LocalOpenOtpAutofill provides {
+            if (!isDemo) openOtpAutofill = true
+        },
         LocalOpenPaused provides { paused ->
             openNotice = null
             openPaused = paused
@@ -171,6 +177,9 @@ fun App() {
                 )
                 ToastHost()
                 DownloadFolderPrompt()
+            }
+            if (openOtpAutofill) {
+                OtpAutofillSheet(onDismiss = { openOtpAutofill = false })
             }
             openNotice?.let { notice ->
                 ClientNoticeSheet(

@@ -469,6 +469,11 @@ pub fn otp_code_max_len() -> u32 {
 }
 
 #[boltffi::export]
+pub fn otp_clipboard_candidate(raw: String) -> Option<String> {
+    vmate_core::otp_clipboard_candidate(raw)
+}
+
+#[boltffi::export]
 pub fn attendance_threshold() -> i32 {
     vtop_analytics::records::THRESHOLD
 }

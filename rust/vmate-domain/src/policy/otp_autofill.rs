@@ -335,6 +335,29 @@ pub fn next(mut solve: Solve, event: SolveEvent) -> (Solve, SolveEffect) {
     (solve, effect)
 }
 
+/// Maximum length of a clipboard string offered as a one-tap OTP paste candidate.
+/// Real VTOP OTPs are 6–12 characters; 16 gives headroom while skipping copied URLs/paragraphs.
+const CLIPBOARD_OTP_MAX_LEN: usize = 16;
+
+/// Returns a trimmed clipboard string when it looks like a VTOP OTP code (4–16 printable
+/// non-whitespace ASCII characters with at least one digit, and not a URL or email address).
+pub fn clipboard_otp_candidate(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.len() < 4 || trimmed.len() > CLIPBOARD_OTP_MAX_LEN {
+        return None;
+    }
+    if !trimmed.bytes().all(|byte| (0x21..=0x7E).contains(&byte)) {
+        return None;
+    }
+    if !trimmed.bytes().any(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    if trimmed.contains("://") || trimmed.contains('@') {
+        return None;
+    }
+    Some(trimmed.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -651,5 +674,21 @@ mod tests {
         assert!(format!("{event:?}").contains("[REDACTED]"));
         assert!(format!("{submit:?}").contains("[REDACTED]"));
         assert!(format!("{state:?}").contains("tried_count: 1"));
+    }
+
+    #[test]
+    fn clipboard_otp_candidate_accepts_codes_and_rejects_noise() {
+        assert_eq!(clipboard_otp_candidate(" 482913 "), Some("482913".into()));
+        assert_eq!(clipboard_otp_candidate("7Kq#9Pm"), Some("7Kq#9Pm".into()));
+        assert_eq!(
+            clipboard_otp_candidate("jut94h+J*N"),
+            Some("jut94h+J*N".into())
+        );
+        assert_eq!(clipboard_otp_candidate("123"), None);
+        assert_eq!(clipboard_otp_candidate("timetable"), None);
+        assert_eq!(clipboard_otp_candidate("482 913"), None);
+        assert_eq!(clipboard_otp_candidate("https://a.b/1"), None);
+        assert_eq!(clipboard_otp_candidate("a1@b.com"), None);
+        assert_eq!(clipboard_otp_candidate("12345678901234567"), None);
     }
 }

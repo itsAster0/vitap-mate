@@ -50,6 +50,11 @@ pub fn otp_code_max_len() -> u32 {
     OTP_MAX_LEN as u32
 }
 
+/// Returns a trimmed clipboard string when it looks like a VTOP OTP code.
+pub fn otp_clipboard_candidate(raw: String) -> Option<String> {
+    vmate_domain::policy::otp_autofill::clipboard_otp_candidate(&raw)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Phase {
     Active {

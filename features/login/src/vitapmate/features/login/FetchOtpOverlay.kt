@@ -45,7 +45,9 @@ fun FetchOtpOverlay() {
         onResend = { scope.launch { orNull { AppCore.await() }?.let { challenge.resend(it) } } },
         onCancel = {
             OtpPrompt.cancel()
+            showToast("Verification paused", "Pull to refresh anytime to sign in.")
             scope.logAction("fetch_otp.cancel_otp", "ui.otp", "otp cancelled")
         },
+        inApp = true,
     )
 }
