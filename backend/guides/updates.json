@@ -153,14 +153,14 @@
   "releases": [
     {
       "version": "3.2.8",
-      "code": 3002800,
-      "summary": "3.2.8 stops unsolicited OTP prompts and emails when opening saved pages without auto-fill, replacing them with an inline verify banner, an actionable dock pill, and a compact OTP sheet with Open Mail and one-tap paste.",
+      "code": 3002801,
+      "summary": "3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, plus a redesigned half-sheet with Open Mail, one-tap clipboard paste, and quick auto-fill setup.",
       "sections": [
         {
           "title": "Improved",
           "items": [
-            "Opening saved pages without OTP auto-fill no longer pops up a blocking verification sheet or sends unsolicited VTOP OTP emails; a quiet banner lets you verify & refresh on demand or set up auto-fill.",
-            "Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that collapses to an actionable dock pill with a countdown bar, and a quick link to set up OTP auto-fill."
+            "In-app refreshes (both Auto refresh and manual refresh) now start VTOP OTP verification in a non-blocking dock pill above the navigation bar instead of popping up a full-screen sheet; tapping close collapses it to a small centered pill without cancelling sign-in.",
+            "Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that folds back to the compact pill, and a quick link to set up OTP auto-fill."
           ]
         }
       ]
