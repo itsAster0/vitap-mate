@@ -1,0 +1,2 @@
+• In-app refreshes (both Auto refresh and manual refresh) now start VTOP OTP verification in a non-blocking dock pill above the navigation bar instead of popping up a full-screen sheet; tapping close collapses it to a small centered pill without cancelling sign-in.
+• Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that folds back to the compact pill, and a quick link to set up OTP auto-fill.

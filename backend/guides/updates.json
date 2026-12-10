@@ -153,7 +153,7 @@
   "releases": [
     {
       "version": "3.2.8",
-      "code": 3002801,
+      "code": 3002802,
       "summary": "3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, plus a redesigned half-sheet with Open Mail, one-tap clipboard paste, and quick auto-fill setup.",
       "sections": [
         {
