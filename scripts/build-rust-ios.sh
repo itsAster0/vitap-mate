@@ -2,21 +2,25 @@
 # Builds rust/apple/VmateFfi.xcframework (static libvmate_ffi.a, vmate-ffi.h, module VmateFfi)
 # for the Apple-silicon simulator.
 #   --device         also build the iPhone slice (aarch64-apple-ios)
+#   --device-only    build only the iPhone slice (aarch64-apple-ios)
 #   --skip-bindings  keep rust/target/boltffi as it is (only when the FFI surface hasn't changed)
 set -euo pipefail
 
+sim=true
 device=false
 bindings=true
 for arg in "$@"; do
   case "$arg" in
     --device) device=true ;;
+    --device-only) sim=false; device=true ;;
     --skip-bindings) bindings=false ;;
-    *) echo "usage: $0 [--device] [--skip-bindings]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--device | --device-only] [--skip-bindings]" >&2; exit 2 ;;
   esac
 done
 
 cd "$(dirname "$0")/../rust"
-targets=(aarch64-apple-ios-sim)
+targets=()
+if $sim; then targets+=(aarch64-apple-ios-sim); fi
 if $device; then targets+=(aarch64-apple-ios); fi
 
 if $bindings; then boltffi generate kotlin --deny-skipped; fi

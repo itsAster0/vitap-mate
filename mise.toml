@@ -87,9 +87,10 @@ run = [
 ]
 
 [tasks.rust-ios]
-description = "Build rust/apple/VmateFfi.xcframework (iOS simulator + full-LTO iPhone arm64 slice) and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
+description = "Build rust/apple/VmateFfi.xcframework (iOS simulator + full-LTO iPhone arm64 slice; --device-only skips the simulator slice) and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
+usage = 'flag "--device-only" help="Build only the aarch64-apple-ios device slice (skip the simulator slice)"'
 run = [
-  "scripts/build-rust-ios.sh --device",
+  'if [ "${usage_device_only:-false}" = true ]; then scripts/build-rust-ios.sh --device-only; else scripts/build-rust-ios.sh --device; fi',
   "python3 scripts/gen-kmp-ffi.py",
 ]
 

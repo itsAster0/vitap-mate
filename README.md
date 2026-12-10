@@ -130,7 +130,7 @@ Debug builds are signed with the default debug key and work without Firebase sec
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **App Build** | push to `main`, PRs (app paths) | runs `detekt`, builds Rust + Android app and tests on Linux, builds Rust + iOS app and tests on `macos-26`; publishes signed 64-bit & 32-bit APKs and unsigned iOS IPA to `nightly` on `main` |
+| **App Build** | push to `main`, PRs (app paths) | runs `detekt`, builds Rust + Android app and tests on Linux, builds Rust + unsigned iOS IPA on `macos-26`; publishes signed 64-bit & 32-bit APKs and unsigned iOS IPA to `nightly` on `main` |
 | **Rust Check** | push to `main`, PRs touching `rust/` | `cargo fmt --check`, `--no-default-features` isolation checks, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (unit, property, snapshot, corruption matrix, `vopr` deterministic simulation, architecture guardrails), `cargo deny check`, and parser fuzzer build |
 | **Server Check** | push to `main`, PRs touching `packages/edge-kit/`, `backend/`, `mail/`, `proxy/`, `deploy/`, or shared vectors | type checks and tests `edge-kit`, Convex backend, mail/proxy Workers and deploy stack |
 | **Extension Build** | push to `main`, PRs touching `extension/` or `packages/edge-kit/` | checks, tests and packages Chrome `.zip` and Firefox `.xpi`; signs and updates `extension-latest` on `main` |

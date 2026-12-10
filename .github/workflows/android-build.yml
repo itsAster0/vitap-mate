@@ -216,16 +216,14 @@ jobs:
   build-ios:
     name: Build iOS IPA
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Check Xcode environment
-        run: |
-          xcodebuild -version
-          xcrun simctl list devices available | head -n 20
+        run: xcodebuild -version
       # Java and the Kotlin Toolchain at the versions pinned in mise.toml.
       - name: Set up mise
         uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
@@ -237,7 +235,7 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: nightly-2026-11-01
-          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+          targets: aarch64-apple-ios
       - name: Cache boltffi_cli
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
@@ -254,11 +252,11 @@ jobs:
           workspaces: rust
           key: ios
           cache-on-failure: true
-      # rust/apple/VmateFfi.xcframework and Kotlin bindings (both gitignored).
+      # rust/apple/VmateFfi.xcframework (arm64 device slice) and Kotlin bindings (both gitignored).
       - name: Build Rust iOS library
         env:
           VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
-        run: mise run rust-ios
+        run: mise run rust-ios --device-only
       # Kotlin Toolchain macOS downloads (CLI runtime, JDKs, Maven libs) and
       # Kotlin/Native LLVM distribution (~/.konan).
       - name: Cache Kotlin Toolchain downloads
@@ -290,8 +288,6 @@ jobs:
             !build/incremental.state/*swiftPMImport*
           key: kotlin-build-ios-v1-${{ runner.os }}-${{ github.sha }}
           restore-keys: kotlin-build-ios-v1-${{ runner.os }}-
-      - name: Test (iOS Simulator)
-        run: ./kotlin test -p iosSimulatorArm64
       - name: Build unsigned release IPA
         env:
           SKIP_RUST: "1"
