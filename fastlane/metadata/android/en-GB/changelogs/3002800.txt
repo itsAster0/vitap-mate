@@ -1,0 +1,2 @@
+• Opening saved pages without OTP auto-fill no longer pops up a blocking verification sheet or sends unsolicited VTOP OTP emails; a quiet banner lets you verify & refresh on demand or set up auto-fill.
+• Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that collapses to an actionable dock pill with a countdown bar, and a quick link to set up OTP auto-fill.

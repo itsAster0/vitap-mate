@@ -11,6 +11,15 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 
 ### Fixed
 
+## [3.2.8] - 2026-12-10
+<!-- release: code=3002800 priority=2 -->
+
+> 3.2.8 stops unsolicited OTP prompts and emails when opening saved pages without auto-fill, replacing them with an inline verify banner, an actionable dock pill, and a compact OTP sheet with Open Mail and one-tap paste.
+
+### Improved
+- Opening saved pages without OTP auto-fill no longer pops up a blocking verification sheet or sends unsolicited VTOP OTP emails; a quiet banner lets you verify & refresh on demand or set up auto-fill.
+- Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that collapses to an actionable dock pill with a countdown bar, and a quick link to set up OTP auto-fill.
+
 ## [3.2.7] - 2026-12-09
 <!-- release: code=3002700 priority=2 -->
 

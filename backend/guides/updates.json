@@ -152,6 +152,20 @@
   ],
   "releases": [
     {
+      "version": "3.2.8",
+      "code": 3002800,
+      "summary": "3.2.8 stops unsolicited OTP prompts and emails when opening saved pages without auto-fill, replacing them with an inline verify banner, an actionable dock pill, and a compact OTP sheet with Open Mail and one-tap paste.",
+      "sections": [
+        {
+          "title": "Improved",
+          "items": [
+            "Opening saved pages without OTP auto-fill no longer pops up a blocking verification sheet or sends unsolicited VTOP OTP emails; a quiet banner lets you verify & refresh on demand or set up auto-fill.",
+            "Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that collapses to an actionable dock pill with a countdown bar, and a quick link to set up OTP auto-fill."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2.7",
       "code": 3002700,
       "summary": "3.2.7 cuts mobile data usage by 65–78%+ with smarter sync and caching, redesigns VTOP maintenance notices, status sheets and a unified bottom dock, and makes Gmail OTP publishing optional when Google blocks it.",
