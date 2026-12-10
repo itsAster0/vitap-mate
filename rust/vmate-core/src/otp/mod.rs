@@ -162,7 +162,7 @@ impl Board {
         self.update(|state| state.shown = None);
     }
 
-    pub(crate) fn is_shown(&self, session: u64) -> bool {
+    fn is_shown(&self, session: u64) -> bool {
         self.state()
             .shown
             .as_ref()

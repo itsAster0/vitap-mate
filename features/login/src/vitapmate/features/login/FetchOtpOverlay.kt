@@ -21,10 +21,12 @@ fun FetchOtpOverlay() {
     val haptics = rememberHaptics()
     val shown by OtpPrompt.challenge.collectAsState()
     val open = shown ?: return
-    val challenge = remember(open.id) { OtpChallenge(open.message, open.issuedAt.toLong(), "fetch_otp", "ui.otp") }
+    val challenge = remember(open.id) {
+        OtpChallenge(open.message, open.issuedAt.toLong(), "fetch_otp", "ui.otp", initialPresentation = OtpPresentation.Dock)
+    }
     // A fresh sign-in under the same prompt mails a new code.
     LaunchedEffect(challenge, open.issuedAt) { challenge.reissued(open.issuedAt.toLong()) }
-    LaunchedEffect(challenge) { OtpPrompt.reopened.collect { challenge.minimized = false } }
+    LaunchedEffect(challenge) { OtpPrompt.reopened.collect { challenge.presentation = OtpPresentation.Sheet } }
     OtpSheet(
         challenge,
         onSubmit = {

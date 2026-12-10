@@ -21,7 +21,6 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll};
 
@@ -85,8 +84,6 @@ fn value<T: Clone + 'static>(values: &Values) -> Option<T> {
 #[derive(Clone, Default)]
 struct Ctx {
     opts: RunOpts,
-    /// Shared with the active [`Handle`] so joining with `user = true` promotes the running task.
-    user_promoted: Option<Arc<AtomicBool>>,
     held: Option<Held>,
 }
 
@@ -106,31 +103,7 @@ thread_local! {
 /// Runs `work` with requests made in it queued with `opts` (a background job's own fetches).
 pub(crate) async fn asking<F: Future>(opts: RunOpts, work: F) -> F::Output {
     let held = CTX.with_borrow(|ctx| ctx.as_ref().and_then(|ctx| ctx.held.clone()));
-    crate::runtime::scoped(
-        &CTX,
-        Ctx {
-            opts,
-            user_promoted: None,
-            held,
-        },
-        work,
-    )
-    .await
-}
-
-/// Whether the task being polled is an automatic (non-user) screen refresh over cached data.
-/// Joining that run with `user = true` flips it to `false` immediately.
-pub(crate) fn is_passive_cached_screen() -> bool {
-    CTX.with_borrow(|ctx| {
-        ctx.as_ref().is_some_and(|ctx| {
-            let user = ctx.opts.user
-                || ctx
-                    .user_promoted
-                    .as_ref()
-                    .is_some_and(|flag| flag.load(Ordering::Relaxed));
-            ctx.opts.source == RunSource::Screen && !user && ctx.opts.has_cache
-        })
-    })
+    crate::runtime::scoped(&CTX, Ctx { opts, held }, work).await
 }
 
 /// Decrements a run's waiter count in [`FetchQueue`] when the caller stops waiting on its [`Run`].
@@ -225,7 +198,6 @@ struct Handle {
     task: Option<async_executor::Task<()>>,
     result: Outcome,
     started: Shared<BoxFuture<'static, bool>>,
-    user_promoted: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -299,12 +271,10 @@ impl Flight {
         let (ticket_id, outcome, started, run_flow, joined, acts) = {
             let mut state = inner.lock();
             if let Some(t) = state.queue.active(&key).cloned() {
-                let existing = state.handles.get(&t.id).map(|handle| {
-                    if opts.user {
-                        handle.user_promoted.store(true, Ordering::Relaxed);
-                    }
-                    (handle.result.clone(), handle.started.clone())
-                });
+                let existing = state
+                    .handles
+                    .get(&t.id)
+                    .map(|handle| (handle.result.clone(), handle.started.clone()));
                 if let Some((outcome, started)) = existing {
                     #[cfg_attr(
                         not(test),
@@ -448,7 +418,6 @@ impl Flight {
             .map(|outcome| outcome.unwrap_or(Err(FlightError::Cancelled)))
             .boxed()
             .shared();
-        let user_promoted = Arc::new(AtomicBool::new(opts.user));
         let task = inner.runtime.spawn(flow, {
             let inner = inner.clone();
             let (id, key, flow) = (ticket.id, ticket.key.clone(), ticket.flow.clone());
@@ -458,7 +427,6 @@ impl Flight {
             };
             let ctx = Ctx {
                 opts,
-                user_promoted: Some(user_promoted.clone()),
                 held: Some(held.clone()),
             };
             async move {
@@ -502,7 +470,6 @@ impl Flight {
                 task: Some(task),
                 result: outcome.clone(),
                 started: started.clone(),
-                user_promoted,
             },
         );
         let acts = inner.step(state, QueueEvent::Start(ticket));

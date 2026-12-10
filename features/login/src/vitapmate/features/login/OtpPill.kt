@@ -11,6 +11,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MailCheck
+import com.composables.icons.lucide.ShieldCheck
 import com.composables.icons.lucide.X
 import vitapmate.core.otpLifetimeSecs
 import vitapmate.ui.AppTheme
@@ -23,11 +24,38 @@ import vitapmate.ui.system.SurfaceRole
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+internal fun OtpCompactPill(challenge: OtpChallenge, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        onClick,
+        modifier.testTag("otp.reopen"),
+        shape = AppTheme.shapes.pill,
+        color = scheme.surfaceContainerHigh,
+        contentColor = scheme.primary,
+        shadowElevation = 6.dp,
+    ) {
+        Row(Modifier.padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Lucide.ShieldCheck, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(Space.sm))
+            Text(
+                when {
+                    challenge.remaining > 0 -> "OTP · ${clock(challenge.remaining)}"
+                    challenge.resending -> "OTP · Resending…"
+                    else -> "OTP expired · Resend"
+                },
+                style = MaterialTheme.typography.labelLargeEmphasized.nums(),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 internal fun OtpPill(
     challenge: OtpChallenge,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    onDismiss: (() -> Unit)? = null,
+    onCollapse: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
@@ -58,7 +86,7 @@ internal fun OtpPill(
         onClick = onClick,
         padding = PaddingValues(
             start = Space.sm,
-            end = if (onDismiss != null) Space.xs else Space.sm,
+            end = if (onCollapse != null) Space.xs else Space.sm,
             top = 6.dp,
             bottom = 4.dp,
         ),
@@ -94,9 +122,9 @@ internal fun OtpPill(
                     Modifier.testTag("otp.reopen"),
                     size = ButtonSize.Sm,
                 ) { Text(if (expired) "Resend" else "Enter", maxLines = 1) }
-                onDismiss?.let { dismiss ->
-                    M3IconButton(dismiss, Modifier.size(36.dp).testTag("otp.pill.dismiss")) {
-                        Icon(Lucide.X, "Pause verification", Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
+                onCollapse?.let { collapse ->
+                    M3IconButton(collapse, Modifier.size(36.dp).testTag("otp.pill.dismiss")) {
+                        Icon(Lucide.X, "Collapse to small pill", Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
                     }
                 }
             }

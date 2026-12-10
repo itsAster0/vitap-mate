@@ -167,7 +167,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
     fun ready(): Boolean = when (val p = phase) {
         LoginPhase.SigningIn -> false
         // A collapsed OTP prompt is still this sign-in: open it again instead of starting over.
-        is LoginPhase.Otp -> false.also { p.challenge.minimized = false }
+        is LoginPhase.Otp -> false.also { p.challenge.presentation = OtpPresentation.Sheet }
         LoginPhase.Form, LoginPhase.Rejected, is LoginPhase.Failed -> true
     }
 

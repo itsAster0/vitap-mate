@@ -72,33 +72,46 @@ internal fun OtpSheet(
     LaunchedEffect(challenge) { orNull { core() }?.let { challenge.countDown(it) } }
     val submit by rememberUpdatedState(onSubmit)
     LaunchedEffect(challenge, challenge.round) { orNull { core() }?.let { c -> challenge.autofill(c) { if (challenge.canSubmit) submit() } } }
-    fun minimize(open: Boolean) {
-        challenge.minimized = !open
-        val what = if (open) "reopen_otp" else "minimize_otp"
+    fun show(next: OtpPresentation) {
+        challenge.presentation = next
+        val what = when (next) {
+            OtpPresentation.Sheet -> "reopen_otp"
+            OtpPresentation.Dock, OtpPresentation.Compact -> "minimize_otp"
+        }
         scope.logAction("${challenge.prefix}.$what", "ui.otp", what, mapOf("remaining_s" to "${challenge.remaining}"))
     }
+    val docked = challenge.presentation != OtpPresentation.Sheet
     // Toasts and the update pill yield to the ticking pill instead of covering it.
-    DisposableEffect(challenge.minimized) {
-        BottomDockState.otpVisible = challenge.minimized
+    DisposableEffect(docked) {
+        BottomDockState.otpVisible = docked
         onDispose { BottomDockState.otpVisible = false }
     }
     val insets = WindowInsets.navigationBars
-    AnimatedVisibility(
-        challenge.minimized,
+    val motion = MaterialTheme.motionScheme
+    AnimatedContent(
+        challenge.presentation.takeIf { it != OtpPresentation.Sheet },
         Modifier.fillMaxSize().wrapContentSize(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = Space.lg).offset {
             val rest = insets.getBottom(this) + Space.lg.roundToPx()
             IntOffset(0, -(NavBarSpace.px + Space.md.roundToPx() - rest).coerceAtLeast(0))
         },
-        enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeIn(),
-        exit = scaleOut() + fadeOut(),
-    ) {
-        OtpPill(
-            challenge,
-            onClick = { minimize(open = true) },
-            onDismiss = if (inApp && !challenge.submitting) onCancel else null,
-        )
+        transitionSpec = {
+            (scaleIn(motion.fastSpatialSpec()) + fadeIn()) togetherWith
+                (scaleOut() + fadeOut()) using SizeTransform(clip = false)
+        },
+        contentAlignment = Alignment.BottomCenter,
+        label = "otp_dock",
+    ) { mode ->
+        when (mode) {
+            OtpPresentation.Dock -> OtpPill(
+                challenge,
+                onClick = { show(OtpPresentation.Sheet) },
+                onCollapse = if (inApp && !challenge.submitting) ({ show(OtpPresentation.Compact) }) else null,
+            )
+            OtpPresentation.Compact -> OtpCompactPill(challenge, onClick = { show(OtpPresentation.Sheet) })
+            OtpPresentation.Sheet, null -> {}
+        }
     }
-    if (challenge.minimized) return
+    if (docked) return
     val sheet = rememberAppSheetState { it != SheetValue.Hidden || !challenge.submitting }
     val focus = remember { FocusRequester() }
     var openedMail by remember(challenge) { mutableStateOf(false) }
@@ -115,7 +128,7 @@ internal fun OtpSheet(
     val autofillState = OtpAutofill.state
     val showAutofillNudge = inApp && !AppStore.view.account.demo && autofillState.inUse() == null && openAutofill != null
     val hideToPill: () -> Unit = {
-        scope.launch { sheet.hide() }.invokeOnCompletion { minimize(open = false) }
+        scope.launch { sheet.hide() }.invokeOnCompletion { show(OtpPresentation.Compact) }
     }
     val openMail: () -> Unit = {
         openedMail = true
@@ -123,7 +136,7 @@ internal fun OtpSheet(
             showToast("No email app found", "Open your college inbox to copy the code.")
         }
     }
-    AppSheet({ minimize(open = false) }, "otp.prompt", sheet, slimHandle = true) {
+    AppSheet({ show(OtpPresentation.Compact) }, "otp.prompt", sheet, slimHandle = true) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -280,14 +293,13 @@ internal fun OtpSheet(
                 }
             }
             if (showAutofillNudge) {
-                val openSetup = openAutofill ?: return@Column
                 val reconnect = autofillState.gmail == GmailAutofill.NEEDS_RECONNECT
                 Spacer(Modifier.height(Space.md))
                 Surface(
                     onClick = {
                         scope.launch { sheet.hide() }.invokeOnCompletion {
-                            minimize(open = false)
-                            openSetup()
+                            show(OtpPresentation.Compact)
+                            openAutofill()
                         }
                     },
                     modifier = Modifier.fillMaxWidth().testTag("otp.autofill_nudge"),
@@ -322,6 +334,15 @@ internal fun OtpSheet(
                         Icon(Lucide.ArrowRight, null, Modifier.size(16.dp), tint = tones.accentTone.base)
                     }
                 }
+            }
+            if (inApp) {
+                Button(
+                    if (challenge.submitting) null else {
+                        { scope.launch { sheet.hide() }.invokeOnCompletion { onCancel() } }
+                    },
+                    Modifier.align(Alignment.CenterHorizontally).padding(top = Space.xs).testTag("otp.cancel"),
+                    variant = ButtonVariant.Ghost,
+                ) { Text("Cancel sign-in") }
             }
         }
     }

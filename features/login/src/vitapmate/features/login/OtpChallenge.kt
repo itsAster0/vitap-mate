@@ -26,8 +26,25 @@ import vitapmate.platform.postMain
  * `<prefix>.reopen_otp` (src `ui.otp`). With mail forwarding or Gmail set up, [autofill] fills in
  * the code.
  */
+enum class OtpPresentation {
+    /** Full-width actionable dock pill above the nav bar (`VTOP code sent · 2:48 · Enter · ×`). */
+    Dock,
+
+    /** Small centered pill in the middle above the nav bar (`OTP · 2:48`). */
+    Compact,
+
+    /** Compact half-sheet for entering or pasting the code. */
+    Sheet,
+}
+
 @Stable
-class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, private val src: String) : OtpEntryListener {
+class OtpChallenge(
+    vtopMessage: String,
+    issuedAt: Long,
+    val prefix: String,
+    private val src: String,
+    initialPresentation: OtpPresentation = OtpPresentation.Sheet,
+) : OtpEntryListener {
     private val entry = OtpEntry(vtopMessage, issuedAt.toULong(), this)
 
     var view by mutableStateOf(entry.view())
@@ -35,7 +52,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
 
     var code by mutableStateOf("")
 
-    var minimized by mutableStateOf(false)
+    var presentation by mutableStateOf(initialPresentation)
 
     var lastFlow = ""
         private set
@@ -49,12 +66,12 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
     override fun onAutofill(step: AutofillStep) {
         postMain {
             when (step) {
-                AutofillStep.Watching -> minimized = true
+                AutofillStep.Watching -> presentation = OtpPresentation.Compact
                 is AutofillStep.Fill -> {
                     code = step.code
                     onFill?.invoke()
                 }
-                is AutofillStep.Ended -> if (step.open) minimized = false
+                is AutofillStep.Ended -> if (step.open) presentation = OtpPresentation.Sheet
             }
         }
     }
@@ -91,7 +108,7 @@ class OtpChallenge(vtopMessage: String, issuedAt: Long, val prefix: String, priv
         }
         if (!accepted) {
             // The student sees why and can type a code.
-            if (withContext(Dispatchers.IO) { entry.view().error } != null) minimized = false
+            if (withContext(Dispatchers.IO) { entry.view().error } != null) presentation = OtpPresentation.Sheet
             return false
         }
         return true
