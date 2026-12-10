@@ -10,7 +10,8 @@ vitapmate is built by students and is independent of VIT-AP University. More at 
 
 ## Install
 
-- **APK**: download `vitapmate.apk` from the [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) (`vitapmate-32bit.apk` for phones running 32-bit Android) and open it on your phone. Every push to `main` rebuilds it.
+- **APK (Android)**: download `vitapmate.apk` from the [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) (`vitapmate-32bit.apk` for phones running 32-bit Android) and open it on your phone. Every push to `main` rebuilds it.
+- **IPA (iOS)**: download the unsigned `vitapmate.ipa` (iOS 16+) from the same [nightly release](https://github.com/itsAster0/vitap-mate/releases/tag/nightly) and sideload it via SideStore, AltStore, Sideloadly or TrollStore.
 - **Google Play (invite-only)**: [Vitap Mate](https://play.google.com/store/apps/details?id=com.vitap_pal.app) (`com.vitap_pal.app`).
 
 > [!NOTE]
@@ -129,7 +130,7 @@ Debug builds are signed with the default debug key and work without Firebase sec
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| **App Build** | push to `main`, PRs (app paths) | runs `detekt`, builds Rust + Android app, runs `./kotlin test`; publishes signed 64-bit & 32-bit APKs to `nightly` on `main` |
+| **App Build** | push to `main`, PRs (app paths) | runs `detekt`, builds Rust + Android app and tests on Linux, builds Rust + iOS app and tests on `macos-26`; publishes signed 64-bit & 32-bit APKs and unsigned iOS IPA to `nightly` on `main` |
 | **Rust Check** | push to `main`, PRs touching `rust/` | `cargo fmt --check`, `--no-default-features` isolation checks, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (unit, property, snapshot, corruption matrix, `vopr` deterministic simulation, architecture guardrails), `cargo deny check`, and parser fuzzer build |
 | **Server Check** | push to `main`, PRs touching `packages/edge-kit/`, `backend/`, `mail/`, `proxy/`, `deploy/`, or shared vectors | type checks and tests `edge-kit`, Convex backend, mail/proxy Workers and deploy stack |
 | **Extension Build** | push to `main`, PRs touching `extension/` or `packages/edge-kit/` | checks, tests and packages Chrome `.zip` and Firefox `.xpi`; signs and updates `extension-latest` on `main` |

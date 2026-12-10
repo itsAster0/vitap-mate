@@ -22,6 +22,7 @@
 /build/
 *.apk
 *.aab
+*.ipa
 *.idsig
 
 # Release signing and Firebase config: kept in keystore/ on this machine only.

@@ -30,6 +30,7 @@ import {
 const ROOT = new URL("..", import.meta.url).pathname;
 const CHANGELOG_PATH = `${ROOT}CHANGELOG.md`;
 const MODULE_YAML_PATH = `${ROOT}app/module.yaml`;
+const IOS_PBXPROJ_PATH = `${ROOT}iosApp/module.xcodeproj/project.pbxproj`;
 const UPDATES_JSON_PATH = `${ROOT}backend/guides/updates.json`;
 const PRIORITIES_JSON_PATH = `${ROOT}fastlane/priorities.json`;
 const PLAY_CHANGELOG_DIR = `${ROOT}fastlane/metadata/android/en-GB/changelogs`;
@@ -74,6 +75,29 @@ function writeAppModuleVersion(version: string, code: number): void {
     throw new Error("failed to update versionCode/versionName in app/module.yaml");
   }
   writeFileSync(MODULE_YAML_PATH, updated);
+}
+
+function writeIosProjectVersion(version: string, code: number): void {
+  if (!existsSync(IOS_PBXPROJ_PATH)) return;
+  const pbx = readFileSync(IOS_PBXPROJ_PATH, "utf8");
+  const updated = pbx
+    .replace(/^(\s*CURRENT_PROJECT_VERSION\s*=\s*)\d+;/gm, `$1${code};`)
+    .replace(/^(\s*MARKETING_VERSION\s*=\s*)[\d.]+;/gm, `$1${version};`);
+  if (updated !== pbx) {
+    writeFileSync(IOS_PBXPROJ_PATH, updated);
+    console.log(`updated iosApp/module.xcodeproj/project.pbxproj (${version} / ${code})`);
+  }
+}
+
+function readIosProjectVersions(): Array<{ version: string; code: number }> {
+  if (!existsSync(IOS_PBXPROJ_PATH)) return [];
+  const pbx = readFileSync(IOS_PBXPROJ_PATH, "utf8");
+  const codes = [...pbx.matchAll(/^\s*CURRENT_PROJECT_VERSION\s*=\s*(\d+);/gm)].map((m) => Number(m[1]));
+  const versions = [...pbx.matchAll(/^\s*MARKETING_VERSION\s*=\s*([\d.]+);/gm)].map((m) => m[1]);
+  if (codes.length === 0 || codes.length !== versions.length) {
+    throw new Error("mismatched CURRENT_PROJECT_VERSION / MARKETING_VERSION in iosApp/module.xcodeproj/project.pbxproj");
+  }
+  return versions.map((version, i) => ({ version, code: codes[i] }));
 }
 
 function existingPlayCodes(): number[] {
@@ -134,6 +158,9 @@ function syncDerivedFiles(doc: ParsedChangelog): void {
   };
   writeFileSync(PRIORITIES_JSON_PATH, `${JSON.stringify(priorities, null, 2)}\n`);
   console.log(`wrote fastlane/priorities.json`);
+
+  // 5. iosApp/module.xcodeproj/project.pbxproj
+  writeIosProjectVersion(latest.version, latest.code);
 }
 
 function printServerDrift(since: string): void {
@@ -318,6 +345,15 @@ function cmdCheck(): void {
     errors.push(
       `app/module.yaml (${appVer.version} / ${appVer.code}) != CHANGELOG.md latest (${latest.version} / ${latest.code})`,
     );
+  }
+
+  for (const iosVer of readIosProjectVersions()) {
+    if (iosVer.version !== latest.version || iosVer.code !== latest.code) {
+      errors.push(
+        `iosApp/module.xcodeproj/project.pbxproj (${iosVer.version} / ${iosVer.code}) != CHANGELOG.md latest (${latest.version} / ${latest.code}) (run \`mise run release-sync\`)`,
+      );
+      break;
+    }
   }
 
   const playPath = `${PLAY_CHANGELOG_DIR}/${latest.code}.txt`;

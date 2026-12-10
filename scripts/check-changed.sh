@@ -21,7 +21,7 @@ add_crate() {
 }
 while IFS= read -r f; do
   case "$f" in
-    CHANGELOG.md | scripts/release.ts | scripts/lib/changelog.ts | scripts/lib/changelog.test.ts | fastlane/priorities.json | fastlane/metadata/android/en-GB/changelogs/* | backend/guides/updates.json) release=true ;;
+    CHANGELOG.md | scripts/release.ts | scripts/lib/changelog.ts | scripts/lib/changelog.test.ts | fastlane/priorities.json | fastlane/metadata/android/en-GB/changelogs/* | backend/guides/updates.json | iosApp/module.xcodeproj/project.pbxproj) release=true ;;
     packages/edge-kit/*) edge_kit=true backend=true workers=true ext=true ;;
     backend/*) backend=true ;;
     mail/* | proxy/*) workers=true ;;
@@ -44,7 +44,7 @@ while IFS= read -r f; do
         [ "$f" = "rust/$crate/Cargo.toml" ] && deny=true
       fi
       ;;
-    core/* | design/* | themes/* | widgets/* | features/* | app/* | project.yaml | *.module-template.yaml | detekt.yml) kotlin=true ;;
+    core/* | design/* | themes/* | widgets/* | features/* | app/* | shell/* | iosApp/* | rust/apple/* | scripts/build-rust-ios.sh | scripts/build-ios-ipa.sh | project.yaml | *.module-template.yaml | detekt.yml) kotlin=true ;;
     extension/*) ext=true ;;
   esac
 done <<< "$files"

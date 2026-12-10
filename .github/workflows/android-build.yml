@@ -75,14 +75,13 @@ jobs:
       - name: Run detekt
         run: |
           curl -fLo detekt.jar "https://github.com/detekt/detekt/releases/download/v$DETEKT/detekt-cli-$DETEKT-all.jar"
-          java -jar detekt.jar --input app/src,core/src,core/src@android,core/src@ios,design/src,design/src@android,design/src@ios,widgets/src,features,themes \
+          java -jar detekt.jar --input app/src,shell/src,iosApp/src,core/src,core/src@android,core/src@ios,design/src,design/src@android,design/src@ios,widgets/src,features,themes \
             --excludes '**/VmateFfi*.kt' --config detekt.yml --build-upon-default-config
   build-apk:
     name: Build APK
     runs-on: ubuntu-latest
-    permissions:
-      # `contents: write` only to replace the `nightly` release on a push to main.
-      contents: write
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
     steps:
       - name: Check out repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -206,14 +205,136 @@ jobs:
             build/vitapmate-release-32bit.apk
           if-no-files-found: error
           retention-days: 30
-      # The README links the `nightly` release; a push to main replaces it.
+      - name: Upload debug APK
+        if: steps.signing.outputs.signed != 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vitapmate-debug-apk
+          path: build/tasks/_app_buildAndroidDebug/gradle-project-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+  build-ios:
+    name: Build iOS IPA
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check Xcode environment
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | head -n 20
+      # Java and the Kotlin Toolchain at the versions pinned in mise.toml.
+      - name: Set up mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
+        with:
+          install_args: java kotlin-toolchain
+          cache: true
+      # The pinned nightly from rust/rust-toolchain.toml (-Zfmt-debug=shallow).
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: nightly-2026-11-01
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - name: Cache boltffi_cli
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/bin/boltffi
+          key: boltffi-0.32.1-${{ runner.os }}-${{ runner.arch }}
+      - name: Install boltffi_cli
+        run: |
+          if ! command -v boltffi >/dev/null 2>&1; then
+            cargo install boltffi_cli --version 0.32.1 --locked
+          fi
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+          key: ios
+          cache-on-failure: true
+      # rust/apple/VmateFfi.xcframework and Kotlin bindings (both gitignored).
+      - name: Build Rust iOS library
+        env:
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
+        run: mise run rust-ios
+      # Kotlin Toolchain macOS downloads (CLI runtime, JDKs, Maven libs) and
+      # Kotlin/Native LLVM distribution (~/.konan).
+      - name: Cache Kotlin Toolchain downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/Library/Caches/JetBrains/Kotlin
+            !~/Library/Caches/JetBrains/Kotlin/telemetry
+            ~/.konan
+          key: kotlin-deps-ios-${{ runner.os }}-${{ hashFiles('kotlin', 'project.yaml', '**/module.yaml') }}
+          restore-keys: kotlin-deps-ios-${{ runner.os }}-
+      # Incremental Kotlin/Native build state; SwiftPM/cinterop and test outputs
+      # are excluded so a fresh XCFramework or deleted test suite is never stale.
+      - name: Cache Kotlin build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            build
+            !build/logs
+            !build/reports
+            !build/ios-release
+            !build/*.ipa
+            !build/tasks/*Test*
+            !build/tasks/_core_swiftPMImport*
+            !build/tasks/_core_cinteropIos*
+            !build/tasks/_iosApp_buildIosApp*
+            !build/incremental.state/*compile*Test*
+            !build/incremental.state/*cinterop*
+            !build/incremental.state/*swiftPMImport*
+          key: kotlin-build-ios-v1-${{ runner.os }}-${{ github.sha }}
+          restore-keys: kotlin-build-ios-v1-${{ runner.os }}-
+      - name: Test (iOS Simulator)
+        run: ./kotlin test -p iosSimulatorArm64
+      - name: Build unsigned release IPA
+        env:
+          SKIP_RUST: "1"
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
+        run: mise run release-ios
+      - name: Upload release IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: vitapmate-release-ipa
+          path: build/vitapmate-release.ipa
+          if-no-files-found: error
+          retention-days: 30
+  # The README links the `nightly` release; a push to main replaces it once both
+  # Android APKs and the unsigned iOS IPA finish building.
+  publish-nightly:
+    name: Publish nightly release
+    needs: [build-apk, build-ios]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-apk.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Download Android APKs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: vitapmate-release-apk
+          path: artifacts/android
+      - name: Download iOS IPA
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: vitapmate-release-ipa
+          path: artifacts/ios
       - name: Publish nightly release
-        if: steps.signing.outputs.signed == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/vitapmate-release.apk vitapmate.apk
-          cp build/vitapmate-release-32bit.apk vitapmate-32bit.apk
+          cp artifacts/android/vitapmate-release.apk vitapmate.apk
+          cp artifacts/android/vitapmate-release-32bit.apk vitapmate-32bit.apk
+          cp artifacts/ios/vitapmate-release.ipa vitapmate.ipa
           version=$(sed -n 's/^ *versionName: *"\(.*\)".*/\1/p' app/module.yaml)
           {
             echo "Nightly build of vitapmate ${version}, from \`${GITHUB_SHA::7}\` on $(date -u '+%Y-%m-%d %H:%M UTC')."
@@ -223,22 +344,14 @@ jobs:
             cat .github/nightly-notes.md
           } > nightly-notes.md
           gh release delete nightly --yes --cleanup-tag || true
-          gh release create nightly vitapmate.apk vitapmate-32bit.apk \
+          gh release create nightly vitapmate.apk vitapmate-32bit.apk vitapmate.ipa \
             --target "$GITHUB_SHA" --prerelease \
             --title "Nightly ${GITHUB_SHA::7}" --notes-file nightly-notes.md
-      - name: Upload debug APK
-        if: steps.signing.outputs.signed != 'true'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: vitapmate-debug-apk
-          path: build/tasks/_app_buildAndroidDebug/gradle-project-debug.apk
-          if-no-files-found: error
-          retention-days: 30
   # One check for branch protection to require, whichever of the jobs above ran.
   required:
     name: Required checks
     if: always()
-    needs: [detekt, build-apk]
+    needs: [detekt, build-apk, build-ios]
     runs-on: ubuntu-latest
     steps:
       - name: Check the jobs passed

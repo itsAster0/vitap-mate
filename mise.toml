@@ -86,6 +86,13 @@ run = [
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
 ]
 
+[tasks.rust-ios]
+description = "Build rust/apple/VmateFfi.xcframework (iOS simulator + full-LTO iPhone arm64 slice) and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
+run = [
+  "scripts/build-rust-ios.sh --device",
+  "python3 scripts/gen-kmp-ffi.py",
+]
+
 [tasks.rust-ios-dev]
 description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones), and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
@@ -238,6 +245,10 @@ apk arm64 armeabi-v7a build/vitapmate-release.apk
 if [ "${usage_both:-false}" = true ]; then apk armv7 arm64-v8a build/vitapmate-release-32bit.apk; fi
 rm -rf "$tmp"
 '''
+
+[tasks.release-ios]
+description = "Unsigned Release iOS IPA (arm64, sideloadable via AltStore/SideStore/Sideloadly): build/vitapmate-release.ipa (set SKIP_RUST=1 to reuse VmateFfi.xcframework)"
+run = "scripts/build-ios-ipa.sh"
 
 [tasks.bundle]
 description = "Signed, minified release App Bundle for Play, 64-bit and 32-bit: build/vitapmate-release.aab (requires VMATE_SERVER_URL unless VMATE_LOCAL_ONLY=1)"

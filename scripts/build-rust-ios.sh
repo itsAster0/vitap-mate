@@ -36,10 +36,26 @@ cp "$header" apple/include/module.modulemap "$headers/"
 
 args=()
 for target in "${targets[@]}"; do
-  cargo build -p vmate-ffi --release --target "$target"
+  # Simulator builds only back dev runs and unit tests: skip full LTO there unless the caller
+  # already configured CARGO_PROFILE_RELEASE_LTO, keeping the device slice fully size-optimized.
+  if [ "$target" = "aarch64-apple-ios-sim" ] && [ -z "${CARGO_PROFILE_RELEASE_LTO+x}" ]; then
+    CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+      cargo build -p vmate-ffi --release --target "$target"
+  else
+    cargo build -p vmate-ffi --release --target "$target"
+  fi
   args+=(-library "target/$target/release/libvmate_ffi.a" -headers "$headers")
 done
 
 out=apple/VmateFfi.xcframework
 rm -rf "$out"
 xcodebuild -create-xcframework "${args[@]}" -output "$out"
+
+# The Kotlin toolchain doesn't detect changes inside the local SwiftPM xcframework,
+# so drop cached SwiftPM/cinterop and iOS app build outputs.
+rm -rf \
+  ../build/tasks/_core_swiftPMImport* \
+  ../build/tasks/_core_cinteropIos* \
+  ../build/tasks/_iosApp_buildIosApp* \
+  ../build/incremental.state/_core_cinteropIos* \
+  ../build/incremental.state/*swiftPMImport*
