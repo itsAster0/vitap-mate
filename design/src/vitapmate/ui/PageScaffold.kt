@@ -2,8 +2,6 @@ package vitapmate.ui
 
 import vitapmate.data.toasts
 import vitapmate.data.AppStore
-import vitapmate.data.OtpPrompt
-import vitapmate.data.demo
 import vitapmate.data.rejected
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -12,26 +10,15 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.*
 import androidx.compose.material3.*
-import androidx.compose.material3.IconButton as M3IconButton
 import androidx.compose.material3.pulltorefresh.*
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.RefreshCw
-import com.composables.icons.lucide.ShieldCheck
-import com.composables.icons.lucide.Sparkles
-import com.composables.icons.lucide.X
 import kotlinx.coroutines.launch
-import vitapmate.core.GmailAutofill
 import vitapmate.core.PageActivity
 import vitapmate.core.PausedScope
 import vitapmate.core.StatusFixAction
 import vitapmate.data.PageState
 import vitapmate.data.ProblemKind
-import vitapmate.ui.system.BadgeRole
-import vitapmate.ui.system.SurfaceRole
 
 /**
  * Every screen's states in one place. [PageState.Loading]: [loading] (a skeleton). [PageState.Ready]:
@@ -92,11 +79,7 @@ fun <T> PageScaffold(
             // Only for refreshes the student asked for (unless "Show background errors"); an
             // OTP is part of signing in, not an error: its prompt handles it (Problem.toasts).
             val signIn = LocalSignIn.current
-            val openAutofill = LocalOpenOtpAutofill.current
-            val otpOpen by OtpPrompt.challenge.collectAsState()
             val activity = s.activity
-            val needsOtp = paused == null && otpOpen == null && (activity as? PageActivity.Stale)?.problem?.kind == ProblemKind.OTP_NEEDED
-            var otpDismissed by remember(s.updatedAt, activity) { mutableStateOf(false) }
             LaunchedEffect((activity as? PageActivity.Stale)?.problem) {
                 val p = (activity as? PageActivity.Stale)?.problem ?: return@LaunchedEffect
                 // The paused banner already says so on this page.
@@ -112,15 +95,6 @@ fun <T> PageScaffold(
                 Column(Modifier.fillMaxSize()) {
                     Waiting((activity as? PageActivity.Refreshing)?.waiting)
                     paused?.let { PausedBanner(it, s.updatedAt, check) }
-                    AnimatedVisibility(needsOtp && !otpDismissed, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                        OtpNeededBanner(
-                            savedAt = s.updatedAt,
-                            busy = busy,
-                            onVerify = refresh,
-                            onAutofill = openAutofill?.takeIf { !AppStore.view.account.demo },
-                            onDismiss = { otpDismissed = true },
-                        )
-                    }
                     Box(Modifier.weight(1f)) { if (isEmpty(s.data)) ScrollCentered(content = empty) else content(s.data) }
                 }
             }
@@ -187,70 +161,6 @@ private fun PausedBanner(paused: PausedScope, savedAt: Long, check: ConfigCheckH
         savedAt = savedAt,
         checkedJustNow = check.state == ConfigCheckState.StillPaused,
     )
-}
-
-/** Passive refresh deferred login when no OTP auto-fill is set up: show saved data with opt-in verify. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun OtpNeededBanner(
-    savedAt: Long,
-    busy: Boolean,
-    onVerify: () -> Unit,
-    onAutofill: (() -> Unit)?,
-    onDismiss: () -> Unit,
-) {
-    val tones = AppTheme.tones
-    val tone = tones.accentTone
-    val design = AppTheme.design
-    val scheme = MaterialTheme.colorScheme
-    val title = if (savedAt > 0) "Showing saved data · ${ago(savedAt)}" else "Showing saved data"
-    val reconnect = OtpAutofill.state.gmail == GmailAutofill.NEEDS_RECONNECT
-    design.surface.Container(
-        role = SurfaceRole.Card,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs).testTag("otp.banner"),
-        shape = design.surface.containerShape(SurfaceRole.Card, design.shapes.extraLargeIncreased),
-        fill = tone.subtle,
-        borderColor = null,
-        onClick = null,
-        padding = PaddingValues(start = Space.md, end = Space.xs, top = Space.md, bottom = Space.md),
-    ) {
-        Column {
-            Row(verticalAlignment = Alignment.Top) {
-                design.surface.Badge(BadgeRole.Status, tone.base, Modifier.size(40.dp), variant = 0) {
-                    Icon(Lucide.ShieldCheck, null, Modifier.size(20.dp), tint = tone.subtle)
-                }
-                Spacer(Modifier.width(Space.md))
-                Column(Modifier.weight(1f).padding(top = 2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = tone.onSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("Verify with an email code to load updates.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                M3IconButton(onDismiss, Modifier.size(36.dp).testTag("otp.banner.dismiss")) {
-                    Icon(Lucide.X, "Dismiss", Modifier.size(16.dp), tint = tone.onSubtle)
-                }
-            }
-            FlowRow(
-                Modifier.padding(top = Space.md, end = Space.sm),
-                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                verticalArrangement = Arrangement.spacedBy(Space.xs),
-            ) {
-                Button(
-                    onVerify.takeIf { !busy },
-                    Modifier.testTag("otp.banner.verify"),
-                    size = ButtonSize.Sm,
-                    prefix = Lucide.RefreshCw,
-                ) { Text("Verify & refresh", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                onAutofill?.let {
-                    Button(
-                        it,
-                        Modifier.testTag("otp.banner.autofill"),
-                        variant = ButtonVariant.Tonal,
-                        size = ButtonSize.Sm,
-                        prefix = Lucide.Sparkles,
-                    ) { Text(if (reconnect) "Reconnect Gmail" else "Auto-fill OTPs", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-            }
-        }
-    }
 }
 
 @Composable
