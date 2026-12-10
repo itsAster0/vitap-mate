@@ -65,7 +65,7 @@ jobs:
         run: bun scripts/release.ts check
       # The pinned nightly from rust/rust-toolchain.toml (-Zbuild-std needs rust-src).
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: nightly-2026-11-01
           components: rust-src
