@@ -45,7 +45,7 @@ upload_internal, then promote_testing: one build on internal, friends, alpha and
 [bundle exec] fastlane android upload_all
 ```
 
-upload_testing, then promote_production: one build on every track, production as a staged rollout (rollout:0.2 by default)
+upload_testing, then promote_production: one build on every track, production rollout (rollout:1 by default; pass rollout:0.2 for staged)
 
 ### android promote_production
 
