@@ -152,6 +152,21 @@
   ],
   "releases": [
     {
+      "version": "3.2.9",
+      "code": 3002900,
+      "summary": "3.2.9 fixes VTOP outages being misreported as no internet when your phone is online, across direct fetches, Data saver fallback, and the in-app VTOP browser.",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Fixed VTOP outages being misreported as \"No internet connection\" when your phone is online and VTOP refuses connections, resets sockets, or times out mid-response, keeping the Offline badge accurate.",
+            "Preserved VTOP outage errors when Data saver falls back to Direct while VTOP is down, instead of blaming Data saver or reporting no internet.",
+            "Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors."
+          ]
+        }
+      ]
+    },
+    {
       "version": "3.2.8",
       "code": 3002805,
       "summary": "3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, adds a redesigned half-sheet with Open Mail and one-tap paste, and keeps cached invite access intact across updates and offline launches.",

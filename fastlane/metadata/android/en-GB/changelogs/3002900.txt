@@ -1,0 +1,3 @@
+• Fixed VTOP outages being misreported as "No internet connection" when your phone is online and VTOP refuses connections, resets sockets, or times out mid-response, keeping the Offline badge accurate.
+• Preserved VTOP outage errors when Data saver falls back to Direct while VTOP is down, instead of blaming Data saver or reporting no internet.
+• Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors.

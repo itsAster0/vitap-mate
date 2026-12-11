@@ -11,6 +11,16 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 
 ### Fixed
 
+## [3.2.9] - 2026-12-11
+<!-- release: code=3002900 priority=2 -->
+
+> 3.2.9 fixes VTOP outages being misreported as no internet when your phone is online, across direct fetches, Data saver fallback, and the in-app VTOP browser.
+
+### Fixed
+- Fixed VTOP outages being misreported as "No internet connection" when your phone is online and VTOP refuses connections, resets sockets, or times out mid-response, keeping the Offline badge accurate.
+- Preserved VTOP outage errors when Data saver falls back to Direct while VTOP is down, instead of blaming Data saver or reporting no internet.
+- Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors.
+
 ## [3.2.8] - 2026-12-11
 <!-- release: code=3002805 priority=2 -->
 
