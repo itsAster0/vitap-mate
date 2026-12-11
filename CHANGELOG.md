@@ -11,14 +11,20 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 
 ### Fixed
 
-## [3.2.8] - 2026-12-10
-<!-- release: code=3002802 priority=2 -->
+## [3.2.8] - 2026-12-11
+<!-- release: code=3002803 priority=2 -->
 
-> 3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, plus a redesigned half-sheet with Open Mail, one-tap clipboard paste, and quick auto-fill setup.
+> 3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, adds a redesigned half-sheet with Open Mail and one-tap paste, and keeps cached invite access intact across updates and offline launches.
 
 ### Improved
 - In-app refreshes (both Auto refresh and manual refresh) now start VTOP OTP verification in a non-blocking dock pill above the navigation bar instead of popping up a full-screen sheet; tapping close collapses it to a small centered pill without cancelling sign-in.
 - Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that folds back to the compact pill, and a quick link to set up OTP auto-fill.
+
+### Fixed
+- Preserved cached invite access across app updates and offline/network or Keystore hiccups so already-admitted students are only gated on an explicit server revocation.
+
+### Play
+In-app refreshes now show VTOP OTP verification in a collapsible dock pill instead of a full-screen sheet, with a compact half-sheet for Open Mail, one-tap clipboard paste, and quick auto-fill setup. Fixed cached invite access being lost after app updates or transient network and Keystore errors.
 
 ## [3.2.7] - 2026-12-09
 <!-- release: code=3002700 priority=2 -->

@@ -153,14 +153,20 @@
   "releases": [
     {
       "version": "3.2.8",
-      "code": 3002802,
-      "summary": "3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, plus a redesigned half-sheet with Open Mail, one-tap clipboard paste, and quick auto-fill setup.",
+      "code": 3002803,
+      "summary": "3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, adds a redesigned half-sheet with Open Mail and one-tap paste, and keeps cached invite access intact across updates and offline launches.",
       "sections": [
         {
           "title": "Improved",
           "items": [
             "In-app refreshes (both Auto refresh and manual refresh) now start VTOP OTP verification in a non-blocking dock pill above the navigation bar instead of popping up a full-screen sheet; tapping close collapses it to a small centered pill without cancelling sign-in.",
             "Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that folds back to the compact pill, and a quick link to set up OTP auto-fill."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Preserved cached invite access across app updates and offline/network or Keystore hiccups so already-admitted students are only gated on an explicit server revocation."
           ]
         }
       ]
