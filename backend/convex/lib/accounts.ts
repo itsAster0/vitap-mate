@@ -126,7 +126,7 @@ export async function linkPhone(ctx: MutationCtx, account: Doc<"accounts">, devi
   if (!again && device.accountId !== undefined) await unlinkPhone(ctx, device, { keepTickets: true });
   await ctx.db.patch(device._id, {
     accountId: account._id,
-    linkedAt: again ? (device.linkedAt ?? at) : at,
+    linkedAt: again ? (device.linkedAt ?? device.createdAt) : at,
     seenAt: at,
     linkedOnce: true,
     demoExpiresAt: undefined,

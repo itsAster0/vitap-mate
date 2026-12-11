@@ -90,8 +90,19 @@ impl FeatureFlagsCell {
     }
 }
 
-/// On-disk JSON shape of `access.json`. Legacy fields (`invite_exempt`, `verified`) are ignored
-/// safely on read.
+/// Legacy `verified` entry written by early 3.2.6 builds (`3002600`..`3002604`) before
+/// `flags_server` / `allowed_regno` / `global_allowed` existed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct LegacyVerifiedAccess {
+    server: String,
+    regno: String,
+    #[serde(default)]
+    proved: bool,
+}
+
+/// On-disk JSON shape of `access.json`. Preserves backward compatibility with every shipped shape
+/// (`invite_exempt` / `verified` from early 3.2.6 and `allowed` without `global_allowed` from
+/// mid-3.2.6) so app updates never invalidate cached admission and lock students out offline.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct StoredAccess {
     /// Last live Discord invite URL pushed by Convex `access:check`. Preserved across sign-out
@@ -113,14 +124,28 @@ struct StoredAccess {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     allowed_regno: Option<String>,
     /// Last confirmed global-gate admission (`!inviteOnly || allowed`) for `allowed_regno`.
-    #[serde(default)]
-    global_allowed: bool,
+    /// `None` on pre-3002608 files written before this field existed, where `allowed: true`
+    /// implies global admission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    global_allowed: Option<bool>,
     /// Last confirmed server-feature access (`serverAllowed`) for `allowed_regno`.
     #[serde(default)]
     allowed: bool,
     /// Last custom invite-only message pushed by Convex `access:check` when gated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     invite_message: Option<String>,
+    /// Legacy pre-3002605 exemption flag; honored as cached offline admission until the server
+    /// pushes an explicit verdict for this student.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    invite_exempt: bool,
+    /// Legacy pre-3002605 verified admission; honored for matching `(server, regno)` until the
+    /// server pushes an explicit verdict.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified: Option<LegacyVerifiedAccess>,
+}
+
+fn same_server(a: &str, b: &str) -> bool {
+    auth::normalize_server(a).eq_ignore_ascii_case(&auth::normalize_server(b))
 }
 
 impl StoredAccess {
@@ -135,10 +160,9 @@ impl StoredAccess {
     }
 
     fn matches_server_and_regno(&self, server: &str, regno: &str) -> bool {
-        let normalized = auth::normalize_server(server);
         self.flags_server
             .as_deref()
-            .is_some_and(|saved| auth::normalize_server(saved) == normalized)
+            .is_some_and(|saved| same_server(saved, server))
             && self
                 .allowed_regno
                 .as_deref()
@@ -146,7 +170,25 @@ impl StoredAccess {
     }
 
     fn is_globally_admitted(&self, server: &str, regno: &str) -> bool {
-        self.matches_server_and_regno(server, regno) && self.global_allowed
+        if self.matches_server_and_regno(server, regno) {
+            return self.allowed
+                || self.global_allowed.unwrap_or_else(|| {
+                    !self.feature_flags.is_empty()
+                        && !self
+                            .feature_flags
+                            .get("invite_only")
+                            .copied()
+                            .unwrap_or(false)
+                });
+        }
+        if self
+            .verified
+            .as_ref()
+            .is_some_and(|v| same_server(&v.server, server) && v.regno.eq_ignore_ascii_case(regno))
+        {
+            return true;
+        }
+        self.invite_exempt
     }
 
     fn effective_state(
@@ -157,11 +199,10 @@ impl StoredAccess {
         let Some(server) = server else {
             return (FeatureFlags::default(), None);
         };
-        let normalized = auth::normalize_server(server);
         let server_matches = self
             .flags_server
             .as_deref()
-            .is_some_and(|saved| auth::normalize_server(saved) == normalized);
+            .is_some_and(|saved| same_server(saved, server));
         if !server_matches {
             return (FeatureFlags::server_only(), None);
         }
@@ -180,13 +221,22 @@ impl StoredAccess {
     }
 }
 
+fn deserialize_null_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 /// Wire response of Convex `access:check`.
+/// `invite_only` and `allowed` are intentionally required (no `#[serde(default)]`) so an empty or
+/// malformed JSON payload fails deserialization instead of decoding as `allowed: false` and
+/// revoking cached access.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccessAnswer {
-    #[serde(default)]
     pub(crate) invite_only: bool,
-    #[serde(default)]
     pub(crate) allowed: bool,
     #[serde(default)]
     pub(crate) message: Option<String>,
@@ -198,7 +248,7 @@ pub(crate) struct AccessAnswer {
     pub(crate) server_allowed: Option<bool>,
     #[serde(default)]
     pub(crate) server_message: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_null_default")]
     pub(crate) flags: BTreeMap<String, bool>,
 }
 
@@ -245,12 +295,23 @@ fn watch_args(regno: Option<&str>) -> Value {
     }
 }
 
+fn saved_session_regno_of(core: &Core, username: &str) -> Option<String> {
+    core.read::<vtop_client::types::PersistedVtopSession>(crate::SESSION)
+        .filter(|saved| saved.username.eq_ignore_ascii_case(username))
+        .and_then(|saved| saved.registration_number)
+        .map(|regno| regno.trim().to_owned())
+        .filter(|regno| !regno.is_empty())
+}
+
 fn saved_non_demo_regno(core: &Core) -> Option<String> {
     let (username, regno) = core.saved_account_identity()?;
     if username.eq_ignore_ascii_case(demo::USERNAME) {
         return None;
     }
-    let resolved = regno.unwrap_or(username);
+    let resolved = regno
+        .filter(|r| !r.trim().is_empty())
+        .or_else(|| saved_session_regno_of(core, &username))
+        .unwrap_or(username);
     let trimmed = resolved.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_ascii_uppercase())
 }
@@ -298,9 +359,26 @@ pub(crate) fn init(core: &Core) {
     core.shared.events.shell.set_features(initial_features);
 }
 
-/// Resets per-student feature flags in memory on sign-out while preserving server-wide cached
-/// `discord_url` in `access.json`.
+/// Resets per-student feature flags in memory on sign-out / account switch, clears unscoped
+/// legacy `invite_exempt` / `verified` entries so another student cannot inherit them, and
+/// preserves server-wide cached `discord_url` and regno-scoped cache in `access.json`.
 pub(crate) fn forget(core: &Core) {
+    {
+        let _guard = core
+            .shared
+            .locks
+            .access
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(cached) = core.read_access_cached()
+            && (cached.invite_exempt || cached.verified.is_some())
+        {
+            let mut next = (*cached).clone();
+            next.invite_exempt = false;
+            next.verified = None;
+            core.write_plain(FILE, &next);
+        }
+    }
     let next = if core.configured_server().is_some() {
         FeatureFlags::server_only()
     } else {
@@ -383,6 +461,10 @@ impl Core {
                 .unwrap_or_else(PoisonError::into_inner);
             let cached = self.read_access_cached();
             let mut next_stored = cached.as_ref().map(|s| (**s).clone()).unwrap_or_default();
+            let server_changed = next_stored
+                .flags_server
+                .as_deref()
+                .is_some_and(|saved| !same_server(saved, &normalized_server));
             next_stored.discord_url = next_discord.clone();
             next_stored.discord_url_synced = true;
             next_stored.flags_server = Some(normalized_server);
@@ -390,8 +472,17 @@ impl Core {
             next_stored.invite_message = shown_message.clone();
             if let Some(regno) = regno {
                 next_stored.allowed_regno = Some(regno.to_ascii_uppercase());
-                next_stored.global_allowed = global_allowed;
+                next_stored.global_allowed = Some(global_allowed);
                 next_stored.allowed = server_allowed;
+                // Server answered authoritatively for this student; clear legacy fields so a
+                // genuine server revocation is never masked by pre-3002605 cache entries.
+                next_stored.invite_exempt = false;
+                next_stored.verified = None;
+            } else if server_changed {
+                next_stored.allowed_regno = None;
+                next_stored.global_allowed = None;
+                next_stored.allowed = false;
+                next_stored.verified = None;
             }
             let unchanged = cached
                 .as_ref()
@@ -639,13 +730,31 @@ impl Core {
         }
         let server = self.forwarding_server();
         let is_demo = student.eq_ignore_ascii_case(demo::USERNAME);
+        // Capture generation before any `.await` so a concurrent sign-out, account switch, or
+        // newer gate run cancels this call instead of writing stale `admitted` state afterwards.
+        let start_gen = self
+            .shared
+            .access
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .generation;
         let regno = if is_demo {
             None
         } else {
-            let resolved = self
-                .signed_in_regno()
-                .await
-                .unwrap_or_else(|| student.clone());
+            // Prefer disk metadata (`account.json` / `session.json`) first so startup neither
+            // blocks behind an in-flight VTOP login nor falls back to a VTOP username when the
+            // Keystore is temporarily locked (`Signed::Locked`).
+            let from_disk = self
+                .saved_regno_of(&student)
+                .filter(|r| !r.trim().is_empty())
+                .or_else(|| saved_session_regno_of(&self, &student));
+            let resolved = match from_disk {
+                Some(r) => r,
+                None => self
+                    .signed_in_regno()
+                    .await
+                    .unwrap_or_else(|| student.clone()),
+            };
             let trimmed = resolved.trim();
             (!trimmed.is_empty()).then(|| trimmed.to_ascii_uppercase())
         };
@@ -656,40 +765,77 @@ impl Core {
                 .access
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
+            let file_exists = self.shared.fs.exists(&self.at(FILE));
             let stored = self
                 .read_access_cached()
                 .map(Arc::unwrap_or_clone)
                 .unwrap_or_default();
             let (flags, msg) = stored.effective_state(Some(&server), regno.as_deref());
+            // Upgrades from <=3.2.5 have no `access.json` yet but already hold `semester.json`
+            // (gated students never reach the semester picker, and sign-out / switch deletes it).
+            // Admit them provisionally in memory so an offline first launch never locks them out.
+            let legacy_pre_access_upgrade =
+                !file_exists && self.shared.fs.exists(&self.at(crate::SELECTED));
+            let cached_for_regno = regno
+                .as_deref()
+                .is_some_and(|r| stored.matches_server_and_regno(&server, r));
             let global = is_demo
-                || regno
-                    .as_deref()
-                    .is_some_and(|r| stored.is_globally_admitted(&server, r));
+                || legacy_pre_access_upgrade
+                || regno.as_deref().is_some_and(|r| {
+                    if cached_for_regno {
+                        stored.is_globally_admitted(&server, r)
+                    } else {
+                        // Also accept a verdict cached under the VTOP username on shipped builds
+                        // before `registration_number` was resolved.
+                        stored.is_globally_admitted(&server, r)
+                            || stored.is_globally_admitted(&server, &student)
+                    }
+                });
             (flags, msg, global)
         };
-        self.shared.events.shell.set_invite_message(cached_message);
-        self.apply_feature_flags(cached_flags);
 
-        let generation = {
+        let (generation, keep_admitted, effective_admitted) = {
             let mut state = self
                 .shared
                 .access
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
+            if state.generation != start_gen {
+                return;
+            }
             let old = state.take_watch();
+            // Keep an already-admitted student in the app when re-checking for the same account
+            // (e.g. VTOP reveals a different regno mid-session) so a transient failure never kicks
+            // them back to InviteGate; an explicit server revocation still gates them immediately.
+            let keep_admitted = state.admitted
+                && state
+                    .student
+                    .as_deref()
+                    .is_some_and(|prev| prev.eq_ignore_ascii_case(&student));
+            let admitted = cached_global || keep_admitted;
             state.generation = state.generation.saturating_add(1);
             let generation = state.generation;
             state.student = Some(student);
             state.regno = regno.clone();
-            state.admitted = cached_global;
+            state.admitted = admitted;
             state.want_watch = true;
             drop(state);
             unwatch(old);
-            generation
+            (generation, keep_admitted, admitted)
         };
 
-        if cached_global {
-            self.admit_account(cached_flags.any_server());
+        if !keep_admitted {
+            self.shared.events.shell.set_invite_message(cached_message);
+            self.apply_feature_flags(cached_flags);
+        }
+
+        if effective_admitted {
+            let run_proof = if keep_admitted {
+                self.feature_flags().any_server()
+            } else {
+                cached_flags.any_server()
+            };
+            self.admit_account(run_proof);
         } else {
             self.step_phase(SessionEvent::AccessGate {
                 status: InviteStatus::Checking,

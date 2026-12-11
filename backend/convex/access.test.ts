@@ -417,6 +417,12 @@ describe("server-side invite enforcement", () => {
     expect(await legacy.as.query(api.account.view, {})).toMatchObject({ registrationNumber: REGNO });
     const renewed = await t.action(api.auth.token, await legacyPhone.signed("auth:token", { renew: true, regno: REGNO }));
     expect(renewed.regno).toBe(REGNO);
+
+    // Renewal must backfill `linkedAt` from `createdAt` (not `now()`), so subsequent calls and renewals stay grandfathered.
+    const renewedAs = t.withIdentity({ subject: legacyPhone.deviceId, regno: REGNO, acct: renewed.account });
+    expect(await renewedAs.query(api.account.view, {})).toMatchObject({ registrationNumber: REGNO });
+    const renewedAgain = await t.action(api.auth.token, await legacyPhone.signed("auth:token", { renew: true, regno: REGNO }));
+    expect(renewedAgain.regno).toBe(REGNO);
   });
 
   it("migrates all existing accounts into invites idempotently", async () => {

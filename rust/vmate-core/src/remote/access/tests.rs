@@ -381,7 +381,7 @@ fn live_invite_grant_unlocks_features_and_survives_offline_restart_only_for_same
         Some("https://discord.gg/second")
     );
     let stored = core.read_access();
-    assert!(stored.global_allowed);
+    assert_eq!(stored.global_allowed, Some(true));
     assert!(stored.allowed);
     assert_eq!(stored.allowed_regno.as_deref(), Some("22BCE0001"));
 
@@ -542,4 +542,797 @@ fn app_shown_pauses_and_resumes_live_access_watch() {
 
     core.app_shown("f".into(), true);
     assert_eq!(backend.active_watches(), 1);
+}
+
+fn seed_access(fs: &InMemoryFs, raw: Value) {
+    fs.write_raw(
+        std::path::PathBuf::from("data").join(super::FILE),
+        serde_json::to_vec(&raw).unwrap().as_slice(),
+    );
+}
+
+#[test]
+fn upgrade_from_mid_326_access_json_without_global_allowed_survives_offline_and_revokes_on_server()
+{
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    // Pre-3002608 shape: `allowed: true`, no `global_allowed` field.
+    seed_access(
+        &fs,
+        json!({
+            "discord_url": "https://discord.gg/mid326",
+            "discord_url_synced": true,
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "server_features": true },
+            "allowed_regno": "22BCE0001",
+            "allowed": true
+        }),
+    );
+
+    let offline = FlagBackend::new(true, true, None);
+    offline.set_offline(true);
+    let (core, runtime) = sim_core(fs.clone(), clock.clone(), Some(offline), Some(TEST_SERVER));
+    assert_eq!(core.feature_flags(), FeatureFlags::all_enabled());
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+    assert_eq!(core.feature_flags(), FeatureFlags::all_enabled());
+
+    // Once back online, an explicit server revocation still gates the student and persists.
+    let revoked_backend = FlagBackend::new(true, true, Some("https://discord.gg/live"));
+    let (core2, runtime2) = sim_core(
+        fs.clone(),
+        clock.clone(),
+        Some(revoked_backend),
+        Some(TEST_SERVER),
+    );
+    core2.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core2.app_shown("f".into(), true);
+    futures_lite::future::block_on(core2.clone().run_access_gate("john.doe".into()));
+    runtime2.step_all();
+
+    assert!(matches!(
+        core2.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::NotInvited { .. },
+            ..
+        }
+    ));
+    assert_eq!(core2.read_access().global_allowed, Some(false));
+    assert!(!core2.read_access().allowed);
+}
+
+#[test]
+fn upgrade_from_early_326_verified_and_exempt_access_json_survives_offline_until_server_revokes() {
+    // 1. Early 3.2.6 `verified` shape.
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    seed_access(
+        &fs,
+        json!({
+            "invite_exempt": false,
+            "verified": {
+                "server": TEST_SERVER,
+                "regno": "22BCE0001",
+                "proved": true
+            },
+            "discord_url": "https://discord.gg/early",
+            "discord_url_synced": true
+        }),
+    );
+
+    let offline = FlagBackend::new(true, true, None);
+    offline.set_offline(true);
+    let (core, runtime) = sim_core(fs.clone(), clock.clone(), Some(offline), Some(TEST_SERVER));
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+
+    // Different student must NOT inherit early 3.2.6 `verified` entry.
+    seed_account(&fs, "other.student", "22BCE9999");
+    let offline2 = FlagBackend::new(true, true, None);
+    offline2.set_offline(true);
+    let (core_other, runtime_other) =
+        sim_core(fs.clone(), clock.clone(), Some(offline2), Some(TEST_SERVER));
+    core_other.step_phase(SessionEvent::Account {
+        user: Some("other.student".into()),
+    });
+    core_other.app_shown("f".into(), true);
+    futures_lite::future::block_on(core_other.clone().run_access_gate("other.student".into()));
+    runtime_other.step_all();
+    assert!(matches!(
+        core_other.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { .. },
+            ..
+        }
+    ));
+
+    // 2. Early 3.2.6 `invite_exempt: true` shape.
+    let fs2 = Arc::new(InMemoryFs::new());
+    seed_account(&fs2, "grandfathered", "22BCE0002");
+    seed_access(
+        &fs2,
+        json!({
+            "invite_exempt": true,
+            "discord_url": "https://discord.gg/early",
+            "discord_url_synced": true
+        }),
+    );
+    let offline3 = FlagBackend::new(true, true, None);
+    offline3.set_offline(true);
+    let (core_ex, runtime_ex) = sim_core(
+        fs2.clone(),
+        clock.clone(),
+        Some(offline3),
+        Some(TEST_SERVER),
+    );
+    core_ex.step_phase(SessionEvent::Account {
+        user: Some("grandfathered".into()),
+    });
+    core_ex.app_shown("f".into(), true);
+    futures_lite::future::block_on(core_ex.clone().run_access_gate("grandfathered".into()));
+    runtime_ex.step_all();
+    assert!(!matches!(
+        core_ex.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+
+    // Explicit server revocation clears legacy `invite_exempt` so subsequent offline restarts stay gated.
+    let revoker = FlagBackend::new(true, true, Some("https://discord.gg/live"));
+    let (core_rev, runtime_rev) =
+        sim_core(fs2.clone(), clock.clone(), Some(revoker), Some(TEST_SERVER));
+    core_rev.step_phase(SessionEvent::Account {
+        user: Some("grandfathered".into()),
+    });
+    core_rev.app_shown("f".into(), true);
+    futures_lite::future::block_on(core_rev.clone().run_access_gate("grandfathered".into()));
+    runtime_rev.step_all();
+    assert!(matches!(
+        core_rev.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::NotInvited { .. },
+            ..
+        }
+    ));
+    let stored = core_rev.read_access();
+    assert_eq!(stored.global_allowed, Some(false));
+    assert!(!stored.invite_exempt);
+    assert!(stored.verified.is_none());
+
+    let offline4 = FlagBackend::new(true, true, None);
+    offline4.set_offline(true);
+    let (core_after, runtime_after) = sim_core(fs2, clock, Some(offline4), Some(TEST_SERVER));
+    core_after.step_phase(SessionEvent::Account {
+        user: Some("grandfathered".into()),
+    });
+    core_after.app_shown("f".into(), true);
+    futures_lite::future::block_on(core_after.clone().run_access_gate("grandfathered".into()));
+    runtime_after.step_all();
+    assert!(matches!(
+        core_after.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { .. },
+            ..
+        }
+    ));
+}
+
+struct FailingAccessBackend {
+    response: Mutex<Result<Value, CallError>>,
+}
+
+impl FailingAccessBackend {
+    fn new(response: Result<Value, CallError>) -> Arc<Self> {
+        Arc::new(Self {
+            response: Mutex::new(response),
+        })
+    }
+}
+
+impl Backend for FailingAccessBackend {
+    fn run<'a>(
+        &'a self,
+        _kind: Kind,
+        _path: &'a str,
+        _args: Value,
+    ) -> BoxFuture<'a, (Result<Value, CallError>, Served)> {
+        let res = self.response.lock().unwrap().clone();
+        Box::pin(async move { (res, Served::Server) })
+    }
+
+    fn set_auth(&self, _jwt: Option<String>) {}
+
+    fn watch(&self, _path: &str, _args: Value, on_update: OnUpdate) -> u64 {
+        let res = self.response.lock().unwrap().clone();
+        on_update(res);
+        1
+    }
+
+    fn unwatch(&self, _id: u64) {}
+}
+
+#[test]
+fn cached_invite_is_never_revoked_by_server_or_parse_failures() {
+    let failures: Vec<(&str, Result<Value, CallError>)> = vec![
+        ("offline", Err(CallError::Closed)),
+        (
+            "server_500",
+            Err(CallError::Message("500 internal error".into())),
+        ),
+        (
+            "missing_fn",
+            Err(CallError::Message(
+                "Could not find public function for 'access:check'".into(),
+            )),
+        ),
+        (
+            "rate_limited",
+            Err(CallError::Convex {
+                message: "rate limited".into(),
+                data: json!({ "code": "rate_limited", "error": "Slow down" }),
+            }),
+        ),
+        ("empty_json", Ok(json!({}))),
+        ("missing_allowed", Ok(json!({ "inviteOnly": true }))),
+        ("missing_invite_only", Ok(json!({ "allowed": false }))),
+        ("null_payload", Ok(Value::Null)),
+    ];
+
+    for (case, response) in failures {
+        let fs = Arc::new(InMemoryFs::new());
+        let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+        seed_account(&fs, "john.doe", "22BCE0001");
+        seed_access(
+            &fs,
+            json!({
+                "discord_url": "https://discord.gg/cached",
+                "discord_url_synced": true,
+                "flags_server": TEST_SERVER,
+                "feature_flags": { "server_features": true },
+                "allowed_regno": "22BCE0001",
+                "global_allowed": true,
+                "allowed": true
+            }),
+        );
+        fs.write_raw(
+            std::path::PathBuf::from("data").join(crate::remote::edge::SERVER_FILE),
+            format!("{TEST_SERVER}\n").as_bytes(),
+        );
+        let runtime = Arc::new(Runtime::simulated(clock));
+        let shared = Shared::for_sim(fs.clone(), runtime.clone());
+        shared
+            .backend
+            .lock()
+            .unwrap()
+            .set_backend_for_sim(FailingAccessBackend::new(response));
+        let core =
+            Core::open_with_fs_and_runtime("data", "cache", fs, runtime.clone(), shared).unwrap();
+
+        core.step_phase(SessionEvent::Account {
+            user: Some("john.doe".into()),
+        });
+        core.app_shown("f".into(), true);
+        futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+        runtime.step_all();
+
+        assert!(
+            !matches!(
+                core.current_phase(),
+                AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+            ),
+            "case {case} unexpectedly gated cached user"
+        );
+        assert_eq!(
+            core.feature_flags(),
+            FeatureFlags::all_enabled(),
+            "case {case} unexpectedly cleared feature flags"
+        );
+        let stored = core.read_access();
+        assert_eq!(
+            stored.global_allowed,
+            Some(true),
+            "case {case} unexpectedly mutated cached global_allowed"
+        );
+        assert!(
+            stored.allowed,
+            "case {case} unexpectedly mutated cached allowed"
+        );
+    }
+}
+
+struct LockedCipher;
+
+impl crate::store::account::PasswordCipher for LockedCipher {
+    fn seal(&self, _plain: String) -> crate::store::account::Sealing {
+        crate::store::account::Sealing::Unavailable
+    }
+
+    fn open(&self, _sealed: String) -> crate::store::account::Opening {
+        crate::store::account::Opening::Unavailable
+    }
+}
+
+#[test]
+fn locked_keystore_still_resolves_saved_regno_and_never_wipes_cached_invite() {
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    // Username differs from registration_number; password is sealed and Keystore is temporarily unavailable.
+    fs.write_raw(
+        std::path::PathBuf::from("data").join(ACCOUNT),
+        serde_json::to_vec(&json!({
+            "username": "john.doe",
+            "sealed": "ciphertext-unavailable",
+            "registration_number": "22BCE0001",
+            "rejected": false,
+            "server_rejected": false,
+        }))
+        .unwrap()
+        .as_slice(),
+    );
+    seed_access(
+        &fs,
+        json!({
+            "discord_url": "https://discord.gg/cached",
+            "discord_url_synced": true,
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "server_features": true },
+            "allowed_regno": "22BCE0001",
+            "global_allowed": true,
+            "allowed": true
+        }),
+    );
+    fs.write_raw(
+        std::path::PathBuf::from("data").join(crate::remote::edge::SERVER_FILE),
+        format!("{TEST_SERVER}\n").as_bytes(),
+    );
+
+    // Server has global invite_only ON and ONLY 22BCE0001 (not "john.doe") is invited!
+    let backend = FlagBackend::new(true, true, Some("https://discord.gg/live"));
+    backend.allow_regno("22BCE0001");
+
+    let runtime = Arc::new(Runtime::simulated(clock));
+    let mut shared = Shared::for_sim(fs.clone(), runtime.clone());
+    shared.cipher = Some(Arc::new(LockedCipher));
+    shared
+        .backend
+        .lock()
+        .unwrap()
+        .set_backend_for_sim(backend.clone());
+    let core =
+        Core::open_with_fs_and_runtime("data", "cache", fs, runtime.clone(), shared).unwrap();
+
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+    assert_eq!(core.feature_flags(), FeatureFlags::all_enabled());
+    let access_calls: Vec<_> = backend
+        .calls()
+        .into_iter()
+        .filter(|(p, _)| p == "access:check")
+        .collect();
+    assert_eq!(
+        access_calls,
+        vec![("access:check".into(), json!({ "regno": "22BCE0001" }))]
+    );
+    let stored = core.read_access();
+    assert_eq!(stored.allowed_regno.as_deref(), Some("22BCE0001"));
+    assert_eq!(stored.global_allowed, Some(true));
+    assert!(stored.allowed);
+}
+
+#[test]
+fn regno_update_while_admitted_keeps_student_admitted_on_failure_and_revokes_on_server_denial() {
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    // Initial account saved without registration_number yet (only username).
+    fs.write_raw(
+        std::path::PathBuf::from("data").join(ACCOUNT),
+        serde_json::to_vec(&json!({
+            "username": "john.doe",
+            "password": "pw",
+            "rejected": false,
+            "server_rejected": false,
+        }))
+        .unwrap()
+        .as_slice(),
+    );
+    let backend = FlagBackend::new(false, false, None);
+    let (core, runtime) = sim_core(fs.clone(), clock, Some(backend.clone()), Some(TEST_SERVER));
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+
+    // VTOP later reveals the real regno while Convex is temporarily offline: must NOT kick student out.
+    seed_account(&fs, "john.doe", "22BCE0001");
+    backend.set_offline(true);
+    core.on_access_regno_updated("22BCE0001");
+    runtime.step_all();
+    assert!(!matches!(core.current_phase(), AppPhase::InviteGate { .. }));
+    assert_eq!(core.feature_flags(), FeatureFlags::all_enabled());
+
+    // Once Convex comes back and explicitly denies 22BCE0001 under global invite_only, gate immediately.
+    backend.set_offline(false);
+    backend.set_invite_only(true);
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::NotInvited { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn upgrade_from_mid_326_server_only_gate_and_corrupt_pair_preserve_offline_admission() {
+    // 1. Mid-3.2.6 (3002605..07) with global invite_only OFF and server_invite_only ON:
+    //    `allowed: false`, no `global_allowed`, `feature_flags: { "server_invite_only": true }`.
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    seed_access(
+        &fs,
+        json!({
+            "discord_url": "https://discord.gg/mid326",
+            "discord_url_synced": true,
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "server_invite_only": true },
+            "allowed_regno": "22BCE0001",
+            "allowed": false
+        }),
+    );
+    let offline = FlagBackend::new(true, true, None);
+    offline.set_offline(true);
+    let (core, runtime) = sim_core(fs.clone(), clock.clone(), Some(offline), Some(TEST_SERVER));
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+    assert_eq!(core.feature_flags(), FeatureFlags::server_only());
+
+    // 2. Mid-3.2.6 where global `invite_only: true` was cached and `allowed: false`: stays gated.
+    seed_access(
+        &fs,
+        json!({
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "invite_only": true },
+            "allowed_regno": "22BCE0001",
+            "allowed": false
+        }),
+    );
+    let offline2 = FlagBackend::new(true, true, None);
+    offline2.set_offline(true);
+    let (core2, runtime2) = sim_core(fs.clone(), clock.clone(), Some(offline2), Some(TEST_SERVER));
+    core2.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core2.app_shown("f".into(), true);
+    futures_lite::future::block_on(core2.clone().run_access_gate("john.doe".into()));
+    runtime2.step_all();
+    assert!(matches!(
+        core2.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { .. },
+            ..
+        }
+    ));
+
+    // 3. Previously mis-migrated 3002608+ file (`global_allowed: false, allowed: true`): recovers.
+    seed_access(
+        &fs,
+        json!({
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "server_features": true },
+            "allowed_regno": "22BCE0001",
+            "global_allowed": false,
+            "allowed": true
+        }),
+    );
+    let offline3 = FlagBackend::new(true, true, None);
+    offline3.set_offline(true);
+    let (core3, runtime3) = sim_core(fs, clock, Some(offline3), Some(TEST_SERVER));
+    core3.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core3.app_shown("f".into(), true);
+    futures_lite::future::block_on(core3.clone().run_access_gate("john.doe".into()));
+    runtime3.step_all();
+    assert!(!matches!(
+        core3.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+}
+
+#[test]
+fn upgrade_from_pre_326_without_access_json_admits_offline_when_semester_exists_and_revokes_online()
+{
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    // Pre-3.2.6 install: has `semester.json` (already using the app), no `access.json`.
+    fs.write_raw(
+        std::path::PathBuf::from("data").join(crate::SELECTED),
+        br#""AP2024255""#,
+    );
+
+    let offline = FlagBackend::new(true, true, None);
+    offline.set_offline(true);
+    let (core, runtime) = sim_core(fs.clone(), clock.clone(), Some(offline), Some(TEST_SERVER));
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+
+    // Once online and explicitly denied by server, `access.json` is written and future offline
+    // launches stay gated even though `semester.json` still exists.
+    let revoker = FlagBackend::new(true, true, Some("https://discord.gg/live"));
+    let (core2, runtime2) = sim_core(fs.clone(), clock.clone(), Some(revoker), Some(TEST_SERVER));
+    core2.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core2.app_shown("f".into(), true);
+    futures_lite::future::block_on(core2.clone().run_access_gate("john.doe".into()));
+    runtime2.step_all();
+    assert!(matches!(
+        core2.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::NotInvited { .. },
+            ..
+        }
+    ));
+
+    let offline2 = FlagBackend::new(true, true, None);
+    offline2.set_offline(true);
+    let (core3, runtime3) = sim_core(fs, clock, Some(offline2), Some(TEST_SERVER));
+    core3.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core3.app_shown("f".into(), true);
+    futures_lite::future::block_on(core3.clone().run_access_gate("john.doe".into()));
+    runtime3.step_all();
+    assert!(matches!(
+        core3.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn cached_username_verdict_survives_offline_after_regno_resolves_and_does_not_bypass_regno_denial()
+{
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    // Verdict cached earlier under the VTOP username before regno was resolved.
+    seed_access(
+        &fs,
+        json!({
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "server_features": true },
+            "allowed_regno": "JOHN.DOE",
+            "global_allowed": true,
+            "allowed": true
+        }),
+    );
+
+    let offline = FlagBackend::new(true, true, None);
+    offline.set_offline(true);
+    let (core, runtime) = sim_core(fs.clone(), clock.clone(), Some(offline), Some(TEST_SERVER));
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::InviteGate { .. } | AppPhase::LoadingAccount { .. }
+    ));
+
+    // Once real regno is explicitly denied, it stays denied offline.
+    seed_access(
+        &fs,
+        json!({
+            "flags_server": TEST_SERVER,
+            "allowed_regno": "22BCE0001",
+            "global_allowed": false,
+            "allowed": false
+        }),
+    );
+    let offline2 = FlagBackend::new(true, true, None);
+    offline2.set_offline(true);
+    let (core2, runtime2) = sim_core(fs, clock, Some(offline2), Some(TEST_SERVER));
+    core2.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core2.app_shown("f".into(), true);
+    futures_lite::future::block_on(core2.clone().run_access_gate("john.doe".into()));
+    runtime2.step_all();
+    assert!(matches!(
+        core2.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn sign_out_clears_legacy_invite_exempt_so_another_student_cannot_inherit_it() {
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "alice", "22BCE0001");
+    seed_access(
+        &fs,
+        json!({
+            "invite_exempt": true,
+            "discord_url": "https://discord.gg/early",
+            "discord_url_synced": true
+        }),
+    );
+    let offline = FlagBackend::new(true, true, None);
+    offline.set_offline(true);
+    let (core, _runtime) = sim_core(fs.clone(), clock.clone(), Some(offline), Some(TEST_SERVER));
+
+    // Sign-out calls `access::forget`, clearing `invite_exempt` while preserving `discord_url`.
+    super::forget(&core);
+    let stored = core.read_access();
+    assert!(!stored.invite_exempt);
+    assert_eq!(
+        stored.discord_url.as_deref(),
+        Some("https://discord.gg/early")
+    );
+
+    // Different uninvited student signing in offline must now fail closed.
+    seed_account(&fs, "bob", "22BCE9999");
+    let offline2 = FlagBackend::new(true, true, None);
+    offline2.set_offline(true);
+    let (core2, runtime2) = sim_core(fs, clock, Some(offline2), Some(TEST_SERVER));
+    core2.step_phase(SessionEvent::Account {
+        user: Some("bob".into()),
+    });
+    core2.app_shown("f".into(), true);
+    futures_lite::future::block_on(core2.clone().run_access_gate("bob".into()));
+    runtime2.step_all();
+    assert!(matches!(
+        core2.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::Failed { .. },
+            ..
+        }
+    ));
+}
+
+#[test]
+fn explicit_revocation_with_null_flags_still_gates_cached_student() {
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    seed_access(
+        &fs,
+        json!({
+            "flags_server": TEST_SERVER,
+            "feature_flags": { "server_features": true },
+            "allowed_regno": "22BCE0001",
+            "global_allowed": true,
+            "allowed": true
+        }),
+    );
+    fs.write_raw(
+        std::path::PathBuf::from("data").join(crate::remote::edge::SERVER_FILE),
+        format!("{TEST_SERVER}\n").as_bytes(),
+    );
+    let runtime = Arc::new(Runtime::simulated(clock));
+    let shared = Shared::for_sim(fs.clone(), runtime.clone());
+    shared
+        .backend
+        .lock()
+        .unwrap()
+        .set_backend_for_sim(FailingAccessBackend::new(Ok(json!({
+            "inviteOnly": true,
+            "allowed": false,
+            "flags": null
+        }))));
+    let core =
+        Core::open_with_fs_and_runtime("data", "cache", fs, runtime.clone(), shared).unwrap();
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::InviteGate {
+            status: InviteStatus::NotInvited { .. },
+            ..
+        }
+    ));
+    assert_eq!(core.read_access().global_allowed, Some(false));
+}
+
+#[test]
+fn rerun_access_gate_never_leaves_loading_account_stuck_when_already_admitted() {
+    let fs = Arc::new(InMemoryFs::new());
+    let clock = Arc::new(ManualClock::at(1_700_000_000_000));
+    seed_account(&fs, "john.doe", "22BCE0001");
+    let backend = FlagBackend::new(false, false, None);
+    let (core, runtime) = sim_core(fs, clock, Some(backend), Some(TEST_SERVER));
+
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    core.app_shown("f".into(), true);
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::LoadingAccount { .. } | AppPhase::InviteGate { .. }
+    ));
+
+    // Simulate a sign-out -> re-sign-in phase transition where `state.admitted` is still true
+    // for the same student: `run_access_gate` must still advance past `LoadingAccount`.
+    core.step_phase(SessionEvent::Account { user: None });
+    core.step_phase(SessionEvent::Account {
+        user: Some("john.doe".into()),
+    });
+    assert!(matches!(
+        core.current_phase(),
+        AppPhase::LoadingAccount { .. }
+    ));
+    futures_lite::future::block_on(core.clone().run_access_gate("john.doe".into()));
+    runtime.step_all();
+    assert!(!matches!(
+        core.current_phase(),
+        AppPhase::LoadingAccount { .. } | AppPhase::InviteGate { .. }
+    ));
 }
