@@ -5,7 +5,7 @@ use log::warn;
 use vtop_proto::course_pages::{self, file_head, plain_id};
 use vtop_proto::http::{Method, Request};
 
-use super::{HopResponse, NETWORK, VtopClient, network_error, send_error};
+use super::{HopResponse, NETWORK, VtopClient, send_error};
 use crate::error::{VtopError, VtopResult};
 use crate::inputs::{CourseFilePath, SemesterId};
 
@@ -199,7 +199,7 @@ impl CourseFileDownload {
             .response
             .bytes()
             .await
-            .map_err(|error| network_error("get_course_page_file.bytes", error))?;
+            .map_err(|error| send_error("get_course_page_file.bytes", error))?;
         Ok(CourseFile {
             file_name: self.file_name,
             content_type: self.content_type,

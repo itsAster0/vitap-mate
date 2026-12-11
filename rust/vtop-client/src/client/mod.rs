@@ -470,7 +470,7 @@ impl VtopClient {
             let response = response
                 .read()
                 .await
-                .map_err(|error| network_error(&format!("{context}.body"), error))?;
+                .map_err(|error| send_error(&format!("{context}.body"), error))?;
             if response.status == 200 {
                 max_body_bytes = max_body_bytes.max(response.body.len());
             }
@@ -668,7 +668,7 @@ impl VtopClient {
                     while let Some(chunk) = response
                         .chunk()
                         .await
-                        .map_err(|error| network_error(&format!("{context}.chunk"), error))?
+                        .map_err(|error| send_error(&format!("{context}.chunk"), error))?
                     {
                         file.write_all(&chunk).map_err(io)?;
                         size += chunk.len() as u64;

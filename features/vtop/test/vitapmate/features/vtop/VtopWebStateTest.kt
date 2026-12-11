@@ -289,4 +289,15 @@ class VtopWebStateTest {
         assertEquals("\"plain\"", VtopScripts.jsStringLiteral("plain"))
         assertEquals("\"a\\\"b\\\\c\\/d\\ne\\u0000\\u2028\"", VtopScripts.jsStringLiteral("a\"b\\c/d\ne\u0000\u2028"))
     }
+
+    @Test
+    fun webViewErrorMessagesDistinguishVtopOutageFromOffline() {
+        assertTrue(vtopLoadErrorMessage(timedOut = true, online = false).contains("VTOP isn't responding"))
+        assertTrue(vtopLoadErrorMessage(timedOut = false, online = true).contains("VTOP isn't responding"))
+        assertTrue(vtopLoadErrorMessage(timedOut = false, online = false).contains("Check your internet connection"))
+        for (status in 502..504) {
+            assertTrue(vtopHttpErrorMessage(status).contains("VTOP isn't responding"), "HTTP $status")
+        }
+        assertTrue(vtopHttpErrorMessage(500).contains("problem loading this page"))
+    }
 }

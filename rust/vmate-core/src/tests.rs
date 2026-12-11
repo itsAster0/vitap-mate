@@ -1031,6 +1031,74 @@ fn each_core_keeps_its_own_copies() {
     let _ = fs::remove_dir_all(&other_dir);
 }
 
+#[tokio::test]
+async fn sign_in_connect_error_is_vtop_unavailable_when_online_and_offline_when_disconnected() {
+    use vmate_domain::host::PlatformCleanup;
+    use vmate_domain::server::ProofConnectivity;
+    use vtop_client::client::{Hop, HopFuture, Transport, TransportError};
+
+    #[derive(Debug)]
+    struct Refused;
+    impl Transport for Refused {
+        fn send(&self, _hop: Hop) -> HopFuture<'_> {
+            Box::pin(async { Err(TransportError::Connect("connection refused".into())) })
+        }
+    }
+
+    struct StubSystem(bool);
+    impl SystemPort for StubSystem {
+        fn open_url(&self, _url: String) {}
+        fn connectivity(&self) -> ProofConnectivity {
+            ProofConnectivity {
+                unmetered: true,
+                validated: self.0,
+                cellular: false,
+            }
+        }
+        fn trust_roots(&self) -> Vec<Vec<u8>> {
+            Vec::new()
+        }
+        fn on_platform_cleanup(&self, _kind: PlatformCleanup) {}
+    }
+
+    let dir = std::env::temp_dir().join(format!("vmate-core-outage-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let online_core = Core::for_test_on(
+        &dir,
+        Shared {
+            http: Some(Arc::new(Refused)),
+            system: Some(Arc::new(StubSystem(true))),
+            ..Shared::default()
+        },
+    );
+    let online_err = online_core
+        .sign_in("f1".into(), "22BCE0001".into(), "secret".into())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(online_err, CoreError::VtopUnavailable { .. }),
+        "expected VtopUnavailable when online, got {online_err:?}"
+    );
+
+    let offline_core = Core::for_test_on(
+        &dir,
+        Shared {
+            http: Some(Arc::new(Refused)),
+            system: Some(Arc::new(StubSystem(false))),
+            ..Shared::default()
+        },
+    );
+    let offline_err = offline_core
+        .sign_in("f2".into(), "22BCE0001".into(), "secret".into())
+        .await
+        .unwrap_err();
+    assert_eq!(offline_err, CoreError::Offline);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// `cargo test --release -p vmate-core cached_page_bench -- --ignored --nocapture`
 #[test]
 #[ignore = "timing, run by hand"]

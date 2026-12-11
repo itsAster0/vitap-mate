@@ -108,3 +108,16 @@ internal fun formatBytes(bytes: Long): String {
     val frac = tenths % 10L
     return if (whole >= 100L || frac == 0L) "$whole $unit" else "$whole.$frac $unit"
 }
+
+private const val VTOP_UNAVAILABLE_MESSAGE =
+    "VTOP isn't responding right now. This is on VTOP's side, not your connection. Try again in a few minutes."
+
+/** Message for a main-frame WebView load failure: timeouts and errors on an online device point to VTOP. */
+internal fun vtopLoadErrorMessage(timedOut: Boolean, online: Boolean): String =
+    if (timedOut || online) VTOP_UNAVAILABLE_MESSAGE
+    else "Couldn't load VTOP. Check your internet connection and try again."
+
+/** Message for a main-frame WebView HTTP error status (`502`–`504` are VTOP outages). */
+internal fun vtopHttpErrorMessage(status: Int): String =
+    if (status in 502..504) VTOP_UNAVAILABLE_MESSAGE
+    else "VTOP had a problem loading this page. Try going back to Home."

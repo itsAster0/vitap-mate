@@ -94,7 +94,7 @@ impl Core {
                     session.begin_otp(message.clone(), issued_at);
                     SignIn::NeedsOtp { message, issued_at }
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(self.vtop_error(error)),
             };
             // VTOP asks for the OTP only after it accepted the password. For the saved
             // account (the Account page fixing a password), keep the new password now, so
@@ -156,7 +156,7 @@ impl Core {
                 Err(VtopError::SessionExpired) => {
                     return self.fresh_challenge(&slot, &mut session).await;
                 }
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(self.vtop_error(error)),
             }
             session.mark_signed_in();
             obs::set_regno(session.client.registration_number().ok());
@@ -183,7 +183,7 @@ impl Core {
                     }
                     // VTOP dropped the sign-in: start a new one below.
                     Err(VtopError::SessionExpired) => {}
-                    Err(error) => return Err(error.into()),
+                    Err(error) => return Err(self.vtop_error(error)),
                 }
             }
             // Signing in afresh mails the new code.
@@ -399,7 +399,7 @@ impl Core {
                 self.reject_password(slot, session);
                 return Err(CoreError::InvalidCredentials);
             }
-            Err(error) => return Err(error.into()),
+            Err(error) => return Err(self.vtop_error(error)),
         }
         session.mark_signed_in();
         obs::set_regno(session.client.registration_number().ok());

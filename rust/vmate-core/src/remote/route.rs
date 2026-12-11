@@ -385,13 +385,21 @@ fn reorigin(value: &str, from: &str, to: &str) -> String {
     }
 }
 
+/// Outcome of attempting one hop through the proxy Worker.
+enum ProxyTry {
+    /// Proxy answered for VTOP (including VTOP's own HTML 5xx).
+    Answered(vtop_client::client::HopResponse),
+    /// Proxy returned a JSON `502`–`504` (`vtop_unreachable` / `vtop_timeout`), proving the phone
+    /// has internet. Try Direct in case only the proxy is blocked; if Direct fails to connect too,
+    /// keep this outage response so VTOP isn't misreported as "No internet".
+    ProxyOutage(vtop_client::client::HopResponse),
+    /// Proxy could not be reached or had a cache miss on `304`; fall back to Direct normally.
+    Fallback,
+}
+
 impl Routed {
-    /// `hop` through the proxy at `proxy`; None when the proxy itself failed (then Direct).
-    async fn proxied(
-        &self,
-        hop: &Hop,
-        proxy: &str,
-    ) -> Option<Result<vtop_client::client::HopResponse, vtop_client::client::TransportError>> {
+    /// `hop` through the proxy at `proxy`.
+    async fn proxied(&self, hop: &Hop, proxy: &str) -> ProxyTry {
         let optimizable = is_optimizable_vtop_url(&hop.url);
         let cache_key = optimizable.then(|| proxy_cache_key(hop));
         let cached_etag = cache_key.as_deref().and_then(|key| {
@@ -421,18 +429,15 @@ impl Routed {
         }
         match self.0.send(proxied).await {
             // The proxy's own errors are JSON; VTOP's are HTML.
-            Ok(response)
+            Ok(mut response)
                 if matches!(response.status, 502..=504)
                     && response
                         .header("content-type")
                         .is_some_and(|kind| kind.contains("json")) =>
             {
+                response.url = reorigin(&response.url, proxy, DEFAULT_BASE_URL);
                 warn!(status = response.status, "proxy returned error");
-                self.1.failed(
-                    Route::Proxy,
-                    "Data saver returned an error — switched to Direct",
-                );
-                None
+                ProxyTry::ProxyOutage(response)
             }
             Ok(mut response) if response.status == 304 => {
                 response.url = reorigin(&response.url, proxy, DEFAULT_BASE_URL);
@@ -445,15 +450,15 @@ impl Routed {
                 });
                 if let Some(body) = cached_body {
                     self.1.used(Route::Proxy);
-                    return Some(Ok(vtop_client::client::HopResponse::whole(
+                    return ProxyTry::Answered(vtop_client::client::HopResponse::whole(
                         200,
                         response.headers,
                         response.url,
                         body,
-                    )));
+                    ));
                 }
                 // Evicted between send and 304: fall through to a fresh Direct/unconditional fetch.
-                None
+                ProxyTry::Fallback
             }
             Ok(mut response) => {
                 response.url = reorigin(&response.url, proxy, DEFAULT_BASE_URL);
@@ -489,14 +494,14 @@ impl Routed {
                             let _ = self.1.fs.write_atomic(&path, &bytes);
                         }
                         self.1.used(Route::Proxy);
-                        return Some(Ok(vtop_client::client::HopResponse::whole(
+                        return ProxyTry::Answered(vtop_client::client::HopResponse::whole(
                             status, headers, url, body,
-                        )));
+                        ));
                     }
-                    return None;
+                    return ProxyTry::Fallback;
                 }
                 self.1.used(Route::Proxy);
-                Some(Ok(response))
+                ProxyTry::Answered(response)
             }
             Err(error) => {
                 warn!(%error, "proxy transport failed");
@@ -504,7 +509,7 @@ impl Routed {
                     Route::Proxy,
                     "Couldn't reach Data saver — switched to Direct",
                 );
-                None
+                ProxyTry::Fallback
             }
         }
     }
@@ -518,6 +523,7 @@ impl Transport for Routed {
             }
             // Downloads go straight to VTOP, as Android's DownloadManager does.
             let download = hop.method == "HEAD" || hop.download_to.is_some();
+            let mut proxy_outage = None;
             if !download && self.1.features.load().proxy && self.1.active(Route::Proxy) {
                 let proxy = self
                     .1
@@ -525,17 +531,31 @@ impl Transport for Routed {
                     .proxy
                     .as_ref()
                     .map(|proxy| proxy.url.clone());
-                if let Some(proxy) = proxy
-                    && let Some(response) = self.proxied(&hop, &proxy).await
-                {
-                    return response;
+                if let Some(proxy) = proxy {
+                    match self.proxied(&hop, &proxy).await {
+                        ProxyTry::Answered(response) => return Ok(response),
+                        ProxyTry::ProxyOutage(response) => proxy_outage = Some(response),
+                        ProxyTry::Fallback => {}
+                    }
                 }
             }
-            let response = self.0.send(hop).await;
-            if response.is_ok() {
-                self.1.used(Route::Direct);
+            match self.0.send(hop).await {
+                Ok(response) => {
+                    if proxy_outage.is_some() && !matches!(response.status, 502..=504) {
+                        self.1.failed(
+                            Route::Proxy,
+                            "Data saver returned an error — switched to Direct",
+                        );
+                    }
+                    self.1.used(Route::Direct);
+                    Ok(response)
+                }
+                Err(error) if !error.is_timeout() => match proxy_outage {
+                    Some(outage) => Ok(outage),
+                    None => Err(error),
+                },
+                Err(error) => Err(error),
             }
-            response
         })
     }
 

@@ -2,7 +2,7 @@
 
 use log::Level;
 
-use super::{AuthStage, VtopClient, network_error, send_error};
+use super::{AuthStage, VtopClient, send_error};
 use crate::error::{VtopError, VtopResult};
 use crate::login::{self, Login, SignIn};
 
@@ -301,7 +301,7 @@ impl VtopClient {
                 let response = response
                     .read()
                     .await
-                    .map_err(|error| network_error("logout.csrf.body", error))?;
+                    .map_err(|error| send_error("logout.csrf.body", error))?;
                 let text = response.text();
                 let (csrf, regno) = vtop_proto::parser::page::extract_session_fields(&text);
                 if let Some(csrf) = csrf {
@@ -352,7 +352,7 @@ impl VtopClient {
                 let response = response
                     .read()
                     .await
-                    .map_err(|error| network_error("confirm_logged_out.body", error))?;
+                    .map_err(|error| send_error("confirm_logged_out.body", error))?;
                 let text = response.text();
                 let (_, regno) = vtop_proto::parser::page::extract_session_fields(&text);
                 if regno.is_some() || text.contains("authorizedIDX") {
@@ -398,7 +398,7 @@ impl VtopClient {
             .map_err(|error| send_error("validate_authenticated_session.send", error))?
             .read()
             .await
-            .map_err(|error| network_error("validate_authenticated_session.text", error))?;
+            .map_err(|error| send_error("validate_authenticated_session.text", error))?;
         let checked =
             login::read_content(&response, server_error_is_error).inspect_err(|error| {
                 log::warn!(target: super::NETWORK, "validate_authenticated_session: {error}");

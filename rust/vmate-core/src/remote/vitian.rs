@@ -832,7 +832,7 @@ impl Core {
                     });
                 }
                 Err(error) => {
-                    let error = CoreError::from(error);
+                    let error = self.vtop_error(error);
                     if !is_fallback_eligible(&error) {
                         return Err(error);
                     }

@@ -20,8 +20,12 @@ import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSNumber
 import platform.Foundation.NSSelectorFromString
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLErrorBadServerResponse
 import platform.Foundation.NSURLErrorCancelled
+import platform.Foundation.NSURLErrorCannotConnectToHost
 import platform.Foundation.NSURLErrorDomain
+import platform.Foundation.NSURLErrorSecureConnectionFailed
+import platform.Foundation.NSURLErrorTimedOut
 import platform.Foundation.NSURLRequest
 import platform.UIKit.UIAlertAction
 import platform.UIKit.UIAlertActionStyleCancel
@@ -441,7 +445,9 @@ internal class VtopIosBrowser(
         // Stopped by the app or turned into a download: the page before it is still there.
         if (why.domain == "WebKitErrorDomain" || (why.domain == NSURLErrorDomain && why.code == NSURLErrorCancelled)) return
         Log.warn(VTOP_LOG_SRC, "load failed", flow, mapOf("domain" to why.domain.orEmpty(), "code" to why.code.toString()))
-        error = "Couldn't load VTOP. Check your internet connection and try again."
+        val timedOut = why.domain == NSURLErrorDomain && why.code == NSURLErrorTimedOut
+        val hostFailed = why.domain == NSURLErrorDomain && why.code in VTOP_HOST_ERRORS
+        error = vtopLoadErrorMessage(timedOut = timedOut, online = hostFailed)
     }
 
     /** True when the web view may load [action] itself; a link out of VTOP opens in the browser. */
@@ -478,7 +484,7 @@ internal class VtopIosBrowser(
         val status = (answer.response as? NSHTTPURLResponse)?.statusCode ?: return
         if (status < 400) return
         Log.warn(VTOP_LOG_SRC, "http error", flow, mapOf("path" to answer.response.URL?.path.orEmpty(), "status" to status.toString(), "main" to answer.forMainFrame.toString()))
-        if (answer.forMainFrame) error = "VTOP had a problem loading this page. Try going back to Home."
+        if (answer.forMainFrame) error = vtopHttpErrorMessage(status.toInt())
     }
 
     private fun download(download: WKDownload) {
@@ -604,5 +610,11 @@ private fun isLogin(url: NSURL) = url.path.orEmpty().startsWith("/vtop/login")
 private fun Any?.isTrue(): Boolean = (this as? NSNumber)?.boolValue == true
 
 private fun Map<*, *>.text(key: String): String = this[key] as? String ?: ""
+
+private val VTOP_HOST_ERRORS = setOf(
+    NSURLErrorCannotConnectToHost,
+    NSURLErrorSecureConnectionFailed,
+    NSURLErrorBadServerResponse,
+)
 
 private fun Map<*, *>.number(key: String): Long = (this[key] as? NSNumber)?.longLongValue ?: 0L

@@ -179,3 +179,25 @@ fn not_loaded_is_quiet_and_retryable() {
     assert!(p.retryable && !p.user_initiated);
     assert!(!p.toasts(false));
 }
+
+#[test]
+fn from_vtop_classifies_network_error_using_connectivity() {
+    assert_eq!(
+        CoreError::from_vtop(VtopError::NetworkError, false),
+        CoreError::Offline
+    );
+    let outage = CoreError::from_vtop(VtopError::NetworkError, true);
+    assert!(matches!(outage, CoreError::VtopUnavailable { .. }));
+    assert_eq!(Problem::of(&outage, "f", false).kind, ProblemKind::VtopDown);
+    // Other errors are unaffected by connectivity.
+    assert_eq!(
+        CoreError::from_vtop(VtopError::InvalidCredentials, true),
+        CoreError::InvalidCredentials
+    );
+    assert_eq!(
+        CoreError::from_vtop(VtopError::VtopUnavailable("503".into()), false),
+        CoreError::VtopUnavailable {
+            reason: "503".into()
+        }
+    );
+}

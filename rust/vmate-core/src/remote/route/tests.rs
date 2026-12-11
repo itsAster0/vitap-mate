@@ -143,3 +143,86 @@ fn origins_swap_only_at_the_start() {
         "/vtop/content"
     );
 }
+
+#[derive(Debug)]
+struct OutageHops {
+    proxy_status: u16,
+    direct_result: fn() -> Result<HopResponse, vtop_client::client::TransportError>,
+    urls: Mutex<Vec<String>>,
+}
+
+impl Transport for OutageHops {
+    fn send(&self, hop: Hop) -> HopFuture<'_> {
+        self.urls.lock().unwrap().push(hop.url.clone());
+        let is_proxy = hop.url.starts_with(PROXY);
+        let status = self.proxy_status;
+        let direct = self.direct_result;
+        Box::pin(async move {
+            if is_proxy {
+                let json = vec![("content-type".into(), "application/json".into())];
+                Ok(HopResponse::whole(status, json, hop.url, b"{}".to_vec()))
+            } else {
+                direct()
+            }
+        })
+    }
+}
+
+fn content_hop() -> Hop {
+    Hop {
+        method: "GET".into(),
+        url: format!("{DEFAULT_BASE_URL}/vtop/content"),
+        headers: Vec::new(),
+        body: Vec::new(),
+        timeout: std::time::Duration::from_secs(1),
+        connect_timeout: std::time::Duration::from_secs(1),
+        download_to: None,
+    }
+}
+
+#[tokio::test]
+async fn proxy_outage_is_preserved_when_direct_cannot_connect() {
+    let core = Core::for_test(std::env::temp_dir());
+    core.shared
+        .set_proxy_for_test(PROXY, core.shared.unix_now());
+    let hops = Arc::new(OutageHops {
+        proxy_status: 502,
+        direct_result: || {
+            Err(vtop_client::client::TransportError::Connect(
+                "connection refused".into(),
+            ))
+        },
+        urls: Mutex::default(),
+    });
+    let routed = Routed(hops.clone(), core.shared.clone());
+    let response = transport::with_flow("f".into(), routed.send(content_hop()))
+        .await
+        .expect("proxy 502 should be preserved instead of Direct Connect error");
+    assert_eq!(response.status, 502);
+    assert_eq!(response.url, format!("{DEFAULT_BASE_URL}/vtop/content"));
+    // Both routes were tried, and Data saver isn't falsely skipped when Direct failed too.
+    assert_eq!(hops.urls.lock().unwrap().len(), 2);
+    assert!(skipped(&core).is_empty());
+}
+
+#[tokio::test]
+async fn proxy_outage_keeps_direct_timeout_error() {
+    let core = Core::for_test(std::env::temp_dir());
+    core.shared
+        .set_proxy_for_test(PROXY, core.shared.unix_now());
+    let hops = Arc::new(OutageHops {
+        proxy_status: 502,
+        direct_result: || {
+            Err(vtop_client::client::TransportError::Timeout(
+                "timed out".into(),
+            ))
+        },
+        urls: Mutex::default(),
+    });
+    let routed = Routed(hops, core.shared.clone());
+    let err = transport::with_flow("f".into(), routed.send(content_hop()))
+        .await
+        .unwrap_err();
+    assert!(err.is_timeout());
+    assert!(skipped(&core).is_empty());
+}

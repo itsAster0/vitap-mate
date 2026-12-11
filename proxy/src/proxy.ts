@@ -157,8 +157,9 @@ export async function proxyVtop(
     }
     // The phone reached us, so this is VTOP being down, not the phone.
     logError("proxy: VTOP unreachable", e);
-    // Legacy: 502 here, 503 for the same code elsewhere. The app's proxy
-    // route reads a JSON 502-504 as the proxy failing (vmate-core route.rs).
+    // Legacy: 502 here, 503 for the same code elsewhere. The app's proxy route
+    // tries Direct in case only the proxy is blocked, and preserves this 502/504
+    // outage status if Direct fails to connect too (vmate-core route.rs).
     return jsonError(502, "vtop_unreachable", "VTOP can't be reached right now.");
   } finally {
     clearTimeout(timer);

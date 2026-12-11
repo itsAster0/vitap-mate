@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -472,14 +474,16 @@ internal class VtopBrowser(
             if (request.isForMainFrame) {
                 pageLoading = false
                 reloading = false
-                this@VtopBrowser.error = "Couldn't load VTOP. Check your internet connection and try again."
+                val timedOut = error.errorCode == WebViewClient.ERROR_TIMEOUT
+                val online = !timedOut && hasValidatedInternet(view.context)
+                this@VtopBrowser.error = vtopLoadErrorMessage(timedOut = timedOut, online = online)
             }
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
             if (this@VtopBrowser.view !== view) return
             Log.warn(SRC, "http error", flow, mapOf("path" to pathOf(request.url), "status" to response.statusCode.toString(), "main" to request.isForMainFrame.toString()))
-            if (request.isForMainFrame) error = "VTOP had a problem loading this page. Try going back to Home."
+            if (request.isForMainFrame) error = vtopHttpErrorMessage(response.statusCode)
         }
 
         // Handling this keeps Android from killing the whole app with the page's process.
@@ -500,5 +504,11 @@ internal class VtopBrowser(
         /** A URL for logs: its path only, never the query (VTOP puts tokens there). */
         fun pathOf(url: String): String = Uri.parse(url).path.orEmpty()
         fun pathOf(uri: Uri): String = uri.path.orEmpty()
+
+        private fun hasValidatedInternet(context: Context): Boolean {
+            val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+            val caps = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }
     }
 }

@@ -111,6 +111,18 @@ impl std::fmt::Display for CoreError {
 impl std::error::Error for CoreError {}
 
 impl CoreError {
+    /// Converts a [`VtopError`] using the device's connectivity state: when the device has a
+    /// validated internet connection, a transport failure reaching VTOP is an outage on VTOP's
+    /// side ([`Self::VtopUnavailable`]), not [`Self::Offline`].
+    pub fn from_vtop(error: VtopError, internet_validated: bool) -> Self {
+        match error {
+            VtopError::NetworkError if internet_validated => Self::VtopUnavailable {
+                reason: "VTOP can't be reached right now".into(),
+            },
+            error => Self::from(error),
+        }
+    }
+
     /// The variant's name, for logs.
     pub fn kind(&self) -> &'static str {
         match self {

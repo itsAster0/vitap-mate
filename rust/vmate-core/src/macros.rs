@@ -20,7 +20,7 @@ macro_rules! signed_in {
             } else {
                 match $call.await {
                     Err(VtopError::SessionExpired) => Err(session.logins),
-                    result => Ok(result?),
+                    result => Ok(result.map_err(|error| core.vtop_error(error))?),
                 }
             }
         };
@@ -35,7 +35,7 @@ macro_rules! signed_in {
                     VtopError::SessionExpired => CoreError::Other {
                         reason: "VTOP ended the session right after signing in".to_string(),
                     },
-                    error => error.into(),
+                    error => core.vtop_error(error),
                 })?
             }
         };

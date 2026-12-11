@@ -1344,7 +1344,7 @@ impl Core {
                                         reason: "VTOP ended the session right after signing in"
                                             .to_string(),
                                     },
-                                    error => error.into(),
+                                    error => self.vtop_error(error),
                                 },
                             )?
                         };
@@ -1364,6 +1364,18 @@ impl Core {
         self.vtop_answered();
         self.record_demo(spec.name, semester, args, &data);
         Ok(data)
+    }
+
+    /// Converts a [`VtopError`] into a [`CoreError`], checking OS connectivity only on
+    /// `VtopError::NetworkError` so a VTOP outage on an online phone isn't reported as offline.
+    pub(crate) fn vtop_error(&self, error: VtopError) -> CoreError {
+        let internet_validated = matches!(error, VtopError::NetworkError)
+            && self
+                .shared
+                .system
+                .as_ref()
+                .is_some_and(|system| system.connectivity().validated);
+        CoreError::from_vtop(error, internet_validated)
     }
 
     /// The student's pick, if `list` still has it.
