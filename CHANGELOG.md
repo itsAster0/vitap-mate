@@ -12,7 +12,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 ### Fixed
 
 ## [3.2.8] - 2026-12-11
-<!-- release: code=3002803 priority=2 -->
+<!-- release: code=3002804 priority=2 -->
 
 > 3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, adds a redesigned half-sheet with Open Mail and one-tap paste, and keeps cached invite access intact across updates and offline launches.
 
@@ -22,9 +22,10 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 
 ### Fixed
 - Preserved cached invite access across app updates and offline/network or Keystore hiccups so already-admitted students are only gated on an explicit server revocation.
+- Fixed Open Mail opening inside Vitap Mate's window instead of launching the mail app in its own window so you can switch right back to paste the OTP.
 
 ### Play
-In-app refreshes now show VTOP OTP verification in a collapsible dock pill instead of a full-screen sheet, with a compact half-sheet for Open Mail, one-tap clipboard paste, and quick auto-fill setup. Fixed cached invite access being lost after app updates or transient network and Keystore errors.
+In-app refreshes now show VTOP OTP verification in a collapsible dock pill instead of a full-screen sheet, with a compact half-sheet for Open Mail (opening in its own app window), one-tap clipboard paste, and quick auto-fill setup. Fixed cached invite access being lost after updates or transient network/Keystore errors.
 
 ## [3.2.7] - 2026-12-09
 <!-- release: code=3002700 priority=2 -->
