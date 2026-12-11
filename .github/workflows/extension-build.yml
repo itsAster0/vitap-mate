@@ -153,6 +153,7 @@ jobs:
           if gh release view extension-latest >/dev/null 2>&1; then
             gh release upload extension-latest "${assets[@]}" --clobber
             gh release edit extension-latest \
+              --latest=false \
               --title "Browser extension ${version} (${short_sha})" \
               --notes-file release-notes.md
           else

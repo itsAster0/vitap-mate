@@ -46,13 +46,26 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Check tag matches versionName
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Resolve release metadata
+        id: meta
+        env:
+          INPUT_UPLOAD: ${{ inputs.upload }}
+          INPUT_TRACK: ${{ inputs.track }}
         run: |
           name=$(sed -n 's/^ *versionName: *"\(.*\)".*/\1/p' app/module.yaml)
           code=$(sed -n 's/^ *versionCode: *\([0-9]*\).*/\1/p' app/module.yaml)
-          [ "v$name" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, versionName $name" >&2; exit 1; }
-          echo "versionName $name, versionCode $code"
+          [ -n "$name" ] && [ -n "$code" ] || { echo "missing versionName or versionCode in app/module.yaml" >&2; exit 1; }
+          tag="v$name"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [ "$tag" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, versionName $name" >&2; exit 1; }
+          fi
+          publish_release="false"
+          if [[ "$GITHUB_REF" == refs/tags/* ]] || { [ "$INPUT_UPLOAD" = "true" ] && [ "$INPUT_TRACK" = "production" ]; }; then
+            publish_release="true"
+          fi
+          echo "versionName $name, versionCode $code (tag $tag, publish_release=$publish_release)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "publish_release=$publish_release" >> "$GITHUB_OUTPUT"
       # Java, the Kotlin Toolchain, Ruby (fastlane) and Bun at the versions in mise.toml.
       # No caches in the release: the signed AAB is built only from fresh downloads,
       # so a poisoned cache from another run can't reach Play.
@@ -111,7 +124,7 @@ jobs:
           VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
         run: mise run bundle
       - name: Build signed APKs
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.meta.outputs.publish_release == 'true'
         env:
           SKIP_RUST: "1"
           VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
@@ -131,12 +144,12 @@ jobs:
             production) bundle exec fastlane android upload_all build:false "rollout:$ROLLOUT" ;;
             *) echo "unknown track: $TRACK" >&2; exit 1 ;;
           esac
-      - name: Create draft GitHub Release
+      - name: Create or update GitHub Release
         id: gh_release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.meta.outputs.publish_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.meta.outputs.tag }}
           REPO: ${{ github.repository }}
         run: |
           cp build/vitapmate-release.apk vitapmate.apk
@@ -144,21 +157,26 @@ jobs:
           bun scripts/release.ts github-notes "$TAG" > release-notes.md
           title="Vitap Mate ${TAG#v}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release edit "$TAG" --draft --title "$title" --notes-file release-notes.md
+            if gh api "repos/$REPO/git/refs/tags/$TAG" >/dev/null 2>&1; then
+              gh api "repos/$REPO/git/refs/tags/$TAG" -X PATCH -f sha="$GITHUB_SHA" -F force=true >/dev/null
+              gh release edit "$TAG" --title "$title" --notes-file release-notes.md
+            else
+              gh release edit "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file release-notes.md
+            fi
             gh release upload "$TAG" vitapmate.apk vitapmate-32bit.apk --clobber
           else
             gh release create "$TAG" vitapmate.apk vitapmate-32bit.apk \
-              --draft --title "$title" --notes-file release-notes.md
+              --draft --target "$GITHUB_SHA" --title "$title" --notes-file release-notes.md
           fi
           info=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id)|\(.html_url)\"" | head -n 1)
           echo "release_id=${info%%|*}" >> "$GITHUB_OUTPUT"
           echo "release_url=${info#*|}" >> "$GITHUB_OUTPUT"
       - name: Register release with Convex watcher
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.meta.outputs.publish_release == 'true'
         env:
           VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.meta.outputs.tag }}
           GH_RELEASE_ID: ${{ steps.gh_release.outputs.release_id }}
           GH_RELEASE_URL: ${{ steps.gh_release.outputs.release_url }}
         run: |
