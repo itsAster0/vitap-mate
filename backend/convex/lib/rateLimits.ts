@@ -45,4 +45,7 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
   tokenTicket: { kind: "token bucket", rate: 30, period: MINUTE, capacity: 15 },
   /** Student invite requests via Discord, per Discord user id. */
   discordRequestUser: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
+  /** Feedback threads a student opens and replies they send, by account. */
+  feedbackCreate: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
+  feedbackReply: { kind: "token bucket", rate: 30, period: HOUR, capacity: 15 },
 });

@@ -1,0 +1,1 @@
+• Added an in-app Feedback channel in More and Settings so you can report bugs or share ideas linked to your account and follow replies live.

@@ -18,6 +18,7 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.FolderDown
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Network
 import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.TriangleAlert
@@ -51,6 +52,7 @@ import vitapmate.ui.ButtonVariant
 import vitapmate.ui.CONNECTION
 import vitapmate.ui.Chevron
 import vitapmate.ui.DownloadFolderDialog
+import vitapmate.ui.FEEDBACK
 import vitapmate.ui.GroupItem
 import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalUser
@@ -65,6 +67,7 @@ import vitapmate.ui.StatusChip
 import vitapmate.ui.VITIAN_BACKUP
 import vitapmate.ui.groups
 import vitapmate.ui.neutralTone
+import vitapmate.ui.rememberFeedbackUnread
 import vitapmate.ui.rememberOnResume
 import vitapmate.ui.shortSemesterName
 import vitapmate.ui.title
@@ -175,6 +178,7 @@ private fun SettingsCustomRow(id: CustomRow) {
             GroupItem("Mess timings", "settings.mess_timings", Lucide.Utensils, env.messTimingsSummary(), onClick = { open = true }, trailing = { Chevron() })
             if (open) env.messTimingsSheet { open = false }
         }
+        CustomRow.FEEDBACK -> FeedbackRow()
         CustomRow.SIGN_OUT -> SignOutButton()
         else -> Unit
     }
@@ -200,6 +204,25 @@ private fun ConnectionRow() {
         below = route?.let { chosen ->
             {
                 Row(Modifier.padding(top = 6.dp)) { StatusChip(chosen.title(), neutralTone) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun FeedbackRow() {
+    val nav = LocalNav.current
+    val unread = rememberFeedbackUnread()
+    GroupItem(
+        "Feedback",
+        "settings.feedback",
+        Lucide.MessageSquare,
+        if (unread > 0) "You have a new reply" else "Report a bug or suggest an idea",
+        onClick = { nav.push(Route.Screen(FEEDBACK)) },
+        trailing = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (unread > 0) StatusChip("$unread new", AppTheme.tones.accentTone)
+                Chevron()
             }
         },
     )

@@ -1,7 +1,8 @@
 // Serverless Discord invite-management bot (HTTP Interactions API).
 // Handles `/request`, `/invite` (strictly single-admin via `DISCORD_ADMIN_USER_ID`),
-// the "Request Invite" modal panel, inline or private-channel Approve/Deny cards, and the
-// admin-only `/control` Control Panel for the public client config (`config.ts`).
+// the "Request Invite" modal panel, inline or private-channel Approve/Deny cards, the
+// admin-only `/control` Control Panel for the public client config (`config.ts`), and the
+// admin-only `/feedback` commands and card buttons (`feedback.ts`).
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -33,6 +34,15 @@ import {
   verifyDiscordSignature,
 } from "./lib/discordVerify";
 import type { ClientConfigPayload } from "./lib/clientConfig";
+import {
+  MAX_FEEDBACK_BODY,
+  STATUS_LABEL,
+  feedbackCard,
+  feedbackReplyModal,
+  isFeedbackStatus,
+  isSettableStatus,
+  parseFeedbackAction,
+} from "./lib/discordFeedback";
 import type { ReleaseSummaryView } from "./lib/releaseFormat";
 import {
   type AutoAcceptStatus,
@@ -92,6 +102,7 @@ export const getConfig = internalQuery({
       reviewChannelId: row?.reviewChannelId ?? null,
       updatesChannelId: row?.updatesChannelId ?? null,
       updatesRoleId: row?.updatesRoleId ?? null,
+      feedbackChannelId: row?.feedbackChannelId ?? null,
       autoAccept: resolveAutoAccept(row?.autoAccept, now()),
     };
   },
@@ -1600,6 +1611,86 @@ async function handleControlModal(
   return ephemeral("Unknown control form.");
 }
 
+// ---- Feedback (`/feedback`, `fb:*`) -----------------------------------------------------------
+
+const FEEDBACK_ADMIN_ONLY = "Only the bot owner can manage feedback.";
+
+function feedbackFailure(reason: "not_found" | "invalid_body"): Response {
+  return ephemeral(reason === "not_found" ? "No feedback with that id." : `A reply must be 1 to ${MAX_FEEDBACK_BODY} characters.`);
+}
+
+async function handleFeedbackCommand(
+  ctx: ActionCtx,
+  params: { guildId: string; channelId: string; actorUserId: string; options: unknown },
+): Promise<Response> {
+  const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
+  const opts = optionsToMap(top?.options);
+  const { actorUserId } = params;
+  switch (str(top?.name)) {
+    case "channel": {
+      const target = str(opts.channel) || params.channelId;
+      if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
+      await ctx.runMutation(internal.feedback.setFeedbackChannel, { guildId: params.guildId, channelId: target });
+      return ephemeral(`Feedback now goes to <#${target}>. Keep that channel private: the cards show registration numbers and what students wrote.`);
+    }
+    case "reply": {
+      const res = await ctx.runMutation(internal.feedback.devReply, { shortId: str(opts.id) ?? "", body: str(opts.message) ?? "", actorUserId });
+      return res.ok ? ephemeral(`Reply sent to \`${res.card.regno}\` on **${res.card.shortId}**.`) : feedbackFailure(res.reason);
+    }
+    case "status": {
+      const status = str(opts.status);
+      if (!isSettableStatus(status)) return ephemeral("Pick a status: open, planned or resolved.");
+      const res = await ctx.runMutation(internal.feedback.devSetStatus, { shortId: str(opts.id) ?? "", status, actorUserId });
+      return res.ok ? ephemeral(`**${res.card.shortId}** is now **${STATUS_LABEL[res.card.status]}**.`) : feedbackFailure(res.reason);
+    }
+    case "list": {
+      const status = str(opts.status);
+      if (status !== undefined && !isFeedbackStatus(status)) return ephemeral("Unknown status.");
+      const rows = await ctx.runQuery(internal.feedback.listRecentAdmin, { status });
+      if (rows.length === 0) return ephemeral("No feedback yet.");
+      let text = `**Recent feedback${status ? ` (${STATUS_LABEL[status]})` : ""}:**`;
+      for (const [i, row] of rows.entries()) {
+        const line = `\n**${row.shortId}** ${STATUS_LABEL[row.status]} · \`${row.regno}\` · ${escapeDiscordMarkdown(row.title)}${row.lastSender === "student" ? "" : " *(you answered last)*"}`;
+        if (text.length + line.length > 1900) return ephemeral(`${text}\n…and ${rows.length - i} more.`);
+        text += line;
+      }
+      return ephemeral(text);
+    }
+    default:
+      return ephemeral("Please choose a `/feedback` subcommand.");
+  }
+}
+
+/** A click on a feedback card or notice, or the reply form it opened. `messageId` is the message
+ * the click came from. */
+async function handleFeedbackAction(
+  ctx: ActionCtx,
+  customId: string,
+  params: { values: Record<string, string>; messageId: string | undefined; actorUserId: string },
+): Promise<Response> {
+  const action = parseFeedbackAction(customId);
+  if (!action) return ephemeral("Unknown feedback action.");
+  const { shortId } = action;
+  const { actorUserId } = params;
+  switch (action.kind) {
+    case "open_reply": {
+      const title = await ctx.runQuery(internal.feedback.titleOf, { shortId });
+      return title === null ? feedbackFailure("not_found") : feedbackReplyModal(shortId, title);
+    }
+    case "status": {
+      const res = await ctx.runMutation(internal.feedback.devSetStatus, { shortId, status: action.status, actorUserId });
+      return res.ok ? updateMessage(feedbackCard(res.card)) : feedbackFailure(res.reason);
+    }
+    case "submit_reply": {
+      const res = await ctx.runMutation(internal.feedback.devReply, { shortId, body: params.values.body ?? "", actorUserId });
+      if (!res.ok) return feedbackFailure(res.reason);
+      // The card shows the reply itself. A notice stays as it is, so it gets a confirmation.
+      if (params.messageId !== undefined && params.messageId === res.card.discordMessageId) return updateMessage(feedbackCard(res.card));
+      return ephemeral(`Reply sent to \`${res.card.regno}\` on **${res.card.shortId}**.`);
+    }
+  }
+}
+
 /** HTTP action handler mounted on `POST /discord/interactions`. */
 export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Promise<Response> {
   const raw = await readBodyCapped(req, MAX_BODY_BYTES);
@@ -1638,7 +1729,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
 
   const data = asObj(body.data);
 
-  // Type 2: APPLICATION_COMMAND (`/request`, `/invite`, `/control`).
+  // Type 2: APPLICATION_COMMAND (`/request`, `/invite`, `/control`, `/feedback`).
   if (body.type === 2) {
     const commandName = str(data?.name);
     if (commandName === "request") {
@@ -1656,6 +1747,10 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
       if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
       return await handleControlCommand(ctx, { guildId, channelId, options: data?.options });
     }
+    if (commandName === "feedback") {
+      if (!isDiscordAdmin(actorUserId)) return ephemeral(FEEDBACK_ADMIN_ONLY);
+      return await handleFeedbackCommand(ctx, { guildId, channelId, actorUserId, options: data?.options });
+    }
     if (commandName === "invite") {
       return await handleInviteAdminCommand(ctx, {
         guildId,
@@ -1665,6 +1760,17 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
       });
     }
     return ephemeral("Unknown command.");
+  }
+
+  // `fb:*` clicks (type 3) and the reply form (type 5) share one handler.
+  const feedbackId = body.type === 3 || body.type === 5 ? (str(data?.custom_id) ?? "") : "";
+  if (feedbackId.startsWith("fb:")) {
+    if (!isDiscordAdmin(actorUserId)) return ephemeral(FEEDBACK_ADMIN_ONLY);
+    return await handleFeedbackAction(ctx, feedbackId, {
+      values: modalValues(data?.components),
+      messageId: str(asObj(body.message)?.id),
+      actorUserId,
+    });
   }
 
   // Type 3: MESSAGE_COMPONENT (panel button, Approve/Deny buttons).

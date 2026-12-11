@@ -42,6 +42,10 @@ class AndroidHostAppActions(private val activity: Activity) : HostAppActions {
     override val appFontRes: Int
         get() = R.font.google_sans_flex
 
+    override val platformName: String = "Android"
+
+    override val osVersion: String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+
     override val updatePill: UpdatePill?
         get() {
             PlayUpdate.pill?.let { return it }

@@ -40,6 +40,7 @@ import vitapmate.data.problemOf
 import vitapmate.data.toasts
 import vitapmate.observability.Log
 import vitapmate.observability.flow
+import vitapmate.ui.FEEDBACK
 import vitapmate.ui.SETTINGS
 import vitapmate.ui.canNotify
 import vitapmate.ui.showToast
@@ -47,7 +48,8 @@ import vitapmate.ui.showToast
 /**
  * FCM: a new token goes to the server with this phone's device; a `vtop_cookie_request` goes to
  * Rust ([Push.handover]: notifying off screen, answering on screen alongside [Push.follow]); a
- * `credentials_rejected` flags the account and notifies ([Push.rejected]);
+ * `credentials_rejected` flags the account and notifies ([Push.rejected]); a `feedback_reply`
+ * is a toast on screen and a notification off it ([Push.replied]);
  * other messages are only logged. Tokens and message contents are never logged.
  * Log src `push`.
  */
@@ -70,6 +72,10 @@ class PushService : FirebaseMessagingService() {
             // FCM keeps the process for this call only, and Push.rejected waits for the core.
             AppCore.start(applicationContext)
             runBlocking { flow("push.credentials_rejected") { f -> Push.rejected(applicationContext, f) } }
+            return
+        }
+        if (kind == "feedback_reply") {
+            runBlocking { flow("push.feedback_reply") { f -> Push.replied(applicationContext, f, data) } }
             return
         }
         if (kind != "vtop_cookie_request") {
@@ -157,6 +163,7 @@ object Push {
 
     private const val ASKED = "connected_apps"
     private const val REJECTED = "account"
+    private const val REPLIES = "feedback"
     private const val ASKED_TIMEOUT_MS = 60_000L
     private const val SENT_TIMEOUT_MS = 10_000L
     private const val SENDING_BASE = 0x5000_0000
@@ -218,6 +225,40 @@ object Push {
             .setAutoCancel(true)
             .build()
         NotificationManagerCompat.from(context).notify(REJECTED.hashCode(), n)
+    }
+
+    /** The developer answered the student's feedback. The reply's text is shown, never logged. */
+    internal suspend fun replied(context: Context, flow: String, data: Map<String, String>) {
+        val preview = data["preview"].orEmpty().ifBlank { "You have a new reply" }
+        val shown = Foreground.shown
+        val notify = !shown && canNotify(context)
+        Log.info("push", "message", flow, mapOf("kind" to "feedback_reply", "notified" to "$notify"))
+        if (shown) showToast("Feedback reply", preview)
+        if (notify) {
+            val title = data["title"].orEmpty().ifBlank { "Vitap Mate Feedback" }
+            offMain("push", "feedback notification", flow) { notifyReplied(context, title, preview, data["shortId"].orEmpty()) }
+        }
+    }
+
+    private fun notifyReplied(context: Context, title: String, preview: String, shortId: String) {
+        context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(REPLIES, "Feedback", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Replies to your feedback" })
+        val open = PendingIntent.getActivity(
+            context, REPLIES.hashCode(),
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.OPEN, FEEDBACK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, REPLIES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(preview)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(preview))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        // Tagged by thread: a newer reply replaces that thread's notification only.
+        NotificationManagerCompat.from(context).notify(shortId, REPLIES.hashCode(), n)
     }
 
     private val watching = AtomicBoolean(false)

@@ -21,6 +21,7 @@ pub mod activity;
 pub mod biometric_job;
 pub mod client_config;
 pub mod dev;
+pub mod feedback;
 pub mod forwarding;
 pub mod foundations;
 pub mod gmail;

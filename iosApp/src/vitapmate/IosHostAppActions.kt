@@ -5,6 +5,7 @@ import platform.Foundation.NSBundle
 import platform.Foundation.NSNotificationCenter
 import platform.UIKit.UIApplicationDidEnterBackgroundNotification
 import platform.UIKit.UIApplicationWillEnterForegroundNotification
+import platform.UIKit.UIDevice
 import vitapmate.data.AppCore
 import vitapmate.data.AppScope
 import vitapmate.data.Foreground
@@ -23,6 +24,11 @@ object IosHostAppActions : HostAppActions {
         get() = (info?.get("CFBundleVersion") as? String)?.toLongOrNull() ?: 3002607L
 
     override val updateStoreName: String = "App Store"
+
+    override val platformName: String = "iOS"
+
+    override val osVersion: String
+        get() = "${UIDevice.currentDevice.systemName} ${UIDevice.currentDevice.systemVersion}"
 
     override fun makeSettingsEnv(): SettingsEnv = buildSettingsEnv(
         extraCustomRow = { id -> HostSettingRow(id) },

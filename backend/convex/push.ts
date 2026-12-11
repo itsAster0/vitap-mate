@@ -22,12 +22,16 @@ export const RETRY_DELAYS_MS = [5_000, 15_000] as const;
 
 export type ServiceAccount = GoogleServiceAccount;
 
+/** How long FCM keeps a push for a phone that is offline. Most wake the app for something that
+ * expires in two minutes; a feedback reply is still news a day later. */
+const ttlOf = (kind: unknown) => (kind === "feedback_reply" ? "86400s" : "120s");
+
 /** The FCM message: data values are strings only. */
 export function message(token: string, data: Record<string, unknown>) {
   const strings = Object.fromEntries(
     Object.entries(data).map(([key, value]) => [key, typeof value === "string" ? value : JSON.stringify(value)]),
   );
-  return { message: { token, data: strings, android: { priority: "HIGH", ttl: "120s" } } };
+  return { message: { token, data: strings, android: { priority: "HIGH", ttl: ttlOf(data.kind) } } };
 }
 
 export type SendOutcome = "sent" | "token_invalid" | "failed" | "off";

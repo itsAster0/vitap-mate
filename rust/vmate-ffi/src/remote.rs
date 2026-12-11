@@ -1,9 +1,12 @@
 //! Remote routes, server account, connected apps/keys, handover, forwarding, consent, regno
-//! sharing, live watch, account proof and remote client config exports on [`Core`].
+//! sharing, feedback, live watch, account proof and remote client config exports on [`Core`].
 
 use std::sync::Arc;
 
 use vmate_domain::client_config::ConfigPreviewKind;
+use vmate_domain::feedback::{
+    FeedbackCategory, FeedbackCreated, FeedbackDiagnostics, FeedbackInbox,
+};
 use vmate_domain::forwarding::Forwarding;
 use vmate_domain::gmail::GmailGrant;
 use vmate_domain::policy::consent::{
@@ -350,6 +353,54 @@ impl Core {
 
     pub async fn delete_server_device(&self, flow: String) -> Result<bool, CoreError> {
         catch_async_result(self.0.delete_server_device(flow)).await
+    }
+
+    // --- Feedback ---
+
+    pub async fn feedback_list(&self, flow: String) -> Result<FeedbackInbox, CoreError> {
+        catch_async_result(self.0.feedback_list(flow)).await
+    }
+
+    /// The unread badge: never asks or proves.
+    pub async fn feedback_unread_peek(&self, flow: String) -> Result<u32, CoreError> {
+        catch_async_result(self.0.feedback_unread_peek(flow)).await
+    }
+
+    pub async fn feedback_create(
+        &self,
+        flow: String,
+        category: FeedbackCategory,
+        title: String,
+        body: String,
+        diagnostics: Option<FeedbackDiagnostics>,
+        include_logs: bool,
+    ) -> Result<FeedbackCreated, CoreError> {
+        catch_async_result(self.0.feedback_create(
+            flow,
+            category,
+            title,
+            body,
+            diagnostics,
+            include_logs,
+        ))
+        .await
+    }
+
+    pub async fn feedback_reply(
+        &self,
+        flow: String,
+        thread_id: String,
+        body: String,
+    ) -> Result<(), CoreError> {
+        catch_async_result(self.0.feedback_reply(flow, thread_id, body)).await
+    }
+
+    pub async fn feedback_mark_read(
+        &self,
+        flow: String,
+        thread_id: String,
+    ) -> Result<(), CoreError> {
+        catch_async_result(self.0.feedback_mark_read(flow, thread_id)).await
     }
 
     // --- VITian Backup ---

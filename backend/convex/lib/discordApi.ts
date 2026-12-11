@@ -34,23 +34,42 @@ function safePayload(payload: Record<string, unknown>): Record<string, unknown> 
   return { ...payload, allowed_mentions: allowedMentions };
 }
 
+export type DiscordFileAttachment = {
+  filename: string;
+  contentType: string;
+  content: string;
+};
+
 /** Posts a message to a Discord channel (`POST /channels/{id}/messages`). Never throws. */
 export async function postChannelMessage(
   channelId: string,
   payload: Record<string, unknown>,
-  opts?: { timeoutMs?: number },
+  opts?: { timeoutMs?: number; files?: DiscordFileAttachment[] },
 ): Promise<DiscordApiResult> {
   const token = botToken();
   if (!token) return { ok: false, error: "DISCORD_BOT_TOKEN is not configured" };
   if (!isDiscordSnowflake(channelId)) return { ok: false, error: "Invalid Discord channel id" };
+  const files = opts?.files?.filter((f) => f.content.length > 0) ?? [];
   try {
+    let headers: Record<string, string>;
+    let body: BodyInit;
+    if (files.length > 0) {
+      const form = new FormData();
+      const attachments = files.map((file, id) => ({ id, filename: file.filename }));
+      form.append("payload_json", JSON.stringify(safePayload({ ...payload, attachments })));
+      files.forEach((file, index) => {
+        form.append(`files[${index}]`, new Blob([file.content], { type: file.contentType }), file.filename);
+      });
+      headers = { authorization: `Bot ${token}` };
+      body = form;
+    } else {
+      headers = { authorization: `Bot ${token}`, "content-type": "application/json" };
+      body = JSON.stringify(safePayload(payload));
+    }
     const res = await fetch(`${apiBase()}/channels/${channelId}/messages`, {
       method: "POST",
-      headers: {
-        authorization: `Bot ${token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(safePayload(payload)),
+      headers,
+      body,
       signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
     });
     const text = await res.text();

@@ -19,7 +19,8 @@ convex/logins.ts        server sign-ins as scheduled engine steps: the OTP mail 
 convex/proxy.ts         proxy:info, the Proxy route's Worker (PROXY_URL)
 convex/pair.ts          pair:info and pairing a browser or AI app
 convex/devices.ts       the install itself
-convex/discord.ts       serverless Discord bot (`POST /discord/interactions`): `/request`, `/invite`, modal panel & Approve/Deny cards, admin-only `/control` Control Panel (kill-switches, notices, version policy, access/invite flags)
+convex/discord.ts       serverless Discord bot (`POST /discord/interactions`): `/request`, `/invite`, modal panel & Approve/Deny cards, admin-only `/control` Control Panel (kill-switches, notices, version policy, access/invite flags), admin-only `/feedback`
+convex/feedback.ts      student feedback threads: live feedback:list, create, reply, markRead; one card per thread in a private Discord channel, answered there (`/feedback`, card buttons)
 convex/sessions.ts      key holders' session requests, sessions:pending, sessions:answer, sessions:scrubRequest (30 s cookie scrub when storage off), sessions:evictMcpCache
 convex/keys.ts          access keys for the extension and MCP: named when made, renamed, revoked (revoking evicts MCP RAM cache); setOutings and setSession (an AI app may take the live VTOP session; off by default)
 convex/extension.ts     the extension's live queries (extension:key, request, pairing)
@@ -32,10 +33,10 @@ convex/push.ts          FCM (off without FIREBASE_CREDENTIALS_JSON)
 convex/releases.ts      Google Play release watcher (`pollPlay` cron) & idempotent multi-channel fan-out (`announce`: Discord, GitHub draft publish, versionPolicy)
 convex/sweeps.ts        periodic cleanup backstops for expired rows, run by crons.ts
 convex/crons.ts         cron schedules (5 min, 10 min Play watcher, and 15 min sweeps)
-convex/lib/             pure rules (accountState.ts), clientConfig (config wire shape & validation), crypto, discordVerify/discordApi/discordControl, mailSeal, vm1 (device_sig), engine/engineApi, httpKit (over @vmate/edge-kit), rateLimits, helpers
+convex/lib/             pure rules (accountState.ts), clientConfig (config wire shape & validation), crypto, discordVerify/discordApi/discordControl/discordFeedback, mailSeal, vm1 (device_sig), engine/engineApi, httpKit (over @vmate/edge-kit), rateLimits, helpers
 guides/                 help JSON and WebP images (bundled into convex/lib/guideFiles.ts by dev/gen-guides.ts)
 test/kit.ts             convex-test setup, fake phones, a stub engine
-dev/                    gen-guides.ts, guideFiles.ts, demo.ts (anonymiser), smoke.ts, discord-register.ts
+dev/                    gen-guides.ts, guideFiles.ts, demo.ts (anonymiser), smoke.ts, discord-register.ts, setup-feedback-channel.ts
 ```
 
 ## Commands
@@ -46,7 +47,8 @@ bun run check        # tsc
 bun run test         # vitest + convex-test
 bunx convex deploy   # to CONVEX_SELF_HOSTED_URL in .env.local
 bun run smoke        # against https://vmate.aster0.dev (SMOKE_URL to change)
-bun run discord:register  # register /request, /invite & /control slash commands with Discord
+bun run discord:register  # register /request, /invite, /control & /feedback slash commands with Discord
+bun dev/setup-feedback-channel.ts  # find or create the private #feedback channel and save its id (after a deploy)
 ```
 
 `mise run check-backend` runs the check and the tests (unit tests stub their

@@ -24,6 +24,7 @@ import com.composables.icons.lucide.FlaskConical
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.KeySquare
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Palette
 import com.composables.icons.lucide.Radio
 import com.composables.icons.lucide.RefreshCcw
@@ -216,6 +217,7 @@ private val SettingIcon.vector: ImageVector
         SettingIcon.FLASK_CONICAL -> Lucide.FlaskConical
         SettingIcon.HISTORY -> Lucide.History
         SettingIcon.KEY_SQUARE -> Lucide.KeySquare
+        SettingIcon.MESSAGE_SQUARE -> Lucide.MessageSquare
         SettingIcon.BUG -> Lucide.Bug
         SettingIcon.PALETTE -> Lucide.Palette
         SettingIcon.RADIO -> Lucide.Radio

@@ -1,5 +1,5 @@
-// Registers the serverless Discord bot's slash commands (`/request`, `/invite` and `/control`)
-// with Discord's Application Commands API (guild-scoped via `DISCORD_GUILD_ID` by default;
+// Registers the serverless Discord bot's slash commands (`/request`, `/invite`, `/control` and
+// `/feedback`) with Discord's Application Commands API (guild-scoped via `DISCORD_GUILD_ID` by default;
 // pass `--global` to register globally). Reads `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`, and
 // `DISCORD_GUILD_ID` from the shell environment, falling back to `bunx convex env get`.
 //
@@ -16,6 +16,7 @@ export type DiscordCommandOption = {
   min_value?: number;
   max_value?: number;
   channel_types?: number[];
+  choices?: Array<{ name: string; value: string }>;
   options?: DiscordCommandOption[];
 };
 
@@ -28,6 +29,21 @@ export type DiscordCommandDef = {
 };
 
 const TEXT_CHANNEL_TYPES = [0, 5]; // GUILD_TEXT, GUILD_ANNOUNCEMENT
+
+const FEEDBACK_ID_OPTION: DiscordCommandOption = {
+  type: 3,
+  name: "id",
+  description: "Feedback id on the card (e.g. FB7K2M)",
+  required: true,
+  min_length: 6,
+  max_length: 6,
+};
+const STATUS_CHOICES = {
+  open: { name: "Open", value: "open" },
+  replied: { name: "Replied", value: "replied" },
+  planned: { name: "Planned", value: "planned" },
+  resolved: { name: "Resolved", value: "resolved" },
+};
 
 export const DISCORD_COMMANDS: DiscordCommandDef[] = [
   {
@@ -316,6 +332,72 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
       },
     ],
   },
+  {
+    name: "feedback",
+    description: "Answer and track student feedback (bot owner only)",
+    default_member_permissions: "0",
+    contexts: [0],
+    options: [
+      {
+        type: 1,
+        name: "channel",
+        description: "Set the private channel feedback cards are posted in",
+        options: [
+          {
+            type: 7,
+            name: "channel",
+            description: "Private feedback channel (defaults to the current channel)",
+            channel_types: TEXT_CHANNEL_TYPES,
+            required: false,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "reply",
+        description: "Reply to a student's feedback",
+        options: [
+          FEEDBACK_ID_OPTION,
+          {
+            type: 3,
+            name: "message",
+            description: "Your reply, shown in the app",
+            required: true,
+            max_length: 2000,
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "status",
+        description: "Change the status of a student's feedback",
+        options: [
+          FEEDBACK_ID_OPTION,
+          {
+            type: 3,
+            name: "status",
+            description: "New status",
+            required: true,
+            choices: [STATUS_CHOICES.open, STATUS_CHOICES.planned, STATUS_CHOICES.resolved],
+          },
+        ],
+      },
+      {
+        type: 1,
+        name: "list",
+        description: "List the feedback with the latest activity",
+        options: [
+          {
+            type: 3,
+            name: "status",
+            description: "Only feedback with this status",
+            required: false,
+            choices: Object.values(STATUS_CHOICES),
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 /** Builds the command payload for guild-scoped vs global registration. Discord's API only accepts
@@ -334,7 +416,8 @@ declare const Bun:
     }
   | undefined;
 
-function readEnvOrConvex(name: string): string {
+/** `name` from the shell, else from the deployment's env (`.env.local` says which). */
+export function readEnvOrConvex(name: string): string {
   const fromShell = (process.env[name] ?? "").trim();
   if (fromShell) return fromShell;
   if (typeof Bun === "undefined") return "";

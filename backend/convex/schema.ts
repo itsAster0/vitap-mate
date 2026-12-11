@@ -37,6 +37,19 @@ export const requestAsker = v.object({
   ip: v.union(v.object({ address: v.string(), seen: v.boolean() }), v.null()),
 });
 
+export const feedbackCategory = v.union(v.literal("bug"), v.literal("feature"), v.literal("vtop"), v.literal("other"));
+/** `replied`: the developer answered last; a student reply opens it again. */
+export const feedbackStatus = v.union(v.literal("open"), v.literal("replied"), v.literal("planned"), v.literal("resolved"));
+const feedbackSender = v.union(v.literal("student"), v.literal("dev"));
+/** What the app attaches to a report when the student leaves diagnostics on. */
+export const feedbackDiagnostics = v.object({
+  appVersion: v.string(),
+  buildCode: v.number(),
+  route: v.string(),
+  platform: v.string(),
+  osVersion: v.string(),
+});
+
 export default defineSchema({
   /** One student, by registration number (one row per `regno`). */
   accounts: defineTable({
@@ -352,6 +365,8 @@ export default defineSchema({
     updatesChannelId: v.optional(v.string()),
     /** Optional opt-in role pinged on release announcements (overrides `DISCORD_UPDATES_ROLE_ID`). */
     updatesRoleId: v.optional(v.string()),
+    /** Private channel the student feedback cards go to (overrides `DISCORD_FEEDBACK_CHANNEL_ID`). */
+    feedbackChannelId: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_guild", ["guildId"]),
 
@@ -457,4 +472,53 @@ export default defineSchema({
     .index("by_regno_status", ["regno", "status"])
     .index("by_user_status", ["discordUserId", "status"])
     .index("by_status_createdAt", ["status", "createdAt"]),
+
+  /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
+   * the private Discord feedback channel. */
+  feedbackThreads: defineTable({
+    accountId: v.id("accounts"),
+    /** `FB` and 4 characters: what the student and the Discord commands call it. Unique. */
+    shortId: v.string(),
+    category: feedbackCategory,
+    title: v.string(),
+    status: feedbackStatus,
+    diagnostics: v.optional(feedbackDiagnostics),
+    /** True when the student attached app logs (relayed to Discord and swept from `feedbackLogs`). */
+    hasLogs: v.optional(v.boolean()),
+    /** The thread's card, once posted. */
+    discordChannelId: v.optional(v.string()),
+    discordMessageId: v.optional(v.string()),
+    lastMessagePreview: v.string(),
+    lastSender: feedbackSender,
+    unreadForStudent: v.boolean(),
+    messageCount: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_account", ["accountId", "updatedAt"])
+    .index("by_shortId", ["shortId"])
+    .index("by_status_updatedAt", ["status", "updatedAt"]),
+
+  feedbackMessages: defineTable({
+    threadId: v.id("feedbackThreads"),
+    accountId: v.id("accounts"),
+    sender: feedbackSender,
+    body: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_thread", ["threadId", "createdAt"])
+    .index("by_account", ["accountId"]),
+
+  /** Temporary app log tail attached to a feedback thread; uploaded to Discord as a file
+   * attachment and deleted immediately once delivered (`expiresAt` backstops failed uploads). */
+  feedbackLogs: defineTable({
+    threadId: v.id("feedbackThreads"),
+    accountId: v.id("accounts"),
+    content: v.string(),
+    createdAt: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_thread", ["threadId"])
+    .index("by_account", ["accountId"])
+    .index("by_expiresAt", ["expiresAt"]),
 });

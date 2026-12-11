@@ -75,6 +75,7 @@ pub enum SettingIcon {
     FlaskConical,
     History,
     KeySquare,
+    MessageSquare,
     Bug,
     Palette,
     Radio,
@@ -161,6 +162,8 @@ pub enum CustomRow {
     DeveloperTiles,
     Server,
     ServerDevice,
+    /// Opens the feedback inbox, with its unread count.
+    Feedback,
 }
 
 /// A dialog that has to be accepted first; `wait_s` seconds pass before it can be.
@@ -348,7 +351,7 @@ fn page_rows(page: SettingsPage, rows: &mut Vec<SettingRow>, s: &Settings, host:
 }
 
 /// The hub: account & semester rows unpacked at top, then a row per nested page (its detail
-/// the page's first warning, else its summary), and Sign out at the bottom.
+/// the page's first warning, else its summary), Feedback and Sign out at the bottom.
 fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     account(rows, s, host);
     rows.push(group());
@@ -372,6 +375,10 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
             )
         };
         rows.push(SettingRow::Page { item, page });
+    }
+    // In Advanced's group. The demo account reaches nothing.
+    if !host.demo && host.connected_apps {
+        rows.push(custom(CustomRow::Feedback));
     }
     rows.push(block(CustomRow::SignOut));
 }

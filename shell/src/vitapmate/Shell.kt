@@ -34,6 +34,7 @@ import vitapmate.data.LocalPageVisible
 import vitapmate.features.account.AccountScreen
 import vitapmate.features.account.ConnectedAppsScreen
 import vitapmate.features.account.ConnectionScreen
+import vitapmate.features.account.FeedbackScreen
 import vitapmate.features.account.VitianBackupScreen
 import vitapmate.features.developer.ActivityScreen
 import vitapmate.features.developer.DeveloperHost
@@ -58,6 +59,7 @@ import vitapmate.ui.CONNECTION
 import vitapmate.ui.VITIAN_BACKUP
 import vitapmate.ui.DEVELOPER
 import vitapmate.ui.DetailOpener
+import vitapmate.ui.FEEDBACK
 import vitapmate.ui.INBOX
 import vitapmate.ui.INSIGHTS_SETTING
 import vitapmate.ui.INSPECTOR
@@ -141,7 +143,7 @@ fun Shell(nav: Nav) {
         open.screen = null
         when {
             id in tabs -> nav.goTab(id)
-            id == INBOX || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
+            id == INBOX || id == FEEDBACK || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
         }
     }
     host.HostBackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }
@@ -459,6 +461,15 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             CONNECTED_APPS -> ConnectedAppsScreen()
             CONNECTION -> ConnectionScreen()
             VITIAN_BACKUP -> VitianBackupScreen()
+            FEEDBACK -> {
+                val hostActions = LocalHostAppActions.current
+                FeedbackScreen(
+                    appVersion = hostActions.appVersionName,
+                    buildCode = hostActions.appVersionCode.takeIf { it in 1L until Long.MAX_VALUE } ?: 0L,
+                    platformName = hostActions.platformName,
+                    osVersion = hostActions.osVersion,
+                )
+            }
             UPDATES -> UpdatesScreen()
             INBOX -> InboxScreen()
             else -> {

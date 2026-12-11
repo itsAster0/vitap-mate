@@ -44,6 +44,8 @@ interface HostAppActions {
     val appVersionName: String get() = ""
     val appVersionCode: Long get() = Long.MAX_VALUE
     val appFontRes: Int get() = 0
+    val platformName: String get() = "Android"
+    val osVersion: String get() = ""
 
     val updatePill: UpdatePill? get() = null
     val updateBlocked: Boolean get() = false

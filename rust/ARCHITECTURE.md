@@ -95,7 +95,7 @@ App logic is split into three layered crates:
 - **`vmate-domain`** — pure app domain: 0 I/O, 0 async, 0 `SystemTime`, 0
   `std::fs`, 0 `std::net` (enforced by `vmate-domain/clippy.toml`),
   `#![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]`. Modularized into
-  `account.rs`, `activity.rs`, `biometric_job.rs`, `dev.rs`, `forwarding.rs`
+  `account.rs`, `activity.rs`, `biometric_job.rs`, `dev.rs`, `feedback.rs`, `forwarding.rs`
   (pure `MailboxState`/`Progress` reducers), `gmail.rs`, `guides.rs`,
   `host.rs`, `now.rs`, `server.rs`, `shell.rs` (`ShellView`, `shell_boot`),
   `foundations/` (redacting secret newtypes in `secret.rs`, `docs.rs`,
@@ -120,7 +120,7 @@ App logic is split into three layered crates:
 | `otp/` | cohesive OTP subsystem: `mod.rs` (shell prompt), `entry.rs` (OTP entry state), `autofill.rs` (Rust auto-fill solver) |
 | `sync/` | cohesive scheduling & sync subsystem behind `PageFetcher`: `mod.rs`, delta-aware `watch.rs` (`PageWatch`, `ROWS`, pushing `PageSnapshot { status, content: Option<PageContent> }`), `flight.rs` (fetch queue), `sweep.rs` (open-app sweep), `freshness.rs`, `activity.rs`, `health.rs`, `tries.rs` |
 | `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) plus `changes.rs`, `gmail.rs`, `biometric_job.rs`, `wrapped.rs` |
-| `remote/` | `access.rs` (invite-only gate, `access.json` cache/exemption, live `access:check` watch & mandatory Burn-After-Proving), `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs` over `convex-client`), `edge.rs`, `route.rs`, `plugins.rs` (`IdentityProver` / `BurnProver` under feature `proof`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `server.rs` |
+| `remote/` | `access.rs` (invite-only gate, `access.json` cache/exemption, live `access:check` watch & mandatory Burn-After-Proving), `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs` over `convex-client`), `edge.rs`, `route.rs`, `plugins.rs` (`IdentityProver` / `BurnProver` under feature `proof`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `feedback.rs` (`feedback:*`; the unread peek never asks or proves), `server.rs` |
 | `store.rs` (+ `store/`) | `fs.rs` (`FileSystem` port: `RealFs` in production, `InMemoryFs` with power-loss crash and `ENOSPC` fault injection in tests), sole crash-safe atomic write (`write_atomic`), JSON file I/O, `account.rs`, `decoded.rs` (1 MiB LRU decoded copies, cleared on `Core::trim_memory`) and `cookies.rs` (shared cookie store) |
 | top level | `transport.rs`, `device.rs`, `dev.rs`, `demo.rs`, `docs.rs`, `gmail.rs`, `guides.rs`, `mess_menu.rs`, `now.rs`, `settings.rs`, `semester_choice.rs`, `assistant.rs`, `inspector.rs`, `events.rs`, `obs.rs` (OS-neutral `tracing` + `LogSink`), `vtop_recent.rs`, `web.rs`, `macros.rs` (`signed_in!`) |
 

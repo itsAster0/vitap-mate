@@ -81,6 +81,7 @@ fn every_option_is_on_one_hub_page() {
         (P::Main, Reach::Custom(CustomRow::Semester)),
         (P::Main, Reach::Switch(SwitchKey::SemesterPicker)),
         (P::Main, Reach::Custom(CustomRow::OtpAutofill)),
+        (P::Main, Reach::Custom(CustomRow::Feedback)),
         (P::Main, Reach::Custom(CustomRow::SignOut)),
         (P::Notifications, Reach::Custom(CustomRow::BackgroundSync)),
         (P::Notifications, Reach::Switch(SwitchKey::AutoRefresh)),
@@ -128,9 +129,40 @@ fn every_option_is_on_one_hub_page() {
             CustomRow::OtpAutofill,
             CustomRow::Connection,
             CustomRow::Server,
+            CustomRow::Feedback,
         ] {
             assert!(!rows.contains(&SettingRow::Custom { id: gone }));
         }
+    }
+}
+
+#[test]
+fn feedback_sits_under_advanced_only_when_it_can_reach_the_server() {
+    let feedback = SettingRow::Custom {
+        id: CustomRow::Feedback,
+    };
+    let rows = settings_rows(SettingsPage::Main, Settings::default(), phone());
+    let at = rows.iter().position(|row| *row == feedback).unwrap();
+    assert!(matches!(
+        rows[at - 1],
+        SettingRow::Page {
+            page: SettingsPage::Advanced,
+            ..
+        }
+    ));
+    let without = [
+        SettingsHost {
+            demo: true,
+            ..phone()
+        },
+        SettingsHost {
+            connected_apps: false,
+            ..phone()
+        },
+    ];
+    for host in without {
+        let rows = settings_rows(SettingsPage::Main, Settings::default(), host);
+        assert!(!rows.contains(&feedback));
     }
 }
 

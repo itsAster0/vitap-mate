@@ -219,7 +219,7 @@ impl Core {
         crate::traced("live_watch", &flow, async {
             let flags = self.feature_flags();
             let allowed = match topic {
-                LiveTopic::Account | LiveTopic::SignIns => {
+                LiveTopic::Account | LiveTopic::SignIns | LiveTopic::Feedback => {
                     flags.account_sync || flags.connected_apps
                 }
                 LiveTopic::MailInbox => flags.mail_forwarding,
@@ -243,6 +243,7 @@ impl Core {
                 }
                 LiveTopic::SessionRequests => ("sessions:pending", json!({})),
                 LiveTopic::SignIns => ("account:signIns", json!({})),
+                LiveTopic::Feedback => ("feedback:list", json!({})),
             };
             let stamp = self.ensure_identity(&flow, path, false).await?;
             let _backend = self.backend()?;

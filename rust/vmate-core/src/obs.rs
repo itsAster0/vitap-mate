@@ -10,7 +10,7 @@ use std::collections::hash_map::RandomState;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::hash::BuildHasher;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError};
@@ -82,6 +82,75 @@ pub(crate) fn drop_rolled_log(cache_dir: &Path) {
         && error.kind() != std::io::ErrorKind::NotFound
     {
         tracing::warn!(src = "store", %error, "rolled log not removed");
+    }
+}
+
+/// Reads the trailing `max_bytes` of `<path>`, returning `(bytes, truncated_from_start)`.
+fn read_tail_bytes(path: &Path, max_bytes: usize) -> Option<(Vec<u8>, bool)> {
+    if max_bytes == 0 {
+        return None;
+    }
+    let mut file = File::open(path).ok()?;
+    let len = file.metadata().ok()?.len();
+    if len == 0 {
+        return None;
+    }
+    let cap = max_bytes as u64;
+    let truncated = len > cap;
+    let to_read = if truncated {
+        file.seek(SeekFrom::End(-(cap as i64))).ok()?;
+        max_bytes
+    } else {
+        usize::try_from(len).ok()?
+    };
+    let mut buf = Vec::with_capacity(to_read);
+    file.take(to_read as u64).read_to_end(&mut buf).ok()?;
+    Some((buf, truncated))
+}
+
+/// Returns up to `max_bytes` of recent UTF-8 JSONL lines from `<cache_dir>/logs/app.jsonl`
+/// (falling back to the tail of `app.jsonl.1` when the current file is smaller than `max_bytes`).
+/// Already redacted at write time; never returns a partial first line when truncated.
+pub(crate) fn read_recent_logs(cache_dir: &Path, max_bytes: usize) -> Option<String> {
+    if max_bytes == 0 {
+        return None;
+    }
+    let dir = logs_dir(cache_dir);
+    let current_path = dir.join(LOG_FILE);
+    let rolled_path = current_path.with_extension("jsonl.1");
+    let (mut bytes, mut truncated) = match read_tail_bytes(&current_path, max_bytes) {
+        Some(pair) => pair,
+        None => read_tail_bytes(&rolled_path, max_bytes)?,
+    };
+    if !truncated && bytes.len() < max_bytes {
+        let remaining = max_bytes.saturating_sub(bytes.len());
+        if let Some((mut older, older_truncated)) = read_tail_bytes(&rolled_path, remaining) {
+            if !older.ends_with(b"\n") && !bytes.is_empty() {
+                older.push(b'\n');
+            }
+            older.extend_from_slice(&bytes);
+            bytes = older;
+            truncated = older_truncated;
+        }
+    }
+    let mut start = 0usize;
+    while matches!(bytes.get(start), Some(&b) if (b & 0xC0) == 0x80) {
+        start = start.saturating_add(1);
+    }
+    let slice = bytes.get(start..)?;
+    let lossy = String::from_utf8_lossy(slice);
+    let aligned = if truncated {
+        lossy
+            .split_once('\n')
+            .map_or(lossy.as_ref(), |(_, rest)| rest)
+    } else {
+        lossy.as_ref()
+    };
+    let trimmed = aligned.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_owned())
     }
 }
 

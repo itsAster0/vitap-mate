@@ -198,6 +198,9 @@ export const ACCOUNT_OWNED_TABLES = [
   "otpInbox",
   "mailboxDevices",
   "logins",
+  "feedbackThreads",
+  "feedbackMessages",
+  "feedbackLogs",
 ] as const;
 
 export type AccountOwnedTable = (typeof ACCOUNT_OWNED_TABLES)[number];

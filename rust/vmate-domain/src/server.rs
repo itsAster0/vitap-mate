@@ -16,6 +16,7 @@ pub enum LiveTopic {
     MailInbox,
     SessionRequests,
     SignIns,
+    Feedback,
 }
 
 /// Why a live subscription failed.

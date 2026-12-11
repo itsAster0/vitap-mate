@@ -50,7 +50,7 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | `POST` | `/internal/proof-done` | `VERIFIER_TOKEN` | Verifier reports a proof verdict (`204`). |
 | `POST` | `/internal/mail` | `MAIL_TOKEN` | Mail Worker delivers a forwarded OTP or Gmail confirmation. |
 | `GET` | `/guides/{path}` | none | Bundled help JSON and WebP images, with `ETag` and `304`. |
-| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, `/control`, modals & buttons). |
+| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, `/control`, `/feedback`, modals & buttons). |
 
 Every other `GET`, `POST`, `DELETE`, `PUT` or `PATCH` answers `404 not_found`.
 

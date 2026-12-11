@@ -8,6 +8,7 @@ import vitapmate.observability.Log
 import vitapmate.platform.nowMs
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.Chevron
+import vitapmate.ui.FEEDBACK
 import vitapmate.ui.GroupItem
 import vitapmate.ui.INBOX
 import vitapmate.ui.INSPECTOR
@@ -16,7 +17,9 @@ import vitapmate.ui.LocalNav
 import vitapmate.ui.MORE
 import vitapmate.ui.Page
 import vitapmate.ui.Route
+import vitapmate.ui.StatusChip
 import vitapmate.ui.UPDATES
+import vitapmate.ui.rememberFeedbackUnread
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
 import androidx.compose.foundation.background
@@ -37,6 +40,7 @@ import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Unplug
 import com.composables.icons.lucide.Pin
 import vitapmate.ui.AppTheme
@@ -58,6 +62,7 @@ fun MoreScreen() {
     val demo = AppStore.view.account.demo
     val version = rememberAppVersion()
     val unseen = rememberUnseenChanges()
+    val feedbackUnread = rememberFeedbackUnread()
     val tileShape = AppTheme.design.surface.containerShape(SurfaceRole.Tile, ListItemDefaults.segmentedShapes(1, 3).shape)
     val sectionShapes = listOf(
         AppTheme.design.surface.badgeShape(BadgeRole.Icon, 0),
@@ -145,7 +150,22 @@ fun MoreScreen() {
                         GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })
                     }
                     // The demo account reaches no server; uninvited users see the invite-only screen on open.
-                    if (!demo && AppStore.view.features.serverConfigured) GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
+                    if (!demo && AppStore.view.features.serverConfigured) {
+                        GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
+                        GroupItem(
+                            "Feedback",
+                            "more.feedback",
+                            Lucide.MessageSquare,
+                            if (feedbackUnread > 0) "You have a new reply" else "Report a bug or suggest an idea",
+                            onClick = { nav.push(Route.Screen(FEEDBACK)) },
+                            trailing = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (feedbackUnread > 0) StatusChip("$feedbackUnread new", AppTheme.tones.accentTone)
+                                    Chevron()
+                                }
+                            },
+                        )
+                    }
                     GroupItem("About", "more.about", Lucide.Info, version?.let { "Version $it · What's new and credits" } ?: "What's new and credits", onClick = { nav.push(Route.Screen(UPDATES)) }, trailing = { Chevron() })
                 }
             }
