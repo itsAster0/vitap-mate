@@ -12,7 +12,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 ### Fixed
 
 ## [3.2.8] - 2026-12-11
-<!-- release: code=3002804 priority=2 -->
+<!-- release: code=3002805 priority=2 -->
 
 > 3.2.8 keeps OTP prompts out of your way with an actionable dock pill that collapses into a compact pill instead of blocking your screen, adds a redesigned half-sheet with Open Mail and one-tap paste, and keeps cached invite access intact across updates and offline launches.
 

@@ -1,0 +1,1 @@
+In-app refreshes now show VTOP OTP verification in a collapsible dock pill instead of a full-screen sheet, with a compact half-sheet for Open Mail (opening in its own app window), one-tap clipboard paste, and quick auto-fill setup. Fixed cached invite access being lost after updates or transient network/Keystore errors.
