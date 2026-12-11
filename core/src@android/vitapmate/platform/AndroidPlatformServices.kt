@@ -90,8 +90,12 @@ private class AndroidPlatformActions(
 
     override fun openMailApp(): Boolean {
         val selector = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_EMAIL)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (startIntent(selector, "open_mail")) return true
-        return startIntent(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL), "open_mail")
+        val fallback = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_APP_EMAIL)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return startIntent(fallback, "open_mail")
     }
 
     override fun canNotify(): Boolean =
