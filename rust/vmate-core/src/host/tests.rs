@@ -344,6 +344,7 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
             timeout: std::time::Duration::from_secs(1),
             connect_timeout: std::time::Duration::from_secs(1),
             download_to: None,
+            retry: true,
         })
         .await
         .unwrap();

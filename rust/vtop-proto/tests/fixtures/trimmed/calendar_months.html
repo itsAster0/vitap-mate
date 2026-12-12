@@ -1,0 +1,50 @@
+<div class="form-group" id="getDateForSemesterPreview">
+
+<div class="form-group">
+<label for="classGrouId" class="col-sm-3 control-label">Class Group</label>
+<div class="col-sm-9 form-group">
+<select class="form-select" name="classGroupId" id="classGroupId" data-validation-engine="validate[required]" onchange="javascript:getListForSemester(&#39;getListForSemester&#39;);">
+<option value="COMB" selected="selected">All Class Group (Combined)</option>
+<option value="ALL">General (Semester)</option>
+</select>
+
+</div>
+
+</div>
+
+
+
+<div id="getListForSemester">
+
+<div>
+
+<a class="btn btn-md btn-primary" onclick="javascript:processViewCalendar(&#39;01-JUL-2026&#39;);" href="javascript:void(0);">JUL-2026</a><a class="btn btn-md btn-primary" onclick="javascript:processViewCalendar(&#39;01-AUG-2026&#39;);" href="javascript:void(0);">AUG-2026</a><a class="btn btn-md btn-primary" onclick="javascript:processViewCalendar(&#39;01-SEP-2026&#39;);" href="javascript:void(0);">SEP-2026</a><a class="btn btn-md btn-primary" onclick="javascript:processViewCalendar(&#39;01-OCT-2026&#39;);" href="javascript:void(0);">OCT-2026</a><a class="btn btn-md btn-primary" onclick="javascript:processViewCalendar(&#39;01-NOV-2026&#39;);" href="javascript:void(0);">NOV-2026</a><a class="btn btn-md btn-primary" onclick="javascript:processViewCalendar(&#39;01-DEC-2026&#39;);" href="javascript:void(0);">DEC-2026</a>
+
+
+</div>
+
+<div>
+<div class="table-responsive table-responsive">
+<div id="list-wrapper">
+<table class="table calendar-table">
+
+<h4></h4>
+
+
+
+<tr>
+
+</tr>
+
+<tr>
+
+
+
+</tr>
+</table>
+</div>
+</div>
+</div>
+</div>
+
+</div>

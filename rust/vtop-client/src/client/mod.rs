@@ -459,18 +459,30 @@ impl VtopClient {
                 Method::Head => "HEAD",
             };
             Self::log_request(&format!("{context}.send"), method, &request.url);
-            let response = if request.retry {
-                self.send_retrying(context, &request).await?
-            } else {
-                self.send_request(request)
+            let answer = async {
+                let response = if request.retry {
+                    self.send_retrying(context, &request).await?
+                } else {
+                    self.send_request(request)
+                        .await
+                        .map_err(|error| send_error(&format!("{context}.send"), error))?
+                };
+                response
+                    .read()
                     .await
-                    .map_err(|error| send_error(&format!("{context}.send"), error))?
+                    .map_err(|error| send_error(&format!("{context}.body"), error))
+            }
+            .await;
+            let response = match answer {
+                Ok(response) => response,
+                Err(error) => {
+                    return machine
+                        .unanswered()
+                        .map(|output| (output, max_body_bytes))
+                        .ok_or(error);
+                }
             };
             last_status = response.status;
-            let response = response
-                .read()
-                .await
-                .map_err(|error| send_error(&format!("{context}.body"), error))?;
             if response.status == 200 {
                 max_body_bytes = max_body_bytes.max(response.body.len());
             }
@@ -507,6 +519,7 @@ impl VtopClient {
             Method::Post => "POST",
             Method::Head => "HEAD",
         };
+        let retry = request.retry;
         let (url, mut headers, body) = (request.url, request.headers, request.body);
         if !headers
             .iter()
@@ -515,7 +528,7 @@ impl VtopClient {
         {
             headers.push(("cookie".to_string(), cookies));
         }
-        let hop = self.hop(method, url.clone(), headers, body);
+        let hop = self.hop(method, url.clone(), headers, body, retry);
         let response = match self.transport.send(hop).await {
             Ok(response) => response,
             Err(error) => {
@@ -557,6 +570,7 @@ impl VtopClient {
             Method::Post => "POST",
             Method::Head => "HEAD",
         };
+        let retry = request.retry;
         let (mut url, mut headers, mut body) = (request.url, request.headers, request.body);
         let mut hops = 0;
         loop {
@@ -567,7 +581,7 @@ impl VtopClient {
             {
                 headers.push(("cookie".to_string(), cookies));
             }
-            let mut hop = self.hop(method, url.clone(), headers, body);
+            let mut hop = self.hop(method, url.clone(), headers, body, retry);
             hop.download_to = download_to.map(std::path::Path::to_path_buf);
             let response = match self.transport.send(hop).await {
                 Ok(response) => response,
@@ -618,7 +632,14 @@ impl VtopClient {
 
     /// One [`Hop`]: `headers` (names in lower case), then the default
     /// headers they lack.
-    fn hop(&self, method: &str, url: String, headers: Vec<(String, String)>, body: Vec<u8>) -> Hop {
+    fn hop(
+        &self,
+        method: &str,
+        url: String,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+        retry: bool,
+    ) -> Hop {
         let mut headers: Vec<(String, String)> = headers
             .into_iter()
             .map(|(name, value)| (name.to_ascii_lowercase(), value))
@@ -636,6 +657,7 @@ impl VtopClient {
             timeout: self.config.request_timeout,
             connect_timeout: self.config.connect_timeout,
             download_to: None,
+            retry,
         }
     }
 

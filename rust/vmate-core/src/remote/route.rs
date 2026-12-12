@@ -15,7 +15,7 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_client::client::{Hop, HopFuture, Transport};
+use vtop_client::client::{Hop, HopFuture, HopResponse, Transport, TransportError};
 use vtop_client::config::DEFAULT_BASE_URL;
 
 use crate::remote::backend::Kind;
@@ -70,10 +70,8 @@ struct ProxyCache {
 }
 
 impl ProxyCache {
-    fn get(&self, key: &str) -> Option<(&str, &[u8])> {
-        self.entries
-            .get(key)
-            .map(|(etag, body)| (etag.as_str(), body.as_slice()))
+    fn get(&self, key: &str) -> Option<(String, Vec<u8>)> {
+        self.entries.get(key).cloned()
     }
 
     fn insert(&mut self, key: String, etag: String, body: Vec<u8>) {
@@ -128,34 +126,38 @@ impl ProxyCache {
     }
 }
 
-/// Whether `url` is a read-only VTOP data endpoint safe for `X-Vmate-Optimize: 1` and
-/// stateless `ETag`/`304` revalidation (never login, content, logout, or downloads).
-fn is_optimizable_vtop_url(url: &str) -> bool {
-    let path = url
-        .strip_prefix(DEFAULT_BASE_URL)
-        .unwrap_or(url)
-        .split('?')
-        .next()
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    !(path.starts_with("/vtop/open/")
-        || path.starts_with("/vtop/prelogin/")
-        || path.starts_with("/vtop/login")
-        || path.starts_with("/vtop/content")
-        || path.starts_with("/vtop/logout")
-        || path.contains("download"))
+/// The read pages the Worker trims and answers `304` for (`proxy/src/trim.ts`); both lists are
+/// held to `vmate-shared/vectors/proxy_trim.json`. Anything else is neither asked to be trimmed
+/// nor kept here: sign-in and OTP answers, outing writes, and pages whose parser reads what
+/// trimming removes.
+const TRIMMED_PATHS: [&str; 15] = [
+    "/vtop/academics/common/StudentTimeTable",
+    "/vtop/examinations/doSearchExamScheduleForStudent",
+    "/vtop/examinations/doStudentMarkView",
+    "/vtop/examinations/examGradeView/StudentGradeHistory",
+    "/vtop/examinations/examGradeView/doStudentGradeView",
+    "/vtop/examinations/examGradeView/getGradeViewDetails",
+    "/vtop/getDateForSemesterPreview",
+    "/vtop/getStudBioHistory",
+    "/vtop/processViewAttendanceDetail",
+    "/vtop/processViewCalendar",
+    "/vtop/processViewStudentAttendance",
+    "/vtop/processViewTimeTable",
+    "/vtop/proctor/viewMessagesSendByProctor",
+    "/vtop/proctor/viewProctorDetails",
+    "/vtop/studentsRecord/StudentProfileAllView",
+];
+
+/// Whether `url` is one of [`TRIMMED_PATHS`], with no query.
+fn is_trimmed_url(url: &str) -> bool {
+    url.strip_prefix(DEFAULT_BASE_URL)
+        .is_some_and(|path| TRIMMED_PATHS.contains(&path))
 }
 
 /// Canonical cache key for a VTOP POST/GET hop: strips volatile `_csrf`, `nocache`, and `x`
 /// timestamps so ETags stay valid across session rotations and re-logins.
 fn proxy_cache_key(hop: &Hop) -> String {
-    let path = hop
-        .url
-        .strip_prefix(DEFAULT_BASE_URL)
-        .unwrap_or(&hop.url)
-        .split('?')
-        .next()
-        .unwrap_or("");
+    let path = hop.url.strip_prefix(DEFAULT_BASE_URL).unwrap_or(&hop.url);
     let body_str = String::from_utf8_lossy(&hop.body);
     let mut parts: Vec<String> = Vec::new();
     if body_str.contains("Content-Disposition: form-data;") {
@@ -199,6 +201,24 @@ pub(crate) struct State {
     cache: ProxyCache,
     /// On-disk persistence path (`cacheDir/proxy_http.json`).
     cache_path: Option<std::path::PathBuf>,
+    /// Counts sign-outs, so a page asked for before one is not kept after it.
+    sign_outs: u64,
+}
+
+impl State {
+    /// Writes the cache's file. Called with the state locked, so it can't land after the removal
+    /// in [`forget`].
+    fn persist(&self, shared: &Shared) {
+        if let Some(path) = &self.cache_path
+            && let Ok(bytes) = serde_json::to_vec(&self.cache.snapshot_stored())
+        {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cache persistence; in-memory cache still holds the entry"
+            )]
+            let _ = shared.fs.write_atomic(path, &bytes);
+        }
+    }
 }
 
 impl Shared {
@@ -229,6 +249,17 @@ impl Shared {
             info!(?route, "route used");
         }
     }
+
+    /// Keeps a trimmed page for its next `If-None-Match`, unless the student has signed out since
+    /// it was asked for (`sign_outs` then).
+    fn keep_page(&self, sign_outs: u64, key: String, etag: String, body: Vec<u8>) {
+        let mut state = self.routes();
+        if state.sign_outs == sign_outs {
+            state.cache.insert(key, etag, body);
+            state.persist(self);
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn set_proxy_for_test(&self, url: &str, now: i64) {
         let mut state = self.routes();
@@ -250,34 +281,42 @@ pub(crate) fn load(core: &Core) {
         .read::<ProxyUrl>(PROXY_FILE)
         .filter(|proxy| proxy.server == server);
     let cache_path = core.cache.join(PROXY_CACHE_FILE);
-    let stored_cache = core
+    let mut stored_cache = core
         .shared
         .fs
         .read_bytes(&cache_path)
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Vec<StoredProxyEntry>>(&bytes).ok())
         .unwrap_or_default();
+    // Older builds also kept pages outside the list, an OTP in one's key.
+    let stored = stored_cache.len();
+    stored_cache.retain(|entry| {
+        let path = entry.key.split('|').nth(1);
+        path.is_some_and(|path| TRIMMED_PATHS.contains(&path))
+    });
+    let dropped = stored_cache.len() != stored;
     let mut state = core.shared.routes();
     state.plan.choose(chosen);
     state.proxy = proxy;
     state.cache_path = Some(cache_path);
     state.cache.load_stored(stored_cache);
+    if dropped {
+        state.persist(&core.shared);
+    }
 }
 
 /// Back to Direct with nothing skipped (signed out: the next student picks their own).
 pub(crate) fn forget(shared: &Shared) {
-    let path = {
-        let mut state = shared.routes();
-        state.plan.forget();
-        state.cache.clear();
-        state.cache_path.clone()
-    };
-    if let Some(path) = path {
+    let mut state = shared.routes();
+    state.plan.forget();
+    state.cache.clear();
+    state.sign_outs += 1;
+    if let Some(path) = &state.cache_path {
         #[expect(
             clippy::let_underscore_must_use,
             reason = "best-effort cache removal on sign-out; file may not exist"
         )]
-        let _ = shared.fs.remove_file(&path);
+        let _ = shared.fs.remove_file(path);
     }
 }
 
@@ -374,6 +413,7 @@ fn copy(hop: &Hop) -> Hop {
         timeout: hop.timeout,
         connect_timeout: hop.connect_timeout,
         download_to: hop.download_to.clone(),
+        retry: hop.retry,
     }
 }
 
@@ -388,27 +428,25 @@ fn reorigin(value: &str, from: &str, to: &str) -> String {
 /// Outcome of attempting one hop through the proxy Worker.
 enum ProxyTry {
     /// Proxy answered for VTOP (including VTOP's own HTML 5xx).
-    Answered(vtop_client::client::HopResponse),
+    Answered(HopResponse),
     /// Proxy returned a JSON `502`–`504` (`vtop_unreachable` / `vtop_timeout`), proving the phone
     /// has internet. Try Direct in case only the proxy is blocked; if Direct fails to connect too,
     /// keep this outage response so VTOP isn't misreported as "No internet".
-    ProxyOutage(vtop_client::client::HopResponse),
-    /// Proxy could not be reached or had a cache miss on `304`; fall back to Direct normally.
-    Fallback,
+    ProxyOutage(HopResponse),
+    /// No answer came back through the proxy. VTOP may still have got the request.
+    Unanswered(TransportError),
 }
 
 impl Routed {
     /// `hop` through the proxy at `proxy`.
     async fn proxied(&self, hop: &Hop, proxy: &str) -> ProxyTry {
-        let optimizable = is_optimizable_vtop_url(&hop.url);
-        let cache_key = optimizable.then(|| proxy_cache_key(hop));
-        let cached_etag = cache_key.as_deref().and_then(|key| {
-            self.1
-                .routes()
-                .cache
-                .get(key)
-                .map(|(etag, _)| etag.to_owned())
-        });
+        let cache_key = is_trimmed_url(&hop.url).then(|| proxy_cache_key(hop));
+        // Held from here, so a `304` always has the page its `ETag` was sent for.
+        let (kept, sign_outs) = {
+            let state = self.1.routes();
+            let kept = cache_key.as_deref().and_then(|key| state.cache.get(key));
+            (kept, state.sign_outs)
+        };
 
         let mut proxied = copy(hop);
         proxied.url = reorigin(&hop.url, DEFAULT_BASE_URL, proxy);
@@ -417,11 +455,11 @@ impl Routed {
                 *value = reorigin(value, DEFAULT_BASE_URL, proxy);
             }
         }
-        if optimizable {
+        if cache_key.is_some() {
             proxied
                 .headers
                 .push(("x-vmate-optimize".to_owned(), "1".to_owned()));
-            if let Some(ref etag) = cached_etag {
+            if let Some((etag, _)) = &kept {
                 proxied
                     .headers
                     .push(("if-none-match".to_owned(), etag.clone()));
@@ -439,26 +477,17 @@ impl Routed {
                 warn!(status = response.status, "proxy returned error");
                 ProxyTry::ProxyOutage(response)
             }
-            Ok(mut response) if response.status == 304 => {
-                response.url = reorigin(&response.url, proxy, DEFAULT_BASE_URL);
-                let cached_body = cache_key.as_deref().and_then(|key| {
-                    self.1
-                        .routes()
-                        .cache
-                        .get(key)
-                        .map(|(_, body)| body.to_vec())
-                });
-                if let Some(body) = cached_body {
-                    self.1.used(Route::Proxy);
-                    return ProxyTry::Answered(vtop_client::client::HopResponse::whole(
-                        200,
-                        response.headers,
-                        response.url,
-                        body,
-                    ));
-                }
-                // Evicted between send and 304: fall through to a fresh Direct/unconditional fetch.
-                ProxyTry::Fallback
+            Ok(response)
+                if response.status == 304
+                    && let Some((_, body)) = kept =>
+            {
+                self.1.used(Route::Proxy);
+                ProxyTry::Answered(HopResponse::whole(
+                    200,
+                    response.headers,
+                    reorigin(&response.url, proxy, DEFAULT_BASE_URL),
+                    body,
+                ))
             }
             Ok(mut response) => {
                 response.url = reorigin(&response.url, proxy, DEFAULT_BASE_URL);
@@ -467,38 +496,20 @@ impl Routed {
                         *value = reorigin(value, proxy, DEFAULT_BASE_URL);
                     }
                 }
-                if optimizable
-                    && response.status == 200
+                if response.status == 200
                     && let Some(key) = cache_key
                     && let Some(etag) = response.header("etag").map(str::to_owned)
                 {
                     let status = response.status;
-                    let headers = response.headers.clone();
-                    let url = response.url.clone();
-                    if let Ok(body) = response.bytes().await {
-                        let persist = {
-                            let mut state = self.1.routes();
-                            state.cache.insert(key, etag, body.clone());
-                            state
-                                .cache_path
-                                .clone()
-                                .map(|path| (path, state.cache.snapshot_stored()))
-                        };
-                        if let Some((path, snapshot)) = persist
-                            && let Ok(bytes) = serde_json::to_vec(&snapshot)
-                        {
-                            #[expect(
-                                clippy::let_underscore_must_use,
-                                reason = "best-effort cache persistence; in-memory cache still holds the entry"
-                            )]
-                            let _ = self.1.fs.write_atomic(&path, &bytes);
-                        }
-                        self.1.used(Route::Proxy);
-                        return ProxyTry::Answered(vtop_client::client::HopResponse::whole(
-                            status, headers, url, body,
-                        ));
-                    }
-                    return ProxyTry::Fallback;
+                    let headers = std::mem::take(&mut response.headers);
+                    let url = std::mem::take(&mut response.url);
+                    let body = match response.bytes().await {
+                        Ok(body) => body,
+                        Err(error) => return ProxyTry::Unanswered(error),
+                    };
+                    self.1.keep_page(sign_outs, key, etag, body.clone());
+                    self.1.used(Route::Proxy);
+                    return ProxyTry::Answered(HopResponse::whole(status, headers, url, body));
                 }
                 self.1.used(Route::Proxy);
                 ProxyTry::Answered(response)
@@ -509,7 +520,7 @@ impl Routed {
                     Route::Proxy,
                     "Couldn't reach Data saver — switched to Direct",
                 );
-                ProxyTry::Fallback
+                ProxyTry::Unanswered(error)
             }
         }
     }
@@ -523,6 +534,10 @@ impl Transport for Routed {
             }
             // Downloads go straight to VTOP, as Android's DownloadManager does.
             let download = hop.method == "HEAD" || hop.download_to.is_some();
+            // A write VTOP may have got is never sent a second time, not even over the other route:
+            // an outing applied twice is two outings. (A phone can't tell a refused connection from
+            // a lost one, so that is no proof it wasn't sent.)
+            let send_once = !hop.retry && hop.method != "GET";
             let mut proxy_outage = None;
             if !download && self.1.features.load().proxy && self.1.active(Route::Proxy) {
                 let proxy = self
@@ -534,8 +549,10 @@ impl Transport for Routed {
                 if let Some(proxy) = proxy {
                     match self.proxied(&hop, &proxy).await {
                         ProxyTry::Answered(response) => return Ok(response),
+                        ProxyTry::ProxyOutage(response) if send_once => return Ok(response),
                         ProxyTry::ProxyOutage(response) => proxy_outage = Some(response),
-                        ProxyTry::Fallback => {}
+                        ProxyTry::Unanswered(error) if send_once => return Err(error),
+                        ProxyTry::Unanswered(_) => {}
                     }
                 }
             }

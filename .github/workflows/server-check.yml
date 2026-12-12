@@ -10,6 +10,7 @@ on:
       - "proxy/**"
       - "deploy/**"
       - "rust/vmate-shared/vectors/**"
+      - "rust/vtop-proto/tests/fixtures/**"
       - "!**/*.md"
       - ".github/workflows/server-check.yml"
   pull_request:
@@ -20,6 +21,7 @@ on:
       - "proxy/**"
       - "deploy/**"
       - "rust/vmate-shared/vectors/**"
+      - "rust/vtop-proto/tests/fixtures/**"
       - "!**/*.md"
       - ".github/workflows/server-check.yml"
   workflow_dispatch:

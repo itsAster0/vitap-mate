@@ -222,7 +222,11 @@ feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core �
   `proxy/` Worker's URL (from Convex's `proxy:info`, cached in `proxy.json` for 6 hours)
   on each hop via `Routed`, so cookies, redirects and parsers never see the proxy
   (downloads always stay `Direct`). If `Proxy` fails, it is skipped for 5 minutes and the
-  request goes on to `Direct`. The log line `route used` names the route each call took.
+  request goes on to `Direct`, unless it is a write sent once (`Hop::retry` false): VTOP may
+  have acted on it, so it is never sent again and an outing says to check the list. The
+  Worker trims only the read pages in `proxy/src/trim.ts` (the same list as `route.rs`, held to
+  `vmate-shared/vectors/proxy_trim.json`), kept in `proxy_http.json` for `304`s. The log line
+  `route used` names the route each call took.
 - **Cookie consent** (`vmate-core/src/remote/consent.rs`, guarded by
   `vmate-core/clippy.toml` `disallowed-methods`). Every path that sends the
   VTOP session (or the saved password) to our servers calls `consent::allowed` /
@@ -518,6 +522,7 @@ proportionally to 10 MB by `Core::enforce_store_cap`.
 | `filesDir` | `pages/<sem>/<spec>.json`, `pages/<sem>/attendance_detail/<key>.json`, `pages/<sem>/grade_details/<key>.json`, `pages/<sem>/marks_seen.json`, `pages/<sem>/course_page/{classes,plan}/<key>.json`, `pages/biometric/<day>.json`, `pages/{profile,mentor,grade_history,outing_general,outing_vacation,outing_weekend}.json` | `vmate-core/src/store.rs`, `pages/*` | Frozen `vtop-proto` JSON (plus `marks_seen.json` first-seen map) | Yes (`remove_dir_all`) |
 | `filesDir` | `route.json` | `vmate-core/src/remote/route.rs` | `{"route":"direct"\|"proxy"}` JSON | Yes |
 | `filesDir` | `proxy.json` | `vmate-core/src/remote/route.rs` | Cached `proxy:info` Worker URL + fetched timestamp (6 h TTL) | No |
+| `cacheDir` | `proxy_http.json` | `vmate-core/src/remote/route.rs` | `StoredProxyEntry` JSON list: trimmed read pages and their `ETag`s (max 64, 512 KiB) | Yes |
 | `filesDir` | `consent.json` | `vmate-core/src/remote/consent.rs` | `StoredConsent` JSON (remembered `CookieKind` ticks) | Yes (`STUDENT_FILES`) |
 | `filesDir` | `regno_sharing.json` | `vmate-core/src/remote/regno.rs` | Per-regno `shared`/`declined` map JSON | Emptied (empty file kept) |
 | `filesDir` | `access.json` | `vmate-core/src/remote/access.rs` | `StoredAccess` JSON (`invite_exempt` install flag + cached `verified` student access) | `verified` cleared (`invite_exempt` kept) |

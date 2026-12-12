@@ -124,7 +124,11 @@ internal fun WeekendSheet(form: WeekendOuting, onDismiss: () -> Unit, onMaybeSen
                             // The last contact number used, so it needs no typing every week.
                             Settings.set(SettingChange.OutingContact(application.contact))
                             phase = ApplyPhase.Sent(result)
-                        } else phase = ApplyPhase.Editing(result.message)
+                        } else {
+                            phase = ApplyPhase.Editing(result.message)
+                            // VTOP may not have confirmed it: show the list as it is now.
+                            onMaybeSent()
+                        }
                     },
                     onError = { message ->
                         phase = ApplyPhase.Editing(message)

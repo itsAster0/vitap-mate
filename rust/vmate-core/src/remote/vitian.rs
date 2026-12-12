@@ -725,6 +725,7 @@ impl Core {
                 timeout: TIMEOUT,
                 connect_timeout: CONNECT_TIMEOUT,
                 download_to: None,
+                retry: true,
             })
             .await
         {

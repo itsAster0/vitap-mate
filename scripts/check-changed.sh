@@ -31,6 +31,11 @@ while IFS= read -r f; do
       add_crate vmate-shared
       add_crate vtop-proto
       add_crate vmate-domain
+      add_crate vmate-core
+      ;;
+    rust/vtop-proto/tests/fixtures/*)
+      workers=true
+      add_crate vtop-proto
       ;;
     rust/*.md | rust/*/*.md) ;;
     rust/Cargo.toml | rust/Cargo.lock | rust/deny.toml) whole=true deny=true ;;

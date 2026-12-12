@@ -528,6 +528,7 @@ impl GmailClient {
             timeout: self.timeout,
             connect_timeout: self.timeout,
             download_to: None,
+            retry: true,
         };
         let response = match self.transport.send(hop).await {
             Ok(response) => response,

@@ -1,0 +1,20 @@
+{
+  "comment": "The read pages the proxy Worker may strip and answer 304 for (X-Vmate-Optimize), and the vtop-proto fixture that proves each still parses. proxy/src/trim.ts and vmate-core's route.rs each list the same paths.",
+  "paths": {
+    "/vtop/academics/common/StudentTimeTable": "semesters",
+    "/vtop/examinations/doSearchExamScheduleForStudent": "exam_schedule",
+    "/vtop/examinations/doStudentMarkView": "marks",
+    "/vtop/examinations/examGradeView/StudentGradeHistory": "grade_history",
+    "/vtop/examinations/examGradeView/doStudentGradeView": "grade_view",
+    "/vtop/examinations/examGradeView/getGradeViewDetails": "grade_details",
+    "/vtop/getDateForSemesterPreview": "calendar_months",
+    "/vtop/getStudBioHistory": "biometric",
+    "/vtop/processViewAttendanceDetail": "full_attendance",
+    "/vtop/processViewCalendar": "calendar_month",
+    "/vtop/processViewStudentAttendance": "attendance",
+    "/vtop/processViewTimeTable": "timetable",
+    "/vtop/proctor/viewMessagesSendByProctor": "mentor_messages",
+    "/vtop/proctor/viewProctorDetails": "mentor_details",
+    "/vtop/studentsRecord/StudentProfileAllView": "profile"
+  }
+}

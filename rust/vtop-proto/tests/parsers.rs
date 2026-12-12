@@ -31,10 +31,7 @@ fn fixture_dir() -> PathBuf {
 }
 
 fn fixture(name: &str) -> String {
-    let dir = std::env::var_os("FIXTURE_HTML_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(fixture_dir);
-    std::fs::read_to_string(dir.join(format!("{name}.html")))
+    std::fs::read_to_string(fixture_dir().join(format!("{name}.html")))
         .unwrap_or_else(|error| panic!("missing fixture {name}.html: {error}"))
 }
 
@@ -345,6 +342,59 @@ fn parsers_never_panic_on_truncated_pages() {
             mentor::parse_mentor(page, page, FIXED_NOW);
         }
     }
+}
+
+/// Every parser's answer for `page`, so two versions of a page can be compared whole.
+fn parsed_by_all(page: &str) -> Value {
+    serde_json::json!({
+        "attendance": attendance::parse_attendance(page, "S", FIXED_NOW),
+        "full_attendance": attendance::parse_full_attendance(page, "S", "C", "T", FIXED_NOW),
+        "semesters": timetable::parse_semid_timetable(page, FIXED_NOW),
+        "timetable": timetable::parse_timetable(page, "S", FIXED_NOW),
+        "marks": marks::parse_marks(page, "S", FIXED_NOW),
+        "exam_schedule": exam_schedule::parse_schedule(page, "S", FIXED_NOW),
+        "grade_view": grades::parse_grade_view(page, "S", FIXED_NOW),
+        "grade_details": grades::parse_grade_view_details(page, "S", "C", FIXED_NOW),
+        "grade_history": grade_history::parse_grade_history(page, FIXED_NOW),
+        "biometric": biometric::parse_biometric(page, "01/01/2026", FIXED_NOW),
+        "calendar_months": calendar::parse_calendar_months(page),
+        "calendar_month": calendar::parse_calendar_month(page, "01-OCT-2026"),
+        "profile": profile::parse_profile(page, FIXED_NOW),
+        "mentor": mentor::parse_mentor(page, page, FIXED_NOW),
+    })
+}
+
+/// The proxy Worker trims these pages (`proxy/src/trim.ts`, whose tests write
+/// `fixtures/trimmed/`), so the app must read the same data from either version.
+#[test]
+fn trimmed_pages_parse_like_the_originals() {
+    let mut pages = 0;
+    for entry in std::fs::read_dir(fixture_dir()).expect("fixtures") {
+        let path = entry.expect("fixture").path();
+        if path.extension().is_none_or(|extension| extension != "html") {
+            continue;
+        }
+        let name = path.file_stem().expect("name").to_string_lossy();
+        assert_eq!(
+            parsed_by_all(&fixture(&format!("trimmed/{name}"))),
+            parsed_by_all(&fixture(&name)),
+            "{name} reads differently once trimmed"
+        );
+        pages += 1;
+    }
+    assert!(pages >= 18, "only {pages} fixtures were compared");
+}
+
+#[test]
+fn awkward_messages_keep_their_text() {
+    let messages = mentor::parse_messages(&fixture("awkward_messages"));
+    let texts: Vec<_> = messages
+        .iter()
+        .map(|message| message.fields[1].value.as_str())
+        .collect();
+    assert_eq!(texts.len(), 7);
+    assert_eq!(texts[0], "Set width = 5 now");
+    assert_eq!(texts[1], "use border=2");
 }
 
 #[test]

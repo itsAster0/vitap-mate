@@ -8,13 +8,15 @@ import { logError } from "@vmate/edge-kit/errors";
 import { hasTraversalSegment, jsonError, readBodyCapped, stripHopByHopHeaders } from "@vmate/edge-kit/http";
 import { VTOP_ORIGIN } from "@vmate/edge-kit/vtop";
 
+import { isTrimmedPath, trimVtopHtml } from "./trim";
+
 export { VTOP_ORIGIN };
 
 function notFound(): Response {
   return jsonError(404, "not_found", "Only VTOP's /vtop/ paths go through here.");
 }
 
-/** How long VTOP gets to start answering. Under the app's own 30 s limit,
+/** How long VTOP gets to start answering, and to finish a page that is trimmed. Under the app's own 30 s limit,
  * so the phone hears "VTOP is slow" from here instead of giving up and
  * hanging up. */
 export const VTOP_TIMEOUT_MS = 25_000;
@@ -28,45 +30,6 @@ export function isVtopPath(path: string): boolean {
 }
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "HEAD"]);
-
-/** Paths whose HTML must never be trimmed or 304-short-circuited (auth, session, logout, downloads). */
-function isOptimizableDataPath(path: string): boolean {
-  const lower = path.toLowerCase();
-  if (
-    lower.startsWith("/vtop/open/") ||
-    lower.startsWith("/vtop/prelogin/") ||
-    lower.startsWith("/vtop/login") ||
-    lower.startsWith("/vtop/content") ||
-    lower.startsWith("/vtop/logout") ||
-    lower.includes("download")
-  ) {
-    return false;
-  }
-  return true;
-}
-
-/**
- * Strips non-semantic presentation boilerplate from VTOP HTML fragments before compression:
- * comments, `<style>` blocks, non-session `<script>` blocks, presentational attributes, and
- * redundant whitespace. Preserves every tag, text node, `class`, `id`, `name`, `value`, `type`,
- * `onclick`, `onchange`, `href`, `src` (including base64 photos), `role`, `colspan`, `rowspan`,
- * `for`, and `selected` read by `vtop-proto` parsers.
- */
-export function trimVtopHtml(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
-    .replace(/<script\b[^>]*>([\s\S]*?)<\/script>/gi, (match, body: string) =>
-      /\b(?:csrfValue|id)\s*=/.test(body) ? match : "",
-    )
-    .replace(
-      /\s+(?:style|width|height|align|valign|cellpadding|cellspacing|border|bgcolor|aria-[a-z-]+|data-bs-[a-z-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
-      "",
-    )
-    .replace(/>\s+</g, "><")
-    .replace(/[ \t\r\n]{2,}/g, " ")
-    .trim();
-}
 
 async function weakEtag(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -111,6 +74,25 @@ function hostOnly(cookie: string): string {
     .join(";");
 }
 
+/** `work`, or a rejection once `signal` aborts (a stalled body needn't notice the abort itself). */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new Error("aborted"));
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject);
+  });
+}
+
+/** `bytes` as text, or null when they aren't UTF-8 and so must not be rewritten. */
+function utf8(bytes: ArrayBuffer): string | null {
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 export async function proxyVtop(
   req: Request,
   fetcher: (req: Request) => Promise<Response> = (r) => fetch(r),
@@ -125,7 +107,7 @@ export async function proxyVtop(
   const body = hasBody ? await readBodyCapped(req, MAX_BODY_BYTES) : undefined;
   if (body === null) return jsonError(413, "too_large", "The request is too large.");
 
-  const wantOptimize = req.headers.get("x-vmate-optimize") === "1" && isOptimizableDataPath(url.pathname);
+  const wantOptimize = req.headers.get("x-vmate-optimize") === "1" && isTrimmedPath(url.pathname);
   const clientIfNoneMatch = wantOptimize ? req.headers.get("if-none-match") : null;
 
   const headers = stripHopByHopHeaders(req.headers);
@@ -136,10 +118,12 @@ export async function proxyVtop(
     const value = headers.get(name);
     if (value !== null) headers.set(name, reorigin(value, proxy, VTOP_ORIGIN));
   }
-  // Covers VTOP's headers only; once it answers, the body streams through.
+  // Covers VTOP's headers, and the body of a page that is trimmed; any other body streams through.
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   let upstream: Response;
+  /** The whole body of a page to trim; null when the body streams through. */
+  let page: ArrayBuffer | null = null;
   try {
     upstream = await fetcher(
       new Request(`${VTOP_ORIGIN}${url.pathname}${url.search}`, {
@@ -150,6 +134,10 @@ export async function proxyVtop(
         signal: abort.signal,
       }),
     );
+    const isHtml = (upstream.headers.get("content-type") ?? "").toLowerCase().includes("text/html");
+    if (wantOptimize && isHtml && upstream.status === 200) {
+      page = await untilAborted(upstream.arrayBuffer(), abort.signal);
+    }
   } catch (e) {
     if (abort.signal.aborted) {
       console.warn("proxy: VTOP timed out");
@@ -172,16 +160,13 @@ export async function proxyVtop(
   });
   for (const cookie of upstream.headers.getSetCookie()) out.append("set-cookie", hostOnly(cookie));
 
-  const contentType = (upstream.headers.get("content-type") ?? "").toLowerCase();
-  if (wantOptimize && upstream.status === 200 && (contentType === "" || contentType.includes("text/html"))) {
-    const rawHtml = await upstream.text();
-    const trimmed = trimVtopHtml(rawHtml);
-    const encoded = new TextEncoder().encode(trimmed);
+  if (page !== null) {
+    const html = utf8(page);
+    if (html === null) return new Response(page, { status: 200, statusText: upstream.statusText, headers: out });
+    const encoded = new TextEncoder().encode(trimVtopHtml(html));
     const etag = await weakEtag(encoded);
     out.set("etag", etag);
-    if (etagMatches(clientIfNoneMatch, etag)) {
-      return new Response(null, { status: 304, headers: out });
-    }
+    if (etagMatches(clientIfNoneMatch, etag)) return new Response(null, { status: 304, headers: out });
     return new Response(encoded, { status: 200, statusText: upstream.statusText, headers: out });
   }
 

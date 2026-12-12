@@ -10,6 +10,9 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 ### Improved
 
 ### Fixed
+- Fixed outing date limits and VTOP's own messages going missing with Data saver on.
+- Outing requests are never sent twice when the connection drops midway; the app now asks you to check your requests list instead.
+- Fixed names and messages occasionally losing spaces or words with Data saver on.
 
 ## [3.2.9] - 2026-12-11
 <!-- release: code=3002900 priority=2 -->

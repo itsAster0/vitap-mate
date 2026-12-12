@@ -242,6 +242,7 @@ impl Core {
                 timeout: TIMEOUT,
                 connect_timeout: CONNECT_TIMEOUT,
                 download_to: None,
+                retry: true,
             };
             let response = transport.send(hop).await.map_err(|error| {
                 warn!(path, %error, "guide not fetched");

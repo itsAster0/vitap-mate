@@ -55,6 +55,7 @@ async fn each_flow_sends_its_own_request_id() {
         timeout: std::time::Duration::from_secs(1),
         connect_timeout: std::time::Duration::from_secs(1),
         download_to: None,
+        retry: true,
     };
     let sent = |flow: &'static str| {
         with_flow(flow.into(), async {

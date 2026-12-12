@@ -221,11 +221,13 @@ async fn a_general_application_is_checked_then_sent_once() {
     assert!(sent.done, "{}", sent.message);
     assert_eq!(mock.hits("/vtop/hostel/saveGeneralOutingForm"), 1);
 
-    // A cancel VTOP fails is not sent again.
+    // A cancel VTOP fails is not sent again, and isn't called done or undone.
     let failed = core
         .cancel_outing("f".into(), OutingKind::General, "L1".into())
-        .await;
-    assert!(failed.is_err());
+        .await
+        .unwrap();
+    assert!(!failed.done);
+    assert!(failed.message.contains("Check your requests list"));
     assert_eq!(mock.hits("/vtop/hostel/deleteGeneralOutingInfo"), 1);
     // The general list is opened without `verifyMenu`, which VTOP now refuses.
     let lists = mock.bodies("/vtop/hostel/StudentGeneralOuting");

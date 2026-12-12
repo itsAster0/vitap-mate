@@ -403,6 +403,7 @@ impl Core {
             timeout: HTTP_TIMEOUT,
             connect_timeout: HTTP_TIMEOUT,
             download_to: None,
+            retry: true,
         };
         let mut response = match transport.send(hop).await {
             Ok(response) => response,

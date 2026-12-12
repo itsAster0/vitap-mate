@@ -604,9 +604,12 @@ async fn outing_actions_are_sent_once() {
 
     let result = client
         .cancel_general_outing(&OutingPassId::parse("L1").unwrap())
-        .await;
+        .await
+        .unwrap();
 
-    assert!(result.is_err());
+    // VTOP may have cancelled it before failing: neither "done" nor a plain error.
+    assert!(!result.cancelled);
+    assert!(result.message.contains("Check your requests list"));
     assert_eq!(mock.hits("/vtop/hostel/StudentGeneralOuting"), 1);
     assert_eq!(mock.hits("/vtop/hostel/deleteGeneralOutingInfo"), 1);
 }

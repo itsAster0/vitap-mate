@@ -32,6 +32,11 @@ pub trait Machine {
     fn start(&mut self) -> Step<Self::Output>;
     /// The answer to the last [`Step::Send`].
     fn feed(&mut self, response: Response) -> Step<Self::Output>;
+    /// The result when the last [`Step::Send`] got no answer; `None`: the driver's own error.
+    /// For a write, which VTOP may have acted on all the same.
+    fn unanswered(&self) -> Option<Self::Output> {
+        None
+    }
 }
 
 /// A borrowed machine runs the same, so the caller can read its state
@@ -46,6 +51,10 @@ impl<M: Machine> Machine for &mut M {
     fn feed(&mut self, response: Response) -> Step<M::Output> {
         (**self).feed(response)
     }
+
+    fn unanswered(&self) -> Option<M::Output> {
+        (**self).unanswered()
+    }
 }
 
 /// A boxed machine, as [`crate::spec`] builds them.
@@ -58,6 +67,10 @@ impl<M: Machine + ?Sized> Machine for Box<M> {
 
     fn feed(&mut self, response: Response) -> Step<M::Output> {
         (**self).feed(response)
+    }
+
+    fn unanswered(&self) -> Option<M::Output> {
+        (**self).unanswered()
     }
 }
 

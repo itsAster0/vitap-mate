@@ -167,7 +167,17 @@ internal fun GeneralSheet(kind: OutingKind, form: GeneralOuting, onDismiss: () -
                     { id, core ->
                         core.outingAction(id, if (vacation) OutingAction.ApplyVacation(application) else OutingAction.ApplyGeneral(application))
                     },
-                    onResult = { result -> if (result.done) { haptics.confirm(); phase = ApplyPhase.Sent(result) } else { haptics.reject(); phase = ApplyPhase.Editing(result.message) } },
+                    onResult = { result ->
+                        if (result.done) {
+                            haptics.confirm()
+                            phase = ApplyPhase.Sent(result)
+                        } else {
+                            haptics.reject()
+                            phase = ApplyPhase.Editing(result.message)
+                            // VTOP may not have confirmed it: show the list as it is now.
+                            onMaybeSent()
+                        }
+                    },
                     onError = { message ->
                         phase = ApplyPhase.Editing(message)
                         onMaybeSent()

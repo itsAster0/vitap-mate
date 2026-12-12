@@ -137,6 +137,10 @@ impl Application {
     }
 }
 
+/// Said when VTOP never answered a write: it may have gone through, and a second try could make
+/// a second request.
+const UNCONFIRMED: &str = "VTOP didn't confirm this. Check your requests list before trying again.";
+
 /// Reads the outing list, checks the application against VTOP's form,
 /// then sends it once.
 pub struct Apply {
@@ -230,7 +234,7 @@ impl Machine for Apply {
     fn feed(&mut self, response: Response) -> Step<OutingApplyResult> {
         let page = match signed_page(&response) {
             Ok(page) => page,
-            Err(error) => return Step::Done(Err(error)),
+            Err(error) => return Step::Done(unconfirmed_or(error, self.unanswered())),
         };
         match self.before {
             None => match self.save(&page) {
@@ -239,6 +243,21 @@ impl Machine for Apply {
             },
             Some(before) => Step::Done(Ok(hostel::parse_apply_response(&page, before))),
         }
+    }
+
+    fn unanswered(&self) -> Option<OutingApplyResult> {
+        self.before.map(|_| OutingApplyResult {
+            applied: false,
+            message: UNCONFIRMED.into(),
+        })
+    }
+}
+
+/// `unanswered` when `error` is VTOP being down or slow (502-504), else `error`.
+fn unconfirmed_or<T>(error: VtopError, unanswered: Option<T>) -> VtopResult<T> {
+    match unanswered {
+        Some(result) if matches!(error, VtopError::VtopUnavailable(_)) => Ok(result),
+        _ => Err(error),
     }
 }
 
@@ -274,7 +293,7 @@ impl Machine for Cancel {
     fn feed(&mut self, response: Response) -> Step<OutingCancelResult> {
         let page = match signed_page(&response) {
             Ok(page) => page,
-            Err(error) => return Step::Done(Err(error)),
+            Err(error) => return Step::Done(unconfirmed_or(error, self.unanswered())),
         };
         if self.sent {
             return Step::Done(Ok(hostel::parse_cancel_response(&page, self.id.as_str())));
@@ -317,6 +336,13 @@ impl Machine for Cancel {
             ],
         );
         Step::Send(request.once())
+    }
+
+    fn unanswered(&self) -> Option<OutingCancelResult> {
+        self.sent.then(|| OutingCancelResult {
+            cancelled: false,
+            message: UNCONFIRMED.into(),
+        })
     }
 }
 
@@ -985,9 +1011,14 @@ data-bookingId="L1">x</button></td><td>Waiting</td><td></td></tr></tbody></table
         assert!(
             matches!(machine.start(), Step::Send(ref r) if r.url.ends_with("/StudentGeneralOuting"))
         );
+        // Only the list has been asked for: a failure there is just an error.
+        assert!(machine.unanswered().is_none());
         let Step::Send(cancel) = machine.feed(page(OUTING_PAGE)) else {
             panic!("expected the cancel")
         };
+        let unanswered = machine.unanswered().expect("VTOP may have cancelled it");
+        assert!(!unanswered.cancelled);
+        assert_eq!(unanswered.message, UNCONFIRMED);
         assert!(!cancel.retry);
         assert!(cancel.url.ends_with("/deleteGeneralOutingInfo"));
         let body = String::from_utf8(cancel.body).unwrap();

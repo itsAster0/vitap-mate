@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { isVtopPath, MAX_BODY_BYTES, proxyVtop, trimVtopHtml, VTOP_ORIGIN } from "./proxy";
+import { isVtopPath, MAX_BODY_BYTES, proxyVtop, VTOP_ORIGIN } from "./proxy";
 
 const PROXY = "https://proxy.example";
 
@@ -287,32 +287,66 @@ describe("proxyVtop", () => {
     expect(res2.headers.getSetCookie()).toEqual(["JSESSIONID=rot1; Path=/vtop"]);
   });
 
-  it("never trims or 304s login, content, logout, or clients without X-Vmate-Optimize", async () => {
-    const html = "<style>.a{}</style><div>hello</div>";
-    const { fetcher } = capture(
-      new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
-    );
-    for (const path of ["/vtop/login", "/vtop/content", "/vtop/logout", "/vtop/open/page"]) {
-      const res = await proxyVtop(
-        new Request(`${PROXY}${path}`, { headers: { "x-vmate-optimize": "1" } }),
-        fetcher,
-      );
+  it("passes every page that isn't listed through untouched, and all pages without X-Vmate-Optimize", async () => {
+    // The outing pages' limits live in inline script and VTOP's message in a `style` (vtop-proto hostel.rs).
+    const html = `<style>.a{}</style><span style="color: red">Not eligible</span>
+      <script>$("#outDate").datepicker({ maxDate: 14 });</script>`;
+    const { fetcher } = capture(new Response(html, { status: 200, headers: { "content-type": "text/html" } }));
+    const send = async (path: string, headers: Record<string, string>) => {
+      const res = await proxyVtop(new Request(`${PROXY}${path}`, { method: "POST", headers, body: "a=1" }), fetcher);
       expect(res.status).toBe(200);
       expect(res.headers.get("etag")).toBeNull();
       expect(await res.text()).toBe(html);
+    };
+    for (const path of [
+      "/vtop/login",
+      "/vtop/content",
+      "/vtop/logout",
+      "/vtop/open/page",
+      "/vtop/validateSecurityOtp",
+      "/vtop/resendSecurityOtp",
+      "/vtop/hostel/StudentGeneralOuting",
+      "/vtop/hostel/StudentVacationRequest",
+      "/vtop/hostel/StudentWeekendOuting",
+      "/vtop/hostel/saveOutingForm",
+      "/vtop/hostel/deleteBookingInfo",
+      "/vtop/getCourseForCoursePage",
+      "/vtop/processViewStudentCourseDetail",
+      "/vtop/somethingNew",
+      "/vtop/processViewTimeTable/x",
+    ]) {
+      await send(path, { "x-vmate-optimize": "1" });
     }
-    // Without opt-in header, data paths also pass through untouched.
-    const legacy = await proxyVtop(new Request(`${PROXY}/vtop/processViewTimeTable`), fetcher);
-    expect(legacy.status).toBe(200);
-    expect(legacy.headers.get("etag")).toBeNull();
-    expect(await legacy.text()).toBe(html);
+    await send("/vtop/processViewTimeTable", {});
   });
 
-  it("preserves base64 images and session script variables during trimVtopHtml", () => {
-    const html = `<script>var csrfValue = "tok";</script><img src="data:image/jpeg;base64,AAA==" style="width:10px" />`;
-    const trimmed = trimVtopHtml(html);
-    expect(trimmed).toContain('var csrfValue = "tok";');
-    expect(trimmed).toContain('src="data:image/jpeg;base64,AAA=="');
-    expect(trimmed).not.toContain("style=");
+  const timetable = () =>
+    new Request(`${PROXY}/vtop/processViewTimeTable`, { method: "POST", headers: { "x-vmate-optimize": "1" }, body: "a=1" });
+
+  it("answers 504 when a page it trims stalls, and 502 when it breaks off", async () => {
+    const start = (c: ReadableStreamDefaultController) => c.enqueue(new TextEncoder().encode("<html>"));
+    const headers = { "content-type": "text/html" };
+    const stalled = await proxyVtop(timetable(), async () => new Response(new ReadableStream({ start }), { headers }), 20);
+    expect(stalled.status).toBe(504);
+    expect(((await stalled.json()) as { code: string }).code).toBe("vtop_timeout");
+
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const pull = (c: ReadableStreamDefaultController) => c.error(new Error("reset"));
+      const broken = await proxyVtop(timetable(), async () => new Response(new ReadableStream({ start, pull }), { headers }));
+      expect(broken.status).toBe(502);
+      expect(((await broken.json()) as { code: string }).code).toBe("vtop_unreachable");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("never rewrites bytes that aren't UTF-8 HTML", async () => {
+    const bytes = new Uint8Array([0x89, 0x50, 0xff, 0xd8, 0x00]);
+    for (const headers of [undefined, { "content-type": "application/pdf" }, { "content-type": "text/html" }]) {
+      const res = await proxyVtop(timetable(), async () => new Response(bytes, { headers }));
+      expect(res.headers.get("etag")).toBeNull();
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
+    }
   });
 });

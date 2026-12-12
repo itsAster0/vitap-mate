@@ -28,6 +28,9 @@ pub struct Hop {
     /// of returning it ([`HopResponse::saved`]); one that can't returns it
     /// as usual.
     pub download_to: Option<std::path::PathBuf>,
+    /// Whether it may be sent again after a failed attempt, over another route too
+    /// ([`vtop_proto::http::Request::retry`]).
+    pub retry: bool,
 }
 
 impl fmt::Debug for Hop {
