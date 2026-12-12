@@ -153,12 +153,21 @@
   "releases": [
     {
       "version": "3.2.9",
-      "code": 3002900,
-      "summary": "3.2.9 fixes VTOP outages being misreported as no internet when your phone is online, across direct fetches, Data saver fallback, and the in-app VTOP browser.",
+      "code": 3002903,
+      "summary": "3.2.9 adds an in-app Feedback channel, fixes outing limits, messages and names with Data saver on, stops outing requests being sent twice, and no longer reports VTOP outages as no internet.",
       "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Added an in-app Feedback channel in More and Settings so you can report bugs or share ideas linked to your account, optionally attach app logs, and follow replies live."
+          ]
+        },
         {
           "title": "Fixed",
           "items": [
+            "Fixed outing date limits and VTOP's own messages going missing with Data saver on.",
+            "Outing requests are never sent twice when the connection drops midway; the app now asks you to check your requests list instead.",
+            "Fixed names and messages occasionally losing spaces or words with Data saver on.",
             "Fixed VTOP outages being misreported as \"No internet connection\" when your phone is online and VTOP refuses connections, resets sockets, or times out mid-response, keeping the Offline badge accurate.",
             "Preserved VTOP outage errors when Data saver falls back to Direct while VTOP is down, instead of blaming Data saver or reporting no internet.",
             "Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors."

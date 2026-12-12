@@ -1,0 +1,4 @@
+• Added a Feedback channel in More and Settings: report bugs or share ideas, attach app logs if you like, and follow replies live.
+• Fixed outing date limits, VTOP's messages and some names going wrong with Data saver on.
+• Outing requests are never sent twice when the connection drops.
+• VTOP being down no longer shows as "No internet connection".
