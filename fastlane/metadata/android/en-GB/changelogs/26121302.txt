@@ -1,0 +1,4 @@
+• Cleaner More screen: pinned tabs stay out of the grid, balanced tiles, compact Tools rows, and long-press to pin.
+• Moved Changes to a top-bar bell, Refresh all to Activity, and About to Settings (tap your profile card for VTOP Profile & Mentor).
+• Added Community projects with upvotes and an in-app Feedback channel.
+• Fixed background sync retry loops (12 h default), theme crashes, Data saver issues, and VTOP outage detection.

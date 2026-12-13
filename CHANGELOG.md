@@ -12,15 +12,18 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 ### Fixed
 
 ## [26.12.1] - 2026-12-13
-<!-- release: code=26121301 priority=2 -->
+<!-- release: code=26121302 priority=2 -->
 
-> 26.12.1 adds Community projects with student upvotes, an in-app Feedback channel, pinnable Community and Changes tabs, and fixes background sync retry loops (now defaulting to 12 hours), theme switching crashes, Data saver issues, and VTOP outage detection.
+> 26.12.1 redesigns More into a cleaner launcher with a top-bar Changes bell, adds Community projects with student upvotes and an in-app Feedback channel, and fixes background sync retry loops, theme switching crashes, Data saver issues, and VTOP outage detection.
 
 ### New
 - Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, open them straight from the app, and upvote your favourites with your linked account.
-- Added an in-app Feedback channel in More and Settings so you can report bugs or share ideas linked to your account, optionally attach app logs, and follow replies live.
+- Added an in-app Feedback channel in Settings so you can report bugs or share ideas linked to your account, optionally attach app logs, and follow replies live.
 
 ### Improved
+- Decluttered the More screen: pinned tabs no longer repeat in the grid, Academics and Campus tiles auto-balance without orphan rows, Tools sit as compact rows, and long-pressing any tile pins it straight to the bar.
+- Moved Changes to a bell button in the top bar (with an unread count badge), Refresh all into the Activity sheet, and About into Settings.
+- Tapping your profile card in Settings now opens your VTOP Profile and Mentor details, and new installs start with a 4-tab bar (Timetable, Attendance, Mess or exams, More).
 - Community and Changes can now be pinned directly in Tabs in the bar.
 - Changed the default background sync interval to 12 hours.
 
@@ -35,11 +38,10 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 - Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors.
 
 ### Play
-• Added Community projects in More: discover, open, and upvote apps and tools built by VIT-AP students.
-• Added an in-app Feedback channel with optional logs and live replies.
-• Community and Changes can now be pinned in Tabs in the bar.
-• Fixed background sync retry loops (defaulting to 12 h) and crashes when switching themes.
-• Fixed Data saver outing issues, duplicate outing requests, and VTOP outages showing as offline.
+• Cleaner More screen: pinned tabs stay out of the grid, balanced tiles, compact Tools rows, and long-press to pin.
+• Moved Changes to a top-bar bell, Refresh all to Activity, and About to Settings (tap your profile card for VTOP Profile & Mentor).
+• Added Community projects with upvotes and an in-app Feedback channel.
+• Fixed background sync retry loops (12 h default), theme crashes, Data saver issues, and VTOP outage detection.
 
 ## [3.2.8] - 2026-12-11
 <!-- release: code=3002805 priority=2 -->
