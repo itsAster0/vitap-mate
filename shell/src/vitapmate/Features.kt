@@ -1,10 +1,12 @@
 package vitapmate
 
+import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.LayoutGrid
 import vitapmate.data.AppStore
 import vitapmate.data.demo
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.Shapes
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Utensils
 import vitapmate.features.attendance.attendanceFeature
@@ -21,7 +23,9 @@ import vitapmate.features.profile.profileFeature
 import vitapmate.features.timetable.timetableFeature
 import vitapmate.features.vtop.vtopFeature
 import vitapmate.features.wrapped.wrappedFeature
+import vitapmate.ui.COMMUNITY
 import vitapmate.ui.Feature
+import vitapmate.ui.INBOX
 import vitapmate.ui.INSPECTOR
 import vitapmate.ui.MORE
 import vitapmate.ui.SETTINGS
@@ -46,12 +50,24 @@ val builtIns: List<Feature> = listOf(
     Feature(INSPECTOR, "Inspector", Lucide.SquareActivity) {},
 )
 
+/** App-level screens that can be pinned to the bottom bar without duplicating More's App group. */
+val extraTabFeatures: List<Feature> = listOf(
+    Feature(COMMUNITY, "Community", Lucide.Shapes) {},
+    Feature(INBOX, "Changes", Lucide.Bell) {},
+)
+
 val tabChoices: List<Feature> = features.filterNot { it.fullScreen } +
-    Feature(MessOrExams.ID, "Mess or exams", Lucide.Utensils) {} + builtIns.filter { it.id != INSPECTOR }
+    Feature(MessOrExams.ID, "Mess or exams", Lucide.Utensils) {} +
+    extraTabFeatures +
+    builtIns.filter { it.id != INSPECTOR }
 
 /** Need a real VTOP session or the server: hidden for the demo account ([AppStore.view.account.demo]). */
 val notInDemo = setOf(vtopFeature.id)
 
-fun available(f: Feature): Boolean = !(AppStore.view.account.demo && f.id in notInDemo)
+fun available(f: Feature): Boolean = when {
+    f.id == COMMUNITY -> AppStore.view.features.serverConfigured
+    AppStore.view.account.demo && f.id in notInDemo -> false
+    else -> true
+}
 
-fun featureById(id: String): Feature? = if (id == MessOrExams.ID) MessOrExams.feature else (features + builtIns).firstOrNull { it.id == id }
+fun featureById(id: String): Feature? = if (id == MessOrExams.ID) MessOrExams.feature else (features + extraTabFeatures + builtIns).firstOrNull { it.id == id }

@@ -49,6 +49,7 @@ import vitapmate.core.LiveTopic
 import vitapmate.data.AppCore
 import vitapmate.data.AppStore
 import vitapmate.data.Foreground
+import vitapmate.data.LocalPageVisible
 import vitapmate.data.Problem
 import vitapmate.data.ProblemKind
 import vitapmate.data.attempt
@@ -61,6 +62,7 @@ import vitapmate.ui.EmptyView
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
 import vitapmate.ui.ProblemView
+import vitapmate.ui.ScrollToTopOnReselect
 import vitapmate.ui.Skeleton
 import vitapmate.ui.StatusBarIcons
 import vitapmate.ui.readableOn
@@ -79,8 +81,18 @@ private class CommunityState(
 @Composable
 private fun rememberCommunityPage(draftCode: String?): CommunityState {
     if (draftCode == null) {
+        val visible = LocalPageVisible.current
         val loaded = rememberGuide(Unit, { it.cachedCommunity() }) { core, f -> core.fetchCommunity(f) }
-        val change by rememberLive(LiveTopic.COMMUNITY, loaded.value != null)
+        var wasHidden by remember { mutableStateOf(false) }
+        LaunchedEffect(visible) {
+            if (!visible) {
+                wasHidden = true
+            } else if (wasHidden) {
+                wasHidden = false
+                loaded.retry()
+            }
+        }
+        val change = if (visible) rememberLive(LiveTopic.COMMUNITY, loaded.value != null).value else 0
         LaunchedEffect(change) {
             if (change > 0) loaded.retry()
         }
@@ -131,7 +143,7 @@ private fun rememberCommunityPage(draftCode: String?): CommunityState {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CommunityScreen(draftCode: String? = null) {
+fun CommunityScreen(draftCode: String? = null, asTab: Boolean = false) {
     val state = rememberCommunityPage(draftCode)
     val page = state.page
     val openLink = rememberOpenLink()
@@ -155,7 +167,7 @@ fun CommunityScreen(draftCode: String? = null) {
     val emptyInvite = page != null && page.top == null && page.sections.isEmpty() && page.apply != null && discordUrl != null
     val hasHero = page != null && (page.top != null || emptyInvite)
 
-    if (hasHero && page != null) {
+    if (hasHero) {
         HeroCommunityScreen(
             page = page,
             title = title,
@@ -166,6 +178,7 @@ fun CommunityScreen(draftCode: String? = null) {
             onAdd = { discordUrl?.let(openLink) },
             opener = opener,
             votes = votes,
+            showBack = draftCode != null || !asTab,
         )
     } else {
         Page(title, COMMUNITY) { padding ->
@@ -190,6 +203,7 @@ fun CommunityScreen(draftCode: String? = null) {
                 else -> {
                     val pullState = rememberPullToRefreshState()
                     val listState = rememberLazyListState()
+                    ScrollToTopOnReselect(listState)
                     val largeText = LocalDensity.current.fontScale > 1.3f
                     PullToRefreshBox(
                         isRefreshing = pulling && state.loading,
@@ -249,6 +263,7 @@ private fun HeroCommunityScreen(
     onAdd: () -> Unit,
     opener: ProjectOpener,
     votes: CommunityVotes,
+    showBack: Boolean,
 ) {
     val nav = LocalNav.current
     val scheme = MaterialTheme.colorScheme
@@ -256,6 +271,7 @@ private fun HeroCommunityScreen(
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.3f
     val listState = rememberLazyListState()
+    ScrollToTopOnReselect(listState)
     val pullState = rememberPullToRefreshState()
     val heroColors = rememberProjectColors(page.top?.tint)
     val heroOnFill = if (page.top != null) heroColors.onAccent else readableOn(scheme.primary, scheme.onPrimary)
@@ -267,7 +283,9 @@ private fun HeroCommunityScreen(
     }
 
     val darkStatusBarIcons = if (barPlain) !darkTheme else heroOnFill.luminance() < 0.5f
-    StatusBarIcons(dark = darkStatusBarIcons)
+    if (LocalPageVisible.current) {
+        StatusBarIcons(dark = darkStatusBarIcons)
+    }
 
     val barBg by animateColorAsState(
         if (barPlain) scheme.background else Color.Transparent,
@@ -278,6 +296,8 @@ private fun HeroCommunityScreen(
         label = "communityBarContent",
     )
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Fixed 96 dp matches ShellPage's BarSpace so scrolling the bar away never shifts list padding.
+    val bottomPad = navBottom + if (showBack) 24.dp else 120.dp
 
     Box(Modifier.fillMaxSize().background(scheme.background).testTag("screen.$COMMUNITY")) {
         PullToRefreshBox(
@@ -296,7 +316,7 @@ private fun HeroCommunityScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = navBottom + 24.dp),
+                contentPadding = PaddingValues(bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -349,16 +369,18 @@ private fun HeroCommunityScreen(
                 .background(barBg)
                 .statusBarsPadding()
                 .height(56.dp)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = if (showBack) 4.dp else 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = nav::pop,
-                modifier = Modifier.size(48.dp).testTag("nav.back"),
-            ) {
-                Icon(Lucide.ArrowLeft, "Back", tint = barContent)
+            if (showBack) {
+                IconButton(
+                    onClick = nav::pop,
+                    modifier = Modifier.size(48.dp).testTag("nav.back"),
+                ) {
+                    Icon(Lucide.ArrowLeft, "Back", tint = barContent)
+                }
+                Spacer(Modifier.width(4.dp))
             }
-            Spacer(Modifier.width(4.dp))
             Text(
                 title,
                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),

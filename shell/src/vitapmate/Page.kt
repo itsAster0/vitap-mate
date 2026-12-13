@@ -74,7 +74,7 @@ fun ShellPage(
                     modifier = Modifier.testTag("header"),
                 )
             } else {
-                val feature = tag != SETTINGS && featureById(tag) != null
+                val feature = tag != SETTINGS && extraTabFeatures.none { it.id == tag } && featureById(tag) != null
                 AppTopBar(
                     title,
                     navigationIcon = {

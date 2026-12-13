@@ -80,7 +80,7 @@ fun MoreScreen() {
                 val tones = AppTheme.tones
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        .tappable({ nav.push(Route.Screen(INBOX)) }, "$unseen new changes", Role.Button)
+                        .tappable({ if (INBOX in tabs) nav.goTab(INBOX) else nav.push(Route.Screen(INBOX)) }, "$unseen new changes", Role.Button)
                         .testTag("more.changes_card"),
                     padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                     color = tones.accentTone.subtle,
@@ -136,7 +136,9 @@ fun MoreScreen() {
                 }
             }
             item("community") {
-                CommunityMoreCard { nav.push(Route.Screen(COMMUNITY)) }
+                CommunityMoreCard {
+                    if (COMMUNITY in tabs) nav.goTab(COMMUNITY) else nav.push(Route.Screen(COMMUNITY))
+                }
             }
             item("app") {
                 ListGroup("App") {

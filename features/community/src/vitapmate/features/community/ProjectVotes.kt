@@ -32,6 +32,7 @@ import vitapmate.core.CoreError
 import vitapmate.data.AppCore
 import vitapmate.data.AppStore
 import vitapmate.data.Foreground
+import vitapmate.data.LocalPageVisible
 import vitapmate.data.attempt
 import vitapmate.data.orNull
 import vitapmate.observability.flow
@@ -93,12 +94,13 @@ internal fun rememberCommunityVotes(
     val haptics = rememberHaptics()
     val account = AppStore.view.account
     val resumes = Foreground.resumes
+    val visible = LocalPageVisible.current
     var upvoted by remember(enabled) { mutableStateOf<Set<String>>(emptySet()) }
     var overrides by remember(enabled) { mutableStateOf<Map<String, UInt>>(emptyMap()) }
     var busy by remember(enabled) { mutableStateOf<Set<String>>(emptySet()) }
 
-    // Load cached per-student votes immediately, then refresh quietly without prompting.
-    LaunchedEffect(enabled, account, resumes, page != null) {
+    // Load cached per-student votes immediately, then refresh quietly once on screen without prompting.
+    LaunchedEffect(enabled, visible, account, resumes, page != null) {
         if (!enabled) {
             upvoted = emptySet()
             return@LaunchedEffect
@@ -106,6 +108,7 @@ internal fun rememberCommunityVotes(
         val core = orNull { AppCore.await() } ?: return@LaunchedEffect
         val cached = orNull { withContext(Dispatchers.IO) { core.cachedCommunityUpvotes() } }.orEmpty()
         if (cached.isNotEmpty() || upvoted.isEmpty()) upvoted = cached.toSet()
+        if (!visible) return@LaunchedEffect
         flow("community.my_upvotes") { f ->
             attempt { withContext(Dispatchers.IO) { core.fetchCommunityUpvotes(f) } }
                 .onSuccess { ids -> upvoted = ids.toSet() }

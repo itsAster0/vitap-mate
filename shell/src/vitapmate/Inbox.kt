@@ -45,6 +45,7 @@ import vitapmate.core.ChangeTone
 import vitapmate.core.ChangesAction
 import vitapmate.data.AppCore
 import vitapmate.data.AppStore
+import vitapmate.data.LocalPageVisible
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.data.epochDayOf
@@ -65,6 +66,7 @@ import vitapmate.ui.INBOX
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
 import vitapmate.ui.Route
+import vitapmate.ui.ScrollToTopOnReselect
 import vitapmate.ui.StatusChip
 import vitapmate.ui.Tone
 import vitapmate.ui.clock
@@ -98,12 +100,13 @@ fun rememberUnseenChanges(): Int = AppStore.view.unseenChanges.toInt()
 @Composable
 fun InboxRow(count: Int) {
     val nav = LocalNav.current
+    val tabs = rememberNavTabs()
     GroupItem(
         "Changes",
         "more.inbox",
         Lucide.Bell,
         if (count > 0) "$count new since you last checked" else "What changed on VTOP",
-        onClick = { nav.push(Route.Screen(INBOX)) },
+        onClick = { if (INBOX in tabs) nav.goTab(INBOX) else nav.push(Route.Screen(INBOX)) },
         highlight = count > 0,
         trailing = {
             if (count > 0) {
@@ -140,15 +143,26 @@ fun InboxScreen() {
     var filter by remember { mutableStateOf<InboxFilter>(InboxFilter.All) }
     var menu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        flow("inbox.open") { id ->
-            val (unseen, all) = offMain("ui.inbox", "open", id) {
-                val core = AppCore.await()
-                (core.unseenChangeIds(id).toSet() to core.changes(id)).also { core.changesAction(id, ChangesAction.MarkAllSeen) }
-            } ?: (emptySet<String>() to emptyList())
-            fresh = unseen
-            changes = all
-            Log.info("ui.inbox", "open", id, mapOf("changes" to "${changes?.size}", "new" to "${fresh.size}"))
+    val visible = LocalPageVisible.current
+    val unseenCount by rememberUpdatedState(AppStore.view.unseenChanges)
+    // Only mark seen while actually on screen (pre-warmed tabs in HorizontalPager stay unseen),
+    // and reload on each visit or if new changes arrive while viewing.
+    LaunchedEffect(visible) {
+        if (!visible) return@LaunchedEffect
+        var firstInVisit = true
+        snapshotFlow { unseenCount }.collect { count ->
+            if (!firstInVisit && count == 0u) return@collect
+            val keepFresh = !firstInVisit
+            firstInVisit = false
+            flow("inbox.open") { id ->
+                val (unseen, all) = offMain("ui.inbox", "open", id) {
+                    val core = AppCore.await()
+                    (core.unseenChangeIds(id).toSet() to core.changes(id)).also { core.changesAction(id, ChangesAction.MarkAllSeen) }
+                } ?: (emptySet<String>() to emptyList())
+                fresh = if (keepFresh) fresh + unseen else unseen
+                changes = all
+                Log.info("ui.inbox", "open", id, mapOf("changes" to "${changes?.size}", "new" to "${fresh.size}"))
+            }
         }
     }
     val open: (Change) -> Unit = { change ->
@@ -182,7 +196,10 @@ fun InboxScreen() {
         val shownFilter = filter.takeIf { f -> f == InboxFilter.All || list.any { f.keeps(it) } } ?: InboxFilter.All
         val shown = remember(list, shownFilter) { list.filter { shownFilter.keeps(it) } }
         val today = epochDayOf(nowMs())
+        val listState = rememberLazyListState()
+        ScrollToTopOnReselect(listState)
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {

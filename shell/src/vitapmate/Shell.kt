@@ -476,7 +476,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             }
             UPDATES -> UpdatesScreen()
             INBOX -> InboxScreen()
-            COMMUNITY -> CommunityScreen()
+            COMMUNITY -> CommunityScreen(asTab = LocalIsTabRoot.current)
             else -> {
                 val f = featureById(route.id) ?: return Page(route.id, route.id) { ComingSoon(route.id) }
                 if (f.fullScreen) return Box(Modifier.fillMaxSize().testTag("screen.${f.id}")) { f.content() }

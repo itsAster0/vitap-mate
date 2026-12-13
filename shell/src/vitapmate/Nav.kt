@@ -17,7 +17,8 @@ val navTabs: List<String>
 fun rememberNavTabs(): List<String> {
     val configured = Settings.current.navTabs
     val demo = AppStore.view.account.demo
-    return remember(configured, demo) {
+    val serverConfigured = AppStore.view.features.serverConfigured
+    return remember(configured, demo, serverConfigured) {
         configured.filter { id -> tabChoices.any { it.id == id && available(it) } }.ifEmpty { defaultNavTabs }
     }
 }
