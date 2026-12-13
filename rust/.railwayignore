@@ -1,0 +1,11 @@
+target
+**/target
+**/*.html.local
+**/.env*
+**/build
+**/node_modules
+**/.wrangler
+vtop-convex
+**/.alchemy
+vtop-proto/fuzz
+apple

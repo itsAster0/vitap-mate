@@ -10,11 +10,28 @@ export function engineSend(path: string, init: RequestInit): Promise<Response> {
   return fetch(`${env("ENGINE_URL")}${path}`, init);
 }
 
-/** Headers that tie the engine's log lines to ours: the student and the app's flow. */
+const W3C_TRACEPARENT = /^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
+const MAX_TRACESTATE_LEN = 512;
+
+/** Extracts validated W3C `traceparent`/`tracestate` headers from an incoming HTTP request. */
+export function w3cTrace(req: Request): Pick<Trace, "traceparent" | "tracestate"> {
+  const rawParent = req.headers.get("traceparent")?.trim().toLowerCase();
+  const traceparent = rawParent && W3C_TRACEPARENT.test(rawParent) ? rawParent : undefined;
+  const rawState = req.headers.get("tracestate")?.trim();
+  const tracestate =
+    traceparent && rawState && rawState.length <= MAX_TRACESTATE_LEN && /^[\x20-\x7e]+$/.test(rawState)
+      ? rawState
+      : undefined;
+  return { ...(traceparent ? { traceparent } : {}), ...(tracestate ? { tracestate } : {}) };
+}
+
+/** Headers that tie the engine's log lines and traces to ours: student, app flow, and W3C trace context. */
 export function traceHeaders(trace: Trace): Record<string, string> {
   return {
     ...(trace.regno ? { "x-vtop-regno": trace.regno } : {}),
     ...(trace.flow ? { "x-vtop-flow": trace.flow.slice(0, 64) } : {}),
+    ...(trace.traceparent ? { traceparent: trace.traceparent } : {}),
+    ...(trace.tracestate ? { tracestate: trace.tracestate } : {}),
   };
 }
 

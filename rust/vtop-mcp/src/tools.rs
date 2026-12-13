@@ -50,20 +50,49 @@ where
     F: Fn(VtopClient) -> Fut,
     Fut: Future<Output = VtopResult<T>>,
 {
-    let mut retried = false;
-    loop {
-        let session = source.session(&caller.key, caller.ip.as_deref()).await?;
-        let client = VtopClient::builder()
-            .with_session(&session)
-            .map_err(|error| error.to_string())?;
-        match call(client).await {
-            Err(VtopError::SessionExpired | VtopError::VtopServerError(_)) if !retried => {
-                retried = true;
-                source.expire(&caller.key).await?;
+    use tracing::Instrument as _;
+
+    let span = tracing::info_span!(
+        "mcp.vtop_call",
+        mcp.retried = false,
+        otel.status_code = tracing::field::Empty,
+    );
+    async move {
+        let mut retried = false;
+        loop {
+            let session = match source.session(&caller.key, caller.ip.as_deref()).await {
+                Ok(session) => session,
+                Err(error) => {
+                    tracing::Span::current().record("otel.status_code", "ERROR");
+                    return Err(error);
+                }
+            };
+            let client = match VtopClient::builder().with_session(&session) {
+                Ok(client) => client,
+                Err(error) => {
+                    tracing::Span::current().record("otel.status_code", "ERROR");
+                    return Err(error.to_string());
+                }
+            };
+            match call(client).await {
+                Err(VtopError::SessionExpired | VtopError::VtopServerError(_)) if !retried => {
+                    retried = true;
+                    tracing::Span::current().record("mcp.retried", true);
+                    if let Err(error) = source.expire(&caller.key).await {
+                        tracing::Span::current().record("otel.status_code", "ERROR");
+                        return Err(error);
+                    }
+                }
+                Ok(value) => return Ok(value),
+                Err(error) => {
+                    tracing::Span::current().record("otel.status_code", "ERROR");
+                    return Err(error.to_string());
+                }
             }
-            result => return result.map_err(|error| error.to_string()),
         }
     }
+    .instrument(span)
+    .await
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -326,6 +355,9 @@ impl VtopTools {
             Err(error) => return error,
         };
         let enrich = &enrich;
+        let span_name = format!("mcp.page {}", spec.name);
+        let span = tracing::info_span!("mcp.page", otel.name = %span_name, vtop.page = spec.name);
+        use tracing::Instrument as _;
         self.fetch(parts, |client| {
             let semester = semester.clone();
             async move {
@@ -335,6 +367,7 @@ impl VtopTools {
                     .map(enrich)
             }
         })
+        .instrument(span)
         .await
     }
 

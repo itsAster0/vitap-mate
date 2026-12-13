@@ -87,7 +87,7 @@ enum Body {
     /// Written to the hop's `download_to`; its size.
     Saved(u64),
     #[cfg(feature = "reqwest")]
-    Stream(reqwest::Response),
+    Stream(reqwest::Response, tracing::Span),
 }
 
 impl fmt::Debug for HopResponse {
@@ -142,7 +142,7 @@ impl HopResponse {
             Body::Whole(bytes) => Some(bytes.len() as u64),
             Body::Saved(size) => Some(*size),
             #[cfg(feature = "reqwest")]
-            Body::Stream(response) => response.content_length(),
+            Body::Stream(response, _) => response.content_length(),
         }
     }
 
@@ -163,7 +163,10 @@ impl HopResponse {
             Body::Whole(bytes) => Ok(Some(std::mem::take(bytes))),
             Body::Saved(_) => Ok(None),
             #[cfg(feature = "reqwest")]
-            Body::Stream(response) => Ok(response.chunk().await?.map(|bytes| bytes.to_vec())),
+            Body::Stream(response, span) => match response.chunk().await {
+                Ok(chunk) => Ok(chunk.map(|bytes| bytes.to_vec())),
+                Err(error) => Err(record_reqwest_error(span, error)),
+            },
         }
     }
 
@@ -173,7 +176,10 @@ impl HopResponse {
             Body::Whole(bytes) => Ok(bytes),
             Body::Saved(_) => Ok(Vec::new()),
             #[cfg(feature = "reqwest")]
-            Body::Stream(response) => Ok(response.bytes().await?.to_vec()),
+            Body::Stream(response, span) => match response.bytes().await {
+                Ok(bytes) => Ok(bytes.to_vec()),
+                Err(error) => Err(record_reqwest_error(&span, error)),
+            },
         }
     }
 
@@ -220,12 +226,53 @@ impl From<reqwest::Error> for TransportError {
 pub(crate) struct Reqwest(pub(crate) reqwest::Client);
 
 #[cfg(feature = "reqwest")]
+fn sanitize_client_path(path: &str) -> std::borrow::Cow<'_, str> {
+    const GMAIL_MESSAGES: &str = "/gmail/v1/users/me/messages/";
+    if let Some(rest) = path.strip_prefix(GMAIL_MESSAGES)
+        && !rest.is_empty()
+    {
+        return match rest.split_once('/') {
+            Some((_, suffix)) if !suffix.is_empty() => {
+                std::borrow::Cow::Owned(format!("{GMAIL_MESSAGES}{{id}}/{suffix}"))
+            }
+            _ => std::borrow::Cow::Borrowed("/gmail/v1/users/me/messages/{id}"),
+        };
+    }
+    std::borrow::Cow::Borrowed(path)
+}
+
+#[cfg(feature = "reqwest")]
+fn record_reqwest_error(span: &tracing::Span, error: reqwest::Error) -> TransportError {
+    let kind = if error.is_timeout() {
+        "timeout"
+    } else if error.is_connect() {
+        "connect"
+    } else if error.is_body() {
+        "body"
+    } else if error.is_decode() {
+        "decode"
+    } else {
+        "transport"
+    };
+    let transport_error: TransportError = error.into();
+    span.record("error.type", kind);
+    span.record("otel.status_code", "ERROR");
+    span.record(
+        "otel.status_description",
+        tracing::field::display(&transport_error),
+    );
+    transport_error
+}
+
+#[cfg(feature = "reqwest")]
 impl Transport for Reqwest {
     fn pause(&self, duration: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(tokio::time::sleep(duration))
     }
 
     fn send(&self, hop: Hop) -> HopFuture<'_> {
+        use tracing::Instrument as _;
+
         Box::pin(async move {
             let method = reqwest::Method::from_bytes(hop.method.as_bytes())
                 .map_err(|_| TransportError::Other(format!("bad method {}", hop.method)))?;
@@ -238,20 +285,82 @@ impl Transport for Reqwest {
             for (name, value) in &hop.headers {
                 builder = builder.header(name, value);
             }
-            let response = self.0.execute(builder.build()?).await?;
-            Ok(HopResponse {
-                status: response.status().as_u16(),
-                headers: response
-                    .headers()
-                    .iter()
-                    .map(|(name, value)| {
-                        let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
-                        (name.as_str().to_string(), value)
-                    })
-                    .collect(),
-                url: response.url().to_string(),
-                body: Body::Stream(response),
-            })
+            let request = builder.build()?;
+            let req_method = request.method().as_str().to_owned();
+            let scheme = request.url().scheme().to_owned();
+            let host = request.url().host_str().unwrap_or("unknown").to_owned();
+            let port = request.url().port_or_known_default().map(i64::from);
+            // Strip query string and normalize Gmail message IDs so secrets and high-cardinality
+            // identifiers never enter traces.
+            let path = sanitize_client_path(request.url().path()).into_owned();
+            let span_name = format!("{req_method} {host}");
+            let span = tracing::info_span!(
+                "http.client.request",
+                otel.name = %span_name,
+                otel.kind = "client",
+                http.request.method = %req_method,
+                server.address = %host,
+                server.port = port,
+                url.scheme = %scheme,
+                url.path = %path,
+                http.response.status_code = tracing::field::Empty,
+                error.type = tracing::field::Empty,
+                otel.status_code = tracing::field::Empty,
+                otel.status_description = tracing::field::Empty,
+            );
+            let body_span = span.clone();
+            async move {
+                let response = match self.0.execute(request).await {
+                    Ok(response) => response,
+                    Err(error) => {
+                        return Err(record_reqwest_error(&tracing::Span::current(), error));
+                    }
+                };
+                let status = response.status();
+                let current = tracing::Span::current();
+                current.record("http.response.status_code", i64::from(status.as_u16()));
+                if status.is_client_error() || status.is_server_error() {
+                    current.record("error.type", status.as_str());
+                    current.record("otel.status_code", "ERROR");
+                }
+                Ok(HopResponse {
+                    status: status.as_u16(),
+                    headers: response
+                        .headers()
+                        .iter()
+                        .map(|(name, value)| {
+                            let value = String::from_utf8_lossy(value.as_bytes()).into_owned();
+                            (name.as_str().to_string(), value)
+                        })
+                        .collect(),
+                    url: response.url().to_string(),
+                    body: Body::Stream(response, body_span),
+                })
+            }
+            .instrument(span)
+            .await
         })
+    }
+}
+
+#[cfg(all(test, feature = "reqwest"))]
+mod tests {
+    use super::sanitize_client_path;
+
+    #[test]
+    fn sanitize_client_path_normalizes_gmail_message_ids() {
+        assert_eq!(
+            sanitize_client_path("/gmail/v1/users/me/messages/192a3bc4def"),
+            "/gmail/v1/users/me/messages/{id}"
+        );
+        assert_eq!(
+            sanitize_client_path("/gmail/v1/users/me/messages/192a3bc4def/trash"),
+            "/gmail/v1/users/me/messages/{id}/trash"
+        );
+        assert_eq!(
+            sanitize_client_path("/gmail/v1/users/me/messages"),
+            "/gmail/v1/users/me/messages"
+        );
+        assert_eq!(sanitize_client_path("/vtop/content"), "/vtop/content");
     }
 }

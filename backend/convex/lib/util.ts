@@ -39,8 +39,13 @@ export function env(name: string): string {
   return requiredEnv(name).replace(/\/+$/, "");
 }
 
-/** Who a log line is about: the app's flow id and the student, when known. */
-export type Trace = { flow?: string | null; regno?: string | null };
+/** Who a log line is about: the app's flow id, the student, and optional W3C trace context. */
+export type Trace = {
+  flow?: string | null;
+  regno?: string | null;
+  traceparent?: string | null;
+  tracestate?: string | null;
+};
 
 /** One line in the log, led by `flow=` and `regno=` so a student's lines and one action's lines
  * can be pulled together. Never pass cookies, passwords, OTPs, keys or tokens. */

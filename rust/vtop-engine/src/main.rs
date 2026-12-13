@@ -17,7 +17,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[tokio::main]
 async fn main() {
-    vmate_server::init_tracing();
+    let telemetry = vmate_server::init_tracing("vtop-engine");
 
     let config = match Config::from_env() {
         Ok(config) => config,
@@ -71,10 +71,11 @@ async fn main() {
         }
     };
     let app = router_with_mcp(state, mcp);
-    if let Err(error) = axum::serve(listener, app)
+    let serve_result = axum::serve(listener, app)
         .with_graceful_shutdown(vmate_server::shutdown_signal())
-        .await
-    {
+        .await;
+    telemetry.shutdown_async().await;
+    if let Err(error) = serve_result {
         eprintln!("vtop-engine: {error}");
         std::process::exit(1);
     }

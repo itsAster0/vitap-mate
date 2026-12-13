@@ -9,7 +9,7 @@ rust/                    13-crate Cargo workspace
 ├── vtop-mcp/            #![forbid(unsafe_code)], MCP tools served by vtop-engine behind the backend's /mcp, enriched with vtop-analytics (precomputed attendance buffers, GPA, merged timetable slots, outings, etc.)
 ├── vtop-engine/         #![forbid(unsafe_code)], the Engine binary for MCP /mcp & Connected Apps / Server vault only: axum service over vmate-server, vtop-client, vtop-mcp and vmate-shared, on hawk
 ├── vtop-verifier/       #![forbid(unsafe_code)], stateless <1ms Burn-After-Proving verifier binary on hawk (DEFAULT_MAX_CONCURRENT = 64; uses vmate-server and vtop-proof with mozilla-roots)
-├── vmate-server/        server-only shared boilerplate: init_tracing, EnvConfig, bind_dual_stack, shutdown_signal, optional http (healthz, bearer_token); #![forbid(unsafe_code)]; never compiled for Android
+├── vmate-server/        server-only shared boilerplate: init_tracing/TelemetryGuard (OTLP HTTP/protobuf + W3C propagation), EnvConfig, bind_dual_stack, shutdown_signal, optional http (healthz, bearer_token, otel_middleware, send_traced); #![forbid(unsafe_code)]; never compiled for Android
 ├── vmate-shared/        #![forbid(unsafe_code)], formats shared by app, engine and backend (device_sig, mail_seal, tokens, account, engine, mailbox) + golden vectors (device_sig, mail_seal, tokens, engine, server_codes, otp_mail)
 ├── convex-client/       standalone typed Convex WebSocket/JSON sync client (0 workspace deps, #![forbid(unsafe_code)], pruned of unused optimistic-update machinery)
 ├── vmate-domain/        pure app domain (0 I/O/async/clock, clippy.toml-enforced, #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))], optional ffi feature): modularized into account, activity, biometric_job, community, dev, forwarding (MailboxState/Progress reducers), gmail, guides, host, now, server, shell, foundations/, pages/, policy/ (including pure ConsentMachine)
@@ -36,10 +36,11 @@ views), `biometric.rs`, `course_page/`, `profile/`, and `wrapped/`.
 ## vmate-server & convex-client
 
 - **`vmate-server`** (server-only, `#![forbid(unsafe_code)]`, never compiled for
-  Android) — shared server bootstrap and helpers (`init_tracing`, `EnvConfig`,
-  `bind_dual_stack`, `shutdown_signal`) plus an optional `http` feature
-  (`healthz`, `bearer_token`). Used by `vtop-engine`, `vtop-verifier`, and
-  `vtop-mcp` (with `http`).
+  Android) — shared server bootstrap and helpers (`init_tracing` /
+  `TelemetryGuard` with OTLP HTTP/protobuf trace export and W3C propagation,
+  `EnvConfig`, `bind_dual_stack`, `shutdown_signal`) plus an optional `http`
+  feature (`healthz`, `bearer_token`, `otel_middleware`, `send_traced`). Used by
+  `vtop-engine`, `vtop-verifier`, and `vtop-mcp` (with `http`).
 - **`convex-client`** (0 workspace deps, `#![forbid(unsafe_code)]`) — standalone
   runtime-agnostic typed Convex WebSocket/JSON sync client (`wire.rs`, `value.rs`,
   `socket.rs`, `base_client/`, `client.rs`), pruned of unused optimistic-update

@@ -136,7 +136,7 @@ impl BridgeClient {
             for (name, value) in headers {
                 request = request.header(*name, *value);
             }
-            let sent = request.send().await;
+            let sent = vmate_server::send_traced(&self.http, request, true).await;
             let response = match sent {
                 Ok(response) => response,
                 Err(error)
@@ -357,52 +357,61 @@ impl SessionSource for CachedSessions {
     }
 
     async fn session(&self, key: &str, ip: Option<&str>) -> Result<SessionState, String> {
-        let hash = crate::hex_sha256(key);
-        {
-            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-            kept.entries
-                .retain(|_, entry| entry.inserted_at.elapsed() < self.ttl);
-            if kept.entries.contains_key(&hash) {
+        use tracing::Instrument as _;
+
+        let span = tracing::info_span!("mcp.session", cache.hit = tracing::field::Empty);
+        async move {
+            let hash = crate::hex_sha256(key);
+            {
+                let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+                kept.entries
+                    .retain(|_, entry| entry.inserted_at.elapsed() < self.ttl);
+                if kept.entries.contains_key(&hash) {
+                    kept.clock = kept.clock.saturating_add(1);
+                    let tick = kept.clock;
+                    if let Some(entry) = kept.entries.get_mut(&hash) {
+                        entry.last_used = tick;
+                        tracing::Span::current().record("cache.hit", true);
+                        return Ok(entry.session.clone());
+                    }
+                }
+            }
+            tracing::Span::current().record("cache.hit", false);
+            let session = self.inner.session(key, ip).await?;
+            // Only a signed-in session is worth reusing, not one waiting on an OTP.
+            if session.otp_issued_at.is_none() && self.max_entries > 0 {
+                let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+                kept.entries
+                    .retain(|_, entry| entry.inserted_at.elapsed() < self.ttl);
+                if !kept.entries.contains_key(&hash) {
+                    while kept.entries.len() >= self.max_entries {
+                        let Some(lru_key) = kept
+                            .entries
+                            .iter()
+                            .min_by_key(|(_, entry)| entry.last_used)
+                            .map(|(k, _)| k.clone())
+                        else {
+                            break;
+                        };
+                        kept.entries.remove(&lru_key);
+                    }
+                }
                 kept.clock = kept.clock.saturating_add(1);
                 let tick = kept.clock;
-                if let Some(entry) = kept.entries.get_mut(&hash) {
-                    entry.last_used = tick;
-                    return Ok(entry.session.clone());
-                }
+                kept.entries.insert(
+                    hash,
+                    CachedEntry {
+                        inserted_at: Instant::now(),
+                        last_used: tick,
+                        session: session.clone(),
+                    },
+                );
+                debug_assert!(kept.entries.len() <= self.max_entries);
             }
+            Ok(session)
         }
-        let session = self.inner.session(key, ip).await?;
-        // Only a signed-in session is worth reusing, not one waiting on an OTP.
-        if session.otp_issued_at.is_none() && self.max_entries > 0 {
-            let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-            kept.entries
-                .retain(|_, entry| entry.inserted_at.elapsed() < self.ttl);
-            if !kept.entries.contains_key(&hash) {
-                while kept.entries.len() >= self.max_entries {
-                    let Some(lru_key) = kept
-                        .entries
-                        .iter()
-                        .min_by_key(|(_, entry)| entry.last_used)
-                        .map(|(k, _)| k.clone())
-                    else {
-                        break;
-                    };
-                    kept.entries.remove(&lru_key);
-                }
-            }
-            kept.clock = kept.clock.saturating_add(1);
-            let tick = kept.clock;
-            kept.entries.insert(
-                hash,
-                CachedEntry {
-                    inserted_at: Instant::now(),
-                    last_used: tick,
-                    session: session.clone(),
-                },
-            );
-            debug_assert!(kept.entries.len() <= self.max_entries);
-        }
-        Ok(session)
+        .instrument(span)
+        .await
     }
 
     async fn expire(&self, key: &str) -> Result<(), String> {

@@ -1,0 +1,42 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static private_ranges 100.64.0.0/10
+	}
+}
+
+:{$PORT:8080} {
+	handle /_caddy/healthz {
+		respond "ok" 200
+	}
+	handle /api/* {
+		tracing {
+			span caddy.convex_sync
+		}
+		reverse_proxy convex.railway.internal:3210
+	}
+	handle /version {
+		tracing {
+			span caddy.convex_version
+		}
+		reverse_proxy convex.railway.internal:3210
+	}
+	handle /proof/v2* {
+		tracing {
+			span caddy.verifier
+		}
+		reverse_proxy verifier.railway.internal:8080 {
+			health_uri /healthz
+			health_interval 5s
+			health_timeout 2s
+			fail_duration 30s
+		}
+	}
+	handle {
+		tracing {
+			span caddy.convex_http
+		}
+		reverse_proxy convex.railway.internal:3211
+	}
+}

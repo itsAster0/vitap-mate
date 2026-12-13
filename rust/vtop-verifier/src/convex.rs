@@ -51,12 +51,13 @@ impl HttpConvex {
         path: &str,
         body: &impl Serialize,
     ) -> Result<reqwest::Response, ConvexError> {
-        self.http
+        let request = self
+            .http
             .post(format!("{}{path}", self.base_url))
             .bearer_auth(&self.token)
             .timeout(Duration::from_secs(40))
-            .json(body)
-            .send()
+            .json(body);
+        vmate_server::send_traced(&self.http, request, true)
             .await
             .map_err(|error| ConvexError::Unavailable(error.without_url().to_string()))
     }

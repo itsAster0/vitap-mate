@@ -14,7 +14,7 @@ import { fromBase64 } from "./lib/base64";
 import { randomHex, sha256Hex } from "./lib/crypto";
 import { GUIDE_FILES } from "./lib/guideFiles";
 import { badRequest, empty, error } from "./lib/errors";
-import { engineJson, engineSend } from "./lib/engine";
+import { engineJson, engineSend, w3cTrace } from "./lib/engine";
 import { OWNER_HASH, type OwnerHashRequest, type OwnerHashResponse } from "./lib/engineApi";
 import { MAX_BODY_BYTES, addressOf, bearer, clientIp, corsRoutes, headerHolds, holds, jsonBody, notInternal, readBodyCapped, route } from "./lib/httpKit";
 import { signAccessJwt } from "./lib/jwt";
@@ -122,7 +122,7 @@ for (const spec of [
     if (!started) return keyUnknown();
     if (started.sessionOff) return sessionOff();
     if (started.limited) return error(429, "rate_limited", "Too many requests for this account.", { headers: { "retry-after": "60" } });
-    const cached = await cachedCookies(ctx, started.accountId, started.regno, started.cached);
+    const cached = await cachedCookies(ctx, started.accountId, started.regno, started.cached, null, w3cTrace(req));
     console.log(`[regno=${started.regno}] account: a key asked for a session (${cached ? "cached" : "new request"})`);
     if (cached) return Response.json(ready(cached.cookies, started.source), { headers: NO_STORE });
     const opened = await ctx.runMutation(internal.sessions.open, { accountId: started.accountId, keyHash, requestId: crypto.randomUUID(), asker: started.asker });
@@ -446,10 +446,10 @@ internalRoute("/internal/proof-ticket", verifierTokens, async (ctx, req) => {
 /** A proved regno's mailbox owner hash, from the engine: it is keyed by `VAULT_KEY`, which
  * seals the vaults and stays with the engine. Undefined when the engine can't say: the account
  * keeps the hash it has, and a new one gets it at its next proof. */
-async function ownerHashOf(regno: string): Promise<string | undefined> {
+async function ownerHashOf(regno: string, w3c: { traceparent?: string | null; tracestate?: string | null } = {}): Promise<string | undefined> {
   try {
     const req: OwnerHashRequest = { registrationNumber: regno };
-    const { ownerHash } = await engineJson<Partial<OwnerHashResponse>>(OWNER_HASH, req, { regno });
+    const { ownerHash } = await engineJson<Partial<OwnerHashResponse>>(OWNER_HASH, req, { regno, ...w3c });
     return str(ownerHash);
   } catch (e) {
     logError({ regno }, "auth: no owner hash for a proof", e);
@@ -464,7 +464,7 @@ internalRoute("/internal/proof-done", verifierTokens, async (ctx, req) => {
   const code = str(body?.code);
   if (!ticket || (!code && !regno)) return error(400, "bad_request", "Expected { ticket, regno } or { ticket, code }.");
   if (regno && !code && !isAccountId(accountId(regno))) return error(400, "bad_request", "Invalid registration number.");
-  const ownerHash = regno && !code ? await ownerHashOf(accountId(regno)) : undefined;
+  const ownerHash = regno && !code ? await ownerHashOf(accountId(regno), w3cTrace(req)) : undefined;
   const done = await ctx.runMutation(internal.auth.proofDone, { ticket, regno, ownerHash, code });
   return done ? empty() : error(404, "challenge_invalid", "Unknown, used or expired ticket.");
 });

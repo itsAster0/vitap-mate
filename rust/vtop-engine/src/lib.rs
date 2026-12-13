@@ -144,6 +144,7 @@ pub(crate) fn build_router(
         .route("/healthz", vmate_server::healthz("vtop-engine"))
         .merge(protected)
         .layer(middleware::from_fn(access_log))
+        .layer(middleware::from_fn(vmate_server::otel_middleware))
 }
 
 /// Request bodies are small JSON objects; refuse anything bigger.
@@ -211,13 +212,18 @@ async fn enforce_body_limit(
         .and_then(|value| value.parse::<usize>().ok())
         && len > max_bytes
     {
+        tracing::Span::current().record("error.type", "too_large");
         return payload_too_large();
     }
     let (parts, body) = request.into_parts();
     let bytes = match read_bounded_body(body, max_bytes).await {
         Ok(bytes) => bytes,
-        Err(BodyReadError::TooLarge) => return payload_too_large(),
+        Err(BodyReadError::TooLarge) => {
+            tracing::Span::current().record("error.type", "too_large");
+            return payload_too_large();
+        }
         Err(BodyReadError::Read) => {
+            tracing::Span::current().record("error.type", "bad_request");
             return (
                 StatusCode::BAD_REQUEST,
                 Json(serde_json::json!({
@@ -238,6 +244,7 @@ async fn limit_and_timeout(
     next: Next,
 ) -> Response {
     let Ok(_permit) = guard.in_flight.clone().try_acquire_owned() else {
+        tracing::Span::current().record("error.type", "overloaded");
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(serde_json::json!({
@@ -249,14 +256,17 @@ async fn limit_and_timeout(
     };
     match tokio::time::timeout(guard.timeout, next.run(request)).await {
         Ok(response) => response,
-        Err(_) => (
-            StatusCode::GATEWAY_TIMEOUT,
-            Json(serde_json::json!({
-                "code": "request_timeout",
-                "error": "request timed out"
-            })),
-        )
-            .into_response(),
+        Err(_) => {
+            tracing::Span::current().record("error.type", "request_timeout");
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                Json(serde_json::json!({
+                    "code": "request_timeout",
+                    "error": "request timed out"
+                })),
+            )
+                .into_response()
+        }
     }
 }
 
@@ -281,7 +291,10 @@ async fn access_log(request: Request, next: Next) -> Response {
     });
     let [flow, regno] = [(FLOW_HEADER, MAX_FLOW_LEN), (REGNO_HEADER, MAX_REGNO_LEN)]
         .map(|(name, max)| trace_value(request.headers().get(name), max));
+    // Kept on `vtop_engine::access` (excluded from OTel export) so stdout logs carry `flow` and
+    // `regno` without duplicating `otel_middleware`'s `SERVER` span or exporting student `regno`.
     let span = tracing::info_span!(
+        target: "vtop_engine::access",
         "request",
         flow = tracing::field::Empty,
         regno = tracing::field::Empty

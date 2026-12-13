@@ -11,15 +11,24 @@ default = []
 http = ["dep:axum", "dep:serde_json"]
 
 [dependencies]
+async-trait = "0.1"
 axum = { version = "0.8", optional = true }
+opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
+opentelemetry-http = { version = "0.33", default-features = false, features = ["reqwest"] }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["trace", "http-proto", "gzip-http", "reqwest-client", "internal-logs"] }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "rt-tokio"] }
+reqwest = { workspace = true }
+rustls = { workspace = true }
 serde_json = { workspace = true, optional = true }
-tokio = { workspace = true, features = ["macros", "net", "signal"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "signal", "time"] }
 tracing = "0.1"
+tracing-opentelemetry = { version = "0.34", default-features = false }
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+webpki-roots = { workspace = true }
 
 [dev-dependencies]
 http-body-util = "0.1"
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 
 [lints]

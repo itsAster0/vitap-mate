@@ -20,7 +20,7 @@ use vtop_verifier::{AppState, router};
 
 #[tokio::main]
 async fn main() {
-    vmate_server::init_tracing();
+    let telemetry = vmate_server::init_tracing("vtop-verifier");
 
     let config = match Config::from_env() {
         Ok(config) => config,
@@ -60,13 +60,14 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    if let Err(error) = axum::serve(
+    let serve_result = axum::serve(
         listener,
         router(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(vmate_server::shutdown_signal())
-    .await
-    {
+    .await;
+    telemetry.shutdown_async().await;
+    if let Err(error) = serve_result {
         eprintln!("vtop-verifier: {error}");
         std::process::exit(1);
     }

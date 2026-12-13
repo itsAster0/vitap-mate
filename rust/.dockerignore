@@ -10,3 +10,4 @@ vtop-convex
 **/.alchemy
 # The fuzzer is its own nightly workspace, excluded from the Cargo one; its corpus alone is ~50 MB
 vtop-proto/fuzz
+apple

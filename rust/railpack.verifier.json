@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "provider": "rust",
+  "packages": {
+    "rust": "1.100"
+  },
+  "steps": {
+    "build": {
+      "commands": [
+        "cargo build --locked --profile server --package vtop-verifier --bin vtop-verifier",
+        "mkdir -p bin && cp target/server/vtop-verifier bin/vtop-verifier"
+      ]
+    }
+  },
+  "deploy": {
+    "startCommand": "./bin/vtop-verifier"
+  }
+}

@@ -22,6 +22,7 @@ pub mod queue;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::middleware;
 use axum::routing::get;
 
 use config::Config;
@@ -58,6 +59,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/healthz", vmate_server::healthz("vtop-verifier"))
         .route(proof::PROOF_PUBLIC, get(proof::public))
         .with_state(state)
+        .layer(middleware::from_fn(vmate_server::otel_middleware))
 }
 
 #[cfg(test)]

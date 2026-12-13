@@ -761,7 +761,19 @@ describe("CORS and URL decoding", () => {
     const { as } = await prove(t, await phone(1));
     await expect(as.action(api.sessions.answer, { flow: "f", requestId: "r", credentials: { password: 123 } as never })).rejects.toThrow();
     expect(await codeOf(t.mutation(internal.sessions.answered, { requestId: "missing", cookies: "a=b" }))).toBe("request_not_found");
-    const { enginePost } = await import("./lib/engine");
+    const { enginePost, traceHeaders, w3cTrace } = await import("./lib/engine");
+    const tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    const req = new Request("https://vmate.test/internal/proof-done", {
+      headers: { traceparent: tp.toUpperCase(), tracestate: "congo=t61rcWkgMzE" },
+    });
+    expect(w3cTrace(req)).toEqual({ traceparent: tp, tracestate: "congo=t61rcWkgMzE" });
+    expect(w3cTrace(new Request("https://vmate.test/", { headers: { traceparent: "invalid" } }))).toEqual({});
+    expect(traceHeaders({ flow: "f1", regno: "23BCE0001", ...w3cTrace(req) })).toEqual({
+      "x-vtop-regno": "23BCE0001",
+      "x-vtop-flow": "f1",
+      traceparent: tp,
+      tracestate: "congo=t61rcWkgMzE",
+    });
     let seenSignal: AbortSignal | null | undefined;
     vi.stubGlobal("fetch", async (_input: string | URL | Request, init?: RequestInit) => {
       seenSignal = init?.signal;

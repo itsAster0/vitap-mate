@@ -5,27 +5,16 @@
 
 #[cfg(feature = "http")]
 pub mod http;
+pub mod telemetry;
 
 #[cfg(feature = "http")]
-pub use http::{bearer_token, healthz};
+pub use http::{bearer_token, healthz, otel_middleware, send_traced};
+pub use telemetry::{TelemetryGuard, init_tracing};
 
-use std::io::IsTerminal;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::str::FromStr;
 
 use tokio::net::TcpListener;
-use tracing_subscriber::EnvFilter;
-
-/// Initializes structured tracing from `RUST_LOG` (defaulting to `info`), disabling ANSI escape
-/// sequences when stdout is not a terminal (e.g. Docker / Railway log collectors).
-pub fn init_tracing() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        )
-        .with_ansi(std::io::stdout().is_terminal())
-        .init();
-}
 
 /// Configuration validation error returned by [`EnvConfig`].
 #[derive(Debug, Clone, PartialEq, Eq)]

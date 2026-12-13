@@ -122,6 +122,7 @@ fn ticket_ok(s: &str) -> bool {
 }
 
 fn refuse(status: StatusCode, code: &str, error: &str) -> Response {
+    tracing::Span::current().record("error.type", code);
     (status, Json(error_body(code, error))).into_response()
 }
 
@@ -129,7 +130,10 @@ const BUSY: &str = "Too many proofs at once; try again shortly.";
 
 async fn phase<T>(name: &'static str, work: impl Future<Output = T>) -> T {
     let started = Instant::now();
-    let out = work.instrument(tracing::info_span!("phase", name)).await;
+    let span_name = format!("proof.{name}");
+    let out = work
+        .instrument(tracing::info_span!("phase", otel.name = %span_name, name))
+        .await;
     let ms = started.elapsed().as_millis() as u64;
     tracing::info!(phase = name, ms, "proof: {name} took {ms} ms");
     out
@@ -182,8 +186,14 @@ pub async fn public(
         );
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "proof_busy", BUSY);
     }
-    // The proof's own span: the socket runs after the response. The proof names the regno.
-    let span = tracing::info_span!("proof", regno = tracing::field::Empty);
+    // The proof's own span: the socket runs after the response. Never records raw student `regno`
+    // as an OTel span attribute so PII stays out of exported traces.
+    let span = tracing::info_span!(
+        "proof",
+        proof.outcome = tracing::field::Empty,
+        error.type = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+    );
     upgrade
         .max_message_size(MAX_MESSAGE)
         .max_frame_size(MAX_MESSAGE)
@@ -203,8 +213,15 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
     .await;
     let _slot = match slot {
         Ok(slot) => slot,
-        Err(NoSlot::Gone) => return,
+        Err(NoSlot::Gone) => {
+            tracing::Span::current().record("proof.outcome", "gone");
+            return;
+        }
         Err(NoSlot::Full | NoSlot::TimedOut) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "busy");
+            current.record("error.type", "proof_busy");
+            current.record("otel.status_code", "ERROR");
             return reply(ws_tx, &error_body("proof_busy", BUSY), state.timeouts.write).await;
         }
     };
@@ -213,11 +230,18 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
     let device = match phase("ticket", state.convex.proof_ticket(&ticket)).await {
         Ok(Some(device)) if hex32(&device) => device,
         Ok(Some(_)) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "invalid_device");
+            current.record("error.type", "server_unavailable");
+            current.record("otel.status_code", "ERROR");
             tracing::warn!("proof: ticket names no device id");
             drop(_slot);
             return reply(ws_tx, &unavailable(), state.timeouts.write).await;
         }
         Ok(None) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "challenge_invalid");
+            current.record("error.type", "challenge_invalid");
             tracing::info!("proof: ticket unknown, used or expired");
             let answer = error_body(
                 "challenge_invalid",
@@ -227,6 +251,9 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
             return reply(ws_tx, &answer, state.timeouts.write).await;
         }
         Err(ConvexError::Busy) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "convex_busy");
+            current.record("error.type", "too_many_proofs");
             tracing::info!("proof: ticket: Convex is at its proof cap");
             let answer = error_body(
                 "too_many_proofs",
@@ -236,6 +263,10 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
             return reply(ws_tx, &answer, state.timeouts.write).await;
         }
         Err(ConvexError::Unavailable(error)) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "convex_unavailable");
+            current.record("error.type", "server_unavailable");
+            current.record("otel.status_code", "ERROR");
             tracing::warn!("proof: ticket: Convex unreachable: {error}");
             drop(_slot);
             return reply(ws_tx, &unavailable(), state.timeouts.write).await;
@@ -248,6 +279,10 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
     let stmt = match content.statement() {
         Ok(stmt) => stmt,
         Err(error) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "statement_error");
+            current.record("error.type", "statement_error");
+            current.record("otel.status_code", "ERROR");
             tracing::warn!("proof: statement: {error}");
             drop(_slot);
             return reply(ws_tx, &unavailable(), state.timeouts.write).await;
@@ -269,20 +304,73 @@ async fn prove_ticket(state: Arc<AppState>, socket: WebSocket, ticket: String) {
     };
     // Release the concurrency slot before posting the verdict to Convex or replying to the phone.
     drop(_slot);
+    match &verdict {
+        Verdict::Proved(_) => {
+            tracing::Span::current().record("proof.outcome", "proved");
+        }
+        Verdict::Failed(_) => {
+            let current = tracing::Span::current();
+            current.record("proof.outcome", "failed");
+            current.record("error.type", "proof_failed");
+            current.record("otel.status_code", "ERROR");
+        }
+    }
     let answer = phase("record", record(&state, &ticket, verdict)).await;
     reply(ws_tx, &answer, state.timeouts.write).await;
 }
 
 /// VTOP's TCP connection, for the TLS relay.
 async fn connect(addr: String, timeout: Duration) -> io::Result<TcpStream> {
-    phase("connect", async {
-        let stream = tokio::time::timeout(timeout, TcpStream::connect(&addr))
-            .await
-            .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "VTOP did not answer"))??;
-        stream.set_nodelay(true)?;
-        Ok(stream)
-    })
+    let (host, port) = split_host_port(&addr);
+    let span_name = format!("tcp.connect {host}");
+    let span = tracing::info_span!(
+        "tcp.connect",
+        otel.name = %span_name,
+        otel.kind = "client",
+        peer.service = "vtop",
+        network.transport = "tcp",
+        server.address = %host,
+        server.port = port.map(i64::from),
+        error.type = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+    );
+    phase(
+        "connect",
+        async {
+            let result: io::Result<TcpStream> = async {
+                let stream = tokio::time::timeout(timeout, TcpStream::connect(&addr))
+                    .await
+                    .map_err(|_| {
+                        io::Error::new(io::ErrorKind::TimedOut, "VTOP did not answer")
+                    })??;
+                stream.set_nodelay(true)?;
+                Ok(stream)
+            }
+            .await;
+            if let Err(error) = &result {
+                let current = tracing::Span::current();
+                let kind = if error.kind() == io::ErrorKind::TimedOut {
+                    "timeout"
+                } else {
+                    "connect"
+                };
+                current.record("error.type", kind);
+                current.record("otel.status_code", "ERROR");
+            }
+            result
+        }
+        .instrument(span),
+    )
     .await
+}
+
+fn split_host_port(addr: &str) -> (&str, Option<u16>) {
+    if let Some((host, port)) = addr.rsplit_once(':')
+        && let Ok(port) = port.parse::<u16>()
+    {
+        return (host.trim_matches(['[', ']']), Some(port));
+    }
+    (addr, None)
 }
 
 /// How a proof ended: the regno it proved, or why not.
@@ -317,6 +405,9 @@ async fn record(state: &AppState, ticket: &str, verdict: Verdict) -> Value {
     match state.convex.proof_done(&done).await {
         Ok(()) => answer,
         Err(error) => {
+            let current = tracing::Span::current();
+            current.record("error.type", "record_failed");
+            current.record("otel.status_code", "ERROR");
             tracing::warn!("proof: verdict not recorded: {error:?}");
             unavailable()
         }
@@ -628,18 +719,33 @@ where
     let in_bytes = transcript_c2s.len() as u64;
     let out_bytes = transcript_s2c.len() as u64;
     let verify_started = Instant::now();
-    let verified = reveal_text.and_then(|text| {
-        let msg = RevealMessage::from_json(&text).map_err(|e| e.to_string())?;
-        let scalar = msg.scalar().map_err(|e| e.to_string())?;
-        tls12::verify_with_anchors(
-            &transcript_c2s,
-            &transcript_s2c,
-            &scalar,
-            stmt,
-            &state.proof.anchors,
-            UnixTime::now(),
-        )
-        .map_err(|e| e.to_string())
+    let verify_span = tracing::info_span!(
+        "tls12.verify",
+        in_bytes,
+        out_bytes,
+        error.type = tracing::field::Empty,
+        otel.status_code = tracing::field::Empty,
+    );
+    let verified = verify_span.in_scope(|| {
+        let result = reveal_text.and_then(|text| {
+            let msg = RevealMessage::from_json(&text).map_err(|e| e.to_string())?;
+            let scalar = msg.scalar().map_err(|e| e.to_string())?;
+            tls12::verify_with_anchors(
+                &transcript_c2s,
+                &transcript_s2c,
+                &scalar,
+                stmt,
+                &state.proof.anchors,
+                UnixTime::now(),
+            )
+            .map_err(|e| e.to_string())
+        });
+        if result.is_err() {
+            let current = tracing::Span::current();
+            current.record("error.type", "verify_failed");
+            current.record("otel.status_code", "ERROR");
+        }
+        result
     });
     let verify_us = verify_started.elapsed().as_micros() as u64;
     let ms = started.elapsed().as_millis() as u64;
@@ -655,7 +761,6 @@ where
     match verified.map(|proven| proven.page.get("regno").cloned()) {
         Ok(Some(regno)) => {
             let regno = account_id(&regno);
-            tracing::Span::current().record("regno", tracing::field::display(&regno));
             tracing::info!(verify_us, "proof: verified in {ms} ms");
             Verdict::Proved(regno)
         }

@@ -49,7 +49,7 @@ import { actionCaller, caller, deviceFcmToken, recordOf } from "./lib/identity";
 import { notify } from "./lib/notify";
 import { requestAsker } from "./schema";
 import { askPhone, insertRequest, pendingRequest, putRequest, requestOf, requestRow } from "./lib/requests";
-import { accountId, log, logError, logWarn, now } from "./lib/util";
+import { type Trace, accountId, log, logError, logWarn, now } from "./lib/util";
 import { startLogin } from "./logins";
 
 const PHONE_SESSION_INVALID: RequestError = {
@@ -200,10 +200,15 @@ export async function cachedCookies(
   regno: string,
   sealed: string | null,
   flow: string | null = null,
+  w3c: Pick<Trace, "traceparent" | "tracestate"> = {},
 ): Promise<{ cookies: string; csrfToken: string | null } | null> {
   if (sealed === null) return null;
   try {
-    const checked = await engineJson<SessionChecked>(SESSION, { sealedSession: sealed, account: regno } satisfies SessionCheck, { flow, regno });
+    const checked = await engineJson<SessionChecked>(
+      SESSION,
+      { sealedSession: sealed, account: regno } satisfies SessionCheck,
+      { flow, regno, ...w3c },
+    );
     if (checked.status === "expired") {
       log({ flow, regno }, "account: cached session no longer works");
       await ctx.runMutation(internal.sessions.clearSession, { accountId: id });

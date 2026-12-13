@@ -20,6 +20,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use tracing::Instrument as _;
 use vmate_shared::account::account_id;
 use vmate_shared::engine::{
     GmailGrant, LoginOutcome, LoginStep, LoginStepped, McpEvict, OtpMethod, OwnerHashRequest,
@@ -143,7 +144,12 @@ pub async fn session(
         }
     };
     let seal = check.seal.unwrap_or(true);
-    let outcome = match state.verifier.registration_number(&session).await {
+    let outcome = match state
+        .verifier
+        .registration_number(&session)
+        .instrument(tracing::info_span!("vtop.verify_session"))
+        .await
+    {
         Ok(owner) if expected.as_ref().is_none_or(|expected| *expected == owner) => {
             let owner = account_id(&owner);
             SessionChecked {
@@ -268,12 +274,20 @@ pub async fn login(
             account,
             sealed_vault,
             forwarding,
-        } => start(&state, &account, &sealed_vault, forwarding).await,
+        } => {
+            start(&state, &account, &sealed_vault, forwarding)
+                .instrument(tracing::info_span!("vtop.login_start", forwarding))
+                .await
+        }
         LoginCommand::Resume {
             account,
             sealed_state,
             otp,
-        } => resume(&state, &account, &sealed_state, &otp).await,
+        } => {
+            resume(&state, &account, &sealed_state, &otp)
+                .instrument(tracing::info_span!("vtop.login_resume"))
+                .await
+        }
     };
     Ok(Json(stepped).into_response())
 }
@@ -296,6 +310,7 @@ async fn start(
     match vault.gmail.clone().and_then(GmailGrant::usable) {
         Some(grant) if vault.otp == Some(OtpMethod::Gmail) || !forwarding => {
             return sign_in_with_gmail(state, account, vault, grant)
+                .instrument(tracing::info_span!("vtop.login_gmail"))
                 .await
                 .into();
         }
