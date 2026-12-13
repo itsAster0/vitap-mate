@@ -215,6 +215,9 @@ const ICON_FETCH_MS = 8000;
 const ICON_RETRY_SECS = [60, 600];
 const ICON_CHECK_SECS = 24 * 3600;
 const ICON_RECHECK_SECS = 7 * ICON_CHECK_SECS;
+/** Rows carry up to 512 KB each and a transaction may read about 16 MiB, so a run takes few; the
+ * rest are still due next time. */
+const ICON_SWEEP_BATCH = 10;
 const ICON_NAME = /^[0-9a-f]{32}$/;
 
 export const isIconName = (name: string): boolean => ICON_NAME.test(name);
@@ -282,7 +285,11 @@ export const putIcon = internalMutation({
 export const setIcon = internalMutation({
   args: { target: iconTarget, icon: v.string(), tint: v.union(v.string(), v.null()) },
   handler: async (ctx, { target, icon, tint }): Promise<void> => {
-    await editDraft(ctx, (page) => (findProject(page, target.project) ? patchProject(page, target.project, { icon, ...(tint === null ? {} : { tint }) }) : page));
+    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    const before = pageOf(draft ?? live);
+    // A late retry for a project that is gone must not move the revision, or Publish is refused.
+    if (!findProject(before, target.project)) return;
+    await write(ctx, "draft", draft, patchProject(before, target.project, { icon, ...(tint === null ? {} : { tint }) }));
   },
 });
 
@@ -300,11 +307,11 @@ export const iconBytes = internalQuery({
 
 /** Part of the 15-minute sweep: icons whose check is due are kept 7 days more when the draft or
  * the live page (hidden projects included) still shows them, and deleted otherwise. */
-export async function sweepIcons(ctx: MutationCtx, at: number, limit: number): Promise<void> {
+export async function sweepIcons(ctx: MutationCtx, at: number): Promise<void> {
   const due = await ctx.db
     .query("communityIcons")
     .withIndex("by_checkAt", (q) => q.lte("checkAt", at))
-    .take(limit);
+    .take(ICON_SWEEP_BATCH);
   if (due.length === 0) return;
   const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
   const used = new Set([draft, live].flatMap((r) => pageOf(r).sections.flatMap((s) => s.projects.map((p) => p.icon))));

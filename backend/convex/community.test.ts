@@ -429,4 +429,28 @@ describe("icons", () => {
     const next = Math.min(...(await rows()).map((r) => r.checkAt));
     expect(next).toBe(Math.floor(Date.now() / 1000) + 7 * 24 * 3600);
   });
+
+  it("sweeps more due icons than one batch over successive runs", async () => {
+    for (let n = 1; n <= 25; n++) await t.mutation(internal.community.putIcon, { hash: n.toString(16).padStart(32, "0"), type: "image/png", bytes: pngBytes(256, 256).buffer });
+    advance(24 * 3600);
+    await t.mutation(internal.sweeps.quarter, {});
+    const left = (await rows()).length;
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(25);
+    for (let run = 0; run < 3; run++) await t.mutation(internal.sweeps.quarter, {});
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("leaves the draft alone when a late icon arrives for a project that is gone", async () => {
+    const setIcon = () => t.mutation(internal.community.setIcon, { target: { project: "gone" }, icon: "0".repeat(32), tint: null });
+    await setIcon();
+    expect(await t.run((ctx) => ctx.db.query("communityPages").collect())).toHaveLength(0);
+    await seed("live", pageOf(["a"]));
+    await setIcon();
+    expect(await t.run((ctx) => ctx.db.query("communityPages").collect())).toHaveLength(1);
+    await seed("draft", pageOf(["a"]));
+    const before = (await view()).draftRevision;
+    await setIcon();
+    expect((await view()).draftRevision).toBe(before);
+  });
 });

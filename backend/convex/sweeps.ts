@@ -113,6 +113,6 @@ export const quarter = internalMutation({
         .take(BATCH);
       for (const row of staleRequests) await ctx.db.delete(row._id);
     }
-    await sweepIcons(ctx, at, BATCH);
+    await sweepIcons(ctx, at);
   },
 });
