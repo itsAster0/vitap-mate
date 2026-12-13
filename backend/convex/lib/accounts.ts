@@ -5,7 +5,7 @@ import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { AccountRecord, type KeyRecord, MAX_PHONES, MAX_SIGN_INS, type PhoneRecord, type SignInRecord, leastRecent, toFields } from "./accountState";
-import { claimMailbox, touch } from "./mailboxes";
+import { touch } from "./mailboxes";
 import { now } from "./util";
 
 export async function accountByRegno(ctx: QueryCtx, regno: string): Promise<Doc<"accounts"> | null> {
@@ -15,29 +15,17 @@ export async function accountByRegno(ctx: QueryCtx, regno: string): Promise<Doc<
     .unique();
 }
 
-/** Writes the record back with `updatedAt`, and schedules server-side expiry at `sweepAt` so live
- * queries re-run when a cached session or saved vault expires. */
+/** Writes the record back with `updatedAt`; expired sessions and vaults are swept by `sweeps:quarter`. */
 export async function saveRecord(ctx: MutationCtx, id: Id<"accounts">, record: AccountRecord): Promise<void> {
   record.updatedAt = now();
-  const fields = toFields(record);
-  const prev = await ctx.db.get(id);
-  await ctx.db.patch(id, fields);
-  if (fields.sweepAt !== undefined && fields.sweepAt !== prev?.sweepAt) {
-    await ctx.scheduler.runAt(fields.sweepAt * 1000, internal.account.expire, { accountId: id });
-  }
+  await ctx.db.patch(id, toFields(record));
 }
 
 /** The student's account, made on first sight. */
-export async function ensureAccount(ctx: MutationCtx, regno: string, ownerHash: string | null): Promise<Doc<"accounts">> {
+export async function ensureAccount(ctx: MutationCtx, regno: string): Promise<Doc<"accounts">> {
   const found = await accountByRegno(ctx, regno);
-  let id: Id<"accounts">;
-  if (found) {
-    if (ownerHash !== null && found.ownerHash !== ownerHash) await ctx.db.patch(found._id, { ownerHash });
-    id = found._id;
-  } else {
-    id = await ctx.db.insert("accounts", { regno, ownerHash, ...toFields(new AccountRecord(regno, now())) });
-  }
-  if (ownerHash !== null) await claimMailbox(ctx, id, ownerHash);
+  if (found) return found;
+  const id = await ctx.db.insert("accounts", { regno, ...toFields(new AccountRecord(regno, now())) });
   return (await ctx.db.get(id))!;
 }
 
@@ -60,17 +48,8 @@ export async function phonesOf(ctx: QueryCtx, accountId: Id<"accounts">): Promis
   return (await phoneRows(ctx, accountId)).map(phoneOf).sort((a, b) => a.addedAt - b.addedAt);
 }
 
-/** Deletes every refresh token of the install, so it can't get another JWT. */
-export async function revokeRefreshTokens(ctx: MutationCtx, deviceId: string): Promise<void> {
-  const rows = await ctx.db
-    .query("refreshTokens")
-    .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
-    .collect();
-  for (const row of rows) await ctx.db.delete(row._id);
-}
-
-/** Deletes every proof ticket of the install, so it can't re-link via an old proved ticket. */
-async function revokeTickets(ctx: MutationCtx, deviceId: string): Promise<void> {
+/** Deletes every proof ticket of the install, so it can't re-link with an old proved ticket. */
+export async function revokeDevice(ctx: MutationCtx, deviceId: string): Promise<void> {
   const tickets = await ctx.db
     .query("proofTickets")
     .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
@@ -78,21 +57,12 @@ async function revokeTickets(ctx: MutationCtx, deviceId: string): Promise<void> 
   for (const row of tickets) await ctx.db.delete(row._id);
 }
 
-/** Deletes every refresh token and proof ticket of the install, so it can't get another JWT
- * or re-link with an old proved ticket. */
-export async function revokeDevice(ctx: MutationCtx, deviceId: string): Promise<void> {
-  await revokeRefreshTokens(ctx, deviceId);
-  await revokeTickets(ctx, deviceId);
-}
-
-/** Takes the install off its account: ends its refresh tokens and proof tickets and takes it off
- * the account's forwarding address, so a removed or lost phone stops getting the student's OTPs
- * and cannot re-link via an old proved ticket. */
+/** Takes the install off its account: ends its proof tickets and takes it off the account's
+ * forwarding address, so a removed or lost phone stops getting the student's OTPs and cannot
+ * re-link via an old proved ticket. */
 export async function unlinkPhone(ctx: MutationCtx, device: Doc<"devices">, opts?: { keepTickets?: boolean }): Promise<void> {
   await ctx.db.patch(device._id, { accountId: undefined, linkedAt: undefined, seenAt: undefined });
-  if (opts?.keepTickets) await revokeRefreshTokens(ctx, device.deviceId);
-  else await revokeDevice(ctx, device.deviceId);
-  // Even unlinked: a backfilled membership can sit on an install that was never linked here.
+  if (!opts?.keepTickets) await revokeDevice(ctx, device.deviceId);
   await dropMail(ctx, device.deviceId);
 }
 
@@ -128,10 +98,8 @@ export async function linkPhone(ctx: MutationCtx, account: Doc<"accounts">, devi
     accountId: account._id,
     linkedAt: again ? (device.linkedAt ?? device.createdAt) : at,
     seenAt: at,
-    linkedOnce: true,
     demoExpiresAt: undefined,
   });
-  // Linking again too: the backfill can leave an older student's membership on this install.
   await dropMail(ctx, device.deviceId, account._id);
   const others = (await phoneRows(ctx, account._id)).filter((row) => row.deviceId !== device.deviceId);
   while (others.length >= MAX_PHONES) {
@@ -194,7 +162,6 @@ export const ACCOUNT_OWNED_TABLES = [
   "pairings",
   "oauthCodes",
   "oauthRequests",
-  "refreshTokens",
   "otpInbox",
   "mailboxDevices",
   "logins",

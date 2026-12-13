@@ -8,7 +8,6 @@ import { type MutationCtx, internalMutation, internalQuery, query } from "./_gen
 import { badRequest } from "./lib/errors";
 import {
   type AccessFlagsSnapshot,
-  DEMO_REGNO_ACCESS,
   INVITE_ONLY_FLAG,
   SERVER_INVITE_ONLY_FLAG,
   accessStatus,
@@ -17,7 +16,7 @@ import {
   readAccessFlagsSnapshot,
   revokeRegno,
 } from "./lib/access";
-import { accountId, now } from "./lib/util";
+import { now } from "./lib/util";
 
 /** Best effort: re-renders posted Discord Control Panels when one exists. */
 async function refreshPanels(ctx: MutationCtx): Promise<void> {
@@ -180,33 +179,5 @@ export const revoke = internalMutation({
   handler: async (ctx, { regno }) => {
     const { removed, unlinked } = await revokeRegno(ctx, regno);
     return { removed, unlinked };
-  },
-});
-
-/** One-off idempotent migration: copies every existing `accounts` row's registration number into
- * `invites` so current users remain invited even if they reinstall later. */
-export const migrateAccountsToInvites = internalMutation({
-  args: { note: v.optional(v.string()) },
-  handler: async (ctx, { note }) => {
-    const at = now();
-    const cleanedNote = note?.trim() || "existing account";
-    const accounts = await ctx.db.query("accounts").collect();
-    let added = 0;
-    let alreadyInvited = 0;
-    for (const account of accounts) {
-      const regno = accountId(account.regno);
-      if (!regno || regno === DEMO_REGNO_ACCESS) continue;
-      const existing = await ctx.db
-        .query("invites")
-        .withIndex("by_regno", (q) => q.eq("regno", regno))
-        .unique();
-      if (existing) {
-        alreadyInvited += 1;
-        continue;
-      }
-      await ctx.db.insert("invites", { regno, note: cleanedNote, createdAt: at });
-      added += 1;
-    }
-    return { totalAccounts: accounts.length, added, alreadyInvited };
   },
 });

@@ -221,11 +221,11 @@ export async function cachedCookies(
   }
 }
 
-/** Joins the account's pending request, or opens a new one (asking the key's phone only; a
- * `app:login` asks none). Recorded before any network call, so a session call that comes in
- * meanwhile joins it instead of starting another. */
+/** Joins the account's pending request, or opens a new one (asking the key's phone only). Recorded
+ * before any network call, so a session call that comes in meanwhile joins it instead of starting
+ * another. */
 export const open = internalMutation({
-  args: { accountId: v.id("accounts"), keyHash: v.union(v.string(), v.null()), requestId: v.string(), asker: v.optional(requestAsker) },
+  args: { accountId: v.id("accounts"), keyHash: v.string(), requestId: v.string(), asker: v.optional(requestAsker) },
   handler: async (ctx, { accountId: id, keyHash, requestId, asker }) => {
     const at = now();
     const joined = await pendingRequest(ctx, id, at);
@@ -235,13 +235,11 @@ export const open = internalMutation({
     const doc = await recordOf(ctx, account);
     const request = new RequestRecord(requestId, at);
     request.asker = asker ?? null;
-    if (keyHash !== null) {
-      const key = await ctx.db
-        .query("accessKeys")
-        .withIndex("by_keyHash", (q) => q.eq("keyHash", keyHash))
-        .unique();
-      request.phones = phonesForKey(key && key.accountId === id ? keyOf(key) : undefined, await phonesOf(ctx, id));
-    }
+    const key = await ctx.db
+      .query("accessKeys")
+      .withIndex("by_keyHash", (q) => q.eq("keyHash", keyHash))
+      .unique();
+    request.phones = phonesForKey(key && key.accountId === id ? keyOf(key) : undefined, await phonesOf(ctx, id));
     await insertRequest(ctx, id, request);
     const vault = doc.usableVault(at);
     return { opened: { plan: plan(doc.settings, vault !== null), vault, regno: doc.id }, requestId };
@@ -259,7 +257,7 @@ export const ask = internalMutation({
     if (!row || !account) return true;
     const request = requestOf(row);
     if (!request.pending(at)) return true;
-    const failure = await askPhone(ctx, await recordOf(ctx, account), request, at);
+    const failure = await askPhone(ctx, request);
     let asked = true;
     if (failure === null) {
       if (serverAfter !== undefined) {
@@ -356,7 +354,7 @@ export const dueState = internalQuery({
     const request = requestOf(row);
     const at = now();
     const phase = request.phaseAt(at);
-    if (phase.kind !== "pending" || phase.stage.kind !== "phone" || phase.stage.vaultDueAt === null || at < phase.stage.vaultDueAt) {
+    if (phase.kind !== "phone" || phase.vaultDueAt === null || at < phase.vaultDueAt) {
       return null;
     }
     const account = await ctx.db.get(row.accountId);
@@ -376,8 +374,8 @@ export const clearDue = internalMutation({
   },
 });
 
-/** Marks a pending request expired at `expiresAt` so subscribed live queries (`app:loginResult`,
- * `sessions:pending`, `extension:request`) re-run without altering HTTP `410 request_expired` poll semantics. */
+/** Marks a pending request expired at `expiresAt` so subscribed live queries (`sessions:pending`,
+ * `extension:request`) re-run without altering HTTP `410 request_expired` poll semantics. */
 export const expireRequest = internalMutation({
   args: { requestId: v.string() },
   handler: async (ctx, { requestId }) => {
@@ -412,7 +410,6 @@ export const pending = query({
     const account = me.account;
     if (!account) return [];
     const at = now();
-    const doc = await recordOf(ctx, account);
     const rows = await ctx.db
       .query("sessionRequests")
       .withIndex("by_account_status", (q) => q.eq("accountId", account._id).eq("status", "pending"))
@@ -424,7 +421,7 @@ export const pending = query({
         requestId: r.id,
         askedAt: r.createdAt * 1000,
         expiresAt: r.expiresAt * 1000,
-        wantCredentials: doc.wantCredentials(at),
+        wantCredentials: false,
         pushSent: r.pushSent(),
         asker: r.asker,
       }));
@@ -617,7 +614,7 @@ export async function loginDone(ctx: MutationCtx, regno: string, requestId: stri
       signIn = { at, by: "server", ok: true, reason: null };
       if (doc.settings.cacheSession) doc.saveSession(outcome.sealedSession, at, "server");
       if (request?.pending(at)) {
-        request.succeed(outcome.cookies, "server", outcome.csrfToken ?? null);
+        request.succeed(outcome.cookies, "server");
         await ctx.scheduler.runAfter(SCRUB_REQUEST_SECS * 1000, internal.sessions.scrubRequest, { requestId });
       }
       break;
@@ -648,16 +645,14 @@ export async function loginDone(ctx: MutationCtx, regno: string, requestId: stri
       break;
     case "failed": {
       logWarn({ regno: doc.id }, "account: server sign-in failed for now");
-      const failed: RequestError = outcome.code ? { code: outcome.code, message: outcome.reason } : parseRequestError(outcome.reason);
       signIn = { at, by: "server", ok: false, reason: outcome.reason };
-      // With no phone to ask (`app:login`), the engine's failure is the answer.
-      fallback = { error: request?.phones.length === 0 ? failed : null };
+      fallback = { error: null };
       break;
     }
   }
   if (fallback && request?.pending(at)) {
     if (!request.phoneAsked()) {
-      const failure = await askPhone(ctx, doc, request, at);
+      const failure = await askPhone(ctx, request);
       if (failure !== null) request.fail(fallback.error ?? failure);
     } else {
       const phoneFailure = request.phoneFailure();

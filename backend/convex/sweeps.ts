@@ -3,13 +3,13 @@
 
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { DEMO_INACTIVE_SECS } from "./auth";
 import { revokeDevice, saveRecord } from "./lib/accounts";
 import { REQUEST_KEEP_SECS, SESSION_CACHE_SECS } from "./lib/accountState";
 import { sweepApplications } from "./community";
 import { recordOf } from "./lib/identity";
 import { sweepLogins } from "./logins";
 import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
+import { OAUTH_CLIENT_STALE_SECS } from "./oauth";
 import { now } from "./lib/util";
 
 const BATCH = 500;
@@ -70,29 +70,7 @@ export const quarter = internalMutation({
       // Saving sets the next `sweepAt` (or unsets it), so the row leaves this range either way.
       await saveRecord(ctx, account._id, doc);
     }
-    // Inactive demo refresh tokens (no accountId) and demo devices: swept bounded by index so
-    // real students' non-expiring refresh tokens and linked devices are never touched.
-    const staleDemoTokens = await ctx.db
-      .query("refreshTokens")
-      .withIndex("by_account_createdAt", (q) => q.eq("accountId", undefined).lte("createdAt", at - DEMO_INACTIVE_SECS))
-      .take(BATCH);
-    const sweptDemoDevices = new Set<string>();
-    for (const row of staleDemoTokens) {
-      await ctx.db.delete(row._id);
-      sweptDemoDevices.add(row.deviceId);
-    }
-    for (const deviceId of sweptDemoDevices) {
-      const stillActive = await ctx.db
-        .query("refreshTokens")
-        .withIndex("by_device", (q) => q.eq("deviceId", deviceId))
-        .first();
-      if (stillActive) continue;
-      const device = await ctx.db
-        .query("devices")
-        .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
-        .unique();
-      if (device && device.accountId === undefined && !device.linkedOnce) await ctx.db.delete(device._id);
-    }
+    // Inactive demo devices past `demoExpiresAt`: bounded by index so linked devices are never touched.
     const staleDemoDevices = await ctx.db
       .query("devices")
       .withIndex("by_demoExpiresAt", (q) => q.gte("demoExpiresAt", 0).lte("demoExpiresAt", at))
@@ -103,9 +81,14 @@ export const quarter = internalMutation({
         continue;
       }
       await revokeDevice(ctx, device.deviceId);
-      if (device.linkedOnce) await ctx.db.patch(device._id, { demoExpiresAt: undefined });
-      else await ctx.db.delete(device._id);
+      await ctx.db.delete(device._id);
     }
+    // Unused OAuth clients past 90 days: bounded by `by_usedAt`.
+    const staleClients = await ctx.db
+      .query("oauthClients")
+      .withIndex("by_usedAt", (q) => q.lte("usedAt", at - OAUTH_CLIENT_STALE_SECS))
+      .take(BATCH);
+    for (const row of staleClients) await ctx.db.delete(row._id);
     // Decided Discord invite requests past 30 days: bounded by `by_status_createdAt`.
     for (const status of ["approved", "denied"] as const) {
       const staleRequests = await ctx.db

@@ -4,12 +4,22 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { type AccountRecord, PHONE_UNREACHABLE, type RequestError, type RequestRecord, fromRequestFields, toRequestFields } from "./accountState";
+import { PHONE_UNREACHABLE, type RequestError, RequestRecord, isPendingPhase } from "./accountState";
 import { notify } from "./notify";
 
 export function requestOf(row: Doc<"sessionRequests">): RequestRecord {
-  const { _id, _creationTime, requestId, accountId, ...fields } = row;
-  return fromRequestFields(requestId, fields);
+  return new RequestRecord(row.requestId, row.createdAt, row.expiresAt, row.phones, row.phase, row.asker ?? null);
+}
+
+function requestFields(r: RequestRecord) {
+  return {
+    status: (isPendingPhase(r.phase) ? "pending" : "done") as "pending" | "done",
+    phase: r.phase,
+    createdAt: r.createdAt,
+    expiresAt: r.expiresAt,
+    phones: r.phones,
+    ...(r.asker ? { asker: r.asker } : {}),
+  };
 }
 
 export async function requestRow(ctx: QueryCtx, requestId: string): Promise<Doc<"sessionRequests"> | null> {
@@ -21,12 +31,12 @@ export async function requestRow(ctx: QueryCtx, requestId: string): Promise<Doc<
 }
 
 export async function putRequest(ctx: MutationCtx, row: Doc<"sessionRequests">, r: RequestRecord): Promise<void> {
-  await ctx.db.patch(row._id, toRequestFields(r));
+  await ctx.db.patch(row._id, requestFields(r));
 }
 
 export async function insertRequest(ctx: MutationCtx, accountId: Id<"accounts">, r: RequestRecord): Promise<void> {
-  await ctx.db.insert("sessionRequests", { requestId: r.id, accountId, ...toRequestFields(r) });
-  // Patch the row at expiry so subscribed live queries (`app:loginResult`, `sessions:pending`) re-run.
+  await ctx.db.insert("sessionRequests", { requestId: r.id, accountId, ...requestFields(r) });
+  // Patch the row at expiry so subscribed live queries (`sessions:pending`, `extension:request`) re-run.
   await ctx.scheduler.runAt(r.expiresAt * 1000, internal.sessions.expireRequest, { requestId: r.id });
 }
 
@@ -42,7 +52,7 @@ export async function pendingRequest(ctx: QueryCtx, accountId: Id<"accounts">, a
 /** Asks each of the request's phones: they see it in `sessions:pending`, and a push wakes a closed
  * app. The first to answer with `sessions:answer` wins. Null once one was asked, else why none
  * could be. */
-export async function askPhone(ctx: MutationCtx, doc: AccountRecord, request: RequestRecord, at: number): Promise<RequestError | null> {
+export async function askPhone(ctx: MutationCtx, request: RequestRecord): Promise<RequestError | null> {
   let asked = false;
   let pushSent = false;
   for (const device of request.phones) {
@@ -50,7 +60,7 @@ export async function askPhone(ctx: MutationCtx, doc: AccountRecord, request: Re
     const asker = request.asker;
     const fields = {
       requestId: request.id,
-      wantCredentials: doc.wantCredentials(at) ? "1" : "0",
+      wantCredentials: "0",
       ...(asker ? { keyLabel: asker.keyLabel, keyVia: asker.via } : {}),
       ...(asker?.ip ? { ip: asker.ip.address, ipSeen: asker.ip.seen ? "1" : "0" } : {}),
     };

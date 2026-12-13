@@ -22,10 +22,8 @@ import {
   SEALED_TTL_SECS,
   addMember,
   address,
-  addressTaken,
   leaveMailbox,
   mailboxRow,
-  membersOf,
   newId,
   owned,
   sealedTo,
@@ -68,11 +66,11 @@ async function joinAddress(
     let id = newId();
     for (
       let attempt = 0;
-      (await addressTaken(ctx, id)) && attempt < 3;
+      (await mailboxRow(ctx, id)) !== null && attempt < 3;
       attempt++
     )
       id = newId();
-    if (await addressTaken(ctx, id))
+    if ((await mailboxRow(ctx, id)) !== null)
       fail("store_unavailable", "Could not create an address. Try again.");
     const row = await ctx.db.insert("mailboxes", {
       addressId: id,
@@ -392,34 +390,5 @@ export const dropConfirmation = internalMutation({
         await ctx.db.delete(row._id);
       }
     }
-  },
-});
-
-/** Records that mail reached an address still waiting for its student; false when there is no such
- * address at all. */
-export const noteUnclaimed = internalMutation({
-  args: {
-    addressId: v.string(),
-    kind: v.union(v.literal("otp"), v.literal("gmail_confirm")),
-    sentAt: v.number(),
-  },
-  handler: async (ctx, { addressId, kind, sentAt }) => {
-    const waiting = await ctx.db
-      .query("unclaimedMailboxes")
-      .withIndex("by_addressId", (q) => q.eq("addressId", addressId))
-      .first();
-    if (!waiting) return false;
-    if (kind === "otp")
-      await ctx.db.patch(waiting._id, {
-        lastOtpAt: Math.max(waiting.lastOtpAt ?? 0, sentAt),
-        updatedAt: now(),
-      });
-    else
-      await ctx.db.patch(waiting._id, {
-        confirmedAt: Math.max(waiting.confirmedAt ?? 0, sentAt),
-        updatedAt: now(),
-      });
-    console.log(`mail-otp: a ${kind} for an address not claimed yet, dropped`);
-    return true;
   },
 });

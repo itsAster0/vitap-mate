@@ -6,7 +6,7 @@
 
 import { KEY_PREFIX, VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
 import { MAX_LABEL_LEN } from "./checks";
-import { sha256HexSync } from "./sha256";
+import { sha256Hex } from "./crypto";
 
 /** Personal access key for clients (extension, MCP). */
 export { KEY_PREFIX };
@@ -258,8 +258,8 @@ export const MAX_SIGN_INS = 10;
 export type PhoneRecord = { deviceId: string; label: string | null; addedAt: number; seenAt: number };
 
 /** The short id a phone is shown and removed by; the device id itself stays private. */
-export function phoneId(deviceId: string): string {
-  return keyId(sha256HexSync(deviceId));
+export async function phoneId(deviceId: string): Promise<string> {
+  return keyId(await sha256Hex(deviceId));
 }
 
 /** The entry seen least recently, which makes room when one too many links or joins. */
@@ -287,8 +287,22 @@ export function phonesForKey(key: KeyRecord | undefined, phones: PhoneRecord[]):
 
 /** Which keys move to `to` when phone `from` (a short id, or null) hands over: those of `from`
  * and of phones no longer linked. Null when `from` is no other phone of the account. */
-export function keysToMove(keys: KeyRecord[], phones: PhoneRecord[], from: string | null, to: string): { source: PhoneRecord | null; moving: KeyRecord[] } | null {
-  const source = from === null ? null : (phones.find((p) => phoneId(p.deviceId) === from.trim()) ?? null);
+export async function keysToMove(
+  keys: KeyRecord[],
+  phones: PhoneRecord[],
+  from: string | null,
+  to: string,
+): Promise<{ source: PhoneRecord | null; moving: KeyRecord[] } | null> {
+  let source: PhoneRecord | null = null;
+  if (from !== null) {
+    const target = from.trim();
+    for (const phone of phones) {
+      if ((await phoneId(phone.deviceId)) === target) {
+        source = phone;
+        break;
+      }
+    }
+  }
   if (from !== null && (!source || source.deviceId === to)) return null;
   const moving = keys.filter((key) => key.deviceId === source?.deviceId || !phones.some((p) => p.deviceId === key.deviceId));
   return { source, moving };
@@ -392,26 +406,6 @@ export class AccountRecord {
     }
   }
 
-  /** What `app:status` shows a linked phone: what the server keeps and its recent activity.
-   * [forwarding] is the student's address. */
-  statusView(forwarding: string | null, phones: number, keys: KeyRecord[], signIns: SignInRecord[], now: number) {
-    const state = this.storage(now);
-    const session = state.kind === "off" ? null : state.session;
-    const vault = state.kind === "offline_sign_in" ? state.vault : null;
-    return {
-      sessionSavedAt: session?.savedAt ?? null,
-      sessionSource: session?.source ?? null,
-      vaultSavedAt: vault?.savedAt ?? null,
-      vaultExpiresAt: vault?.expiresAt ?? null,
-      vaultGmail: vault?.gmail ?? false,
-      credentialsRejectedAt: this.credentialsRejectedAt,
-      forwarding,
-      signIns: signIns.map((s) => ({ ...s })),
-      phones,
-      keys: keys.map((key) => ({ id: keyId(key.hash), label: key.label, kind: key.kind, lastUsedAt: key.lastUsedAt, uses: key.uses.map((u) => ({ ...u })) })),
-    };
-  }
-
   /** Saved credentials that may still be used: not past the student's chosen lifetime and with storage enabled. */
   usableVault(now: number): string | null {
     const state = this.storage(now);
@@ -471,18 +465,38 @@ export class AccountRecord {
     this.credentialsRejectedAt = now;
   }
 
-  /** Passwords are only ever saved explicitly via `account:saveCredentials`, never piggybacked on
-   * session handovers. */
-  wantCredentials(_now?: number): boolean {
-    return false;
-  }
-
   /** What `account:view` shows. Keys and the phone list only to a linked phone (`me`). */
-  view(phones: PhoneRecord[], keys: KeyRecord[], me: string | null, forwarding: boolean, now: number) {
+  async view(phones: PhoneRecord[], keys: KeyRecord[], me: string | null, forwarding: boolean, now: number) {
     const mine = me !== null && phones.some((p) => p.deviceId === me);
     const state = this.storage(now);
     const session = state.kind === "off" ? null : state.session;
     const vault = state.kind === "offline_sign_in" ? state.vault : null;
+    const phoneViews = mine
+      ? await Promise.all(
+          phones.map(async (phone) => ({
+            id: await phoneId(phone.deviceId),
+            label: phone.label,
+            addedAt: phone.addedAt,
+            seenAt: Math.max(phone.seenAt, phone.addedAt),
+            thisPhone: phone.deviceId === me,
+          })),
+        )
+      : [];
+    const keyViews = mine
+      ? await Promise.all(
+          keys.map(async (key) => ({
+            id: keyId(key.hash),
+            label: key.label,
+            kind: key.kind,
+            createdAt: key.createdAt,
+            lastUsedAt: key.lastUsedAt,
+            phoneId: await phoneId(key.deviceId),
+            outings: key.outings,
+            session: key.session,
+            uses: key.uses.map((u) => ({ ...u })),
+          })),
+        )
+      : [];
     return {
       registrationNumber: this.id,
       createdAt: this.createdAt,
@@ -500,28 +514,8 @@ export class AccountRecord {
       phoneLinked: phones.length > 0,
       phoneCount: phones.length,
       thisPhone: mine,
-      phones: mine
-        ? phones.map((phone) => ({
-            id: phoneId(phone.deviceId),
-            label: phone.label,
-            addedAt: phone.addedAt,
-            seenAt: Math.max(phone.seenAt, phone.addedAt),
-            thisPhone: phone.deviceId === me,
-          }))
-        : [],
-      keys: mine
-        ? keys.map((key) => ({
-            id: keyId(key.hash),
-            label: key.label,
-            kind: key.kind,
-            createdAt: key.createdAt,
-            lastUsedAt: key.lastUsedAt,
-            phoneId: phoneId(key.deviceId),
-            outings: key.outings,
-            session: key.session,
-            uses: key.uses.map((u) => ({ ...u })),
-          }))
-        : [],
+      phones: phoneViews,
+      keys: keyViews,
     };
   }
 }
@@ -539,7 +533,7 @@ export function plan(settings: AccountSettings, hasVault: boolean): Plan {
   return settings.alwaysUseVault ? { kind: "vault_first" } : { kind: "phone_first", waitSecs: settings.phoneWaitSecs };
 }
 
-export type PendingStage =
+export type PendingPhase =
   /** Request opened, neither phone nor server started yet. */
   | { kind: "starting"; phoneError: RequestError | null }
   /** Waiting on the phone; `vaultDueAt` is set when the server will take over. */
@@ -548,106 +542,81 @@ export type PendingStage =
   | { kind: "server"; phoneAsked: boolean; pushSent: boolean; phoneError: RequestError | null };
 
 export type RequestPhase =
-  | { kind: "pending"; stage: PendingStage }
+  | PendingPhase
   | { kind: "expired" }
-  | { kind: "success"; cookies: string; csrfToken: string | null; source: string }
+  | { kind: "success"; cookies: string; source: string }
   /** A succeeded request whose plaintext cookies were scrubbed after `SCRUB_REQUEST_SECS`. */
   | { kind: "scrubbed"; source: string }
   | { kind: "error"; error: RequestError };
 
-/** Flat stored `sessionRequests` fields, kept compatible with existing rows without a migration. */
-export type StoredRequestFields = {
-  status: "pending" | "success" | "error";
-  cookies: string | null;
-  csrfToken: string | null;
-  errorCode?: string | null;
-  error: string | null;
-  createdAt: number;
-  expiresAt: number;
-  vaultDueAt: number | null;
-  vaultStarted: boolean;
-  phoneAsked: boolean;
-  pushSent?: boolean;
-  phoneErrorCode?: string | null;
-  phoneError: string | null;
-  source: string | null;
-  phones: string[];
-  expired?: boolean;
-  asker?: RequestAsker;
-};
+export function isPendingPhase(phase: RequestPhase): phase is PendingPhase {
+  return phase.kind === "starting" || phase.kind === "phone" || phase.kind === "server";
+}
 
-/** One session request of an account. Its phase is one discriminated union so callers cannot
- * observe impossible combinations of stored fields. */
+/** One session request of an account. Its phase is stored directly as one discriminated union. */
 export class RequestRecord {
   phase: RequestPhase;
   createdAt: number;
   expiresAt: number;
   /** The installs this request may ask: the key's phone. */
   phones: string[];
-  /** Who asked; null for `app:login` and rows from before it was kept. */
-  asker: RequestAsker | null = null;
+  /** Who asked. */
+  asker: RequestAsker | null;
 
   constructor(
     readonly id: string,
     now: number,
     expiresAt: number = now + REQUEST_TIMEOUT_SECS,
     phones: string[] = [],
-    phase: RequestPhase = { kind: "pending", stage: { kind: "starting", phoneError: null } },
+    phase: RequestPhase = { kind: "starting", phoneError: null },
+    asker: RequestAsker | null = null,
   ) {
     this.createdAt = now;
     this.expiresAt = expiresAt;
     this.phones = phones;
     this.phase = phase;
+    this.asker = asker;
   }
 
   /** Effective phase at `now`: pending past `expiresAt` reads as `expired`. */
   phaseAt(now: number): RequestPhase {
-    if (this.phase.kind === "pending" && now >= this.expiresAt) return { kind: "expired" };
+    if (isPendingPhase(this.phase) && now >= this.expiresAt) return { kind: "expired" };
     return this.phase;
   }
 
   pending(now: number): boolean {
-    return this.phaseAt(now).kind === "pending";
+    return isPendingPhase(this.phaseAt(now));
   }
 
   /** Whether a pending request has asked its phone (including after server takeover). */
   phoneAsked(): boolean {
-    if (this.phase.kind !== "pending") return false;
-    const { stage } = this.phase;
-    return stage.kind === "phone" || (stage.kind === "server" && stage.phoneAsked);
+    return this.phase.kind === "phone" || (this.phase.kind === "server" && this.phase.phoneAsked);
   }
 
   /** Whether `deviceId` should see this request in `sessions:pending` at `now`. */
   waitingOnPhone(now: number, deviceId: string): boolean {
     const phase = this.phaseAt(now);
-    if (phase.kind !== "pending") return false;
-    const asked = phase.stage.kind === "phone" || (phase.stage.kind === "server" && phase.stage.phoneAsked);
+    const asked = phase.kind === "phone" || (phase.kind === "server" && phase.phoneAsked);
     return asked && this.phones.includes(deviceId);
   }
 
   /** Whether an FCM wake-up push was scheduled when asking the phone. */
   pushSent(): boolean {
-    if (this.phase.kind !== "pending") return false;
-    const { stage } = this.phase;
-    return stage.kind === "phone" || stage.kind === "server" ? stage.pushSent : false;
+    return this.phase.kind === "phone" || this.phase.kind === "server" ? this.phase.pushSent : false;
   }
 
   /** Marks that at least one phone was asked for this request. */
   markPhoneAsked(pushSent = false): void {
-    if (this.phase.kind !== "pending") return;
-    switch (this.phase.stage.kind) {
+    switch (this.phase.kind) {
       case "starting":
-        this.phase = { kind: "pending", stage: { kind: "phone", vaultDueAt: null, pushSent } };
+        this.phase = { kind: "phone", vaultDueAt: null, pushSent };
         break;
       case "server":
-        this.phase = {
-          kind: "pending",
-          stage: { kind: "server", phoneAsked: true, pushSent: this.phase.stage.pushSent || pushSent, phoneError: null },
-        };
+        this.phase = { kind: "server", phoneAsked: true, pushSent: this.phase.pushSent || pushSent, phoneError: null };
         break;
       case "phone":
-        if (pushSent && !this.phase.stage.pushSent) {
-          this.phase = { kind: "pending", stage: { ...this.phase.stage, pushSent: true } };
+        if (pushSent && !this.phase.pushSent) {
+          this.phase = { ...this.phase, pushSent: true };
         }
         break;
     }
@@ -655,44 +624,41 @@ export class RequestRecord {
 
   /** Schedules server takeover at `dueAt` while waiting on the phone. */
   scheduleServer(dueAt: number): void {
-    if (this.phase.kind === "pending" && this.phase.stage.kind === "phone") {
-      this.phase = { kind: "pending", stage: { kind: "phone", vaultDueAt: dueAt, pushSent: this.phase.stage.pushSent } };
+    if (this.phase.kind === "phone") {
+      this.phase = { kind: "phone", vaultDueAt: dueAt, pushSent: this.phase.pushSent };
     }
   }
 
   /** Clears a scheduled server takeover when saved credentials are no longer usable. */
   clearVaultDue(): void {
-    if (this.phase.kind === "pending" && this.phase.stage.kind === "phone") {
-      this.phase = { kind: "pending", stage: { kind: "phone", vaultDueAt: null, pushSent: this.phase.stage.pushSent } };
+    if (this.phase.kind === "phone") {
+      this.phase = { kind: "phone", vaultDueAt: null, pushSent: this.phase.pushSent };
     }
   }
 
   /** Starts the server sign-in if the request is still pending and not already on the server. */
   startServer(now: number): boolean {
     const phase = this.phaseAt(now);
-    if (phase.kind !== "pending" || phase.stage.kind === "server") return false;
+    if (!isPendingPhase(phase) || phase.kind === "server") return false;
     this.phase = {
-      kind: "pending",
-      stage: {
-        kind: "server",
-        phoneAsked: phase.stage.kind === "phone",
-        pushSent: phase.stage.kind === "phone" ? phase.stage.pushSent : false,
-        phoneError: phase.stage.kind === "starting" ? phase.stage.phoneError : null,
-      },
+      kind: "server",
+      phoneAsked: phase.kind === "phone",
+      pushSent: phase.kind === "phone" ? phase.pushSent : false,
+      phoneError: phase.kind === "starting" ? phase.phoneError : null,
     };
     return true;
   }
 
   /** Records why the phone could not be asked, kept to end the request if the server fails too. */
   setPhoneError(error: RequestError): void {
-    if (this.phase.kind !== "pending" || this.phase.stage.kind === "phone") return;
-    this.phase = { kind: "pending", stage: { ...this.phase.stage, phoneError: error } };
+    if (this.phase.kind === "starting" || this.phase.kind === "server") {
+      this.phase = { ...this.phase, phoneError: error };
+    }
   }
 
   /** Stored phone-ask failure while pending without a phone. */
   phoneFailure(): RequestError | null {
-    if (this.phase.kind !== "pending" || this.phase.stage.kind === "phone") return null;
-    return this.phase.stage.phoneError;
+    return this.phase.kind === "starting" || this.phase.kind === "server" ? this.phase.phoneError : null;
   }
 
   /** Failure code and message when the request failed, else null. */
@@ -702,12 +668,12 @@ export class RequestRecord {
 
   /** Marks a pending request expired at or past `expiresAt`. */
   expire(now: number): boolean {
-    if (this.phase.kind !== "pending" || now < this.expiresAt) return false;
+    if (!isPendingPhase(this.phase) || now < this.expiresAt) return false;
     this.phase = { kind: "expired" };
     return true;
   }
 
-  /** Scrubs cookies and CSRF token from a succeeded request. */
+  /** Scrubs cookies from a succeeded request. */
   scrub(): boolean {
     if (this.phase.kind !== "success") return false;
     this.phase = { kind: "scrubbed", source: this.phase.source };
@@ -715,8 +681,8 @@ export class RequestRecord {
   }
 
   /** Answers the request; `source` is who made the session. */
-  succeed(cookies: string, source: string, csrfToken: string | null = null): void {
-    this.phase = { kind: "success", cookies, csrfToken, source };
+  succeed(cookies: string, source: string): void {
+    this.phase = { kind: "success", cookies, source };
   }
 
   fail(error: RequestError): void {
@@ -726,23 +692,22 @@ export class RequestRecord {
   /** Who is working on a pending request, for clients to say what they
    * wait for: the server signing in, the phone, or neither yet. */
   stage(): "server" | "phone" | "starting" {
-    return this.phase.kind === "pending" ? this.phase.stage.kind : "starting";
+    return isPendingPhase(this.phase) ? this.phase.kind : "starting";
   }
 
   /** The pending reply's progress fields. `serverDueAt` is when the server
    * takes over from a phone that has not answered. */
-  private progress(stage: PendingStage) {
-    const due = stage.kind === "phone" && stage.vaultDueAt !== null ? rfc3339(stage.vaultDueAt) : null;
-    const pushSent = stage.kind === "phone" || stage.kind === "server" ? stage.pushSent : false;
-    return { status: "pending", stage: stage.kind, serverDueAt: due, pushSent };
+  private progress(phase: PendingPhase) {
+    const due = phase.kind === "phone" && phase.vaultDueAt !== null ? rfc3339(phase.vaultDueAt) : null;
+    const pushSent = phase.kind === "phone" || phase.kind === "server" ? phase.pushSent : false;
+    return { status: "pending", stage: phase.kind, serverDueAt: due, pushSent };
   }
 
   /** The pending reply of `POST /v1/session`. */
   startedView() {
-    const progress =
-      this.phase.kind === "pending"
-        ? this.progress(this.phase.stage)
-        : { status: "pending", stage: "starting" as const, serverDueAt: null, pushSent: false };
+    const progress = isPendingPhase(this.phase)
+      ? this.progress(this.phase)
+      : { status: "pending", stage: "starting" as const, serverDueAt: null, pushSent: false };
     return {
       ...progress,
       requestId: this.id,
@@ -758,8 +723,10 @@ export class RequestRecord {
       case "expired":
       case "scrubbed":
         return { status: 410, body: errorBody("request_expired", "The session request expired.") };
-      case "pending":
-        return { status: 202, body: this.progress(phase.stage) };
+      case "starting":
+      case "phone":
+      case "server":
+        return { status: 202, body: this.progress(phase) };
       case "success":
         return { status: 200, body: ready(phase.cookies, sourceView(phase.source, null, false), cacheable) };
       case "error":
@@ -767,168 +734,6 @@ export class RequestRecord {
         // error fields as every error reply has them.
         return { status: 200, body: { status: "error", ...errorBody(phase.error.code, phase.error.message) } };
     }
-  }
-}
-
-function parseStoredError(code: string | null | undefined, message: string | null): RequestError {
-  if (code != null) return { code, message: message ?? "" };
-  return parseRequestError(message ?? "");
-}
-
-function parseStoredPhoneError(code: string | null | undefined, message: string | null): RequestError | null {
-  if (message === null) return null;
-  if (code != null) return { code, message };
-  return parseRequestError(message);
-}
-
-/** Parses a stored `sessionRequests` row into a `RequestRecord` with one discriminated `phase`. */
-export function fromRequestFields(id: string, f: StoredRequestFields): RequestRecord {
-  let phase: RequestPhase;
-  switch (f.status) {
-    case "success":
-      phase =
-        f.cookies === null
-          ? { kind: "scrubbed", source: f.source ?? "unknown" }
-          : {
-              kind: "success",
-              cookies: f.cookies,
-              csrfToken: f.csrfToken,
-              source: f.source ?? "unknown",
-            };
-      break;
-    case "error":
-      phase = { kind: "error", error: parseStoredError(f.errorCode, f.error) };
-      break;
-    case "pending":
-      if (f.expired) {
-        phase = { kind: "expired" };
-      } else if (f.vaultStarted) {
-        phase = {
-          kind: "pending",
-          stage: {
-            kind: "server",
-            phoneAsked: f.phoneAsked,
-            pushSent: f.phoneAsked && f.pushSent === true,
-            phoneError: parseStoredPhoneError(f.phoneErrorCode, f.phoneError),
-          },
-        };
-      } else if (f.phoneAsked) {
-        phase = {
-          kind: "pending",
-          stage: { kind: "phone", vaultDueAt: f.vaultDueAt, pushSent: f.pushSent === true },
-        };
-      } else {
-        phase = {
-          kind: "pending",
-          stage: {
-            kind: "starting",
-            phoneError: parseStoredPhoneError(f.phoneErrorCode, f.phoneError),
-          },
-        };
-      }
-      break;
-  }
-  const record = new RequestRecord(id, f.createdAt, f.expiresAt, f.phones, phase);
-  record.asker = f.asker ?? null;
-  return record;
-}
-
-/** Projects `RequestRecord` back onto the flat `sessionRequests` storage columns. */
-export function toRequestFields(r: RequestRecord): StoredRequestFields {
-  const base = {
-    createdAt: r.createdAt,
-    expiresAt: r.expiresAt,
-    phones: r.phones,
-    asker: r.asker ?? undefined,
-  };
-  switch (r.phase.kind) {
-    case "pending": {
-      const { stage } = r.phase;
-      return {
-        ...base,
-        status: "pending",
-        cookies: null,
-        csrfToken: null,
-        errorCode: null,
-        error: null,
-        vaultDueAt: stage.kind === "phone" ? stage.vaultDueAt : null,
-        vaultStarted: stage.kind === "server",
-        phoneAsked: stage.kind === "phone" || (stage.kind === "server" && stage.phoneAsked),
-        pushSent: stage.kind === "phone" || stage.kind === "server" ? stage.pushSent : false,
-        phoneErrorCode: stage.kind === "phone" ? null : (stage.phoneError?.code ?? null),
-        phoneError: stage.kind === "phone" ? null : (stage.phoneError?.message ?? null),
-        source: null,
-        expired: undefined,
-      };
-    }
-    case "expired":
-      return {
-        ...base,
-        status: "pending",
-        cookies: null,
-        csrfToken: null,
-        errorCode: null,
-        error: null,
-        vaultDueAt: null,
-        vaultStarted: false,
-        phoneAsked: false,
-        pushSent: false,
-        phoneErrorCode: null,
-        phoneError: null,
-        source: null,
-        expired: true,
-      };
-    case "success":
-      return {
-        ...base,
-        status: "success",
-        cookies: r.phase.cookies,
-        csrfToken: r.phase.csrfToken,
-        errorCode: null,
-        error: null,
-        vaultDueAt: null,
-        vaultStarted: false,
-        phoneAsked: false,
-        pushSent: false,
-        phoneErrorCode: null,
-        phoneError: null,
-        source: r.phase.source,
-        expired: undefined,
-      };
-    case "scrubbed":
-      return {
-        ...base,
-        status: "success",
-        cookies: null,
-        csrfToken: null,
-        errorCode: null,
-        error: null,
-        vaultDueAt: null,
-        vaultStarted: false,
-        phoneAsked: false,
-        pushSent: false,
-        phoneErrorCode: null,
-        phoneError: null,
-        source: r.phase.source,
-        expired: undefined,
-      };
-    case "error":
-      return {
-        ...base,
-        status: "error",
-        cookies: null,
-        csrfToken: null,
-        errorCode: r.phase.error.code,
-        error: r.phase.error.message,
-        vaultDueAt: null,
-        vaultStarted: false,
-        phoneAsked: false,
-        pushSent: false,
-        phoneErrorCode: null,
-        phoneError: null,
-        source: null,
-        expired: undefined,
-      };
   }
 }
 
@@ -959,7 +764,7 @@ export function rfc3339(secs: number): string {
 
 // ---- the `accounts` row -------------------------------------------------------------
 
-/** What the `accounts` row stores of a record, beside `regno` and `ownerHash`. */
+/** What the `accounts` row stores of a record, beside `regno`. */
 export type StoredAccountFields = {
   settings: StoredSettings;
   semesterId: string | null;

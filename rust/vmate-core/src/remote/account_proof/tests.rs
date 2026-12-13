@@ -395,7 +395,7 @@ async fn a_refused_refresh_token_is_dropped_and_proved_again_once() {
         &edge,
         "auth:token",
         401,
-        json!({ "code": "refresh_reused", "error": "x" }),
+        json!({ "code": "refresh_invalid", "error": "x" }),
     );
     view(&edge);
     core.connected_apps("f".into()).await.unwrap();

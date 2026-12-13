@@ -42,99 +42,6 @@ export function address(id: string): string {
 export const unknownMailbox = (): never =>
   fail("mailbox_not_found", "No such forwarding address.");
 
-/** Whether an address id is in use, claimed or still waiting for its student. */
-export async function addressTaken(
-  ctx: QueryCtx,
-  addressId: string,
-): Promise<boolean> {
-  if (await mailboxRow(ctx, addressId)) return true;
-  const waiting = await ctx.db
-    .query("unclaimedMailboxes")
-    .withIndex("by_addressId", (q) => q.eq("addressId", addressId))
-    .first();
-  return waiting !== null;
-}
-
-/** Gives the account the old address waiting under its owner hash, if Gmail may still forward to
- * it ([`giveWayTo`]). Of several waiting (older v2 addresses), the one that got an OTP last; the
- * rest go. */
-export async function claimMailbox(
-  ctx: MutationCtx,
-  accountId: Id<"accounts">,
-  ownerHash: string,
-): Promise<void> {
-  const waiting = await ctx.db
-    .query("unclaimedMailboxes")
-    .withIndex("by_ownerHash", (q) => q.eq("ownerHash", ownerHash))
-    .collect();
-  if (waiting.length === 0) return;
-  const best = waiting.reduce((a, b) => (newer(b, a) ? b : a));
-  for (const row of waiting) await ctx.db.delete(row._id);
-  if (
-    (await giveWayTo(ctx, accountId, best.addressId, best.lastOtpAt)) === "kept"
-  )
-    return;
-  const { _id, _creationTime, ownerHash: _owner, ...fields } = best;
-  await ctx.db.insert("mailboxes", { ...fields, accountId });
-}
-
-/** Whether `a` was in use after `b`: its last OTP, else its last change. */
-function newer(
-  a: { lastOtpAt: number | null; updatedAt: number },
-  b: { lastOtpAt: number | null; updatedAt: number },
-): boolean {
-  return (a.lastOtpAt ?? -1) !== (b.lastOtpAt ?? -1)
-    ? (a.lastOtpAt ?? -1) > (b.lastOtpAt ?? -1)
-    : a.updatedAt > b.updatedAt;
-}
-
-/** Makes way for the old address `addressId` (its last OTP at `lastOtpAt`) when the account has
- * another one: "kept" when that one got an OTP since, so Gmail forwards there and it stays.
- * Otherwise it goes ("replaced"): its phones move over (at most [`MAX_MEMBERS`], the most recent),
- * and its sealed mail and waiting engine sign-ins go. "none" when the account has no address. */
-export async function giveWayTo(
-  ctx: MutationCtx,
-  accountId: Id<"accounts">,
-  addressId: string,
-  lastOtpAt: number | null,
-): Promise<"none" | "kept" | "replaced"> {
-  const theirs = await ctx.db
-    .query("mailboxes")
-    .withIndex("by_account", (q) => q.eq("accountId", accountId))
-    .first();
-  if (!theirs || theirs.addressId === addressId) return "none";
-  if (theirs.lastOtpAt !== null && theirs.lastOtpAt > (lastOtpAt ?? -1))
-    return "kept";
-  const already = new Set(
-    (await membersOf(ctx, addressId)).map((m) => m.deviceId),
-  );
-  for (const m of await membersOf(ctx, theirs.addressId)) {
-    if (already.has(m.deviceId)) await ctx.db.delete(m._id);
-    else await ctx.db.patch(m._id, { addressId });
-  }
-  await capMembers(ctx, addressId);
-  for (const row of await ctx.db
-    .query("otpInbox")
-    .withIndex("by_address_device_kind", (q) => q.eq("addressId", theirs.addressId))
-    .collect()) {
-    await ctx.db.delete(row._id);
-  }
-  await ctx.db.delete(theirs._id);
-  return "replaced";
-}
-
-/** Keeps the [`MAX_MEMBERS`] installs on `addressId` seen most recently. */
-export async function capMembers(
-  ctx: MutationCtx,
-  addressId: string,
-): Promise<void> {
-  const members = await membersOf(ctx, addressId);
-  members.sort(
-    (a, b) => Math.max(b.seenAt, b.addedAt) - Math.max(a.seenAt, a.addedAt),
-  );
-  for (const m of members.slice(MAX_MEMBERS)) await ctx.db.delete(m._id);
-}
-
 export async function mailboxRow(
   ctx: QueryCtx,
   addressId: string,
@@ -156,8 +63,8 @@ export async function membersOf(
     .collect();
 }
 
-/** The installs mail to `mailbox` is sealed to: members still registered, and linked to the
- * mailbox's student (or not linked yet, as phones from v2 are until their first call). */
+/** The installs mail to `mailbox` is sealed to: members still registered and linked to the
+ * mailbox's student. */
 export async function sealedTo(
   ctx: QueryCtx,
   mailbox: Doc<"mailboxes">,
@@ -168,10 +75,7 @@ export async function sealedTo(
       .query("devices")
       .withIndex("by_deviceId", (q) => q.eq("deviceId", m.deviceId))
       .unique();
-    if (
-      device &&
-      (device.accountId === undefined || device.accountId === mailbox.accountId)
-    ) {
+    if (device && device.accountId === mailbox.accountId) {
       out.push({ deviceId: m.deviceId, sealKey: device.sealKey });
     }
   }

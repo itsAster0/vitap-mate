@@ -3,8 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { REGNO, TOKENS, advance, codeOf, phone, prove, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { CONFIRMATION_TTL_SECS, claimMailbox } from "./lib/mailboxes";
+import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
 import { open } from "./lib/mailSeal";
 
 afterEach(() => {
@@ -44,9 +43,9 @@ describe("addresses", () => {
     const b = await phone(2);
     const ta = await prove(t, a);
     const box = await ta.as.mutation(api.mail.register, { flow: "f" });
-    // Phone a stays active and refreshes past MEMBER_STALE_SECS (60 days).
+    // Phone a stays active and renews past MEMBER_STALE_SECS (60 days).
     advance(61 * 86_400);
-    await t.action(api.auth.token, await a.signed("auth:token", { refreshToken: ta.refreshToken }));
+    await t.action(api.auth.token, await a.signed("auth:token", { renew: true }));
     const tb = await prove(t, b);
     expect(await tb.as.mutation(api.mail.register, { flow: "f" })).toEqual(box);
     const { devices } = await ta.as.query(api.mail.devices, { id: box.id });
@@ -90,7 +89,7 @@ describe("addresses", () => {
     }
     // Touch the oldest member so the second one becomes least recently seen.
     advance(3600);
-    await t.action(api.auth.token, await phones[0].p.signed("auth:token", { refreshToken: phones[0].proved.refreshToken }));
+    await t.action(api.auth.token, await phones[0].p.signed("auth:token", { renew: true }));
     advance(10);
     const sixth = await phone(6);
     const proved6 = await prove(t, sixth);
@@ -157,16 +156,8 @@ describe("mail in", () => {
     expect((await ta.as.query(api.mail.inbox, { id: box.id })).confirmation).toBeNull();
   });
 
-  it("takes mail for an old address waiting for its student, and keeps the newest OTP", async () => {
+  it("keeps the newest OTP when an older retry arrives later", async () => {
     const t = await setup();
-    await t.run((ctx) =>
-      ctx.db.insert("unclaimedMailboxes", { addressId: "kkkkkkkkkk", ownerHash: "o", confirmation: null, confirmationAt: null, lastOtpAt: null, createdAt: 1, updatedAt: 1 }),
-    );
-    // No bounce, which could make Gmail turn the forwarding off.
-    const res = await mail(t, { addressId: "kkkkkkkkkk", receivedAt: Date.now(), otp: "123456" });
-    expect(res.status).toBe(200);
-    expect((await t.run((ctx) => ctx.db.query("unclaimedMailboxes").first()))?.lastOtpAt).toBe(Math.floor(Date.now() / 1000));
-
     const a = await phone(1);
     const ta = await prove(t, a);
     const box = await ta.as.mutation(api.mail.register, { flow: "f" });
@@ -261,35 +252,6 @@ describe("mail in", () => {
     advance(10);
     const tb = await prove(t, b);
     expect(await tb.as.mutation(api.mail.join, { flow: "f" })).toEqual(box);
-  });
-
-  it("claims the old address used last, unless the current one got an OTP since", async () => {
-    const t = await setup();
-    const a = await phone(1);
-    const ta = await prove(t, a);
-    const box = await ta.as.mutation(api.mail.register, { flow: "f" });
-    const waiting = (addressId: string, lastOtpAt: number | null) =>
-      t.run((ctx) => ctx.db.insert("unclaimedMailboxes", { addressId, ownerHash: "o", confirmation: null, confirmationAt: null, lastOtpAt, createdAt: 1, updatedAt: 1 }));
-    const claim = () => t.run((ctx) => claimMailbox(ctx, ta.account as Id<"accounts">, "o"));
-    const addresses = () => t.run(async (ctx) => (await ctx.db.query("mailboxes").collect()).map((m) => m.addressId));
-    const left = () => t.run(async (ctx) => (await ctx.db.query("unclaimedMailboxes").collect()).length);
-    // Two old addresses: the one with the later OTP wins over the new one, and both rows go.
-    await waiting("kkkkkkkkkk", 5);
-    await waiting("mmmmmmmmmm", 9);
-    await claim();
-    expect(await addresses()).toEqual(["mmmmmmmmmm"]);
-    expect(await left()).toBe(0);
-    const members = await t.run((ctx) => ctx.db.query("mailboxDevices").collect());
-    expect(members.map((m) => [m.addressId, m.deviceId])).toEqual([["mmmmmmmmmm", a.deviceId]]);
-    // The current one got an OTP after this old one: it stays, and the old one goes.
-    await t.run(async (ctx) => {
-      const row = (await ctx.db.query("mailboxes").collect())[0];
-      await ctx.db.patch(row._id, { lastOtpAt: 20 });
-    });
-    await waiting("kkkkkkkkkk", 10);
-    await claim();
-    expect(await addresses()).toEqual(["mmmmmmmmmm"]);
-    expect(await left()).toBe(0);
   });
 
   it("stops sealing OTPs to a phone taken off the account", async () => {

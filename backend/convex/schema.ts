@@ -1,5 +1,5 @@
-// Every table. Times are unix seconds. Secrets (refresh tokens, access keys,
-// pairing and OAuth codes) are stored as SHA-256 hex only.
+// Every table. Times are unix seconds. Secrets (access keys, pairing and OAuth
+// codes) are stored as SHA-256 hex only.
 //
 // One fact, one place: `regno` lives only on `accounts`. Every row a student
 // owns links to it by `accountId` with a `by_account` index, so one query per
@@ -26,6 +26,22 @@ export const loginPhase = v.union(
   v.object({ kind: v.literal("waiting_otp"), sealedState: v.string() }),
   /** Submitting a mailed OTP on the engine; a newer OTP arriving meanwhile waits in `nextOtp`. */
   v.object({ kind: v.literal("checking_otp"), sealedState: v.string(), nextOtp: nullable(v.string()) }),
+);
+
+const requestError = v.object({ code: v.string(), message: v.string() });
+
+export const requestPhase = v.union(
+  /** Request opened, neither phone nor server started yet. */
+  v.object({ kind: v.literal("starting"), phoneError: v.union(requestError, v.null()) }),
+  /** Waiting on the phone; `vaultDueAt` is set when the server will take over. */
+  v.object({ kind: v.literal("phone"), vaultDueAt: nullable(v.number()), pushSent: v.boolean() }),
+  /** Server is signing in with saved credentials; `phoneAsked` is true when the phone was also asked. */
+  v.object({ kind: v.literal("server"), phoneAsked: v.boolean(), pushSent: v.boolean(), phoneError: v.union(requestError, v.null()) }),
+  v.object({ kind: v.literal("expired") }),
+  v.object({ kind: v.literal("success"), cookies: v.string(), source: v.string() }),
+  /** A succeeded request whose plaintext cookies were scrubbed after `SCRUB_REQUEST_SECS`. */
+  v.object({ kind: v.literal("scrubbed"), source: v.string() }),
+  v.object({ kind: v.literal("error"), error: requestError }),
 );
 
 /** The key that asked for a session, and from where (the phone's approve sheet). */
@@ -81,8 +97,6 @@ export default defineSchema({
   /** One student, by registration number (one row per `regno`). */
   accounts: defineTable({
     regno: v.string(),
-    /** The student's mailbox owner hash, from the proof. */
-    ownerHash: nullable(v.string()),
     settings,
     semesterId: nullable(v.string()),
     sealedVault: nullable(v.string()),
@@ -99,7 +113,6 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_regno", ["regno"])
-    .index("by_ownerHash", ["ownerHash"])
     .index("by_sweepAt", ["sweepAt"]),
 
   /** An app install, by the id its Ed25519 key gives. With `accountId` it is one of that
@@ -116,31 +129,12 @@ export default defineSchema({
     accountId: v.optional(v.id("accounts")),
     linkedAt: v.optional(v.number()),
     seenAt: v.optional(v.number()),
-    /** Linked here by its own `auth:token` at least once: unlinked after that, it signed out or
-     * was removed on v3, and a backfill pass must not put it back. */
-    linkedOnce: v.optional(v.boolean()),
     /** When an inactive demo install is due to be swept; unset on linked accounts. */
     demoExpiresAt: v.optional(v.number()),
   })
     .index("by_deviceId", ["deviceId"])
     .index("by_account", ["accountId"])
     .index("by_demoExpiresAt", ["demoExpiresAt"]),
-
-  /** One row per refresh token issued, until its chain goes. `usedAt` set: replaced, so showing
-   * it again means it leaked. No account: the demo's. */
-  refreshTokens: defineTable({
-    hash: v.string(),
-    deviceId: v.string(),
-    chainId: v.string(),
-    accountId: v.optional(v.id("accounts")),
-    usedAt: nullable(v.number()),
-    createdAt: v.number(),
-  })
-    .index("by_hash", ["hash"])
-    .index("by_chain", ["chainId"])
-    .index("by_device", ["deviceId"])
-    .index("by_account", ["accountId"])
-    .index("by_account_createdAt", ["accountId", "createdAt"]),
 
   /** Account proof tickets: `open` from `auth:proveStart`, `taken` once the verifier starts the proof,
    * then `proved` (with the registration number the proof showed, until `auth:token` uses the
@@ -151,7 +145,6 @@ export default defineSchema({
     status: v.union(v.literal("open"), v.literal("taken"), v.literal("proved"), v.literal("failed")),
     expiresAt: v.number(),
     regno: v.optional(v.string()),
-    ownerHash: v.optional(v.string()),
     code: v.optional(v.string()),
   })
     .index("by_ticket", ["ticket"])
@@ -194,30 +187,18 @@ export default defineSchema({
   }).index("by_account", ["accountId", "at"]),
 
   /** Session requests of key holders (lib/accountState.ts `RequestRecord`). Plaintext `cookies`
-   * and `csrfToken` are always scrubbed after `SCRUB_REQUEST_SECS` (30 s), even when `cacheSession`
-   * is on (long-lived cached sessions are stored sealed on `accounts.sealedSession`). */
+   * are always scrubbed after `SCRUB_REQUEST_SECS` (30 s), even when `cacheSession` is on
+   * (long-lived cached sessions are stored sealed on `accounts.sealedSession`). */
   sessionRequests: defineTable({
     requestId: v.string(),
     accountId: v.id("accounts"),
-    status: v.union(v.literal("pending"), v.literal("success"), v.literal("error")),
-    cookies: nullable(v.string()),
-    csrfToken: nullable(v.string()),
-    errorCode: v.optional(nullable(v.string())),
-    error: nullable(v.string()),
+    /** `"pending"` while in flight (for `by_account_status`), else `"done"`. */
+    status: v.union(v.literal("pending"), v.literal("done")),
+    phase: requestPhase,
     createdAt: v.number(),
     expiresAt: v.number(),
-    vaultDueAt: nullable(v.number()),
-    vaultStarted: v.boolean(),
-    phoneAsked: v.boolean(),
-    /** Whether at least one phone had an FCM push token when asked. */
-    pushSent: v.optional(v.boolean()),
-    phoneErrorCode: v.optional(nullable(v.string())),
-    phoneError: nullable(v.string()),
-    source: nullable(v.string()),
     phones: v.array(v.string()),
-    /** Set by the scheduled expiry mutation so subscribed live queries re-run at `expiresAt`. */
-    expired: v.optional(v.boolean()),
-    /** Who asked (lib/accountState.ts `RequestAsker`); absent on rows from before it and on `app:login`'s. */
+    /** Who asked (lib/accountState.ts `RequestAsker`). */
     asker: v.optional(requestAsker),
   })
     .index("by_requestId", ["requestId"])
@@ -240,11 +221,6 @@ export default defineSchema({
   })
     .index("by_clientId", ["clientId"])
     .index("by_usedAt", ["usedAt"]),
-
-  /** Single-row count of `oauthClients`, so `/register` caps clients without scanning every row. */
-  oauthMeta: defineTable({
-    count: v.number(),
-  }),
 
   /** Authorize pages waiting for the app; `accessKey` and `accountId` once approved. */
   oauthRequests: defineTable({
@@ -297,22 +273,6 @@ export default defineSchema({
     .index("by_addressId", ["addressId"])
     .index("by_account", ["accountId"])
     .index("by_confirmationAt", ["confirmationAt"]),
-
-  // An old address the backfill found no account for. It waits under its owner hash, which the
-  // account proof also gives, and moves into `mailboxes` when that student's account appears, so
-  // the Gmail forwarding they set up keeps working.
-  unclaimedMailboxes: defineTable({
-    addressId: v.string(),
-    ownerHash: v.string(),
-    confirmation: nullable(v.string()),
-    confirmationAt: nullable(v.number()),
-    confirmedAt: v.optional(nullable(v.number())),
-    lastOtpAt: nullable(v.number()),
-    createdAt: v.number(),
-    updatedAt: v.number(),
-  })
-    .index("by_addressId", ["addressId"])
-    .index("by_ownerHash", ["ownerHash"]),
 
   mailboxDevices: defineTable({ addressId: v.string(), deviceId: v.string(), addedAt: v.number(), seenAt: v.number(), accountId: v.id("accounts") })
     .index("by_address", ["addressId"])

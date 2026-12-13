@@ -10,7 +10,7 @@ import { sha256Hex } from "./lib/crypto";
 import { MAX_BODY_BYTES, clientIp, proxyHops } from "./lib/httpKit";
 import { open } from "./lib/mailSeal";
 import { pairCode } from "./lib/pairing";
-import { MAX_CLIENTS, redirectMatches, redirectUriOk, s256 } from "./oauth";
+import { OAUTH_CLIENT_STALE_SECS, redirectMatches, redirectUriOk, s256 } from "./oauth";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -67,34 +67,19 @@ describe("basics", () => {
     expect((await post(t, "/internal/proof-ticket", ticket, { authorization: "Bearer " })).status).toBe(401);
   });
 
-  it("let the verifier take a ticket and report its verdict, with the engine's owner hash", async () => {
+  it("let the verifier take a ticket and report its verdict without calling the engine", async () => {
     const t = await setup();
     vi.stubEnv("VERIFIER_TOKEN", VERIFIER_TOKEN);
-    const calls = engine((path, body) => (path === "/engine/owner-hash" ? Response.json({ ownerHash: `owner-of-${(body as { registrationNumber: string }).registrationNumber}` }) : undefined));
+    const calls = engine(() => undefined);
     const p = await phone(1);
     const { ticket } = await t.mutation(api.auth.proveStart, await p.signed("auth:proveStart", {}));
     const auth = { authorization: `Bearer ${VERIFIER_TOKEN}` };
     expect(await json(await post(t, "/internal/proof-ticket", { ticket }, auth))).toEqual({ device: p.deviceId });
     expect((await post(t, "/internal/proof-done", { ticket }, auth)).status).toBe(400);
-    // A hash the verifier sends is not taken: only the engine holds the key.
-    expect((await post(t, "/internal/proof-done", { ticket, regno: REGNO.toLowerCase(), ownerHash: "forged" }, auth)).status).toBe(204);
-    expect(calls.map((c) => [c.path, c.body, c.headers.get("authorization")])).toEqual([["/engine/owner-hash", { registrationNumber: REGNO }, `Bearer ${TOKENS.INTERNAL_TOKEN}`]]);
+    expect((await post(t, "/internal/proof-done", { ticket, regno: REGNO.toLowerCase() }, auth)).status).toBe(204);
+    expect(calls).toEqual([]);
     const tokens = await t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device }));
     expect(tokens.regno).toBe(REGNO);
-    const account = await t.run((ctx) => ctx.db.query("accounts").first());
-    expect(account?.ownerHash).toBe(`owner-of-${REGNO}`);
-  });
-
-  it("prove an account without an owner hash when the engine can't give one", async () => {
-    const t = await setup();
-    engine(() => Response.json({ code: "unavailable" }, { status: 503 }));
-    const p = await phone(1);
-    const { ticket } = await t.mutation(api.auth.proveStart, await p.signed("auth:proveStart", {}));
-    const auth = { authorization: `Bearer ${TOKENS.VERIFIER_TOKEN}` };
-    await post(t, "/internal/proof-ticket", { ticket }, auth);
-    expect((await post(t, "/internal/proof-done", { ticket, regno: REGNO }, auth)).status).toBe(204);
-    expect((await t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device }))).regno).toBe(REGNO);
-    expect((await t.run((ctx) => ctx.db.query("accounts").first()))?.ownerHash).toBeNull();
   });
 });
 
@@ -277,14 +262,13 @@ describe("access keys", () => {
     const beforeScrub = await t.run(async (ctx) =>
       (await ctx.db.query("sessionRequests").collect()).find((r) => r.requestId === pending.requestId),
     );
-    expect(beforeScrub?.cookies).toBe("JSESSIONID=abc");
+    expect(beforeScrub?.phase).toEqual({ kind: "success", cookies: "JSESSIONID=abc", source: "phone" });
     vi.advanceTimersByTime(2_000);
     await t.finishInProgressScheduledFunctions();
     const scrubbedRow = await t.run(async (ctx) =>
       (await ctx.db.query("sessionRequests").collect()).find((r) => r.requestId === pending.requestId),
     );
-    expect(scrubbedRow?.cookies).toBeNull();
-    expect(scrubbedRow?.csrfToken).toBeNull();
+    expect(scrubbedRow?.phase).toEqual({ kind: "scrubbed", source: "phone" });
     // Polling after scrub returns 410 request_expired (never empty cookies), and extension:request returns not_found.
     const afterScrub = await t.fetch(`/v1/session/requests/${pending.requestId}`, { headers: { authorization: `Bearer ${made.key}` } });
     expect(afterScrub.status).toBe(410);
@@ -305,7 +289,7 @@ describe("access keys", () => {
     const lateRow = await t.run(async (ctx) =>
       (await ctx.db.query("sessionRequests").collect()).find((r) => r.requestId === started2.requestId),
     );
-    expect(lateRow?.cookies).toBeNull();
+    expect(lateRow?.phase).toEqual({ kind: "expired" });
     expect(await as.query(api.account.signIns, {})).toEqual(signInsBefore);
 
     // With storage on, phone answers ARE cached and served with cacheable: true.
@@ -328,8 +312,7 @@ describe("access keys", () => {
     const scrubbedCachedRow = await t.run(async (ctx) =>
       (await ctx.db.query("sessionRequests").collect()).find((r) => r.requestId === started3.requestId),
     );
-    expect(scrubbedCachedRow?.cookies).toBeNull();
-    expect(scrubbedCachedRow?.csrfToken).toBeNull();
+    expect(scrubbedCachedRow?.phase).toEqual({ kind: "scrubbed", source: "phone" });
     const cached = await t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${made.key}` } });
     expect(cached.headers.get("cache-control")).toBe("no-store");
     expect(await json(cached)).toMatchObject({ status: "ready", cacheable: true, source: { from: "phone", cached: true } });
@@ -398,18 +381,18 @@ describe("access keys", () => {
     expect(login.headers.get("x-vtop-regno")).toBe(REGNO);
     const polled = await json(await t.fetch(`/v1/session/requests/${started.requestId}`, { headers: { authorization: `Bearer ${made.key}` } }));
     expect(polled).toMatchObject({ status: "ready", source: { from: "server" } });
-    const status = await as.query(api.app.status, {});
-    expect(status.signIns[0]).toMatchObject({ by: "server", ok: true });
-    expect(status.sessionSource).toBe("server");
+    const signIns = await as.query(api.account.signIns, {});
+    expect(signIns[0]).toMatchObject({ by: "server", ok: true });
+    expect((await as.query(api.account.view, {})).sessionSource).toBe("server");
     // A rejected password drops the vault and is recorded.
     await as.mutation(api.app.sessionClear, { flow: "f" });
     engine((path) => (path === "/engine/login" ? Response.json({ status: "invalid_credentials" }) : undefined));
     await t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${made.key}` } });
     await drain(t);
-    const after = await as.query(api.app.status, {});
-    expect(after.vaultSavedAt).toBeNull();
-    expect(after.signIns[0]).toMatchObject({ by: "server", ok: false, reason: "VTOP rejected the saved password" });
-    expect(after.signIns).toHaveLength(2);
+    expect((await as.query(api.account.view, {})).vaultSavedAt).toBeNull();
+    const afterSignIns = await as.query(api.account.signIns, {});
+    expect(afterSignIns[0]).toMatchObject({ by: "server", ok: false, reason: "VTOP rejected the saved password" });
+    expect(afterSignIns).toHaveLength(2);
   });
 
   it("are rate limited per account", async () => {
@@ -689,20 +672,14 @@ describe("/mcp", () => {
     expect((await json(down)).code).toBe("engine_unavailable");
   });
 
-  it("caps OAuth clients via oauthMeta counter and evicts the least-recently-used", async () => {
+  it("sweeps OAuth clients unused past 90 days while keeping active ones", async () => {
     const t = await setup();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("oauthClients", { clientId: "vmc_oldest", name: "Old", redirectUris: ["https://a.test/cb"], createdAt: 1, usedAt: 1 });
-      await ctx.db.insert("oauthClients", { clientId: "vmc_newer", name: "New", redirectUris: ["https://a.test/cb"], createdAt: 2, usedAt: 2 });
-      await ctx.db.insert("oauthMeta", { count: MAX_CLIENTS });
-    });
-    await t.mutation(internal.oauth.register, { clientId: "vmc_latest", name: "Latest", redirectUris: ["https://a.test/cb"], at: 3 });
+    const at = Math.floor(Date.now() / 1000);
+    await t.mutation(internal.oauth.register, { clientId: "vmc_old", name: "Old", redirectUris: ["https://a.test/cb"], at: at - OAUTH_CLIENT_STALE_SECS - 1 });
+    await t.mutation(internal.oauth.register, { clientId: "vmc_recent", name: "Recent", redirectUris: ["https://a.test/cb"], at });
+    await t.mutation(internal.sweeps.quarter, {});
     const ids = await t.run(async (ctx) => (await ctx.db.query("oauthClients").collect()).map((c) => c.clientId));
-    expect(ids).not.toContain("vmc_oldest");
-    expect(ids).toContain("vmc_newer");
-    expect(ids).toContain("vmc_latest");
-    const meta = await t.run((ctx) => ctx.db.query("oauthMeta").first());
-    expect(meta?.count).toBe(MAX_CLIENTS);
+    expect(ids).toEqual(["vmc_recent"]);
   });
 
   it("scrubs /mcp/<key> from logged error messages", async () => {

@@ -14,8 +14,7 @@ import { fromBase64 } from "./lib/base64";
 import { randomHex, sha256Hex } from "./lib/crypto";
 import { GUIDE_FILES } from "./lib/guideFiles";
 import { badRequest, empty, error } from "./lib/errors";
-import { engineJson, engineSend, w3cTrace } from "./lib/engine";
-import { OWNER_HASH, type OwnerHashRequest, type OwnerHashResponse } from "./lib/engineApi";
+import { engineSend, w3cTrace } from "./lib/engine";
 import { MAX_BODY_BYTES, addressOf, bearer, clientIp, corsRoutes, headerHolds, holds, jsonBody, notInternal, readBodyCapped, route } from "./lib/httpKit";
 import { signAccessJwt } from "./lib/jwt";
 import { seal } from "./lib/mailSeal";
@@ -443,20 +442,6 @@ internalRoute("/internal/proof-ticket", verifierTokens, async (ctx, req) => {
   return taken ? Response.json(taken) : error(404, "challenge_invalid", "Unknown, used or expired ticket.");
 });
 
-/** A proved regno's mailbox owner hash, from the engine: it is keyed by `VAULT_KEY`, which
- * seals the vaults and stays with the engine. Undefined when the engine can't say: the account
- * keeps the hash it has, and a new one gets it at its next proof. */
-async function ownerHashOf(regno: string, w3c: { traceparent?: string | null; tracestate?: string | null } = {}): Promise<string | undefined> {
-  try {
-    const req: OwnerHashRequest = { registrationNumber: regno };
-    const { ownerHash } = await engineJson<Partial<OwnerHashResponse>>(OWNER_HASH, req, { regno, ...w3c });
-    return str(ownerHash);
-  } catch (e) {
-    logError({ regno }, "auth: no owner hash for a proof", e);
-    return undefined;
-  }
-}
-
 internalRoute("/internal/proof-done", verifierTokens, async (ctx, req) => {
   const body = await jsonBody(req);
   const ticket = str(body?.ticket);
@@ -464,8 +449,7 @@ internalRoute("/internal/proof-done", verifierTokens, async (ctx, req) => {
   const code = str(body?.code);
   if (!ticket || (!code && !regno)) return error(400, "bad_request", "Expected { ticket, regno } or { ticket, code }.");
   if (regno && !code && !isAccountId(accountId(regno))) return error(400, "bad_request", "Invalid registration number.");
-  const ownerHash = regno && !code ? await ownerHashOf(accountId(regno), w3cTrace(req)) : undefined;
-  const done = await ctx.runMutation(internal.auth.proofDone, { ticket, regno, ownerHash, code });
+  const done = await ctx.runMutation(internal.auth.proofDone, { ticket, regno, code });
   return done ? empty() : error(404, "challenge_invalid", "Unknown, used or expired ticket.");
 });
 
@@ -490,17 +474,8 @@ internalRoute(MAIL_INTERNAL_PATH, () => [process.env.MAIL_TOKEN], async (ctx, re
   } else {
     return error(400, "bad_request", "Expected an otp or a gmailConfirm.");
   }
-  let recipients = await ctx.runQuery(internal.mail.recipients, { addressId });
-  if (!recipients) {
-    // An old address waiting for its student's first proof: taken and dropped, as no install can
-    // open it yet. A bounce could make Gmail turn the forwarding off.
-    if (await ctx.runMutation(internal.mail.noteUnclaimed, { addressId, kind: payload.kind as "otp" | "gmail_confirm", sentAt })) {
-      return Response.json({ ok: true, delivered: 0 });
-    }
-    // Claimed in between the two reads: deliver it.
-    recipients = await ctx.runQuery(internal.mail.recipients, { addressId });
-    if (!recipients) return error(404, "mailbox_not_found", "No such forwarding address.");
-  }
+  const recipients = await ctx.runQuery(internal.mail.recipients, { addressId });
+  if (!recipients) return error(404, "mailbox_not_found", "No such forwarding address.");
   const json = JSON.stringify(payload);
   const plaintext = new TextEncoder().encode(json);
   const boxes = [];

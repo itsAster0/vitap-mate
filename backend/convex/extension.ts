@@ -74,13 +74,15 @@ export const request = query({
       case "expired":
       case "scrubbed":
         return { status: "not_found" as const };
-      case "pending":
+      case "starting":
+      case "phone":
+      case "server":
         return {
           status: "pending" as const,
-          stage: phase.stage.kind,
-          serverDueAt: phase.stage.kind === "phone" && phase.stage.vaultDueAt !== null ? phase.stage.vaultDueAt * 1000 : null,
-          pushSent: phase.stage.kind === "phone" || phase.stage.kind === "server" ? phase.stage.pushSent : false,
-          login: phase.stage.kind === "server" ? await loginStep(ctx, row) : null,
+          stage: phase.kind,
+          serverDueAt: phase.kind === "phone" && phase.vaultDueAt !== null ? phase.vaultDueAt * 1000 : null,
+          pushSent: phase.kind === "phone" || phase.kind === "server" ? phase.pushSent : false,
+          login: phase.kind === "server" ? await loginStep(ctx, row) : null,
           expiresAt,
         };
     }

@@ -3,7 +3,6 @@
   "backend": [
     "unauthenticated",
     "device_removed",
-    "refresh_reused",
     "refresh_invalid",
     "not_found",
     "bad_request",

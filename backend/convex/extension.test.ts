@@ -57,7 +57,7 @@ describe("key JWTs", () => {
   it("never act as a phone, and a phone's JWT reads nothing here", async () => {
     const t = await setup();
     const { ext, as } = await withKey(t);
-    expect(await codeOf(ext.query(api.app.status, {}))).toBe("unauthenticated");
+    expect(await codeOf(ext.query(api.account.view, {}))).toBe("unauthenticated");
     expect(await codeOf(ext.action(api.keys.create, { flow: "f" }))).toBe("unauthenticated");
     expect(await as.query(api.extension.key, {})).toBeNull();
     expect(await as.query(api.extension.request, { requestId: "x" })).toEqual({ status: "key_unknown" });
@@ -181,7 +181,7 @@ describe("live queries", () => {
 
     vi.advanceTimersByTime(REQUEST_TIMEOUT_SECS * 1000);
     await t.finishInProgressScheduledFunctions();
-    expect((await t.run((ctx) => ctx.db.query("sessionRequests").first()))?.expired).toBe(true);
+    expect((await t.run((ctx) => ctx.db.query("sessionRequests").first()))?.phase).toEqual({ kind: "expired" });
     expect(await as.query(api.sessions.pending, {})).toEqual([]);
     expect((await t.fetch(`/v1/session/requests/${started.requestId}`, { headers: { authorization: `Bearer ${key}` } })).status).toBe(410);
     expect(await ext.query(api.extension.request, { requestId: started.requestId })).toEqual({ status: "not_found" });
@@ -198,9 +198,9 @@ describe("live queries", () => {
     expect(await codeOf(as.action(api.keys.create, { flow: "f", pairCode: oauthCode }))).toBe("pair_expired");
   });
 
-  it("returns unchanged error shapes for structured and legacy sessionRequests rows", async () => {
+  it("returns structured error shapes across extension and HTTP queries", async () => {
     const t = await setup();
-    const { ext, key, as, account } = await withKey(t);
+    const { ext, key, as } = await withKey(t);
     engine((path) => (path === "/engine/session" ? Response.json({ status: "expired" }) : undefined));
     const started = (await (await t.fetch("/v1/session", { method: "POST", headers: { authorization: `Bearer ${key}` } })).json()) as { requestId: string };
     expect(
@@ -215,8 +215,14 @@ describe("live queries", () => {
     const stored = await t.run(async (ctx) =>
       (await ctx.db.query("sessionRequests").collect()).find((r) => r.requestId === started.requestId),
     );
-    expect(stored?.errorCode).toBe("phone_session_invalid");
-    expect(stored?.error).toBe("VTOP rejected your phone's session. Open VITAP Mate, refresh your login, and try again.");
+    expect(stored?.status).toBe("done");
+    expect(stored?.phase).toEqual({
+      kind: "error",
+      error: {
+        code: "phone_session_invalid",
+        message: "VTOP rejected your phone's session. Open VITAP Mate, refresh your login, and try again.",
+      },
+    });
     const extView = await ext.query(api.extension.request, { requestId: started.requestId });
     expect(extView).toEqual({
       status: "error",
@@ -230,43 +236,6 @@ describe("live queries", () => {
       status: "error",
       code: "phone_session_invalid",
       error: "VTOP rejected your phone's session. Open VITAP Mate, refresh your login, and try again.",
-    });
-    // Legacy row written before `errorCode` existed: still reads cleanly across HTTP, extension, and app queries.
-    const nowSec = Math.floor(Date.now() / 1000);
-    await t.run(async (ctx) => {
-      await ctx.db.insert("sessionRequests", {
-        requestId: "r-legacy",
-        accountId: ctx.db.normalizeId("accounts", account)!,
-        status: "error",
-        cookies: null,
-        csrfToken: null,
-        error: "credentials_rejected: VTOP rejected the saved password. Sign in again in VITAP Mate.",
-        createdAt: nowSec,
-        expiresAt: nowSec + 120,
-        vaultDueAt: null,
-        vaultStarted: true,
-        phoneAsked: false,
-        phoneError: null,
-        source: null,
-        phones: [],
-      });
-    });
-    expect(await ext.query(api.extension.request, { requestId: "r-legacy" })).toEqual({
-      status: "error",
-      code: "credentials_rejected",
-      error: "VTOP rejected the saved password. Sign in again in VITAP Mate.",
-      expiresAt: (nowSec + 120) * 1000,
-    });
-    const legacyHttp = await t.fetch("/v1/session/requests/r-legacy", { headers: { authorization: `Bearer ${key}` } });
-    expect(await legacyHttp.json()).toEqual({
-      status: "error",
-      code: "credentials_rejected",
-      error: "VTOP rejected the saved password. Sign in again in VITAP Mate.",
-    });
-    expect(await as.query(api.app.loginResult, { requestId: "r-legacy" })).toEqual({
-      status: "error",
-      code: "invalid_credentials",
-      error: "VTOP rejected the saved password.",
     });
   });
 });

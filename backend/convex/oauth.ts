@@ -15,7 +15,8 @@ import { now } from "./lib/util";
 export { REQUEST_TTL_SECS };
 /** How long a code from `/authorize` may be swapped at `/token`. */
 export const GRANT_TTL_SECS = 60;
-export const MAX_CLIENTS = 2000;
+/** How long an unused OAuth client stays before `sweeps:quarter` drops it. */
+export const OAUTH_CLIENT_STALE_SECS = 90 * 24 * 3600;
 
 export function hostOf(uri: string): string {
   try {
@@ -104,23 +105,11 @@ async function clientRow(ctx: QueryCtx, clientId: string) {
     .unique();
 }
 
-/** Stores a client, dropping the one unused longest when full. Uses `oauthMeta` so each
- * registration reads O(1) rows instead of scanning `MAX_CLIENTS + 1`. */
+/** Stores a newly registered OAuth client; unused ones expire in `sweeps:quarter`. */
 export const register = internalMutation({
   args: { clientId: v.string(), name: v.string(), redirectUris: v.array(v.string()), at: v.number() },
   handler: async (ctx, { clientId, name, redirectUris, at }) => {
-    let meta = await ctx.db.query("oauthMeta").first();
-    let count = meta ? meta.count : (await ctx.db.query("oauthClients").collect()).length;
-    if (count >= MAX_CLIENTS) {
-      const drop = count - MAX_CLIENTS + 1;
-      const oldest = await ctx.db.query("oauthClients").withIndex("by_usedAt").order("asc").take(drop);
-      for (const extra of oldest) await ctx.db.delete(extra._id);
-      count -= oldest.length;
-    }
     await ctx.db.insert("oauthClients", { clientId, name, redirectUris, createdAt: at, usedAt: at });
-    count += 1;
-    if (meta) await ctx.db.patch(meta._id, { count });
-    else await ctx.db.insert("oauthMeta", { count });
   },
 });
 

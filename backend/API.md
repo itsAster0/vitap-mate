@@ -158,7 +158,7 @@ IP and globally.
 
 - **`GET /.well-known/oauth-protected-resource`**, **`…/mcp`** — RFC 9728 metadata pointing at `<PUBLIC_URL>/mcp`.
 - **`GET /.well-known/oauth-authorization-server`**, **`…/mcp`** — RFC 8414 metadata (`authorization_endpoint`, `token_endpoint`, `registration_endpoint`, `S256`, `none`).
-- **`POST /register`** (`cache-control: no-store`) — RFC 7591 JSON (`redirect_uris`: 1–20 `https`, loopback `http`, or app-scheme URIs without fragments; optional `client_name`, `grant_types`). Answers `201`. Caps stored clients at 2000 (LRU eviction).
+- **`POST /register`** (`cache-control: no-store`) — RFC 7591 JSON (`redirect_uris`: 1–20 `https`, loopback `http`, or app-scheme URIs without fragments; optional `client_name`, `grant_types`). Answers `201`. Unused clients expire after 90 days.
 - **`GET /authorize`** — `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, optional `state` (≤ 4096 chars), optional `resource` (`<PUBLIC_URL>` or `<PUBLIC_URL>/mcp`). Returns the HTML pairing page with a 10-char code and QR (10 min TTL).
 - **`POST /authorize/poll`** (`cache-control: no-store`) — `{ poll }` (64-hex) → `202 { status: "pending", pollAfterMs }`, `200 { status: "ready", redirect }`, or `410 request_expired`.
 - **`POST /token`** (`cache-control: no-store`) — form-encoded `grant_type=authorization_code`, `code`, `client_id`, `redirect_uri`, `code_verifier`, optional `resource` → `200 { access_token: "vtm_…", token_type: "Bearer" }`. Codes live 60 s and are single-use.
@@ -184,8 +184,8 @@ otherwise):
 | Route | Token | Request | Response |
 |---|---|---|---|
 | `POST /internal/proof-ticket` | `VERIFIER_TOKEN` | `{ ticket }` (32 lower-case hex) | `200 { device }`; `404 challenge_invalid`; `429 too_many_proofs` (ticket stays open) |
-| `POST /internal/proof-done` | `VERIFIER_TOKEN` | `{ ticket, regno }` or `{ ticket, code }` | `204`; `400 bad_request`; `404 challenge_invalid`. On `regno`, Convex asks the engine's `/engine/owner-hash` for the mailbox owner hash |
-| `POST /internal/mail` | `MAIL_TOKEN` | `{ addressId, receivedAt, otp?, gmailConfirm?: { code?, link?, requester? } }` (`receivedAt` in ms) | `200 { ok: true }` (or `{ ok: true, delivered: 0 }` for unclaimed); `400 bad_request`; `404 mailbox_not_found` |
+| `POST /internal/proof-done` | `VERIFIER_TOKEN` | `{ ticket, regno }` or `{ ticket, code }` | `204`; `400 bad_request`; `404 challenge_invalid` |
+| `POST /internal/mail` | `MAIL_TOKEN` | `{ addressId, receivedAt, otp?, gmailConfirm?: { code?, link?, requester? } }` (`receivedAt` in ms) | `200 { ok: true }`; `400 bad_request`; `404 mailbox_not_found` |
 | `POST /internal/releases/register` | `RELEASE_TOKEN` or `INTERNAL_TOKEN` | `{ versionCode, versionName, track?, summary, sections, githubReleaseId?, githubReleaseUrl? }` | `200 { ok: true, created, status, versionCode }`; `400 bad_request`. Registers a release for `releases:pollPlay` & `/control` |
 
 ## Guides (`/guides/{path}`)
@@ -290,8 +290,6 @@ the client's key).
 | `POST /engine/seal` | Seal saved credentials (`SealVault`) under `VAULT_KEY` → `{ sealedVault }`. |
 | `POST /engine/login` | One step of server sign-in: `{ account, sealedVault, forwarding }` or `{ account, sealedState, otp }` → tagged `LoginStepped` (`ok`, `otp_needed`, `invalid_credentials`, `vault_unusable`, `forwarding_required`, `gmail_revoked`, `failed` with optional `code` + `reason`). |
 | `POST /engine/mcp/evict` | Evict the MCP server's in-memory session and key caches for `{ keyHashes: [sha256Hex] }` → `{ evicted }`. Called when storage turns off, a session is cleared, a key is revoked, or an account is deleted. |
-| `POST /engine/owner-hash` | `{ registrationNumber }` → `{ ownerHash }` (keyed by `VAULT_KEY`). |
-| `POST /internal/mail-otp/owner` | Legacy session owner check (`{ cookies }` → `{ ownerHash, registrationNumber }`). |
 | `ANY /mcp`, `/mcp/{key}` | MCP tools (`vtop-mcp`). |
 
 ## Configuration

@@ -1,5 +1,5 @@
-// Smoke test against a deployment (default: prod, vmate.aster0.dev): the demo token, a refresh and
-// its reuse, a full proof (ticket → engine's internal calls → token), mail in and out, an access
+// Smoke test against a deployment (default: prod, vmate.aster0.dev): the demo token, a full proof
+// (ticket → verifier's internal calls → token → device-signed renewal), mail in and out, an access
 // key, and a few queries. Reads the test tokens from .env.test.local and prints none of them.
 //
 //   bun dev/smoke.ts [https://vmate.aster0.dev]
@@ -68,7 +68,6 @@ check("GET /community/icons/<unknown> 404", (await fetch(`${base}/community/icon
 const demoPhone = await phone();
 const demo = (await open.action(api.auth.token, await demoPhone.signed("auth:token", { demo: true, device: demoPhone.device }))) as {
   jwt: string;
-  refreshToken: string;
   regno: string;
 };
 check("auth:token demo", demo.regno === "DEMO2026" && demo.jwt.split(".").length === 3);
@@ -80,12 +79,8 @@ const view = (await demoClient.query(api.account.view, {})) as { registrationNum
 check("account:view demo", view.registrationNumber === "DEMO2026");
 check("sessions:pending demo", ((await demoClient.query(api.sessions.pending, {})) as unknown[]).length === 0);
 check("demo refused a write", (await code(demoClient.mutation(api.mail.register, { flow: "smoke" }))) === "demo_unavailable");
-const refreshed = (await open.action(api.auth.token, await demoPhone.signed("auth:token", { refreshToken: demo.refreshToken }))) as { refreshToken: string };
-check("refresh rotates", refreshed.refreshToken !== demo.refreshToken);
-// Once the chain moved on (the new token used), the old one is a reuse, not a lost answer.
-await open.action(api.auth.token, await demoPhone.signed("auth:token", { refreshToken: refreshed.refreshToken }));
-check("reused refresh token", (await code(open.action(api.auth.token, await demoPhone.signed("auth:token", { refreshToken: demo.refreshToken })))) === "refresh_reused");
-check("chain is gone after reuse", (await code(open.action(api.auth.token, await demoPhone.signed("auth:token", { refreshToken: refreshed.refreshToken })))) === "refresh_invalid");
+await demoClient.mutation(api.auth.signOut, { flow: "smoke" });
+check("demo signOut ends JWT", (await code(demoClient.query(api.devices.info, {}))) === "device_removed");
 check("no JWT", (await code(open.query(api.devices.info, {}))) === "unauthenticated");
 
 // ---- a proof, as the engine would report it ----------------------------------------------
@@ -100,16 +95,24 @@ async function proveAs(p: Awaited<ReturnType<typeof phone>>, regno: string, firs
     check("/internal/proof-ticket", taken.status === 200);
     check("/internal/proof-ticket twice", (await internalPost("/internal/proof-ticket", env.VERIFIER_TOKEN, { ticket })).status === 404);
   }
-  const done = await internalPost("/internal/proof-done", env.VERIFIER_TOKEN, { ticket, regno, ownerHash: "owner-smoke" });
+  const done = await internalPost("/internal/proof-done", env.VERIFIER_TOKEN, { ticket, regno });
   if (first) check("/internal/proof-done", done.status === 204);
   const tokens = (await open.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device }))) as { jwt: string; regno: string };
   const client = new ConvexHttpClient(base);
   client.setAuth(tokens.jwt);
   return { tokens, client };
 }
-const p = await phone();
-const { tokens: proved, client: me } = await proveAs(p, "smoke0001", true);
+let p = await phone();
+let { tokens: proved, client: me } = await proveAs(p, "smoke0001", true);
 check("auth:token with a proved ticket", proved.regno === "SMOKE0001");
+// If a previous smoke run exited before cleanup, wipe SMOKE0001 first so assertions start clean.
+if (((await me.query(api.account.view, {})) as { phoneCount: number; forwarding: boolean }).phoneCount > 1 || ((await me.query(api.account.view, {})) as { forwarding: boolean }).forwarding) {
+  await me.mutation(api.account.remove, { flow: "smoke" });
+  p = await phone();
+  ({ tokens: proved, client: me } = await proveAs(p, "smoke0001", false));
+}
+const renewed = (await open.action(api.auth.token, await p.signed("auth:token", { renew: true, regno: "SMOKE0001" }))) as { regno: string };
+check("auth:token renew", renewed.regno === "SMOKE0001");
 const acct = (await me.query(api.account.view, {})) as { thisPhone: boolean; phoneCount: number };
 check("account:view linked", acct.thisPhone && acct.phoneCount === 1);
 
@@ -129,6 +132,7 @@ check("mail:inbox has a sealed box", typeof inbox.sealed === "string");
 // ---- keys and the key routes ----------------------------------------------------------------
 const made = (await me.action(api.keys.create, { flow: "smoke", label: "Smoke key" })) as { key: string; id: string };
 check("keys:create", made.key.startsWith("vtm_"));
+await me.mutation(api.keys.setSession, { flow: "smoke", id: made.id, session: true });
 const whoami = await fetch(`${base}/v1/whoami`, { headers: { authorization: `Bearer ${made.key}` } });
 check("GET /v1/whoami", whoami.status === 200 && ((await whoami.json()) as { registrationNumber: string }).registrationNumber === "SMOKE0001");
 const asked = await fetch(`${base}/v1/session`, { method: "POST", headers: { authorization: `Bearer ${made.key}` } });
@@ -138,8 +142,8 @@ const waiting = (await me.query(api.sessions.pending, {})) as Array<{ requestId:
 check("sessions:pending shows it", waiting.some((r) => r.requestId === askedBody.requestId));
 await me.action(api.sessions.answer, { flow: "smoke", requestId: askedBody.requestId!, error: "smoke: declined" });
 check("sessions:answer with an error ends it", ((await me.query(api.sessions.pending, {})) as unknown[]).length === 0);
-const status = (await me.query(api.app.status, {})) as { phones: number; keys: Array<{ id: string }> };
-check("app:status", status.phones === 1 && status.keys.some((k) => k.id === made.id));
+const acctView = (await me.query(api.account.view, {})) as { phoneCount: number; keys: Array<{ id: string }> };
+check("account:view lists key", acctView.phoneCount === 1 && acctView.keys.some((k) => k.id === made.id));
 await me.mutation(api.keys.revoke, { flow: "smoke", id: made.id });
 check("revoked key", (await fetch(`${base}/v1/whoami`, { headers: { authorization: `Bearer ${made.key}` } })).status === 401);
 

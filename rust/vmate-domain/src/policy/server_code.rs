@@ -11,7 +11,6 @@ pub enum ServerCode {
     Unauthenticated,
     /// This install was removed from the account on the server.
     DeviceRemoved,
-    RefreshReused,
     RefreshInvalid,
     /// No such function or route (a server older than the app).
     NotFound,
@@ -41,10 +40,9 @@ pub enum ServerCode {
 
 impl ServerCode {
     /// Every code but [`Self::Unknown`], for the contract test.
-    pub const KNOWN: [Self; 20] = [
+    pub const KNOWN: [Self; 19] = [
         Self::Unauthenticated,
         Self::DeviceRemoved,
-        Self::RefreshReused,
         Self::RefreshInvalid,
         Self::NotFound,
         Self::BadRequest,
@@ -68,7 +66,6 @@ impl ServerCode {
         match code {
             "unauthenticated" => Self::Unauthenticated,
             "device_removed" => Self::DeviceRemoved,
-            "refresh_reused" => Self::RefreshReused,
             "refresh_invalid" => Self::RefreshInvalid,
             "not_found" => Self::NotFound,
             "bad_request" => Self::BadRequest,
@@ -94,7 +91,6 @@ impl ServerCode {
         match self {
             Self::Unauthenticated => "unauthenticated",
             Self::DeviceRemoved => "device_removed",
-            Self::RefreshReused => "refresh_reused",
             Self::RefreshInvalid => "refresh_invalid",
             Self::NotFound => "not_found",
             Self::BadRequest => "bad_request",
@@ -120,10 +116,7 @@ impl ServerCode {
     /// the next source is tried. Any other failure (offline, a server fault) keeps it, so a
     /// passing fault never costs a new proof.
     pub fn is_token_refused(&self) -> bool {
-        matches!(
-            self,
-            Self::DeviceRemoved | Self::RefreshReused | Self::RefreshInvalid
-        )
+        matches!(self, Self::DeviceRemoved | Self::RefreshInvalid)
     }
 
     /// A sign-out answered this because there is nothing left to sign out of.
@@ -179,7 +172,7 @@ mod tests {
 
     #[test]
     fn refused_tokens_and_signed_out_already() {
-        assert!(ServerCode::RefreshReused.is_token_refused());
+        assert!(ServerCode::RefreshInvalid.is_token_refused());
         assert!(!ServerCode::ServerError.is_token_refused());
         assert!(!ServerCode::Unauthenticated.is_token_refused());
         assert!(ServerCode::Unauthenticated.is_signed_out_already());

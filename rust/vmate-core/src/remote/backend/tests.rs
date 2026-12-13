@@ -83,7 +83,7 @@ async fn a_refused_refresh_token_is_dropped_and_nothing_proves_unasked() {
         &edge,
         "auth:token",
         401,
-        json!({ "code": "refresh_reused" }),
+        json!({ "code": "refresh_invalid" }),
     );
     assert!(matches!(
         view(&core, "f", false).await,

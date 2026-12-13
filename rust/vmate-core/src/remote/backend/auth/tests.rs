@@ -232,7 +232,7 @@ fn transient_token_error_keeps_refresh_while_refused_drops_it() {
     assert!(effects.is_empty());
 
     let (retry, effects) =
-        machine.on_token_refused(GrantKind::Refresh, &refused(ServerCode::RefreshReused));
+        machine.on_token_refused(GrantKind::Refresh, &refused(ServerCode::RefreshInvalid));
     assert!(retry);
     assert!(effects.contains(&Effect::SaveRefresh(None)));
     assert!(!effects.contains(&Effect::ForgetForwarding));

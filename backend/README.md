@@ -10,11 +10,11 @@ The HTTP contract is [`API.md`](API.md), and the Rust/server architecture is in
 convex/schema.ts        every table; regno only on accounts, the rest link by accountId
 convex/auth.config.ts   customJwt provider (PUBLIC_URL + JWT_PUBLIC_JWK)
 convex/convex.config.ts Convex app config (@convex-dev/rate-limiter)
-convex/auth.ts          Burn-After-Proving proof tickets (taken and judged by vtop-verifier over /internal/proof-*), auth:token (7-day JWT, renewed with the device signature; the rotating refresh chain stays for older apps), signOut
+convex/auth.ts          Burn-After-Proving proof tickets (taken and judged by vtop-verifier over /internal/proof-*), auth:token (7-day JWT, renewed with the device signature), signOut
 convex/access.ts        invite-only feature flag (`featureFlags`, incl. `discordUrl`) & allowlist (`invites`): live public `access:check`, internal admin `setInviteOnly`, `setDiscordUrl`, `allow`, `revoke`
 convex/account.ts       account:view, account:signIns and the account's settings (cacheSession off by default), phones, sign-ins, delete
 convex/config.ts        public client config: live zero-arg `config:status` (also `GET /v1/config` with ETag), internal `adminSnapshot`, `setKillSwitch`, `clearKillSwitch`, `upsertNotice`, `removeNotice`, `setVersionPolicy`
-convex/app.ts           app:status, app:sessionClear, app:login and app:loginResult (live)
+convex/app.ts           app:sessionClear
 convex/logins.ts        server sign-ins as scheduled engine steps: the OTP mail resumes them
 convex/proxy.ts         proxy:info, the Proxy route's Worker (PROXY_URL)
 convex/pair.ts          pair:info and pairing a browser or AI app

@@ -103,10 +103,10 @@ export function engine(answer: Engine) {
 
 /** Proves `regno` for install `p` as the engine would report it, then trades the ticket for
  * tokens. Returns the tokens and a client with the JWT's claims. */
-export async function prove(t: T, p: Phone, regno = REGNO, ownerHash = `owner-${regno}`) {
+export async function prove(t: T, p: Phone, regno = REGNO) {
   const { ticket } = await t.mutation(api.auth.proveStart, await p.signed("auth:proveStart", {}));
   await t.mutation(internal.auth.takeTicket, { ticket });
-  await t.mutation(internal.auth.proofDone, { ticket, regno, ownerHash });
+  await t.mutation(internal.auth.proofDone, { ticket, regno });
   const tokens = await t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device }));
   const as = t.withIdentity({ subject: p.deviceId, regno: tokens.regno, acct: tokens.account });
   return { ...tokens, as };

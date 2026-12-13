@@ -163,7 +163,7 @@ export const move = mutation({
     const me = await realCaller(ctx);
     const accountId = me.account._id;
     const keys = await keyRows(ctx, accountId);
-    const plan = keysToMove(keys.map(keyOf), await phonesOf(ctx, accountId), from === undefined ? null : from, me.deviceId);
+    const plan = await keysToMove(keys.map(keyOf), await phonesOf(ctx, accountId), from === undefined ? null : from, me.deviceId);
     if (plan === null) return fail("phone_not_found", "No such phone on this account.");
     const moving = new Set(plan.moving.map((k) => k.hash));
     for (const key of keys) if (moving.has(key.keyHash)) await ctx.db.patch(key._id, { deviceId: me.deviceId });

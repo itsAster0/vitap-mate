@@ -51,13 +51,11 @@ describe("the account", () => {
       });
       await ctx.db.insert("signIns", { accountId: id, at, by: "server", ok: true, reason: null });
     });
-    expect((await as.query(api.app.status, {})).signIns).toHaveLength(1);
     expect(await as.query(api.account.signIns, {})).toHaveLength(1);
     expect((await as.query(api.account.view, {})).savedCredentials).toBe(true);
     await as.mutation(api.account.forgetCredentials, { flow: "f" });
     expect((await as.query(api.account.view, {})).savedCredentials).toBe(false);
     await as.mutation(api.account.clearSignIns, { flow: "f" });
-    expect((await as.query(api.app.status, {})).signIns).toEqual([]);
     expect(await as.query(api.account.signIns, {})).toEqual([]);
   });
 
@@ -167,7 +165,7 @@ describe("the account", () => {
       const id = account as Id<"accounts">;
       for (let n = 0; n < 12; n++) await recordSignIn(ctx, id, { at: 100 + n, by: n % 2 ? "phone" : "server", ok: n !== 5, reason: n === 5 ? "x" : null });
     });
-    const { signIns } = await as.query(api.app.status, {});
+    const signIns = await as.query(api.account.signIns, {});
     expect(signIns.map((s) => s.at)).toEqual([111, 110, 109, 108, 107, 106, 105, 104, 103, 102]);
     expect(signIns.find((s) => s.at === 105)).toEqual({ at: 105, by: "phone", ok: false, reason: "x" });
     expect(await t.run((ctx) => ctx.db.query("signIns").collect())).toHaveLength(10);
@@ -188,7 +186,7 @@ describe("the account", () => {
     const first = (await t.run((ctx) => ctx.db.query("devices").collect())).find((d) => d.deviceId === proved[0].p.deviceId);
     // The install stays, unlinked, and links again on its next proof.
     expect(first?.accountId).toBeUndefined();
-    expect(await codeOf(t.action(api.auth.token, await proved[0].p.signed("auth:token", { refreshToken: proved[0].tokens.refreshToken })))).toBe("refresh_invalid");
+    expect(await codeOf(t.action(api.auth.token, await proved[0].p.signed("auth:token", { renew: true })))).toBe("device_removed");
   });
 
   it("removes a phone by its short id", async () => {
@@ -223,13 +221,13 @@ describe("the account", () => {
   it("deletes itself: keys go, and every phone loses access", async () => {
     const t = await setup();
     const p = await phone(1);
-    const { as, refreshToken } = await prove(t, p);
+    const { as } = await prove(t, p);
     const made = await as.action(api.keys.create, { flow: "f" });
     await as.mutation(api.mail.register, { flow: "f" });
     await as.mutation(api.account.remove, { flow: "f" });
     const left = await t.run(async (ctx) => {
       const counts: Record<string, number> = {};
-      for (const table of ["accounts", "accessKeys", "signIns", "sessionRequests", "mailboxes", "mailboxDevices", "otpInbox", "refreshTokens", "pairings", "oauthCodes"] as const) {
+      for (const table of ["accounts", "accessKeys", "signIns", "sessionRequests", "mailboxes", "mailboxDevices", "otpInbox", "pairings", "oauthCodes"] as const) {
         counts[table] = (await ctx.db.query(table).collect()).length;
       }
       return counts;
@@ -237,7 +235,7 @@ describe("the account", () => {
     expect(Object.values(left).every((n) => n === 0)).toBe(true);
     expect((await t.fetch("/v1/whoami", { headers: { authorization: `Bearer ${made.key}` } })).status).toBe(401);
     expect(await codeOf(as.query(api.account.view, {}))).toBe("device_removed");
-    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { refreshToken })))).toBe("refresh_invalid");
+    expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { renew: true })))).toBe("device_removed");
     // Proving again starts a new account.
     advance(10);
     const again = await prove(t, p);
@@ -314,11 +312,9 @@ describe("the install", () => {
 
 
 describe("app", () => {
-  it("app:login needs saved credentials", async () => {
+  it("app:sessionClear clears the account's cached session", async () => {
     const t = await setup();
     const { as } = await prove(t, await phone(1));
-    engine(() => undefined);
-    expect(await codeOf(as.action(api.app.login, { flow: "f" }))).toBe("no_saved_credentials");
     expect(await as.mutation(api.app.sessionClear, { flow: "f" })).toEqual({ ok: true });
   });
 });
@@ -355,7 +351,7 @@ describe("guides", () => {
 });
 
 describe("sweeps", () => {
-  it("drop expired tickets and stale sessions, and keep refresh tokens", async () => {
+  it("drop expired tickets and stale sessions", async () => {
     const t = await setup();
     const { as, account } = await prove(t, await phone(1));
     await t.mutation(api.auth.proveStart, await (await phone(2)).signed("auth:proveStart", {}));
@@ -379,23 +375,21 @@ describe("sweeps", () => {
     const row = () => t.run(async (ctx) => (await ctx.db.get(ctx.db.normalizeId("accounts", account)!))!);
     advance(7 * 86_400);
     await t.mutation(internal.sweeps.quarter, {});
-    expect((await as.query(api.app.status, {})).sessionSavedAt).toBeNull();
+    expect((await as.query(api.account.view, {})).sessionSavedAt).toBeNull();
     expect((await row()).sealedSession).toBeNull();
     expect((await row()).sweepAt).toBeUndefined();
     advance(180 * 86_400);
     await t.mutation(internal.sweeps.fiveMinutes, {});
     await t.mutation(internal.sweeps.quarter, {});
     expect(await tickets()).toHaveLength(0);
-    expect(await t.run((ctx) => ctx.db.query("refreshTokens").collect())).toHaveLength(1);
   });
 
-  it("expires saved vault and cached session server-side at sweepAt so live queries re-run", async () => {
+  it("sweeps expired saved vault and cached session via sweeps.quarter", async () => {
     const t = await setup();
     const { as, account } = await prove(t, await phone(1));
     const made = await as.action(api.keys.create, { flow: "f" });
     const ext = t.withIdentity({ subject: await sha256Hex(made.key), kind: "key" });
     engine((path) => (path === "/engine/seal" ? Response.json({ sealedVault: "sv" }) : undefined));
-    vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
     await as.mutation(api.account.setSettings, { flow: "f", settings: { alwaysUseVault: true, phoneWaitSecs: 20, vaultTtlSecs: 86_400 } });
     await as.action(api.account.saveCredentials, {
       flow: "f",
@@ -405,20 +399,14 @@ describe("sweeps", () => {
     await t.mutation(internal.sessions.answered, {
       requestId: await t.run(async (ctx) => {
         const id = ctx.db.normalizeId("accounts", account)!;
+        const at = Math.floor(Date.now() / 1000);
         await ctx.db.insert("sessionRequests", {
           requestId: "r-exp",
           accountId: id,
           status: "pending",
-          cookies: null,
-          csrfToken: null,
-          error: null,
-          createdAt: Math.floor(Date.now() / 1000),
-          expiresAt: Math.floor(Date.now() / 1000) + 120,
-          vaultDueAt: null,
-          vaultStarted: false,
-          phoneAsked: true,
-          phoneError: null,
-          source: null,
+          phase: { kind: "phone", vaultDueAt: null, pushSent: false },
+          createdAt: at,
+          expiresAt: at + 120,
           phones: [],
         });
         return "r-exp";
@@ -428,17 +416,17 @@ describe("sweeps", () => {
     });
     expect((await as.query(api.account.view, {})).savedCredentials).toBe(true);
     expect((await ext.query(api.extension.key, {}))?.cachedSession).toBe(true);
-    // At 24h: vault clears server-side without running sweeps.quarter; cached session stays.
-    vi.advanceTimersByTime(86_400 * 1000);
-    await t.finishInProgressScheduledFunctions();
+    // At 24h: vault clears in sweeps.quarter; cached session stays.
+    advance(86_400);
+    await t.mutation(internal.sweeps.quarter, {});
     expect((await as.query(api.account.view, {})).savedCredentials).toBe(false);
     expect((await ext.query(api.extension.key, {}))?.savedCredentials).toBe(false);
     expect((await ext.query(api.extension.key, {}))?.cachedSession).toBe(true);
-    // At 7d: cached session clears server-side too.
-    vi.advanceTimersByTime((SESSION_CACHE_SECS - 86_400) * 1000);
-    await t.finishInProgressScheduledFunctions();
+    // At 7d: cached session clears too.
+    advance(SESSION_CACHE_SECS - 86_400);
+    await t.mutation(internal.sweeps.quarter, {});
     expect((await ext.query(api.extension.key, {}))?.cachedSession).toBe(false);
-    expect((await as.query(api.app.status, {})).sessionSavedAt).toBeNull();
+    expect((await as.query(api.account.view, {})).sessionSavedAt).toBeNull();
   });
 
   it("sweeps expired otpInbox rows even behind 500 young gmail_confirm rows", async () => {
@@ -481,35 +469,24 @@ describe("sweeps", () => {
     expect(await t.run((ctx) => ctx.db.query("otpInbox").collect())).toEqual([]);
   });
 
-  it("sweeps inactive demo devices and refresh tokens without touching active demo or real accounts", async () => {
+  it("sweeps inactive demo devices without touching active demo or real accounts", async () => {
     const t = await setup();
     const real = await phone(1);
     const staleDemo = await phone(2);
     const activeDemo = await phone(3);
-    const legacyDemo = await phone(4);
     await prove(t, real);
     await t.action(api.auth.token, await staleDemo.signed("auth:token", { demo: true, device: staleDemo.device }));
-    const activeTokens = await t.action(api.auth.token, await activeDemo.signed("auth:token", { demo: true, device: activeDemo.device }));
-    // Simulate a legacy demo install created before demoExpiresAt existed.
-    await t.action(api.auth.token, await legacyDemo.signed("auth:token", { demo: true, device: legacyDemo.device }));
-    await t.run(async (ctx) => {
-      const row = (await ctx.db.query("devices").collect()).find((d) => d.deviceId === legacyDemo.deviceId);
-      await ctx.db.patch(row!._id, { demoExpiresAt: undefined });
-    });
+    await t.action(api.auth.token, await activeDemo.signed("auth:token", { demo: true, device: activeDemo.device }));
 
-    // Active demo refreshes halfway through the window, extending its expiry.
+    // Active demo re-issues halfway through the window, extending its expiry.
     advance(Math.floor(DEMO_INACTIVE_SECS / 2));
-    await t.action(api.auth.token, await activeDemo.signed("auth:token", { refreshToken: activeTokens.refreshToken }));
+    await t.action(api.auth.token, await activeDemo.signed("auth:token", { demo: true, device: activeDemo.device }));
 
     advance(DEMO_INACTIVE_SECS - Math.floor(DEMO_INACTIVE_SECS / 2) + 1);
     await t.mutation(internal.sweeps.quarter, {});
 
     const devices = await t.run((ctx) => ctx.db.query("devices").collect());
-    const tokens = await t.run((ctx) => ctx.db.query("refreshTokens").collect());
     expect(devices.map((d) => d.deviceId).sort()).toEqual([real.deviceId, activeDemo.deviceId].sort());
-    expect(tokens.some((r) => r.deviceId === real.deviceId)).toBe(true);
-    expect(tokens.some((r) => r.deviceId === activeDemo.deviceId)).toBe(true);
-    expect(tokens.some((r) => r.deviceId === staleDemo.deviceId || r.deviceId === legacyDemo.deviceId)).toBe(false);
   });
 });
 

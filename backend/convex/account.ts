@@ -7,7 +7,7 @@ import { internal } from "./_generated/api";
 import { type MutationCtx, action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { removeAccountUpvotes } from "./community";
 import { ACCOUNT_OWNED_TABLES, deleteOwned, keysOf, phoneOf, phoneRows, phonesOf, saveRecord, scheduleMcpEvict, signInsOf, unlinkPhone } from "./lib/accounts";
-import { AccountRecord, SESSION_CACHE_SECS, parseSettings, phoneId, semesterId } from "./lib/accountState";
+import { AccountRecord, parseSettings, phoneId, semesterId } from "./lib/accountState";
 import { deleteMailbox } from "./lib/mailboxes";
 import { badRequest, fail } from "./lib/errors";
 import { memberLabel } from "./lib/checks";
@@ -27,11 +27,11 @@ export const view = query({
     const at = now();
     if (!me.account) {
       const demo = new AccountRecord(me.regno, me.device.createdAt);
-      return demo.view([phoneOf(me.device)], [], me.deviceId, false, at);
+      return await demo.view([phoneOf(me.device)], [], me.deviceId, false, at);
     }
     const doc = await recordOf(ctx, me.account);
     const id = me.account._id;
-    return doc.view(await phonesOf(ctx, id), await keysOf(ctx, id), me.deviceId, doc.mailboxId !== null, at);
+    return await doc.view(await phonesOf(ctx, id), await keysOf(ctx, id), me.deviceId, doc.mailboxId !== null, at);
   },
 });
 
@@ -144,35 +144,20 @@ export const setSemester = mutation({
   },
 });
 
-/** Drops an expired cached session or saved vault at its scheduled `sweepAt` so subscribed live
- * queries (`account:view`, `extension:key`, `sessions:pending`) re-run. */
-export const expire = internalMutation({
-  args: { accountId: v.id("accounts") },
-  handler: async (ctx, { accountId }) => {
-    const account = await ctx.db.get(accountId);
-    if (!account) return;
-    const at = now();
-    const doc = await recordOf(ctx, account);
-    let changed = false;
-    if (doc.sealedSession !== null && (!doc.settings.cacheSession || at >= (doc.sessionSavedAt ?? 0) + SESSION_CACHE_SECS)) {
-      doc.clearSession();
-      changed = true;
-    }
-    const ttl = doc.settings.vaultTtlSecs;
-    if (doc.sealedVault !== null && ttl !== null && doc.vaultSavedAt !== null && at >= doc.vaultSavedAt + ttl) {
-      doc.clearVault();
-      changed = true;
-    }
-    if (changed) await saveRecord(ctx, accountId, doc);
-  },
-});
-
 /** Unlinks a phone (its id from `account:view`); its JWT stops working at once. */
 export const removeDevice = mutation({
   args: { flow: v.string(), id: v.string() },
   handler: async (ctx, { flow, id }) => {
     const me = await realCaller(ctx);
-    const phone = (await phoneRows(ctx, me.account._id)).find((row) => phoneId(row.deviceId) === id.trim());
+    const target = id.trim();
+    const phones = await phoneRows(ctx, me.account._id);
+    let phone = null;
+    for (const row of phones) {
+      if ((await phoneId(row.deviceId)) === target) {
+        phone = row;
+        break;
+      }
+    }
     if (!phone) return fail("phone_not_found", "No such phone on this account.");
     await unlinkPhone(ctx, phone);
     log({ flow, regno: me.regno }, "account: a phone was removed");

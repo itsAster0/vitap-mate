@@ -10,6 +10,7 @@ import type { ActionCtx, QueryCtx } from "../_generated/server";
 import { type AccountRecord, fromFields } from "./accountState";
 import { NOT_INVITED_MESSAGE, isAccessAllowed } from "./access";
 import { fail } from "./errors";
+import { now } from "./util";
 
 export const DEMO_REGNO = "DEMO2026";
 
@@ -52,11 +53,9 @@ export async function callerOf(ctx: QueryCtx, claims: Claims, opts?: { allowUnin
   const device = await deviceRow(ctx, claims.deviceId);
   if (!device) return removed();
   if (claims.demo) {
-    const live = await ctx.db
-      .query("refreshTokens")
-      .withIndex("by_device", (q) => q.eq("deviceId", claims.deviceId))
-      .first();
-    if (!live || live.accountId !== undefined) return removed();
+    if (device.accountId !== undefined || device.demoExpiresAt === undefined || device.demoExpiresAt <= now()) {
+      return removed();
+    }
     return { deviceId: claims.deviceId, device, regno: DEMO_REGNO, demo: true, account: null };
   }
   const id = ctx.db.normalizeId("accounts", claims.acct);
@@ -94,6 +93,6 @@ export async function mailboxOfAccount(ctx: QueryCtx, accountId: Id<"accounts">)
 
 /** The record of an account row, for the rules in lib/accountState.ts. */
 export async function recordOf(ctx: QueryCtx, account: Doc<"accounts">): Promise<AccountRecord> {
-  const { _id, _creationTime, regno, ownerHash, ...fields } = account;
+  const { _id, _creationTime, regno, ...fields } = account;
   return fromFields(regno, fields, (await mailboxOfAccount(ctx, _id))?.addressId ?? null);
 }

@@ -327,7 +327,7 @@ describe("server-side invite enforcement", () => {
     const p = await phone(1);
     const { ticket } = await t.mutation(api.auth.proveStart, await p.signed("auth:proveStart", {}));
     await t.mutation(internal.auth.takeTicket, { ticket });
-    await t.mutation(internal.auth.proofDone, { ticket, regno: REGNO, ownerHash: "o" });
+    await t.mutation(internal.auth.proofDone, { ticket, regno: REGNO });
 
     expect(await codeOf(t.action(api.auth.token, await p.signed("auth:token", { ticket, device: p.device })))).toBe("not_invited");
 
@@ -425,25 +425,6 @@ describe("server-side invite enforcement", () => {
     expect(renewedAgain.regno).toBe(REGNO);
   });
 
-  it("migrates all existing accounts into invites idempotently", async () => {
-    const t = await setup();
-    await prove(t, await phone(1), "22BCE0001");
-    await prove(t, await phone(2), "22BCE0002");
-    await t.mutation(internal.access.allow, { regnos: ["22BCE0001"], note: "manual" });
-
-    const first = await t.mutation(internal.access.migrateAccountsToInvites, {});
-    expect(first).toEqual({ totalAccounts: 2, added: 1, alreadyInvited: 1 });
-
-    // Second run is a clean no-op.
-    const second = await t.mutation(internal.access.migrateAccountsToInvites, {});
-    expect(second).toEqual({ totalAccounts: 2, added: 0, alreadyInvited: 2 });
-
-    await t.mutation(internal.access.setInviteOnly, { enabled: true });
-    expect(await t.query(api.access.check, { regno: "22BCE0001" })).toMatchObject({ allowed: true });
-    expect(await t.query(api.access.check, { regno: "22BCE0002" })).toMatchObject({ allowed: true });
-    expect(await t.query(api.access.check, { regno: "22BCE9999" })).toMatchObject({ allowed: false });
-  });
-
   it("allows turning off global invite_only while keeping server features invite-only via server_invite_only", async () => {
     const t = await setup();
     await t.mutation(internal.access.setDiscordUrl, { url: "https://discord.gg/vitapmate" });
@@ -479,7 +460,7 @@ describe("server-side invite enforcement", () => {
     const uninvitedPhone = await phone(2);
     const { ticket } = await t.mutation(api.auth.proveStart, await uninvitedPhone.signed("auth:proveStart", {}));
     await t.mutation(internal.auth.takeTicket, { ticket });
-    await t.mutation(internal.auth.proofDone, { ticket, regno: "22BCE9999", ownerHash: "o" });
+    await t.mutation(internal.auth.proofDone, { ticket, regno: "22BCE9999" });
     expect(
       await codeOf(t.action(api.auth.token, await uninvitedPhone.signed("auth:token", { ticket, device: uninvitedPhone.device }))),
     ).toBe("not_invited");
