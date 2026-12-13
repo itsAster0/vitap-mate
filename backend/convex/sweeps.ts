@@ -21,7 +21,7 @@ export const fiveMinutes = internalMutation({
   args: {},
   handler: async (ctx) => {
     const at = now();
-    for (const table of ["proofTickets", "pairings", "oauthRequests", "oauthCodes", "feedbackLogs"] as const) {
+    for (const table of ["proofTickets", "pairings", "oauthRequests", "oauthCodes", "feedbackLogs", "adminAuthCodes"] as const) {
       const rows = await ctx.db
         .query(table)
         .withIndex("by_expiresAt", (q) => q.lte("expiresAt", at))

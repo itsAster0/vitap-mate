@@ -14,7 +14,7 @@ else
   files=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
 fi
 
-crates=() whole=false deny=false kotlin=false edge_kit=false backend=false workers=false ext=false release=false
+crates=() whole=false deny=false kotlin=false edge_kit=false backend=false workers=false ext=false admin=false release=false
 add_crate() {
   local c=$1
   [[ " ${crates[*]-} " == *" $c "* ]] || crates+=("$c")
@@ -50,6 +50,7 @@ while IFS= read -r f; do
       ;;
     core/* | design/* | themes/* | widgets/* | features/* | app/* | shell/* | iosApp/* | rust/apple/* | scripts/build-rust-ios.sh | scripts/build-ios-ipa.sh | project.yaml | *.module-template.yaml | detekt.yml) kotlin=true ;;
     extension/*) ext=true ;;
+    admin/*) admin=true ;;
   esac
 done <<< "$files"
 
@@ -113,6 +114,7 @@ $edge_kit && run . mise run check-edge-kit
 $backend && run . mise run check-backend
 $workers && run . mise run check-workers
 $ext && run . mise run check-ext
+$admin && run . mise run check-admin
 if $release; then
   run . mise run release-check
   run . bun test scripts/lib/changelog.test.ts

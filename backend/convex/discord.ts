@@ -550,8 +550,10 @@ export const decideRequest = internalMutation({
     requestId: v.string(),
     decision: v.union(v.literal("approved"), v.literal("denied")),
     decidedBy: v.string(),
+    /** When true (e.g. decided from the web admin dashboard), also edits the Discord review card. */
+    syncCard: v.optional(v.boolean()),
   },
-  handler: async (ctx, { requestId, decision, decidedBy }) => {
+  handler: async (ctx, { requestId, decision, decidedBy, syncCard }) => {
     const id = ctx.db.normalizeId("inviteRequests", requestId);
     if (!id) return { ok: false as const, reason: "not_found" as const };
     const row = await ctx.db.get(id);
@@ -615,6 +617,19 @@ export const decideRequest = internalMutation({
       regno: row.regno,
       discordUserId: row.discordUserId,
     });
+    if (syncCard && row.reviewMessageId) {
+      await ctx.scheduler.runAfter(0, internal.discord.syncReviewMessage, {
+        requestId: String(row._id),
+        regno: row.regno,
+        discordUserId: row.discordUserId,
+        discordUsername: row.discordUsername,
+        ...(row.note ? { note: row.note } : {}),
+        status: decision,
+        decidedBy,
+        reviewChannelId: row.reviewChannelId,
+        reviewMessageId: row.reviewMessageId,
+      });
+    }
 
     log({ regno: row.regno }, `discord: invite request ${decision} by ${decidedBy}`);
     return {

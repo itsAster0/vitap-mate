@@ -13,6 +13,7 @@ convex/convex.config.ts Convex app config (@convex-dev/rate-limiter)
 convex/auth.ts          Burn-After-Proving proof tickets (taken and judged by vtop-verifier over /internal/proof-*), auth:token (7-day JWT, renewed with the device signature), signOut
 convex/access.ts        invite-only feature flag (`featureFlags`, incl. `discordUrl`) & allowlist (`invites`): live public `access:check`, internal admin `setInviteOnly`, `setDiscordUrl`, `allow`, `revoke`
 convex/account.ts       account:view, account:signIns and the account's settings (cacheSession off by default), phones, sign-ins, delete
+convex/admin.ts         Admin Web Dashboard API (`admin/*` live queries & actions, strictly gated by `kind: "admin"` JWT matching `DISCORD_ADMIN_USER_ID`)
 convex/config.ts        public client config: live zero-arg `config:status` (also `GET /v1/config` with ETag), internal `adminSnapshot`, `setKillSwitch`, `clearKillSwitch`, `upsertNotice`, `removeNotice`, `setVersionPolicy`
 convex/app.ts           app:sessionClear
 convex/logins.ts        server sign-ins as scheduled engine steps: the OTP mail resumes them

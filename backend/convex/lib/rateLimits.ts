@@ -53,4 +53,7 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
   /** Feedback threads a student opens and replies they send, by account. */
   feedbackCreate: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
   feedbackReply: { kind: "token bucket", rate: 30, period: HOUR, capacity: 15 },
+  /** Admin dashboard Discord OAuth endpoints, per IP and globally. */
+  adminAuthIp: { kind: "token bucket", rate: 30, period: HOUR, capacity: 15 },
+  adminAuthGlobal: { kind: "token bucket", rate: 120, period: HOUR, capacity: 40 },
 });

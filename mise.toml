@@ -103,8 +103,8 @@ run = [
 ]
 
 [tasks.check]
-description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers and check-ext"
-depends = ["check-rust", "check-kotlin", "check-edge-kit", "check-backend", "check-workers", "check-ext"]
+description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers, check-ext and check-admin"
+depends = ["check-rust", "check-kotlin", "check-edge-kit", "check-backend", "check-workers", "check-ext", "check-admin"]
 
 [tasks.check-changed]
 description = "Only the checks for what the working copy changes (jj diff, else git diff): per-crate fmt, clippy and test, cargo deny, Kotlin tests and detekt, backend, Workers, extension (-n: list them)"
@@ -161,6 +161,11 @@ run = [
 description = "The browser extension as Extension Build runs it: checks, tests and the Chrome build"
 dir = "extension"
 run = ["[ -d node_modules ] || bun install --frozen-lockfile", "bun run check", "bun run test", "bun run build"]
+
+[tasks.check-admin]
+description = "The Admin Web Dashboard: type checks (svelte-check + tsc) and production Vite build"
+dir = "admin"
+run = ["[ -d node_modules ] || bun install --frozen-lockfile", "bun run check", "bun run build"]
 
 [tasks.firebase]
 description = "Write app/res/values/firebase.xml (gitignored) from .env.json, the resources Firebase starts from; prints no secrets (--test: vitapmate.aster0.dev test app)"

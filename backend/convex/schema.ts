@@ -585,4 +585,14 @@ export default defineSchema({
     .index("by_thread", ["threadId"])
     .index("by_account", ["accountId"])
     .index("by_expiresAt", ["expiresAt"]),
+
+  /** One-time 60-second codes issued after Discord OAuth for the Admin Dashboard (`POST /admin/auth/exchange`). */
+  adminAuthCodes: defineTable({
+    codeHash: v.string(),
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_codeHash", ["codeHash"])
+    .index("by_expiresAt", ["expiresAt"]),
 });

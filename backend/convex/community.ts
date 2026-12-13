@@ -56,14 +56,14 @@ const row = (ctx: QueryCtx, key: Key): Promise<Row | null> =>
     .withIndex("by_key", (q) => q.eq("key", key))
     .unique();
 
-function pageOf(r: Row | null): Page {
+export function pageOf(r: Row | null): Page {
   if (!r) return emptyPage();
   const { title, showOnMore, apply, topId, sections } = r;
   return { title, showOnMore, apply, topId, sections };
 }
 
 /** Current upvote counts by project id (at most MAX_PROJECTS rows). */
-async function voteCounts(ctx: QueryCtx): Promise<Record<string, number>> {
+export async function voteCounts(ctx: QueryCtx): Promise<Record<string, number>> {
   const rows = await ctx.db.query("communityVoteCounts").collect();
   const out: Record<string, number> = {};
   for (const r of rows) {
@@ -308,6 +308,49 @@ export const edit = internalMutation({
     }
     await panelChanged(ctx);
     return { revision: (await row(ctx, "draft"))?.revision ?? 0 };
+  },
+});
+
+/** Adds a project directly to the draft (used by the Admin Dashboard). */
+export const addDirectProject = internalMutation({
+  args: {
+    name: v.string(),
+    maker: v.string(),
+    description: v.string(),
+    kind: communityKind,
+    url: v.string(),
+    sourceUrl: v.optional(nullableString),
+    sectionId: v.optional(v.string()),
+    makerDiscordId: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ projectId: string; revision: number }> => {
+    const current = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
+    if (current.sections.flatMap((s) => s.projects).length >= MAX_PROJECTS) {
+      badRequest(`A page holds at most ${MAX_PROJECTS} projects.`);
+    }
+    const projectId = await freshId(ctx);
+    const project: Project = {
+      id: projectId,
+      name: cleanLine(args.name, MAX_LINE, "name"),
+      maker: cleanLine(args.maker, MAX_LINE, "maker"),
+      description: cleanDescription(args.description),
+      kind: args.kind,
+      url: cleanLink(args.url),
+      sourceUrl: args.sourceUrl?.trim() ? cleanLink(args.sourceUrl) : null,
+      size: "card",
+      color: "theme",
+      icon: null,
+      tint: null,
+      until: null,
+      hidden: false,
+      makerDiscordId: args.makerDiscordId?.trim() || "admin",
+    };
+    await editDraft(ctx, (p) => {
+      const added = addProject(p, project);
+      return args.sectionId ? moveToSection(added, projectId, args.sectionId) : added;
+    });
+    await panelChanged(ctx);
+    return { projectId, revision: (await row(ctx, "draft"))?.revision ?? 0 };
   },
 });
 

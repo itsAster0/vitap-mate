@@ -10,6 +10,7 @@
 
 import type * as access from "../access.js";
 import type * as account from "../account.js";
+import type * as admin from "../admin.js";
 import type * as app from "../app.js";
 import type * as auth from "../auth.js";
 import type * as community from "../community.js";
@@ -26,6 +27,7 @@ import type * as keys from "../keys.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_accountState from "../lib/accountState.js";
 import type * as lib_accounts from "../lib/accounts.js";
+import type * as lib_adminAuth from "../lib/adminAuth.js";
 import type * as lib_base64 from "../lib/base64.js";
 import type * as lib_checks from "../lib/checks.js";
 import type * as lib_clientConfig from "../lib/clientConfig.js";
@@ -78,6 +80,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   access: typeof access;
   account: typeof account;
+  admin: typeof admin;
   app: typeof app;
   auth: typeof auth;
   community: typeof community;
@@ -94,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   "lib/access": typeof lib_access;
   "lib/accountState": typeof lib_accountState;
   "lib/accounts": typeof lib_accounts;
+  "lib/adminAuth": typeof lib_adminAuth;
   "lib/base64": typeof lib_base64;
   "lib/checks": typeof lib_checks;
   "lib/clientConfig": typeof lib_clientConfig;

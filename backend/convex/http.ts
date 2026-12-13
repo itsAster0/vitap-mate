@@ -8,12 +8,13 @@ import { isValidOtp } from "@vmate/edge-kit/vtop";
 import { httpRouter } from "convex/server";
 import { rateLimits } from "./lib/rateLimits";
 import { internal } from "./_generated/api";
-import type { ActionCtx } from "./_generated/server";
+import { type ActionCtx, httpAction } from "./_generated/server";
 import { KEY_PREFIX, type KeyVia, isAccountId, ready } from "./lib/accountState";
+import { adminUserId, discordApiBase, pickAdminOrigin, signOauthState, verifyOauthState, withAdminCors } from "./lib/adminAuth";
 import { fromBase64 } from "./lib/base64";
 import { randomHex, sha256Hex } from "./lib/crypto";
 import { GUIDE_FILES } from "./lib/guideFiles";
-import { badRequest, empty, error } from "./lib/errors";
+import { badRequest, empty, error, errorData } from "./lib/errors";
 import { engineSend, w3cTrace } from "./lib/engine";
 import { MAX_BODY_BYTES, addressOf, bearer, clientIp, corsRoutes, headerHolds, holds, jsonBody, notInternal, readBodyCapped, route } from "./lib/httpKit";
 import { signAccessJwt } from "./lib/jwt";
@@ -63,8 +64,8 @@ function etagMatches(header: string | null, etag: string): boolean {
 async function rateLimited(
   ctx: ActionCtx,
   req: Request,
-  ipLimit: "oauthRegisterIp" | "oauthAuthorizeIp" | "oauthPollIp" | "oauthTokenIp" | "pairIp",
-  globalLimit: "oauthRegister" | "oauthAuthorize" | "oauthPoll" | "oauthToken" | "pairGlobal",
+  ipLimit: "oauthRegisterIp" | "oauthAuthorizeIp" | "oauthPollIp" | "oauthTokenIp" | "pairIp" | "adminAuthIp",
+  globalLimit: "oauthRegister" | "oauthAuthorize" | "oauthPoll" | "oauthToken" | "pairGlobal" | "adminAuthGlobal",
 ): Promise<boolean> {
   if (!(await rateLimits.limit(ctx, ipLimit, { key: clientIp(req) ?? "unknown" })).ok) return true;
   return !(await rateLimits.limit(ctx, globalLimit)).ok;
@@ -526,6 +527,170 @@ http.route({
 
 // Serverless Discord Interactions endpoint (Ed25519-signed by Discord).
 post("/discord/interactions", handleDiscordInteraction);
+
+// ---- Admin Dashboard Discord OAuth ----------------------------------------------------------
+
+const ADMIN_OAUTH_TIMEOUT_MS = 8_000;
+
+function adminOauthConfig(): { clientId: string; clientSecret: string; redirectUri: string } | null {
+  const clientId = (process.env.DISCORD_APP_ID ?? "").trim();
+  const clientSecret = (process.env.DISCORD_CLIENT_SECRET ?? "").trim();
+  const pub = (process.env.PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
+  if (!clientId || !clientSecret || !pub || !adminUserId()) return null;
+  return { clientId, clientSecret, redirectUri: `${pub}/admin/auth/callback` };
+}
+
+function redirectNoStore(location: string): Response {
+  return new Response(null, { status: 302, headers: { location, ...NO_STORE } });
+}
+
+get("/admin/auth/login", async (ctx, req) => {
+  if (await rateLimited(ctx, req, "adminAuthIp", "adminAuthGlobal")) {
+    return error(429, "rate_limited", "Too many sign-in attempts. Try again later.");
+  }
+  const cfg = adminOauthConfig();
+  if (!cfg) return error(503, "admin_not_configured", "Admin Discord OAuth is not configured on the server.");
+  const requestedOrigin = new URL(req.url).searchParams.get("origin");
+  const origin = pickAdminOrigin(requestedOrigin);
+  if (!origin) return error(400, "bad_request", "Admin dashboard origin is not allowed.");
+  const state = await signOauthState(origin, cfg.clientSecret, now());
+  const params = new URLSearchParams({
+    client_id: cfg.clientId,
+    response_type: "code",
+    scope: "identify",
+    redirect_uri: cfg.redirectUri,
+    state,
+  });
+  return redirectNoStore(`https://discord.com/oauth2/authorize?${params.toString()}`);
+});
+
+get("/admin/auth/callback", async (ctx, req) => {
+  if (await rateLimited(ctx, req, "adminAuthIp", "adminAuthGlobal")) {
+    return error(429, "rate_limited", "Too many sign-in attempts. Try again later.");
+  }
+  const cfg = adminOauthConfig();
+  if (!cfg) return error(503, "admin_not_configured", "Admin Discord OAuth is not configured on the server.");
+  const params = new URL(req.url).searchParams;
+  const state = params.get("state") ?? "";
+  const origin = await verifyOauthState(state, cfg.clientSecret, now());
+  if (!origin) return error(400, "invalid_state", "Sign-in session expired or invalid. Try signing in again.");
+
+  const oauthError = params.get("error");
+  if (oauthError) return redirectNoStore(`${origin}/?auth_error=${encodeURIComponent(oauthError)}`);
+  const code = params.get("code")?.trim() ?? "";
+  if (!code) return redirectNoStore(`${origin}/?auth_error=missing_code`);
+
+  const api = discordApiBase();
+  let accessToken: string | null = null;
+  try {
+    const tokenRes = await fetch(`${api}/oauth2/token`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: cfg.clientId,
+        client_secret: cfg.clientSecret,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: cfg.redirectUri,
+      }),
+      signal: AbortSignal.timeout(ADMIN_OAUTH_TIMEOUT_MS),
+    });
+    if (!tokenRes.ok) {
+      logWarn({}, `admin oauth: token exchange returned ${tokenRes.status}`);
+      return redirectNoStore(`${origin}/?auth_error=token_exchange_failed`);
+    }
+    const tokenBody = parseObject(await tokenRes.text());
+    accessToken = str(tokenBody?.access_token) ?? null;
+  } catch (e) {
+    logWarn({}, `admin oauth: token exchange error: ${e instanceof Error ? e.message : "unknown"}`);
+    return redirectNoStore(`${origin}/?auth_error=token_exchange_failed`);
+  }
+  if (!accessToken) return redirectNoStore(`${origin}/?auth_error=token_exchange_failed`);
+
+  let userId: string | null = null;
+  let username = "admin";
+  try {
+    const meRes = await fetch(`${api}/users/@me`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(ADMIN_OAUTH_TIMEOUT_MS),
+    });
+    if (!meRes.ok) {
+      logWarn({}, `admin oauth: /users/@me returned ${meRes.status}`);
+      return redirectNoStore(`${origin}/?auth_error=profile_failed`);
+    }
+    const meBody = parseObject(await meRes.text());
+    userId = str(meBody?.id) ?? null;
+    username = str(meBody?.global_name) ?? str(meBody?.username) ?? "admin";
+  } catch (e) {
+    logWarn({}, `admin oauth: /users/@me error: ${e instanceof Error ? e.message : "unknown"}`);
+    return redirectNoStore(`${origin}/?auth_error=profile_failed`);
+  }
+
+  const expectedAdmin = adminUserId();
+  if (!expectedAdmin || !userId || userId !== expectedAdmin) {
+    logWarn({}, `admin oauth: rejected non-admin Discord user ${userId ?? "unknown"}`);
+    return redirectNoStore(`${origin}/?auth_error=forbidden`);
+  }
+
+  const rawCode = randomHex(32);
+  await ctx.runMutation(internal.admin.issueAuthCode, {
+    codeHash: await sha256Hex(rawCode),
+    discordUserId: userId,
+    discordUsername: username,
+  });
+  return redirectNoStore(`${origin}/?code=${encodeURIComponent(rawCode)}`);
+});
+
+http.route({
+  path: "/admin/auth/exchange",
+  method: "OPTIONS",
+  handler: httpAction(async (_ctx, req) => withAdminCors(empty(), req.headers.get("origin"))),
+});
+
+http.route({
+  path: "/admin/auth/exchange",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const origin = req.headers.get("origin");
+    try {
+      if (await rateLimited(ctx, req, "adminAuthIp", "adminAuthGlobal")) {
+        return withAdminCors(error(429, "rate_limited", "Too many requests."), origin);
+      }
+      const body = await jsonBody(req);
+      const code = str(body?.code)?.trim() ?? "";
+      if (!code || code.length > 256) {
+        return withAdminCors(error(400, "bad_request", "Missing sign-in code."), origin);
+      }
+      const consumed = await ctx.runMutation(internal.admin.consumeAuthCode, {
+        codeHash: await sha256Hex(code),
+      });
+      const expectedAdmin = adminUserId();
+      if (!consumed || !expectedAdmin || consumed.discordUserId !== expectedAdmin) {
+        return withAdminCors(error(401, "invalid_code", "Sign-in code is invalid or expired."), origin);
+      }
+      const signed = await signAccessJwt(
+        { sub: consumed.discordUserId, kind: "admin", name: consumed.discordUsername },
+        now(),
+      );
+      return withAdminCors(
+        Response.json(
+          {
+            jwt: signed.jwt,
+            expiresAt: signed.expiresAt,
+            user: { id: consumed.discordUserId, username: consumed.discordUsername },
+          },
+          { headers: NO_STORE },
+        ),
+        origin,
+      );
+    } catch (e) {
+      const data = errorData(e);
+      if (data) return withAdminCors(Response.json(data, { status: 400 }), origin);
+      logError({}, "http: POST /admin/auth/exchange threw", e);
+      return withAdminCors(error(500, "internal_error", "Something went wrong on the server."), origin);
+    }
+  }),
+});
 
 /** Registers a built release with the Google Play watcher (`releases:register`). */
 internalRoute(

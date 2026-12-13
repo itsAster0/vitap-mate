@@ -292,6 +292,14 @@ the client's key).
 | `POST /engine/mcp/evict` | Evict the MCP server's in-memory session and key caches for `{ keyHashes: [sha256Hex] }` → `{ evicted }`. Called when storage turns off, a session is cleared, a key is revoked, or an account is deleted. |
 | `ANY /mcp`, `/mcp/{key}` | MCP tools (`vtop-mcp`). |
 
+## Admin dashboard (`admin/` + `/admin/auth/*` + `admin:*`)
+
+Browser admin SPA authenticated via Discord OAuth (`identify` scope) verified against `DISCORD_ADMIN_USER_ID` (fail-closed when unset):
+
+- `GET /admin/auth/login?origin=<dashboardOrigin>` — validates `origin` against `ADMIN_URL` / `ADMIN_ORIGINS`, signs a 10-minute HMAC state token, and redirects to Discord OAuth (`redirect_uri: <PUBLIC_URL>/admin/auth/callback`).
+- `GET /admin/auth/callback` — verifies state, exchanges the Discord code with `DISCORD_CLIENT_SECRET`, checks `/users/@me` `id === DISCORD_ADMIN_USER_ID`, issues a 60-second single-use code (`adminAuthCodes`), and redirects to `<origin>/?code=<code>` (or `/?auth_error=forbidden`).
+- `POST /admin/auth/exchange` (CORS restricted to `ADMIN_URL` / `ADMIN_ORIGINS`) — `{ code }` → `200 { jwt, expiresAt, user: { id, username } }`. Mints an ES256 JWT (`kind: "admin"`, 7-day TTL) that `identity.ts` rejects on all phone endpoints and `requireAdmin` enforces on all `admin:*` queries/actions (`admin:me`, `admin:overview`, `admin:invites`, `admin:community`, `admin:feedbackList`, `admin:feedbackThread`, `admin:releases`, plus mutation/action wrappers).
+
 ## Configuration
 
 Convex deployment env (listed in `backend/.env.example`, set via `bunx convex env set`):
@@ -305,5 +313,6 @@ Convex deployment env (listed in `backend/.env.example`, set via `bunx convex en
   `FIREBASE_CREDENTIALS_JSON` (unset disables FCM pushes), `FCM_URL` (test
   override; unset or empty uses `https://fcm.googleapis.com`),
   `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_ADMIN_USER_ID`,
-  `DISCORD_APP_ID`, `DISCORD_GUILD_ID`, `DISCORD_INVITED_ROLE_ID`,
-  `DISCORD_API_URL` (serverless Discord invite bot).
+  `DISCORD_APP_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`,
+  `DISCORD_INVITED_ROLE_ID`, `DISCORD_API_URL`, `ADMIN_URL` (serverless
+  Discord bot and Admin Dashboard OAuth).
