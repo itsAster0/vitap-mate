@@ -1,0 +1,67 @@
+name: Convex Deploy
+# Manual production deploy for the self-hosted Convex backend (typecheck + tests first).
+# Requires GitHub secrets: CONVEX_SELF_HOSTED_URL and CONVEX_SELF_HOSTED_ADMIN_KEY.
+on:
+  workflow_dispatch:
+    inputs:
+      register_discord:
+        description: Also re-register Discord slash commands (requires DISCORD_APP_ID, DISCORD_BOT_TOKEN, DISCORD_GUILD_ID secrets)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: convex-deploy
+  cancel-in-progress: false
+
+env:
+  MISE_AUTO_INSTALL: "false"
+
+jobs:
+  deploy:
+    name: Check and deploy Convex
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up bun
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
+        with:
+          install_args: bun
+          cache: true
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run check
+
+      - name: Test
+        run: bun run test
+
+      - name: Deploy to self-hosted Convex
+        env:
+          CONVEX_SELF_HOSTED_URL: ${{ secrets.CONVEX_SELF_HOSTED_URL }}
+          CONVEX_SELF_HOSTED_ADMIN_KEY: ${{ secrets.CONVEX_SELF_HOSTED_ADMIN_KEY }}
+        run: |
+          [ -n "$CONVEX_SELF_HOSTED_URL" ] || { echo "CONVEX_SELF_HOSTED_URL secret is missing" >&2; exit 1; }
+          [ -n "$CONVEX_SELF_HOSTED_ADMIN_KEY" ] || { echo "CONVEX_SELF_HOSTED_ADMIN_KEY secret is missing" >&2; exit 1; }
+          bunx convex deploy --yes
+
+      - name: Register Discord slash commands
+        if: inputs.register_discord
+        env:
+          DISCORD_APP_ID: ${{ secrets.DISCORD_APP_ID }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+        run: |
+          [ -n "$DISCORD_APP_ID" ] && [ -n "$DISCORD_BOT_TOKEN" ] || { echo "DISCORD_APP_ID / DISCORD_BOT_TOKEN secrets missing" >&2; exit 1; }
+          bun run discord:register

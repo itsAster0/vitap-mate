@@ -30,6 +30,8 @@ export const CTL = {
   noticeRemove: "ctl:notice_remove",
   versionPolicy: "ctl:version_policy",
   refresh: "ctl:refresh",
+  releasePromoteMenuPrefix: "ctl:release_promote_menu:",
+  releasePromoteRunPrefix: "ctl:release_promote:",
   releaseAnnouncePrefix: "ctl:release_announce:",
   releaseSkipPrefix: "ctl:release_skip:",
   releaseCheck: "ctl:release_check",
@@ -286,6 +288,12 @@ export function controlPanelMessage(
       components: [
         {
           type: 2,
+          style: 1,
+          label: "Promote…",
+          custom_id: `${CTL.releasePromoteMenuPrefix}${release.versionCode}`,
+        },
+        {
+          type: 2,
           style: 3,
           label: clip(`Announce ${release.versionName}`, 80),
           custom_id: `${CTL.releaseAnnouncePrefix}${release.versionCode}`,
@@ -304,10 +312,97 @@ export function controlPanelMessage(
         },
       ],
     });
+  } else if (
+    release?.status === "announced" &&
+    release.rolloutFraction !== null &&
+    release.rolloutFraction < 1
+  ) {
+    components.push({
+      type: 1,
+      components: [
+        {
+          type: 2,
+          style: 1,
+          label: clip(`Widen ${release.versionName} → 100%`, 80),
+          custom_id: `${CTL.releasePromoteRunPrefix}${release.versionCode}:widen:1`,
+        },
+        {
+          type: 2,
+          style: 2,
+          label: "Check Play",
+          custom_id: CTL.releaseCheck,
+        },
+      ],
+    });
   }
   return {
     embeds: [embed],
     components,
+    allowed_mentions: { parse: [] },
+  };
+}
+
+export type ParsedReleasePromote = {
+  versionCode: number;
+  action: "testing" | "production" | "widen";
+  rollout: number;
+};
+
+/** Parses `ctl:release_promote:<versionCode>:<action>:<rollout>`. */
+export function parseReleasePromoteId(customId: string): ParsedReleasePromote | null {
+  if (!customId.startsWith(CTL.releasePromoteRunPrefix)) return null;
+  const parts = customId.slice(CTL.releasePromoteRunPrefix.length).split(":");
+  if (parts.length !== 3) return null;
+  const [rawCode, action, rawRollout] = parts;
+  if (!/^\d{1,12}$/.test(rawCode)) return null;
+  if (action !== "testing" && action !== "production" && action !== "widen") return null;
+  const rollout = Number(rawRollout);
+  if (!Number.isFinite(rollout) || rollout <= 0 || rollout > 1) return null;
+  return { versionCode: Number(rawCode), action, rollout };
+}
+
+/** Ephemeral promotion & rollout picker for a pending release. */
+export function releasePromoteMenu(release: ReleaseSummaryView): DiscordMessageData {
+  return {
+    flags: 64,
+    content: [
+      `Promote **${escapeDiscordMarkdown(release.versionName)}** (\`${release.versionCode}\`) on Google Play:`,
+      "• **Testing** promotes `internal` → `friends`, `alpha`, `beta`.",
+      "• **Prod 20% / Prod 100%** promotes `internal` → testing tracks → `production`.",
+      "• **Widen → 100%** expands an already-published staged rollout.",
+      "_Automatically refuses if production currently has a release `IN_REVIEW`._",
+    ].join("\n"),
+    components: [
+      {
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 2,
+            label: "Testing",
+            custom_id: `${CTL.releasePromoteRunPrefix}${release.versionCode}:testing:1`,
+          },
+          {
+            type: 2,
+            style: 1,
+            label: "Prod 20%",
+            custom_id: `${CTL.releasePromoteRunPrefix}${release.versionCode}:production:0.2`,
+          },
+          {
+            type: 2,
+            style: 3,
+            label: "Prod 100%",
+            custom_id: `${CTL.releasePromoteRunPrefix}${release.versionCode}:production:1`,
+          },
+          {
+            type: 2,
+            style: 2,
+            label: "Widen → 100%",
+            custom_id: `${CTL.releasePromoteRunPrefix}${release.versionCode}:widen:1`,
+          },
+        ],
+      },
+    ],
     allowed_mentions: { parse: [] },
   };
 }

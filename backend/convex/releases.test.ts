@@ -8,7 +8,11 @@ import { T0, TOKENS, advance, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
 import { bytesToHex } from "./lib/crypto";
 import { clearGoogleTokenCache } from "./lib/googleAuth";
-import { findReleaseInTrackResponse } from "./lib/playApi";
+import {
+  buildPromotedTrackRelease,
+  findInReviewRelease,
+  findReleaseInTrackResponse,
+} from "./lib/playApi";
 import {
   buildDiscordReleasePayload,
   formatReleaseControlStatus,
@@ -422,9 +426,20 @@ describe("Discord Control Panel release controls", () => {
     const panelBody = panelPost?.body as { components: Array<{ components: Array<{ custom_id: string }> }> };
     expect(panelBody.components).toHaveLength(5);
     expect(panelBody.components[4].components.map((c) => c.custom_id)).toEqual([
+      "ctl:release_promote_menu:3002800",
       "ctl:release_announce:3002800",
       "ctl:release_check",
       "ctl:release_skip:3002800",
+    ]);
+
+    // Click Promote… -> returns ephemeral menu with Testing, Prod 20%, Prod 100%, Widen -> 100%.
+    const promoMenu = await send({ ...base(3), data: { custom_id: "ctl:release_promote_menu:3002800", component_type: 2 } });
+    expect(promoMenu.data.flags).toBe(64);
+    expect(promoMenu.data.components[0].components.map((c: { custom_id: string }) => c.custom_id)).toEqual([
+      "ctl:release_promote:3002800:testing:1",
+      "ctl:release_promote:3002800:production:0.2",
+      "ctl:release_promote:3002800:production:1",
+      "ctl:release_promote:3002800:widen:1",
     ]);
 
     // Click Announce -> schedules announce, posts to UPDATES_CH with role ping, refreshes panel to 4 rows!
@@ -442,5 +457,107 @@ describe("Discord Control Panel release controls", () => {
     expect(skipReply.type).toBe(7);
     expect(skipReply.data.components).toHaveLength(4);
     expect((await t.query(internal.releases.getByVersionCode, { versionCode: 3002900 }))?.status).toBe("skipped");
+  });
+
+  it("blocks Play promotion when production is IN_REVIEW and promotes to production rollout=1 when clear", async () => {
+    expect(
+      findInReviewRelease({
+        releases: [
+          { name: "3.2.7", releaseLifecycleState: "PUBLISHED", versionCodes: ["3002700"] },
+          { name: "3.2.8", releaseLifecycleState: "IN_REVIEW", versionCodes: ["3002800"] },
+        ],
+      }),
+    ).toEqual({ versionCode: 3002800, releaseName: "3.2.8" });
+
+    expect(
+      buildPromotedTrackRelease({ name: "3.2.8", inAppUpdatePriority: 2, releaseNotes: [{ language: "en-GB", text: "Notes" }] }, 3002800, 1),
+    ).toEqual({
+      versionCodes: ["3002800"],
+      status: "completed",
+      name: "3.2.8",
+      inAppUpdatePriority: 2,
+      releaseNotes: [{ language: "en-GB", text: "Notes" }],
+    });
+
+    const t = await setup();
+    await t.mutation(internal.releases.register, SAMPLE_RELEASE);
+    vi.stubEnv("PLAY_SERVICE_ACCOUNT_JSON", await testServiceAccountJson());
+    vi.stubEnv("PLAY_API_URL", "https://play.test");
+    vi.stubEnv("DISCORD_API_URL", "https://discord.test/api/v10");
+
+    let prodState: "IN_REVIEW" | "PUBLISHED" = "IN_REVIEW";
+    const calls = mockExternalFetch((url, method) => {
+      if (url.href === "https://oauth2.test/token") {
+        return Response.json({ access_token: "ya29.test", expires_in: 3600 });
+      }
+      if (url.href.endsWith("/tracks/production/releases") && method === "GET") {
+        return Response.json({
+          releases: [{ name: "3.2.7", releaseLifecycleState: prodState, versionCodes: ["3002700"] }],
+        });
+      }
+      if (url.href.endsWith("/edits") && method === "POST") {
+        return Response.json({ id: "edit-123" });
+      }
+      if (url.href.endsWith("/edits/edit-123/tracks/internal") && method === "GET") {
+        return Response.json({
+          track: "internal",
+          releases: [
+            {
+              name: "3.2.8",
+              versionCodes: ["3002800"],
+              status: "completed",
+              inAppUpdatePriority: 2,
+              releaseNotes: [{ language: "en-GB", text: "Notes" }],
+            },
+          ],
+        });
+      }
+      if (url.href.includes("/edits/edit-123/tracks/") && method === "PUT") {
+        return Response.json({ ok: true });
+      }
+      if (url.href.endsWith("/edits/edit-123:commit") && method === "POST") {
+        return Response.json({ id: "edit-123" });
+      }
+      if (url.href.includes("/webhooks/")) {
+        return Response.json({ id: "followup-1" });
+      }
+      return Response.json({ error: "unexpected" }, { status: 404 });
+    });
+
+    // 1. Blocked while production is IN_REVIEW — no edit is ever opened.
+    const blocked = await t.action(internal.releases.promote, {
+      versionCode: 3002800,
+      action: "production",
+      rollout: 1,
+      actorUserId: ADMIN_ID,
+      followupAppId: "999999999999999999",
+      followupToken: "tok-1",
+    });
+    expect(blocked.ok).toBe(false);
+    expect(blocked.inReview).toBe(true);
+    expect(calls.some((c) => c.url.endsWith("/edits") && c.method === "POST")).toBe(false);
+
+    // 2. Once production is clear, promotes internal -> friends, alpha, beta, production (100%) and commits!
+    calls.length = 0;
+    prodState = "PUBLISHED";
+    const ok = await t.action(internal.releases.promote, {
+      versionCode: 3002800,
+      action: "production",
+      rollout: 1,
+      actorUserId: ADMIN_ID,
+      followupAppId: "999999999999999999",
+      followupToken: "tok-2",
+    });
+    expect(ok.ok).toBe(true);
+    expect(ok.tracks).toEqual(["friends", "alpha", "beta", "production"]);
+    expect(ok.rollout).toBe(1);
+    expect(calls.filter((c) => c.method === "PUT").map((c) => new URL(c.url).pathname.split("/").pop())).toEqual([
+      "friends",
+      "alpha",
+      "beta",
+      "production",
+    ]);
+    expect(calls.some((c) => c.url.endsWith("/edits/edit-123:commit") && c.method === "POST")).toBe(true);
+    expect(calls.some((c) => c.url.includes("/webhooks/999999999999999999/tok-2"))).toBe(true);
   });
 });

@@ -85,6 +85,36 @@ export async function postChannelMessage(
   }
 }
 
+/** Posts an ephemeral follow-up message to an interaction webhook (`POST /webhooks/{appId}/{token}`). Never throws. */
+export async function postInteractionFollowup(
+  applicationId: string,
+  interactionToken: string,
+  content: string,
+  opts?: { timeoutMs?: number },
+): Promise<DiscordApiResult> {
+  if (!isDiscordSnowflake(applicationId) || !interactionToken.trim()) {
+    return { ok: false, error: "Invalid interaction webhook coordinates" };
+  }
+  try {
+    const res = await fetch(
+      `${apiBase()}/webhooks/${applicationId}/${encodeURIComponent(interactionToken)}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(safePayload({ content, flags: 64 })),
+        signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
+      },
+    );
+    const text = await res.text();
+    if (!res.ok) return { ok: false, status: res.status, error: `Discord webhook returned ${res.status}` };
+    const parsed = parseObject(text);
+    return { ok: true, messageId: str(parsed?.id) ?? "" };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Discord webhook request failed";
+    return { ok: false, timedOut: isTimeoutError(e), error: msg };
+  }
+}
+
 /** Edits an existing channel message (`PATCH /channels/{id}/messages/{msgId}`). Never throws. */
 export async function editChannelMessage(
   channelId: string,

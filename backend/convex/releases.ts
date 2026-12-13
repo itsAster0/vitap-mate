@@ -9,10 +9,10 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { type MutationCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { crosspostChannelMessage, editChannelMessage, postChannelMessage } from "./lib/discordApi";
+import { crosspostChannelMessage, editChannelMessage, postChannelMessage, postInteractionFollowup } from "./lib/discordApi";
 import { isDiscordSnowflake } from "./lib/discordVerify";
 import { badRequest } from "./lib/errors";
-import { checkPlayTrackRelease } from "./lib/playApi";
+import { checkPlayTrackRelease, promotePlayRelease } from "./lib/playApi";
 import {
   type ReleaseSummaryView,
   buildDiscordReleasePayload,
@@ -569,5 +569,71 @@ export const pollPlay = internalAction({
     }
 
     return { checked, announced, updated };
+  },
+});
+
+/**
+ * Promotes a registered release across Google Play tracks (or widens an active production rollout)
+ * with an automatic `IN_REVIEW` safety guard, then posts an optional Discord ephemeral follow-up.
+ */
+export const promote = internalAction({
+  args: {
+    versionCode: v.number(),
+    action: v.union(v.literal("testing"), v.literal("production"), v.literal("widen")),
+    rollout: v.optional(v.number()),
+    actorUserId: v.string(),
+    followupAppId: v.optional(v.string()),
+    followupToken: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ ok: boolean; inReview?: boolean; tracks?: string[]; rollout?: number; message: string }> => {
+    const reply = async (message: string) => {
+      if (args.followupAppId && args.followupToken) {
+        await postInteractionFollowup(args.followupAppId, args.followupToken, message);
+      }
+    };
+
+    const row = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode: args.versionCode });
+    if (!row) {
+      const message = `Release \`${args.versionCode}\` is not registered in Convex.`;
+      await reply(message);
+      return { ok: false, message };
+    }
+
+    const res = await promotePlayRelease({
+      versionCode: args.versionCode,
+      action: args.action,
+      rollout: args.rollout,
+    });
+
+    if (!res.ok) {
+      logWarn({}, `releases: promote ${row.versionName} (${args.versionCode}) failed: ${res.error}`);
+      const message = res.inReview
+        ? `⛔ **Blocked:** ${res.error}`
+        : `❌ Could not promote **${row.versionName}** (\`${args.versionCode}\`): ${res.error}`;
+      await reply(message);
+      return { ok: false, inReview: res.inReview, message };
+    }
+
+    if (!res.configured) {
+      const message = "PLAY_SERVICE_ACCOUNT_JSON is not configured on Convex.";
+      await reply(message);
+      return { ok: false, message };
+    }
+
+    const pct = `${Math.round(res.rollout * 100)}%`;
+    const summary =
+      args.action === "testing"
+        ? `✅ Promoted **${row.versionName}** (\`${args.versionCode}\`) to **${res.tracks.join(", ")}**.`
+        : args.action === "widen"
+          ? `✅ Widened **${row.versionName}** (\`${args.versionCode}\`) on **production** to **${pct}**.`
+          : `✅ Promoted **${row.versionName}** (\`${args.versionCode}\`) to **${res.tracks.join(", ")}** (**${pct}** rollout). Convex will auto-announce once Google Play marks it \`PUBLISHED\`.`;
+
+    log({}, `releases: ${args.actorUserId} ${args.action} ${row.versionName} (${args.versionCode}) -> ${res.tracks.join(", ")} (${pct})`);
+    await ctx.scheduler.runAfter(0, internal.releases.pollPlay, {});
+    await reply(summary);
+    return { ok: true, tracks: res.tracks, rollout: res.rollout, message: summary };
   },
 });

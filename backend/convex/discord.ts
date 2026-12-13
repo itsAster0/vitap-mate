@@ -103,7 +103,9 @@ import {
   parseNoticeExpiry,
   parseOptionalBuild,
   parseOptionalCount,
+  parseReleasePromoteId,
   parseSeverity,
+  releasePromoteMenu,
   resolveAutoAccept,
   switchesByScope,
   versionPolicyModal,
@@ -1503,6 +1505,7 @@ async function handleControlComponent(
   customId: string,
   data: JsonObj | null,
   actorUserId: string,
+  followup?: { applicationId: string; token: string },
 ): Promise<Response> {
   if (customId.startsWith(CTL.togglePrefix)) {
     const scope = customId.slice(CTL.togglePrefix.length);
@@ -1522,6 +1525,48 @@ async function handleControlComponent(
     await ctx.runMutation(internal.access.setFlag, { key, enabled: !current });
     log({}, `discord: ${actorUserId} set flag ${key} = ${!current}`);
     return await updatedPanel(ctx, guildId);
+  }
+  if (customId.startsWith(CTL.releasePromoteMenuPrefix)) {
+    const rawCode = customId.slice(CTL.releasePromoteMenuPrefix.length);
+    if (!/^\d{1,12}$/.test(rawCode)) return ephemeral("Invalid release build code.");
+    const versionCode = Number(rawCode);
+    const rel = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode });
+    if (!rel) return ephemeral(`Release \`${versionCode}\` not found.`);
+    return channelMessage(
+      releasePromoteMenu({
+        versionCode: rel.versionCode,
+        versionName: rel.versionName,
+        track: rel.track,
+        status: rel.status,
+        playState: rel.playState ?? null,
+        rolloutFraction: rel.rolloutFraction ?? null,
+        lastCheckedAt: rel.lastCheckedAt ?? null,
+        lastError: rel.lastError ?? null,
+        announcedAt: rel.announcedAt ?? null,
+      }),
+    );
+  }
+  if (customId.startsWith(CTL.releasePromoteRunPrefix)) {
+    const parsed = parseReleasePromoteId(customId);
+    if (!parsed) return ephemeral("Invalid release promote action.");
+    const rel = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode: parsed.versionCode });
+    if (!rel) return ephemeral(`Release \`${parsed.versionCode}\` not found.`);
+    await ctx.scheduler.runAfter(0, internal.releases.promote, {
+      versionCode: parsed.versionCode,
+      action: parsed.action,
+      rollout: parsed.rollout,
+      actorUserId,
+      ...(followup ? { followupAppId: followup.applicationId, followupToken: followup.token } : {}),
+    });
+    const pct = `${Math.round(parsed.rollout * 100)}%`;
+    const verb =
+      parsed.action === "testing"
+        ? `Promoting **${rel.versionName}** (\`${parsed.versionCode}\`) to testing tracks (friends, alpha, beta)`
+        : parsed.action === "widen"
+          ? `Widening **${rel.versionName}** (\`${parsed.versionCode}\`) on production to **${pct}**`
+          : `Promoting **${rel.versionName}** (\`${parsed.versionCode}\`) to production (**${pct}**)`;
+    log({}, `discord: ${actorUserId} queued ${parsed.action} (${pct}) for ${rel.versionName} (${parsed.versionCode})`);
+    return ephemeral(`${verb}… I'll post the Google Play result here in a moment.`);
   }
   if (customId.startsWith(CTL.releaseAnnouncePrefix)) {
     const rawCode = customId.slice(CTL.releaseAnnouncePrefix.length);
@@ -2198,7 +2243,10 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     const customId = str(data?.custom_id) ?? "";
     if (customId.startsWith("ctl:")) {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      return await handleControlComponent(ctx, guildId, customId, data, actorUserId);
+      const appId = str(body.application_id);
+      const token = str(body.token);
+      const followup = appId && token ? { applicationId: appId, token } : undefined;
+      return await handleControlComponent(ctx, guildId, customId, data, actorUserId, followup);
     }
     if (customId === "inv:open_modal") {
       const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });

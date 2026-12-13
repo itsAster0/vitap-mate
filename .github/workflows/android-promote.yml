@@ -1,0 +1,104 @@
+name: App Promote
+# Promote an already-uploaded Google Play build across tracks (internal -> testing -> production)
+# or widen an active staged rollout, without rebuilding the AAB (~30 s).
+# Always checks that production has no IN_REVIEW release before touching Play.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Promotion action
+        type: choice
+        default: promote_production
+        options:
+          - promote_production
+          - promote_testing
+          - widen_rollout
+          - status
+      rollout:
+        description: Production rollout fraction (> 0 and <= 1; used by promote_production and widen_rollout)
+        type: string
+        default: "1"
+      skip_server_check:
+        description: Skip checking that the live server already serves this release's updates.json
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-promote
+  cancel-in-progress: false
+
+env:
+  MISE_AUTO_INSTALL: "false"
+
+jobs:
+  promote:
+    name: Promote on Google Play
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up mise
+        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
+        with:
+          install_args: ruby bun
+          cache: true
+
+      - name: Write Play service account key
+        env:
+          PLAY_KEY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          [ -n "$PLAY_KEY" ] || { echo "PLAY_SERVICE_ACCOUNT_JSON secret is missing" >&2; exit 1; }
+          printf '%s' "$PLAY_KEY" > fastlane/key.json
+          chmod 600 fastlane/key.json
+
+      - name: Run IN_REVIEW and server guards
+        if: inputs.action != 'status'
+        env:
+          ACTION: ${{ inputs.action }}
+          SKIP_SERVER_CHECK: ${{ inputs.skip_server_check }}
+          VMATE_SERVER_URL: ${{ vars.VMATE_SERVER_URL || 'https://vmate.aster0.dev' }}
+        run: |
+          if [ "$ACTION" = "promote_production" ] && [ "$SKIP_SERVER_CHECK" != "true" ]; then
+            bun scripts/promote-guard.ts --check-server
+          else
+            bun scripts/promote-guard.ts
+          fi
+
+      - name: Install fastlane
+        run: bundle install
+
+      - name: Run Play promotion
+        env:
+          ACTION: ${{ inputs.action }}
+          ROLLOUT: ${{ inputs.rollout }}
+        run: |
+          case "$ACTION" in
+            status)
+              bundle exec fastlane android status
+              ;;
+            promote_testing)
+              bundle exec fastlane android promote_testing
+              ;;
+            promote_production)
+              bundle exec fastlane android promote_testing
+              bundle exec fastlane android promote_production "rollout:$ROLLOUT"
+              ;;
+            widen_rollout)
+              bundle exec fastlane android widen_rollout "rollout:$ROLLOUT"
+              ;;
+            *)
+              echo "unknown action: $ACTION" >&2
+              exit 1
+              ;;
+          esac
+          bundle exec fastlane android status
+
+      - name: Remove Play key
+        if: always()
+        run: rm -f fastlane/key.json

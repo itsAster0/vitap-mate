@@ -7,6 +7,7 @@
 //   bun scripts/release.ts github-notes [version]
 //   bun scripts/release.ts payload [version] [--track production] [--github-release-id N] [--github-release-url URL]
 //   bun scripts/release.ts register [version] [--track production] [--github-release-id N] [--github-release-url URL] [--optional]
+//   bun scripts/release.ts ship [--bump] [--dry-run] [--yes]
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -474,6 +475,127 @@ async function cmdRegister(args: string[]): Promise<void> {
   console.log(`registered ${entry.version} (${entry.code}) on ${serverUrl}: ${text}`);
 }
 
+function jj(...args: string[]): string {
+  return execFileSync("jj", ["--no-pager", ...args], {
+    cwd: ROOT,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+
+function runInherited(cmd: string, args: string[]): void {
+  execFileSync(cmd, args, { cwd: ROOT, stdio: "inherit" });
+}
+
+const RELEASE_FILE_PREFIXES = [
+  "CHANGELOG.md",
+  "app/module.yaml",
+  "iosApp/module.xcodeproj/project.pbxproj",
+  "backend/guides/updates.json",
+  "backend/convex/lib/guideFiles.ts",
+  "fastlane/priorities.json",
+  "fastlane/metadata/android/",
+];
+
+function isReleaseFile(path: string): boolean {
+  return RELEASE_FILE_PREFIXES.some((p) => path === p || (p.endsWith("/") && path.startsWith(p)));
+}
+
+function tagVersionCode(tag: string): number | null {
+  try {
+    const yaml = git("show", `${tag}:app/module.yaml`);
+    const code = Number(/^\s*versionCode:\s*(\d+)/m.exec(yaml)?.[1]);
+    return Number.isInteger(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+async function confirmPrompt(question: string): Promise<boolean> {
+  process.stdout.write(`${question} [y/N] `);
+  for await (const chunk of process.stdin) {
+    const answer = chunk.toString().trim().toLowerCase();
+    return answer === "y" || answer === "yes";
+  }
+  return false;
+}
+
+async function cmdShip(args: string[]): Promise<void> {
+  const { flags } = parseFlags(args);
+  const wantBump = flags.get("bump") === true;
+  const dryRun = flags.get("dry-run") === true;
+  const autoYes = flags.get("yes") === true;
+
+  const changed = jj("diff", "--name-only")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const nonRelease = changed.filter((f) => !isReleaseFile(f));
+  if (nonRelease.length > 0) {
+    throw new Error(
+      `Uncommitted non-release files in working copy:\n  - ${nonRelease.join("\n  - ")}\nCommit those first, then run \`mise run ship\`.`,
+    );
+  }
+
+  let { version, code } = readAppModuleVersion();
+  const tag = `v${version}`;
+  const taggedCode = tagVersionCode(tag);
+  const needsBump = wantBump || (taggedCode !== null && taggedCode >= code);
+
+  if (needsBump) {
+    if (dryRun) {
+      console.log(`[dry-run] would run \`mise run release-prep --bump\` (${tag} already tagged with code ${taggedCode ?? code})`);
+    } else {
+      console.log(`Bumping ${version} (existing ${tag} code ${taggedCode ?? code})…`);
+      cmdPrep(["--bump"]);
+      ({ version, code } = readAppModuleVersion());
+    }
+  }
+
+  cmdCheck();
+  printServerDrift(lastReleaseRef());
+
+  const finalTag = `v${version}`;
+  const postChanged = jj("diff", "--name-only")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  console.log(`\nShip plan for ${version} (${code}):`);
+  if (postChanged.length > 0) console.log(`  1. jj commit -m "chore(release): ${version} (${code})"`);
+  console.log(`  2. jj bookmark set main -r ${postChanged.length > 0 ? "@-" : "@- (or @ if non-empty)"}`);
+  console.log(`  3. jj git push --bookmark main`);
+  console.log(`  4. git tag -f ${finalTag} <main> && git push -f origin refs/tags/${finalTag}`);
+  console.log(`     -> Triggers App Release CI (signed AAB/APKs -> Play internal + draft GH Release + Convex watcher)`);
+
+  if (dryRun) {
+    console.log("\n[dry-run] No changes were committed or pushed.");
+    return;
+  }
+
+  if (!autoYes) {
+    const ok = await confirmPrompt(`\nPush main and tag ${finalTag} (${code}) to upload to Play internal?`);
+    if (!ok) {
+      console.log("Aborted.");
+      return;
+    }
+  }
+
+  if (postChanged.length > 0) {
+    runInherited("jj", ["--no-pager", "commit", "-m", `chore(release): ${version} (${code})`]);
+  }
+  const targetRev = jj("diff", "--name-only") === "" && jj("log", "-r", "@", "--no-graph", "-T", "empty") === "true" ? "@-" : "@";
+  runInherited("jj", ["--no-pager", "bookmark", "set", "main", "-r", targetRev]);
+  runInherited("jj", ["--no-pager", "git", "push", "--bookmark", "main"]);
+  const sha = jj("log", "-r", "main", "--no-graph", "-T", "commit_id");
+  runInherited("git", ["tag", "-f", finalTag, sha]);
+  runInherited("git", ["push", "-f", "origin", `refs/tags/${finalTag}`]);
+
+  console.log(`\nShipped ${finalTag} (${code}) -> App Release CI is now uploading to Play internal.`);
+  console.log("Once tested on internal, promote from Discord `/control` (Promote…) or:");
+  console.log("  gh workflow run android-promote.yml -f action=promote_production -f rollout=1");
+}
+
 const [sub, ...rest] = process.argv.slice(2);
 switch (sub) {
   case "notes":
@@ -497,7 +619,10 @@ switch (sub) {
   case "register":
     await cmdRegister(rest);
     break;
+  case "ship":
+    await cmdShip(rest);
+    break;
   default:
-    console.error("Usage: bun scripts/release.ts <notes|prep|sync|check|github-notes|payload|register> [args]");
+    console.error("Usage: bun scripts/release.ts <notes|prep|sync|check|github-notes|payload|register|ship> [args]");
     process.exit(1);
 }
