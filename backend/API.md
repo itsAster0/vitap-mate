@@ -221,12 +221,14 @@ and the guild. Any config change re-renders posted panels
 
 ## Community projects
 
-`/project` (any student) opens the apply form (name, maker, description,
-link, optional icon file) or lists their own applications and asks for changes.
-Limits: 2 waiting applications per student; name, maker, section title and page
-title 40 characters, description 300, apply line 120, links 300, decline reason
-300. Links must be `https:`, with no user name or password, and are stored
-normalised (a missing scheme is added, spaces trimmed, `http://` refused).
+`/project` (any student) opens the apply form (name, what it does, link, type
+and an optional icon file) or lists their own applications and asks for
+changes; the maker name and a source code link come through Add more on the
+reply. Limits: 2 waiting applications per student; name, maker, section title,
+page title and apply title 40 characters, description 300, apply line 120,
+links 300, decline reason 300. Links must be `https:`, with no user name or
+password, and are stored normalised (a missing scheme is added, spaces trimmed,
+`http://` refused).
 Icons: PNG, JPEG or WebP by content, at most 512 KB, sides 128 to 1024 px, long
 side at most 1.25 times the short side; a bad icon drops only the icon.
 
@@ -240,8 +242,10 @@ Public queries, no auth, shared by every phone:
 - `community:page {}` (live) returns the published page: `schema: 1`,
   `revision`, `title`, `showOnMore`, `apply` (`open`, `title`, `body`), `top`
   (one project or null, never repeated in `sections`) and `sections`
-  (`id`, `title` or null, `projects`; empty sections are left out). Hidden and
-  expired projects are not sent. Icons load from `/community/icons/{icon}`.
+  (`id`, `title` or null, `projects`; empty sections are left out). Hidden
+  projects are not sent. A project whose `until` has passed may still be sent
+  (the query result only changes when the page does), so phones drop such
+  projects themselves, `top` included. Icons load from `/community/icons/{icon}`.
   The Discord link is `discordUrl` from `access:check`. Shape guarded by
   `rust/vmate-shared/vectors/community_page.json`.
 - `community:preview { code }` returns the unpublished draft in the same shape

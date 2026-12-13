@@ -46,6 +46,7 @@ import {
   addPost,
   added,
   applyForm,
+  canAddNew,
   declineForm,
   editApplicationForm,
   iconForm,
@@ -1757,6 +1758,7 @@ const COMMUNITY_ADMIN_ONLY = "Only the bot owner can manage Community projects."
 /** The form for a student with nothing sent yet; otherwise how theirs are doing. */
 async function openApply(ctx: ActionCtx, discordUserId: string): Promise<Response> {
   const mine = await ctx.runQuery(internal.community.mine, { discordUserId });
+  // Nothing listed means nothing waits, so only a closed page stops the form.
   if (mine.projects.length === 0 && mine.applications.length === 0) return mine.open ? applyForm() : ephemeral(CLOSED);
   return statusMessage(mine);
 }
@@ -1772,7 +1774,7 @@ async function handleApply(
     if (id.kind === "form") return ephemeral("Unknown button action.");
     const mine = await ctx.runQuery(internal.community.mine, { discordUserId: actorUserId });
     if (id.kind === "pick") {
-      if (p.picked === "new") return mine.open ? applyForm() : ephemeral(CLOSED);
+      if (p.picked === "new") return canAddNew(mine) ? applyForm() : ephemeral(mine.open ? REFUSAL.too_many : CLOSED);
       const project = mine.projects.find((x) => x.id === p.picked);
       return project ? applyForm(project, project.id) : ephemeral(REFUSAL.not_yours);
     }
@@ -1781,9 +1783,16 @@ async function handleApply(
     return application.status === "pending" ? moreForm(id.applicationId) : ephemeral(REFUSAL.decided);
   }
 
+  // Every refusal of a sent form gives back what was typed: a form can't be opened again filled in.
   const icon = form.files.icon?.[0] ?? null;
   if (id.kind === "form") {
     const { name = "", description = "", url = "", kind = "" } = form.text;
+    const typed: Array<[string, string]> = [
+      ["Name", name],
+      ["What it does", description],
+      ["Link", url],
+      ["Type", kindLabel(kind)],
+    ];
     const res = await ctx.runMutation(internal.community.apply, {
       discordUserId: actorUserId,
       discordUsername: p.actorUsername,
@@ -1796,20 +1805,13 @@ async function handleApply(
       icon,
     });
     if (res.ok) return received(res);
-    if ("refused" in res) return ephemeral(REFUSAL[res.refused]);
-    return typedBack(res.invalid, [
-      ["Name", name],
-      ["What it does", description],
-      ["Link", url],
-      ["Type", kindLabel(kind)],
-    ]);
+    return typedBack("refused" in res ? REFUSAL[res.refused] : res.invalid, typed);
   }
   if (id.kind === "more") {
     const { maker = "", sourceUrl = "" } = form.text;
     const res = await ctx.runMutation(internal.community.addMore, { applicationId: id.applicationId, discordUserId: actorUserId, maker, sourceUrl, icon });
     if (res.ok) return added(res.iconNote);
-    if ("refused" in res) return ephemeral(REFUSAL[res.refused]);
-    return typedBack(res.invalid, [
+    return typedBack("refused" in res ? REFUSAL[res.refused] : res.invalid, [
       ["Name to show", maker],
       ["Source code", sourceUrl],
     ]);
@@ -2033,9 +2035,10 @@ async function handleSetting(ctx: ActionCtx, action: Extract<CpId, { kind: "sett
 /** The posted panel's controls, and the project screens and review cards opened from it. */
 async function handlePanel(ctx: ActionCtx, id: Exclude<CpId, ReviewId>, p: { form: FormValues | null; picked: string | undefined; guildId: string }): Promise<Response> {
   if (id.kind === "project") return await handleProject(ctx, id.id, id.action, p);
-  if (id.kind === "publish") {
-    const res = await ctx.runMutation(internal.community.publish, { revision: id.revision });
-    return ephemeral(res.ok ? PANEL_TEXT.published : PANEL_TEXT.changed);
+  if (id.kind === "publish" || id.kind === "cardPublish") {
+    // A review card's Publish also redraws that card, so it carries the draft's revision now.
+    const res = await ctx.runMutation(internal.community.publish, { revision: id.revision, ...(id.kind === "cardPublish" ? { card: id.id } : {}) });
+    return ephemeral(res.ok ? PANEL_TEXT.published : res.reason === "changed" ? PANEL_TEXT.changed : PANEL_TEXT.nothing);
   }
   if (id.kind === "section") return await handleSection(ctx, id, p);
   if (id.kind === "setting") return await handleSetting(ctx, id.action, p.form);

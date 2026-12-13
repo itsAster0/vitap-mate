@@ -47,6 +47,8 @@ export const MAX_DESCRIPTION = 300;
 export const MAX_APPLY_LINE = 120;
 export const MAX_LINK = 300;
 export const MAX_REASON = 300;
+/** Waiting applications per student. */
+export const MAX_WAITING = 2;
 
 export function emptyPage(): Page {
   return {
@@ -324,10 +326,18 @@ export function cleanDescription(raw: string): string {
   return checkLength(text, MAX_DESCRIPTION, "description");
 }
 
+/** Said to students for any link that can't be used; `cleanHttpsUrl`'s own words are technical. */
+export const LINK_PROBLEM = "Use a secure link, like the one in your browser's address bar.";
+
 /** A link in its stored form. A missing `https://` is added; `http://` is refused. */
 export function cleanLink(raw: string): string {
   const text = raw.trim();
-  const url = cleanHttpsUrl(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`, "link");
+  let url: string;
+  try {
+    url = cleanHttpsUrl(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`, "link");
+  } catch {
+    return badRequest(LINK_PROBLEM);
+  }
   if ([...url].length > MAX_LINK) badRequest(`link must be at most ${MAX_LINK} characters.`);
   return url;
 }

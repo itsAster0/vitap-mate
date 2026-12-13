@@ -11,6 +11,7 @@ import {
   MAX_PROJECTS,
   MAX_REASON,
   MAX_SECTIONS,
+  MAX_WAITING,
   type Page,
   type Project,
   type Section,
@@ -41,6 +42,8 @@ export function parseApplyId(customId: string): ApplyId | null {
 /** What /project knows about one student. */
 export type Mine = {
   open: boolean;
+  /** Applications still waiting; at `MAX_WAITING` no new project is offered. */
+  waiting: number;
   projects: Array<{ id: string; name: string; description: string; url: string; kind: Kind }>;
   applications: Array<{
     id: string;
@@ -60,7 +63,7 @@ export const REFUSAL: Record<Refusal, string> = {
   gone: "That project is no longer on the page.",
   not_yours: "You can only change your own projects and applications.",
   decided: "This one has already been decided.",
-  too_many: "You already have 2 projects waiting. Please wait until we've looked at them.",
+  too_many: `You already have ${MAX_WAITING} projects waiting. Please wait until we've looked at them.`,
   busy_user: "You've sent a lot of projects recently. Please try again later.",
   busy: "We're getting a lot of projects right now. Please try again later.",
   unchanged: "Nothing changed.",
@@ -161,6 +164,9 @@ export function kindLabel(kind: string): string {
   return Object.hasOwn(KIND_LABEL, kind) ? KIND_LABEL[kind as Kind] : kind;
 }
 
+/** Whether /project may offer a new project. */
+export const canAddNew = (mine: Mine): boolean => mine.open && mine.waiting < MAX_WAITING;
+
 /** The student's projects and applications, and a menu to add or change one. */
 export function statusMessage(mine: Mine): Response {
   const lines: string[] = [];
@@ -171,9 +177,10 @@ export function statusMessage(mine: Mine): Response {
     lines.push(`${what}: ${state}${a.status === "pending" && a.iconNote ? ` (icon not used: ${a.iconNote})` : ""}`);
   }
   if (!mine.open) lines.push(CLOSED);
+  else if (!canAddNew(mine)) lines.push(REFUSAL.too_many);
   // A menu holds 25 options.
   const options = [
-    ...(mine.open ? [{ label: "Add another project", value: "new" }] : []),
+    ...(canAddNew(mine) ? [{ label: "Add another project", value: "new" }] : []),
     ...mine.projects.slice(0, 24).map((p) => ({ label: clip(`Change ${p.name}`, 100), value: p.id })),
   ];
   return Response.json({
@@ -213,7 +220,8 @@ export const SECTION_ACTIONS = ["rename", "up", "down", "remove"] as const;
 /** The page settings that change by one press or form. */
 export const SETTING_ACTIONS = ["words", "notop", "more:on", "more:off", "apply:open", "apply:close"] as const;
 
-/** A review card's button or form. */
+/** A review card's button or form. Its Publish is `cardPublish`, which names the card so it can
+ * be redrawn. */
 export type ReviewId = { kind: "ok" | "no" | "edit"; id: string };
 /** Every owner button, menu and form. Ids name projects, never places, so an old screen acts on
  * the page as it is now. */
@@ -224,6 +232,7 @@ export type CpId =
   | { kind: "setting"; action: (typeof SETTING_ACTIONS)[number] }
   | { kind: "page"; page: number }
   | { kind: "publish"; revision: number }
+  | { kind: "cardPublish"; id: string; revision: number }
   | { kind: "project"; id: string; action: ProjectAction }
   | ReviewId;
 
@@ -246,6 +255,8 @@ export function cpId(id: CpId): string {
       return `cp:page:${id.page}`;
     case "publish":
       return `cp:publish:${id.revision}`;
+    case "cardPublish":
+      return `cp:pub:${id.id}:${id.revision}`;
     case "project":
       return `cp:p:${id.id}:${id.action}`;
     default:
@@ -272,6 +283,7 @@ export function parseCpId(customId: string): CpId | null {
     return (SETTING_ACTIONS as readonly string[]).includes(action ?? "") ? { kind: "setting", action: action as (typeof SETTING_ACTIONS)[number] } : null;
   }
   if (kind === "p") return b !== undefined && ID_PART.test(a ?? "") && isAction(b) ? { kind: "project", id: a, action: b } : null;
+  if (kind === "pub") return ID_PART.test(a ?? "") && REVISION.test(b ?? "") ? { kind: "cardPublish", id: a as string, revision: Number(b) } : null;
   if (a === undefined || b !== undefined) return null;
   if (kind === "page") return PAGE_NUMBER.test(a) ? { kind, page: Number(a) } : null;
   if (kind === "publish") return REVISION.test(a) ? { kind, revision: Number(a) } : null;
@@ -391,7 +403,7 @@ export function reviewCard(view: ReviewView): DiscordMessageData {
       : view.status === "approved" && approved !== null
         ? [
             button(2, "Open project", cpId({ kind: "project", id: approved.projectId, action: "open" })),
-            button(3, "Publish", cpId({ kind: "publish", revision: approved.revision }), !approved.publishable),
+            button(3, "Publish", cpId({ kind: "cardPublish", id: view.id, revision: approved.revision }), !approved.publishable),
           ]
         : [];
   return {
@@ -469,6 +481,7 @@ export type PanelView = {
 export const PANEL_TEXT = {
   changed: "The page changed. Check it and press Publish again.",
   published: "Published. The app shows the new page now.",
+  nothing: "Nothing to publish: the app already shows this page.",
   gone: "That project is no longer on the page.",
   iconSoon: "Got it. The new icon shows on this screen shortly. If it can't be used, the reason is posted in the panel's channel.",
   noIcon: "Choose a picture to upload.",

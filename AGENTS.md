@@ -69,7 +69,7 @@ A change that crosses a seam updates its guard in the same change:
 | App ↔ engine / cache / demo | `PageSpec` names & args; `rust/vtop-proto/src/types.rs` (additive `Option`/`#[serde(default)]` only) | `rust/vtop-proto/tests/spec_contract.txt`, parser snapshots, `rust/vmate-core/src/demo/tests.rs` |
 | Proxy Worker's trimming ↔ parsers | `proxy/src/trim.ts` trims only listed read pages; `route.rs` lists the same | `rust/vmate-shared/vectors/proxy_trim.json`, `proxy/src/trim.test.ts`, `trimmed_pages_parse_like_the_originals` |
 | App/engine ↔ backend formats | `rust/vmate-shared` & `packages/edge-kit` | `rust/vmate-shared/vectors`, `backend/convex/lib/*.test.ts`, `mail/src/parse.test.ts`, `mise run check-edge-kit` |
-| Community page | `community:page` shape | `rust/vmate-shared/vectors/community_page.json` (backend and `vmate-domain` tests) |
+| Community page | `community:page` shape | `rust/vmate-shared/vectors/community_page.json` (backend test; `vmate-domain` test added by the app half) |
 | Extension / MCP / engine ↔ backend | `backend/API.md` | `cd backend && bunx vitest run` |
 
 ## Rules

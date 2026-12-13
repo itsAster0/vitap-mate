@@ -12,6 +12,7 @@ import {
   MAX_LINE,
   MAX_PROJECTS,
   MAX_REASON,
+  MAX_WAITING,
   type Page,
   type Project,
   type PublicPage,
@@ -237,14 +238,21 @@ export const preview = query({
   },
 });
 
-/** Copies the draft over the live page, but only if the draft is still the one the owner saw. */
+export type Published = { ok: true } | { ok: false; reason: "changed" | "unchanged" };
+
+/** Copies the draft over the live page, but only if the draft is still the one the owner saw and
+ * differs from it: publishing the same page again would only move the revision and send it to
+ * every phone. `card` is the review card whose Publish was pressed; it is redrawn too. */
 export const publish = internalMutation({
-  args: { revision: v.number() },
-  handler: async (ctx, { revision }): Promise<{ ok: boolean }> => {
+  args: { revision: v.number(), card: v.optional(v.string()) },
+  handler: async (ctx, { revision, card }): Promise<Published> => {
     const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-    // Either way the panel redraws: with Publish off, or with the newer draft to check.
+    // Either way the panel and the card redraw: with Publish off, or with the newer draft to check.
     await panelChanged(ctx);
-    if (!draft || draft.revision !== revision) return { ok: false };
+    const cardId = card === undefined ? null : ctx.db.normalizeId("communityApplications", card);
+    if (cardId !== null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: cardId });
+    if ((draft?.revision ?? 0) !== revision) return { ok: false, reason: "changed" };
+    if (!draft || unpublished(pageOf(draft), pageOf(live)).length === 0) return { ok: false, reason: "unchanged" };
     await write(ctx, "live", live, pageOf(draft));
     log({}, `community: published revision ${revision}`);
     return { ok: true };
@@ -298,7 +306,8 @@ export const saveIcon = internalAction({
 
     let body: ArrayBuffer | null = null;
     try {
-      const res = await fetch(parsed, { signal: AbortSignal.timeout(ICON_FETCH_MS) });
+      // A redirect could lead off Discord's hosts.
+      const res = await fetch(parsed, { redirect: "error", signal: AbortSignal.timeout(ICON_FETCH_MS) });
       if (!res.ok) throw new Error(`status ${res.status}`);
       body = await readStreamCapped(res.body, Number(res.headers.get("content-length") ?? "") || null, MAX_ICON_BYTES);
     } catch (e) {
@@ -401,32 +410,36 @@ export const iconBytes = internalQuery({
   },
 });
 
-/** Part of the 15-minute sweep: icons whose check is due are kept 7 days more when the draft,
- * the live page (hidden projects included) or a waiting application still uses them, and deleted
+/** Scheduled by the 15-minute sweep in a transaction of its own, so a large or failing batch
+ * can't undo the other sweeps: icons whose check is due are kept 7 days more when the draft, the
+ * live page (hidden projects included) or a waiting application still uses them, and deleted
  * otherwise. */
-export async function sweepIcons(ctx: MutationCtx, at: number): Promise<void> {
-  const due = await ctx.db
-    .query("communityIcons")
-    .withIndex("by_checkAt", (q) => q.lte("checkAt", at))
-    .take(ICON_SWEEP_BATCH);
-  if (due.length === 0) return;
-  const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-  const used = new Set<string | null | undefined>([draft, live].flatMap((r) => pageOf(r).sections.flatMap((s) => s.projects.map((p) => p.icon))));
-  const waiting = await ctx.db
-    .query("communityApplications")
-    .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
-    .collect();
-  for (const application of waiting) used.add(application.icon);
-  for (const icon of due) {
-    if (used.has(icon.hash)) await ctx.db.patch(icon._id, { checkAt: at + ICON_RECHECK_SECS });
-    else await ctx.db.delete(icon._id);
-  }
-}
+export const sweepIcons = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<void> => {
+    const at = now();
+    const due = await ctx.db
+      .query("communityIcons")
+      .withIndex("by_checkAt", (q) => q.lte("checkAt", at))
+      .take(ICON_SWEEP_BATCH);
+    if (due.length === 0) return;
+    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    const used = new Set<string | null | undefined>([draft, live].flatMap((r) => pageOf(r).sections.flatMap((s) => s.projects.map((p) => p.icon))));
+    const waiting = await ctx.db
+      .query("communityApplications")
+      .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
+      .collect();
+    for (const application of waiting) used.add(application.icon);
+    for (const icon of due) {
+      if (used.has(icon.hash)) await ctx.db.patch(icon._id, { checkAt: at + ICON_RECHECK_SECS });
+      else await ctx.db.delete(icon._id);
+    }
+  },
+});
 
 // Applying, from Discord (/project and the "Add your project" button). Every refusal comes back as
 // a value, so the rate limits spent stay spent.
 
-const MAX_WAITING = 2;
 /** Decided applications show in /project this long. */
 const SHOWN_SECS = 30 * 24 * 3600;
 const KINDS: readonly Kind[] = ["app", "website", "tool"];
@@ -580,6 +593,9 @@ export const addMore = internalMutation({
       return invalid(e);
     }
     if (Object.keys(typed).length === 0 && a.icon === null) return { ok: false, refused: "unchanged" };
+    // Each picture is stored until the sweep finds it unused, so sending them shares the
+    // student's hourly allowance with sending projects.
+    if (a.icon !== null && !(await rateLimits.limit(ctx, "communityApplyUser", { key: a.discordUserId })).ok) return { ok: false, refused: "busy_user" };
     const project = application.projectId === undefined ? null : (findProject(pageOf(await row(ctx, "live")), application.projectId)?.project ?? null);
     const fields: Fields = { ...application.fields, ...typed };
     // A change keeps only what differs from the live project.
@@ -612,6 +628,7 @@ export const mine = internalQuery({
     }
     return {
       open: live.apply.open,
+      waiting: rows.filter((a) => a.status === "pending").length,
       projects: all.filter((p) => p.makerDiscordId === discordUserId).map(({ id, name, description, url, kind }) => ({ id, name, description, url, kind })),
       applications: rows
         .sort((x, y) => y.createdAt - x.createdAt)

@@ -144,6 +144,12 @@ describe("page rules", () => {
     expect(cleanLink(" example.com/a ")).toBe("https://example.com/a");
     expect(cleanLink("https://exämple.com")).toMatch(/^https:\/\/xn--/);
     expect(message(() => cleanLink("http://example.com"))).toContain("bad_request");
+    // Students read these: no technical words.
+    for (const bad of ["http://example.com", "https://a@b.com", "javascript:alert(1)", "a b"]) {
+      const said = JSON.parse(message(() => cleanLink(bad))).error as string;
+      expect(said, bad).toBe("Use a secure link, like the one in your browser's address bar.");
+    }
+    expect(message(() => cleanLink(`example.com/${"a".repeat(300)}`))).toContain("link must be at most 300 characters.");
     expect(message(() => cleanLink("https://a@b.com"))).toContain("bad_request");
     expect(message(() => cleanLink("javascript:alert(1)"))).toContain("bad_request");
     expect(message(() => cleanLink(`example.com/${"a".repeat(300)}`))).toContain("bad_request");
@@ -230,11 +236,22 @@ describe("community page", () => {
     await seedBoth(pageOf(["a"]));
     const { draftRevision } = await view();
     await edit({ op: "patch", id: "a", patch: { name: "Newer" } });
-    expect(await t.mutation(internal.community.publish, { revision: draftRevision })).toEqual({ ok: false });
+    expect(await t.mutation(internal.community.publish, { revision: draftRevision })).toEqual({ ok: false, reason: "changed" });
     expect(await shownNames()).toEqual(["Project a"]);
     const now = await view();
     expect(await t.mutation(internal.community.publish, { revision: now.draftRevision })).toEqual({ ok: true });
     expect(await shownNames()).toEqual(["Newer"]);
+  });
+
+  it("publishes a draft once: the same page again keeps the live revision", async () => {
+    expect(await t.mutation(internal.community.publish, { revision: 0 })).toEqual({ ok: false, reason: "unchanged" });
+    await seedDraft(addProject(emptyPage(), project("a")));
+    const { draftRevision } = await view();
+    expect(await t.mutation(internal.community.publish, { revision: draftRevision })).toEqual({ ok: true });
+    const first = await t.query(api.community.page, {});
+    expect(await t.mutation(internal.community.publish, { revision: draftRevision })).toEqual({ ok: false, reason: "unchanged" });
+    expect(await t.query(api.community.page, {})).toEqual(first);
+    expect((await view()).liveRevision).toBe(first.revision);
   });
 
   it("changes the draft only until published", async () => {
@@ -378,6 +395,13 @@ describe("icons", () => {
     });
   const draftIcon = async () => (await t.query(internal.community.adminView, {})).draft.sections[0].projects[0].icon;
   const rows = () => t.run((ctx) => ctx.db.query("communityIcons").collect());
+  /** One 15-minute sweep and the icon sweep it schedules. Each turn moves the clock 1 ms: a 0 ms
+   * advance leaves work scheduled for now waiting. */
+  const sweep = async () => {
+    vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
+    await t.mutation(internal.sweeps.quarter, {});
+    await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(1));
+  };
 
   it("stores a good picture, points the draft project at it and serves it", async () => {
     await seed("draft", pageOf(["a"]));
@@ -488,11 +512,11 @@ describe("icons", () => {
     });
 
     advance(24 * 3600 - 1);
-    await t.mutation(internal.sweeps.quarter, {});
+    await sweep();
     expect(await rows()).toHaveLength(4);
 
     advance(1);
-    await t.mutation(internal.sweeps.quarter, {});
+    await sweep();
     expect((await rows()).map((r) => r.hash).sort()).toEqual([inDraft, inLive, inHidden].sort());
     expect(unused).not.toBe(inDraft);
     expect((await t.fetch(`/community/icons/${unused}`)).status).toBe(404);
@@ -505,11 +529,11 @@ describe("icons", () => {
   it("sweeps more due icons than one batch over successive runs", async () => {
     for (let n = 1; n <= 25; n++) await t.mutation(internal.community.putIcon, { hash: n.toString(16).padStart(32, "0"), type: "image/png", bytes: pngBytes(256, 256).buffer });
     advance(24 * 3600);
-    await t.mutation(internal.sweeps.quarter, {});
+    await sweep();
     const left = (await rows()).length;
     expect(left).toBeGreaterThan(0);
     expect(left).toBeLessThan(25);
-    for (let run = 0; run < 3; run++) await t.mutation(internal.sweeps.quarter, {});
+    for (let run = 0; run < 3; run++) await sweep();
     expect(await rows()).toHaveLength(0);
   });
 
@@ -686,7 +710,9 @@ describe("applying from Discord", () => {
   it("says applications are closed, but a maker can still change their own project", async () => {
     expect(await send(command("project"))).toMatchObject({ type: 4, data: { content: "We're not taking new projects right now.", flags: 64 } });
     expect(await send(click("prj:open"))).toMatchObject({ data: { content: "We're not taking new projects right now." } });
-    expect((await send(form())).data.content).toBe("We're not taking new projects right now.");
+    const refused = (await send(form())).data.content;
+    expect(refused).toMatch(/^We're not taking new projects right now\.\nHere is what you sent, to copy:/);
+    expect(refused).toContain("Finds free blocks.");
     expect(await applications()).toEqual([]);
 
     await seedOwn();
@@ -729,11 +755,12 @@ describe("applying from Discord", () => {
     expect((await applications()).find((a) => a.discordUserId === BOB)?.fields.maker).toBe("bob");
   });
 
-  it("refuses an http link with the reason and everything typed, and stores nothing", async () => {
+  it("refuses an http link with the reason in plain words and everything typed, and stores nothing", async () => {
     await openApplications();
     const res = await send(form({ url: "http://blockfinder.example" }));
     expect(res.data.flags).toBe(64);
-    expect(res.data.content).toContain("https");
+    const [reason] = res.data.content.split("\n");
+    expect(reason).toBe("Use a secure link, like the one in your browser's address bar.");
     expect(res.data.content).toContain("```");
     for (const typed of ["Block Finder", "Finds free blocks.", "http://blockfinder.example"]) expect(res.data.content).toContain(typed);
     expect(await applications()).toEqual([]);
@@ -803,7 +830,9 @@ describe("applying from Discord", () => {
 
     await decide("declined", "Not for students");
     expect((await send(click(`prj:more:${id}`))).data.content).toBe("This one has already been decided.");
-    expect((await send(more(id, { maker: "Late" }))).data.content).toBe("This one has already been decided.");
+    const late = (await send(more(id, { maker: "Late" }))).data.content;
+    expect(late).toMatch(/^This one has already been decided\.\n/);
+    expect(late).toContain("Name to show: Late");
     expect((await applications())[0].fields.maker).toBe("Team Blocks");
   });
 
@@ -811,8 +840,17 @@ describe("applying from Discord", () => {
     await openApplications();
     await send(form({ name: "One" }));
     await send(form({ name: "Two" }));
-    expect((await send(form({ name: "Three" }))).data.content).toContain("2");
+    const third = (await send(form({ name: "Three" }))).data.content;
+    expect(third).toMatch(/^You already have 2 projects waiting\. Please wait until we've looked at them\.\n/);
+    expect(third).toContain("Name: Three");
     expect(await applications()).toHaveLength(2);
+    // /project says why, offers no new project, and doesn't open the form.
+    for (const res of [await send(command("project")), await send(click("prj:open"))]) {
+      expect(res.type).toBe(4);
+      expect(res.data.content).toContain("You already have 2 projects waiting.");
+      expect(res.data.components).toEqual([]);
+    }
+    expect((await send(pick("new"))).data.content).toBe("You already have 2 projects waiting. Please wait until we've looked at them.");
 
     await decide("declined");
     for (const name of ["Three", "Four", "Five"]) {
@@ -822,7 +860,22 @@ describe("applying from Discord", () => {
     expect(await applications()).toHaveLength(5);
     const sixth = await send(form({ name: "Six" }));
     expect(sixth.data.content).toMatch(/try again/i);
+    expect(sixth.data.content).toContain("Name: Six");
     expect(await applications()).toHaveLength(5);
+  });
+
+  it("counts pictures sent with Add more against the student's hourly allowance", async () => {
+    await openApplications();
+    await send(form());
+    const id = String((await applications())[0]._id);
+    for (let i = 0; i < 4; i++) expect((await send(more(id, { icon: {} }))).data.content).toMatch(/^Saved\./);
+    const refused = (await send(more(id, { maker: "Team Blocks", icon: {} }))).data.content;
+    expect(refused).toMatch(/^You've sent a lot of projects recently\. Please try again later\.\n/);
+    expect(refused).toContain("Name to show: Team Blocks");
+    expect((await applications())[0].fields.maker).toBe("Alice K");
+    // Without a picture nothing is spent or refused.
+    expect((await send(more(id, { maker: "Team Blocks" }))).data.content).toMatch(/^Saved\./);
+    expect((await applications())[0].fields.maker).toBe("Team Blocks");
   });
 
   it("takes at most 60 applications an hour from everyone", async () => {
@@ -858,7 +911,7 @@ describe("applying from Discord", () => {
     expect(opened.data.components[4].component.required).toBe(false);
 
     const same = { name: "Project a", description: "Does something useful.", url: "a.example", kind: "app" };
-    expect((await send(form(same, "prj:form:a"))).data.content).toBe("Nothing changed.");
+    expect((await send(form(same, "prj:form:a"))).data.content).toMatch(/^Nothing changed\.\nHere is what you sent, to copy:/);
     await send(form({ ...same, name: "Block Finder" }, "prj:form:a"));
     const changes = () => applications().then((all) => all.filter((a) => a.projectId === "a"));
     expect((await changes()).map((a) => a.fields)).toEqual([{ name: "Block Finder" }]);
@@ -1036,7 +1089,7 @@ describe("applying from Discord", () => {
       const added = (await applications())[0].addedProjectId!;
       expect((await draft()).sections[0].projects[0].id).toBe(added);
       const { draftRevision } = await t.query(internal.community.adminView, {});
-      expect(buttons(again)).toEqual([`cp:p:${added}:open`, `cp:publish:${draftRevision}`]);
+      expect(buttons(again)).toEqual([`cp:p:${added}:open`, `cp:pub:${id}:${draftRevision}`]);
       const opened = await send(click(`cp:p:${added}:open`, OWNER));
       expect(opened).toMatchObject({ type: 4, data: { flags: 64, embeds: [{ title: "Block Finder" }] } });
       const declineClick = await send(click(`cp:no:${id}`, OWNER));
@@ -1047,6 +1100,34 @@ describe("applying from Discord", () => {
       expect(dms()).toHaveLength(1);
       expect((await applications())[0]).toMatchObject({ status: "approved" });
       expect((await applications())[0].reason).toBeUndefined();
+    });
+
+    it("redraws a decided card on its Publish, so a stale one publishes on the second press and then turns off", async () => {
+      await openApplications();
+      const id = await applied();
+      await approve(id);
+      await settle();
+      type Button = { custom_id: string; disabled?: boolean };
+      const cardPublish = () => (lastCard()!.components as Array<{ components: Button[] }>).flatMap((r) => r.components).find((c) => c.custom_id.startsWith("cp:pub:"))!;
+      const revision = async () => (await t.query(internal.community.adminView, {})).draftRevision;
+      const liveRevision = async () => (await t.query(api.community.page, {})).revision;
+      const stale = cardPublish().custom_id;
+      expect(stale).toBe(`cp:pub:${id}:${await revision()}`);
+
+      // An unrelated edit makes the card's revision old.
+      await t.mutation(internal.community.edit, { change: { op: "showOnMore", on: true } });
+      const live = await liveRevision();
+      expect(await send(click(stale, OWNER))).toMatchObject({ type: 4, data: { flags: 64, content: "The page changed. Check it and press Publish again." } });
+      expect(await liveRevision()).toBe(live);
+      await settle();
+      expect(cardPublish()).toMatchObject({ custom_id: `cp:pub:${id}:${await revision()}`, disabled: false });
+
+      expect(await send(click(cardPublish().custom_id, OWNER))).toMatchObject({ data: { flags: 64, content: "Published. The app shows the new page now." } });
+      expect(await liveRevision()).toBe(live + 1);
+      await settle();
+      expect(cardPublish().disabled).toBe(true);
+      expect(await send(click(cardPublish().custom_id, OWNER))).toMatchObject({ data: { flags: 64, content: "Nothing to publish: the app already shows this page." } });
+      expect(await liveRevision()).toBe(live + 1);
     });
 
     it("refuses Approve on a full page and on a change to a removed project", async () => {
@@ -1139,6 +1220,7 @@ describe("applying from Discord", () => {
         submit(`cp:no:${id}`, { reason: "x" }, ALICE),
         click(`cp:edit:${id}`, BOB),
         submit(`cp:edit:${id}`, { name: "Hijack", maker: "x", description: "x", url: "x.example", sourceUrl: "" }, BOB),
+        click(`cp:pub:${id}:1`, ALICE),
         click("cp:nope", ALICE),
       ]) {
         expect(await send(payload)).toMatchObject({ type: 4, data: { flags: 64, content: ADMIN_ONLY } });
@@ -1633,6 +1715,7 @@ describe("applying from Discord", () => {
         ...(["rename", "up", "down", "remove"] as const).map((action) => ({ kind: "section" as const, id: "AB23CD45", action })),
         ...(["words", "notop", "more:on", "more:off", "apply:open", "apply:close"] as const).map((action) => ({ kind: "setting" as const, action })),
         { kind: "publish", revision: 12 },
+        { kind: "cardPublish", id: "k57ab2c", revision: 12 },
         ...PROJECT_ACTIONS.map((action) => ({ kind: "project" as const, id: "AB23CD45", action })),
         { kind: "ok", id: "k57ab2c" },
         { kind: "no", id: "k57ab2c" },
@@ -1642,7 +1725,7 @@ describe("applying from Discord", () => {
         expect(cpId(id).length).toBeLessThanOrEqual(100);
         expect(parseCpId(cpId(id))).toEqual(id);
       }
-      for (const bad of ["cp:", "cp:page:x", "cp:page:0", "cp:publish:", "cp:p::up", "cp:p:a:fly", "cp:p:a:up:x", "cp:refresh:1", "cp:ok:", "cp:s:", "cp:s:a:fly", "cp:s:a:up:x", "cp:s:pick:up:x", "cp:g:more", "cp:g:more:maybe", "cp:g:words:x", "cp:sections:x"]) {
+      for (const bad of ["cp:", "cp:page:x", "cp:page:0", "cp:publish:", "cp:pub:a", "cp:pub:a:x", "cp:pub::1", "cp:pub:a:1:x", "cp:p::up", "cp:p:a:fly", "cp:p:a:up:x", "cp:refresh:1", "cp:ok:", "cp:s:", "cp:s:a:fly", "cp:s:a:up:x", "cp:s:pick:up:x", "cp:g:more", "cp:g:more:maybe", "cp:g:words:x", "cp:sections:x"]) {
         expect(parseCpId(bad), bad).toBeNull();
       }
       expect((await send(owner("cp:p:a:fly"))).data.content).toBe("Run /community panel for a new one.");
