@@ -19,8 +19,17 @@ import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal actual fun decodeImageFile(path: String): ImageBitmap? =
-    BitmapFactory.decodeFile(path)?.asImageBitmap()
+internal actual fun decodeImageFile(path: String, longestSide: Int?): ImageBitmap? {
+    val limit = longestSide?.takeIf { it > 0 } ?: return BitmapFactory.decodeFile(path)?.asImageBitmap()
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    val side = maxOf(bounds.outWidth, bounds.outHeight)
+    if (side <= 0) return null
+    var sample = 1
+    while (side / sample > limit) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeFile(path, options)?.asImageBitmap()
+}
 
 suspend fun AvatarPhoto.pick(context: Context, uri: Uri) = saveAvatar(context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

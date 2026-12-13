@@ -21,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -41,11 +40,7 @@ private const val GITHUB_URL = "https://github.com/itsAster0/vitap-mate"
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ContactLinks(discordUrl: String?, modifier: Modifier = Modifier) {
-    val uri = LocalUriHandler.current
-    fun open(url: String) {
-        runCatching { uri.openUri(url) }
-            .onFailure { showToast("Couldn't open the link", "No app on this phone can open it.", tone = ToastTone.Error) }
-    }
+    val open = rememberOpenLink()
     Row(
         modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).testTag("invite.links"),
         horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),

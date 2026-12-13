@@ -10,6 +10,7 @@ import vitapmate.data.Foreground
 import vitapmate.data.accountVersion
 import vitapmate.ui.AvatarPhoto
 import vitapmate.ui.MailForwarding
+import vitapmate.ui.ProjectPictures
 
 /**
  * Custom [Application] enabling on-demand WorkManager initialization (so SQLite/Room and
@@ -39,7 +40,10 @@ class VitapmateApp : Application(), Configuration.Provider {
         val background = level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
         if (runningPressure || background) {
             AppCore.trimMemory(background)
-            if (background) AvatarPhoto.clearCache()
+            if (background) {
+                AvatarPhoto.clearCache()
+                ProjectPictures.clearCache()
+            }
         }
     }
 }

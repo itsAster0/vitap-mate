@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
@@ -34,12 +33,11 @@ import vitapmate.ui.Page
 import vitapmate.ui.ProblemView
 import vitapmate.ui.StatusChip
 import vitapmate.ui.Tile
-import vitapmate.ui.ToastTone
 import vitapmate.ui.UPDATES
 import vitapmate.ui.heroCookie
 import vitapmate.ui.rememberGuide
+import vitapmate.ui.rememberOpenLink
 import vitapmate.ui.safeDiscordUrl
-import vitapmate.ui.showToast
 import vitapmate.core.GuideRelease
 import vitapmate.core.GuideSection
 import vitapmate.data.AppStore
@@ -83,7 +81,7 @@ fun UpdatesScreen() {
 private fun Hero(version: String?) {
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
-    val uri = LocalUriHandler.current
+    val open = rememberOpenLink()
     val host = LocalHostAppActions.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(MaterialTheme.shapes.extraLarge)
@@ -103,9 +101,9 @@ private fun Hero(version: String?) {
                 Lucide.Sparkles,
                 solid = true,
             )
-            HeroLink("Website", "updates.hero.website", Lucide.Globe) { uri.openUri(WEBSITE) }
-            HeroLink("Source code", "updates.hero.github", Lucide.Github) { uri.openUri(GITHUB) }
-            HeroLink("Instagram", "updates.hero.instagram", Lucide.Instagram) { uri.openUri(INSTAGRAM) }
+            HeroLink("Website", "updates.hero.website", Lucide.Globe) { open(WEBSITE) }
+            HeroLink("Source code", "updates.hero.github", Lucide.Github) { open(GITHUB) }
+            HeroLink("Instagram", "updates.hero.instagram", Lucide.Instagram) { open(INSTAGRAM) }
         }
     }
 }
@@ -275,12 +273,8 @@ private fun SectionTile(title: String, count: Int, icon: ImageVector, shape: Sha
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Credits() {
-    val uri = LocalUriHandler.current
+    val open = rememberOpenLink()
     val discordUrl = safeDiscordUrl(AppStore.view.discordUrl)
-    fun open(url: String) {
-        runCatching { uri.openUri(url) }
-            .onFailure { showToast("Couldn't open the link", "No app on this phone can open it.", tone = ToastTone.Error) }
-    }
     ListGroup("Credits", footer = "Built by Aster0.") {
         if (discordUrl != null) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {

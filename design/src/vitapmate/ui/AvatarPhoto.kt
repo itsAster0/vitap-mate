@@ -60,7 +60,7 @@ fun rememberAvatarBitmap(): State<ImageBitmap?> {
     }
 }
 
-internal expect fun decodeImageFile(path: String): ImageBitmap?
+internal expect fun decodeImageFile(path: String, longestSide: Int? = null): ImageBitmap?
 
 /** Opens the system's photo picker; [onPick] gets what saves the photo, or null when none was picked. */
 @Composable
