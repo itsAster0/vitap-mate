@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.VitianStatus
@@ -34,6 +35,8 @@ import vitapmate.ui.LocalUser
 import vitapmate.ui.PdfMenu
 import vitapmate.ui.formatDay
 import vitapmate.ui.neutralTone
+import vitapmate.ui.nums
+import vitapmate.ui.rememberFeedbackUnread
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberNow
 import vitapmate.ui.seasonIcon
@@ -80,7 +83,14 @@ fun TabBarLead() {
             }
         }
     }
-    if (activity) ActivitySheet { activity = false }
+    if (activity) {
+        ActivitySheet(
+            onDismiss = { activity = false },
+            onRefreshAll = FetchAll::start,
+            refreshRunning = FetchAll.running,
+            refreshStatus = FetchAll.status,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -105,7 +115,55 @@ fun ActivityTitle(title: String) {
             }
         }
     }
-    if (activity) ActivitySheet { activity = false }
+    if (activity) {
+        ActivitySheet(
+            onDismiss = { activity = false },
+            onRefreshAll = FetchAll::start,
+            refreshRunning = FetchAll.running,
+            refreshStatus = FetchAll.status,
+        )
+    }
+}
+
+@Composable
+fun ChangesButton(onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val unseen = rememberUnseenChanges()
+    val label = if (unseen > 0) "Changes, $unseen new" else "Changes"
+    Box(
+        Modifier.size(48.dp).clip(CircleShape)
+            .clickable(onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label }
+            .testTag("header.changes"),
+        Alignment.Center,
+    ) {
+        Box {
+            Icon(
+                Lucide.Bell,
+                null,
+                Modifier.size(21.dp),
+                tint = if (unseen > 0) scheme.onSurface else scheme.onSurfaceVariant,
+            )
+            if (unseen > 0) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 6.dp, y = (-5).dp)
+                        .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                        .background(scheme.error, CircleShape)
+                        .padding(horizontal = 4.dp),
+                    Alignment.Center,
+                ) {
+                    Text(
+                        if (unseen > 9) "9+" else "$unseen",
+                        style = MaterialTheme.typography.labelSmall.nums(),
+                        color = scheme.onError,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -116,10 +174,11 @@ fun AccountButton(feature: Feature?, onClick: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val pdf = feature?.pdf
     val otp by OtpPrompt.challenge.collectAsState()
+    val feedbackUnread = rememberFeedbackUnread()
     val vitian = AppStore.view.vitian
     val vitianExpired = AppStore.view.features.vitianBackup && vitian.available && !AppStore.view.account.demo && vitian.enabled && vitian.status is VitianStatus.Expired
     val dot = when {
-        otp != null -> tones.accentTone.base
+        otp != null || feedbackUnread > 0 -> tones.accentTone.base
         vitianExpired || Activity.latestFinished?.problem != null -> tones.warning.base
         else -> null
     }

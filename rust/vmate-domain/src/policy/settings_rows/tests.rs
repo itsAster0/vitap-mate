@@ -20,7 +20,10 @@ fn defaults_match_kotlin() {
     assert!(!s.pure_black);
     assert_eq!(s.display_size, 100);
     assert_eq!(s.avatar_path, None);
-    assert_eq!(s.nav_tabs, vec!["timetable", "attendance", "more"]);
+    assert_eq!(
+        s.nav_tabs,
+        vec!["timetable", "attendance", "mess_or_exams", "more"]
+    );
     assert!(!s.developer_enabled);
     assert!(!s.inspect_traffic);
     assert!(s.http_engine);

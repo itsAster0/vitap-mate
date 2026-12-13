@@ -8,7 +8,7 @@ import vitapmate.data.Settings
 import vitapmate.data.demo
 import vitapmate.ui.Nav
 
-private val defaultNavTabs = listOf("timetable", "attendance", "more")
+private val defaultNavTabs = listOf("timetable", "attendance", "mess_or_exams", "more")
 
 val navTabs: List<String>
     get() = Settings.current.navTabs.filter { id -> tabChoices.any { it.id == id && available(it) } }.ifEmpty { defaultNavTabs }

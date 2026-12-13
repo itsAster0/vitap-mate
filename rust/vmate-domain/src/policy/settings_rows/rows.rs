@@ -165,6 +165,8 @@ pub enum CustomRow {
     ServerDevice,
     /// Opens the feedback inbox, with its unread count.
     Feedback,
+    /// Opens the About / Updates screen with app version details.
+    About,
 }
 
 /// A dialog that has to be accepted first; `wait_s` seconds pass before it can be.
@@ -381,6 +383,7 @@ fn main_page(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     if !host.demo && host.connected_apps {
         rows.push(custom(CustomRow::Feedback));
     }
+    rows.push(custom(CustomRow::About));
     rows.push(block(CustomRow::SignOut));
 }
 

@@ -31,9 +31,16 @@ import vitapmate.ui.MORE
 import vitapmate.ui.SETTINGS
 
 val featureGroups: List<Pair<String, List<Feature>>> = listOf(
-    "Classes" to listOf(timetableFeature, attendanceFeature, coursePageFeature),
-    "Exams and results" to listOf(examsFeature, marksFeature, gradesFeature),
-    "Campus" to listOf(calendarFeature, outingFeature, biometricFeature, messFeature),
+    "Academics" to listOf(
+        timetableFeature,
+        attendanceFeature,
+        coursePageFeature,
+        examsFeature,
+        marksFeature,
+        gradesFeature,
+        calendarFeature,
+    ),
+    "Campus" to listOf(outingFeature, biometricFeature, messFeature),
     "Tools" to listOf(docsFeature, profileFeature, vtopFeature),
 )
 

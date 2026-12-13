@@ -29,6 +29,7 @@ class SettingsEnv(
     val featureById: (String) -> Feature?,
     val featureAvailable: (Feature) -> Boolean,
     val messOrExamsId: String,
+    val appVersion: @Composable () -> String? = { null },
     val launcherForeground: Int = 0,
     val launcherForegroundLight: Int = 0,
     val splashStyle: (AppIcon) -> Int = { 0 },

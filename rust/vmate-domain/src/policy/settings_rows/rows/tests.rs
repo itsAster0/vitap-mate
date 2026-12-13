@@ -82,6 +82,7 @@ fn every_option_is_on_one_hub_page() {
         (P::Main, Reach::Switch(SwitchKey::SemesterPicker)),
         (P::Main, Reach::Custom(CustomRow::OtpAutofill)),
         (P::Main, Reach::Custom(CustomRow::Feedback)),
+        (P::Main, Reach::Custom(CustomRow::About)),
         (P::Main, Reach::Custom(CustomRow::SignOut)),
         (P::Notifications, Reach::Custom(CustomRow::BackgroundSync)),
         (P::Notifications, Reach::Switch(SwitchKey::AutoRefresh)),

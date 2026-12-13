@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
+import com.composables.icons.lucide.CloudDownload
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.SquareActivity
 import vitapmate.core.Run
@@ -37,15 +39,21 @@ import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ChoiceChip
 import vitapmate.ui.EmptyState
+import vitapmate.ui.GroupItem
 import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
 import vitapmate.ui.Route
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ActivitySheet(onDismiss: () -> Unit) {
+fun ActivitySheet(
+    onDismiss: () -> Unit,
+    onRefreshAll: (() -> Unit)? = null,
+    refreshRunning: Boolean = false,
+    refreshStatus: String? = null,
+) {
     // Opens once the runs are read, straight at its height (wrapping them, at most 4/5 of the
     // screen): no half-height stop, no jump when they arrive.
     val runs = Inspector.recentRuns.collectAsState().value ?: return
@@ -61,6 +69,23 @@ fun ActivitySheet(onDismiss: () -> Unit) {
         }
         val card = MaterialTheme.colorScheme.surfaceContainerHigh
         LazyColumn(Modifier.heightIn(max = max), contentPadding = PaddingValues(8.dp, 0.dp, 8.dp, 16.dp), verticalArrangement = Arrangement.spacedBy(RUN_GAP)) {
+            if (onRefreshAll != null) {
+                item(key = "refresh_all", contentType = "refresh") {
+                    Box(Modifier.padding(bottom = 6.dp).clip(MaterialTheme.shapes.extraLarge)) {
+                        GroupItem(
+                            "Refresh all",
+                            "activity.refresh_all",
+                            Lucide.CloudDownload,
+                            refreshStatus ?: "Update all your VTOP pages now",
+                            onClick = onRefreshAll,
+                            trailing = { if (refreshRunning) LoadingIndicator(Modifier.size(30.dp)) },
+                            on = refreshRunning,
+                            highlight = true,
+                            below = { if (refreshRunning) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) },
+                        )
+                    }
+                }
+            }
             live?.let { run ->
                 item(key = "live", contentType = "live") {
                     // The prompt opens over the app, so the sheet steps aside for it.

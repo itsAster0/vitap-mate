@@ -128,6 +128,7 @@ fun buildSettingsEnv(
     featureById = ::featureById,
     featureAvailable = ::available,
     messOrExamsId = MessOrExams.ID,
+    appVersion = { rememberAppVersion() },
     launcherForeground = launcherForeground,
     launcherForegroundLight = launcherForegroundLight,
     splashStyle = splashStyle,

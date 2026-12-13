@@ -22,6 +22,7 @@ import vitapmate.data.attempt
 import vitapmate.data.coreFlow
 import vitapmate.ui.AppTopBar
 import vitapmate.ui.ClientNoticeBanner
+import vitapmate.ui.INBOX
 import vitapmate.ui.LocalNav
 import vitapmate.ui.LocalOpenNotice
 import vitapmate.ui.LocalOpenUpdateUrl
@@ -62,8 +63,10 @@ fun ShellPage(
                 TopAppBar(
                     title = { TabBarLead() },
                     actions = {
+                        val tabs = rememberNavTabs()
                         actions()
                         SemesterButton()
+                        if (tag != INBOX && INBOX !in tabs) ChangesButton { nav.push(Route.Screen(INBOX)) }
                         if (tag != SETTINGS) AccountButton(featureById(tag)) { nav.push(Route.Screen(SETTINGS)) }
                     },
                     scrollBehavior = scroll,

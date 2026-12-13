@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.CloudOff
 import com.composables.icons.lucide.Lucide
 import vitapmate.data.Activity
@@ -21,6 +22,8 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Avatar
 import vitapmate.ui.AvatarMenu
 import vitapmate.ui.CameraBadge
+import vitapmate.ui.LocalNav
+import vitapmate.ui.Route
 import vitapmate.ui.heroCookie
 import vitapmate.ui.StatusChip
 import vitapmate.ui.shortSemesterName
@@ -29,6 +32,7 @@ import vitapmate.ui.tappable
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: String?, modifier: Modifier = Modifier) {
+    val nav = LocalNav.current
     var menu by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     val tones = AppTheme.tones
@@ -48,12 +52,13 @@ fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: Strin
     Box(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .clip(MaterialTheme.shapes.extraLarge).background(tones.accentTone.subtle).heroCookie()
+            .tappable({ nav.push(Route.Screen("profile")) }, "Open profile and mentor", Role.Button)
             .testTag("settings.user")
             .semantics(mergeDescendants = true) {
-                contentDescription = listOfNotNull(name, user, number, semester?.let(::shortSemesterName), state).joinToString(", ")
+                contentDescription = listOfNotNull(name, user, number, semester?.let(::shortSemesterName), state, "Open profile and mentor").joinToString(", ")
             },
     ) {
-        Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 18.dp, end = 14.dp, bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Avatar(
                     (name ?: user)?.firstOrNull()?.uppercase().orEmpty(),
@@ -81,6 +86,7 @@ fun ProfileHeader(user: String?, name: String?, vtopPhoto: String?, regno: Strin
                     StatusChip(state, tone, Modifier.padding(top = 6.dp))
                 }
             }
+            Icon(Lucide.ChevronRight, null, Modifier.size(20.dp), tint = tones.accentTone.onSubtle)
         }
     }
 }

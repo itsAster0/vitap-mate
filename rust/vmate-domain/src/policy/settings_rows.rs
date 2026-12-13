@@ -1167,6 +1167,7 @@ fn default_nav_tabs() -> Vec<String> {
     vec![
         "timetable".to_owned(),
         "attendance".to_owned(),
+        "mess_or_exams".to_owned(),
         NAV_TABS_MORE.to_owned(),
     ]
 }

@@ -97,29 +97,6 @@ suspend fun pageOpened(page: String) {
 @Composable
 fun rememberUnseenChanges(): Int = AppStore.view.unseenChanges.toInt()
 
-@Composable
-fun InboxRow(count: Int) {
-    val nav = LocalNav.current
-    val tabs = rememberNavTabs()
-    GroupItem(
-        "Changes",
-        "more.inbox",
-        Lucide.Bell,
-        if (count > 0) "$count new since you last checked" else "What changed on VTOP",
-        onClick = { if (INBOX in tabs) nav.goTab(INBOX) else nav.push(Route.Screen(INBOX)) },
-        highlight = count > 0,
-        trailing = {
-            if (count > 0) {
-                Box(Modifier.size(24.dp).background(MaterialTheme.colorScheme.error, CircleShape), Alignment.Center) {
-                    Text(if (count > 9) "9+" else "$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onError)
-                }
-            } else {
-                Chevron()
-            }
-        },
-    )
-}
-
 /** Which changes the list shows: all, the urgent ones, or one kind. */
 private sealed interface InboxFilter {
     data object All : InboxFilter

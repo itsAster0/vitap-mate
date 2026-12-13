@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.BookOpen
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.FolderDown
+import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageSquare
@@ -64,6 +65,7 @@ import vitapmate.ui.showToast
 import vitapmate.ui.SETTINGS
 import vitapmate.ui.SettingsGroup
 import vitapmate.ui.StatusChip
+import vitapmate.ui.UPDATES
 import vitapmate.ui.VITIAN_BACKUP
 import vitapmate.ui.groups
 import vitapmate.ui.neutralTone
@@ -179,6 +181,7 @@ private fun SettingsCustomRow(id: CustomRow) {
             if (open) env.messTimingsSheet { open = false }
         }
         CustomRow.FEEDBACK -> FeedbackRow()
+        CustomRow.ABOUT -> AboutRow()
         CustomRow.SIGN_OUT -> SignOutButton()
         else -> Unit
     }
@@ -225,6 +228,20 @@ private fun FeedbackRow() {
                 Chevron()
             }
         },
+    )
+}
+
+@Composable
+private fun AboutRow() {
+    val nav = LocalNav.current
+    val version = LocalSettingsEnv.current.appVersion()
+    GroupItem(
+        "About",
+        "settings.about",
+        Lucide.Info,
+        version?.let { "Version $it · What's new and credits" } ?: "What's new and credits",
+        onClick = { nav.push(Route.Screen(UPDATES)) },
+        trailing = { Chevron() },
     )
 }
 

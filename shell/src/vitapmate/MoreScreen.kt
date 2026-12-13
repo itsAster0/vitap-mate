@@ -1,36 +1,12 @@
 package vitapmate
 
-import vitapmate.core.SettingChange
-import vitapmate.data.AppStore
-import vitapmate.data.demo
-import vitapmate.data.Settings
-import vitapmate.observability.Log
-import vitapmate.platform.nowMs
-import vitapmate.features.community.CommunityMoreCard
-import vitapmate.ui.COMMUNITY
-import vitapmate.ui.CONNECTED_APPS
-import vitapmate.ui.Chevron
-import vitapmate.ui.FEEDBACK
-import vitapmate.ui.GroupItem
-import vitapmate.ui.INBOX
-import vitapmate.ui.INSPECTOR
-import vitapmate.ui.ListGroup
-import vitapmate.ui.LocalNav
-import vitapmate.ui.MORE
-import vitapmate.ui.Page
-import vitapmate.ui.Route
-import vitapmate.ui.StatusChip
-import vitapmate.ui.UPDATES
-import vitapmate.ui.rememberFeedbackUnread
-import vitapmate.ui.rememberHaptics
-import vitapmate.ui.showToast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import com.composables.icons.lucide.CloudDownload
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
@@ -38,33 +14,57 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.composables.icons.lucide.Bell
-import com.composables.icons.lucide.ChevronRight
-import com.composables.icons.lucide.Info
-import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.MessageSquare
-import com.composables.icons.lucide.Unplug
-import com.composables.icons.lucide.Pin
+import vitapmate.core.SettingChange
+import vitapmate.core.navTabsAdd
+import vitapmate.data.AppStore
+import vitapmate.data.Settings
+import vitapmate.data.demo
+import vitapmate.features.community.CommunityMoreCard
+import vitapmate.observability.Log
+import vitapmate.platform.nowMs
 import vitapmate.ui.AppTheme
+import vitapmate.ui.COMMUNITY
+import vitapmate.ui.Chevron
 import vitapmate.ui.Feature
-import vitapmate.ui.Surface
+import vitapmate.ui.GroupItem
+import vitapmate.ui.ListGroup
+import vitapmate.ui.LocalNav
+import vitapmate.ui.MORE
+import vitapmate.ui.Page
+import vitapmate.ui.Route
 import vitapmate.ui.ThemeBadge
-import vitapmate.ui.heroCookie
+import vitapmate.ui.rememberHaptics
+import vitapmate.ui.showToast
 import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.system.SurfaceRole
-import vitapmate.ui.tappable
 
-private const val COLUMNS = 3
+private fun chunkBalanced(items: List<Feature>): List<List<Feature>> = when {
+    items.isEmpty() -> emptyList()
+    items.size <= 3 -> listOf(items)
+    items.size == 4 -> listOf(items.take(2), items.drop(2))
+    items.size % 3 == 1 -> items.dropLast(4).chunked(3) + items.takeLast(4).chunked(2)
+    else -> items.chunked(3)
+}
+
+private fun toolLabel(feature: Feature): String = when (feature.id) {
+    "profile" -> "My details"
+    else -> feature.label
+}
+
+private fun toolSubtitle(feature: Feature): String? = when (feature.id) {
+    "docs" -> "Saved files, passes and PDFs"
+    "profile" -> "Student profile and mentor"
+    "vtop" -> "Open the VTOP website"
+    else -> null
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MoreScreen() {
     val nav = LocalNav.current
-    val tabs = navTabs
+    val tabs = rememberNavTabs()
     val demo = AppStore.view.account.demo
-    val version = rememberAppVersion()
-    val unseen = rememberUnseenChanges()
-    val feedbackUnread = rememberFeedbackUnread()
+    val haptics = rememberHaptics()
     val tileShape = AppTheme.design.surface.containerShape(SurfaceRole.Tile, ListItemDefaults.segmentedShapes(1, 3).shape)
     val sectionShapes = listOf(
         AppTheme.design.surface.badgeShape(BadgeRole.Icon, 0),
@@ -72,40 +72,45 @@ fun MoreScreen() {
         AppTheme.design.surface.badgeShape(BadgeRole.Icon, 2),
         AppTheme.design.surface.badgeShape(BadgeRole.Icon, 3),
     )
-    val appItems = remember(tabs) { builtIns.filter { it.id != MORE && it.id != INSPECTOR && it.id !in tabs } }
+    fun pin(feature: Feature) {
+        val next = navTabsAdd(tabs, feature.id)
+        if (next == tabs) {
+            haptics.reject()
+            showToast("The bar is full", "Long-press the bar to edit tabs")
+            return
+        }
+        val before = tabs
+        haptics.confirm()
+        Settings.set(SettingChange.NavTabs(next))
+        Log.info("ui.more", "pin ${feature.id}")
+        showToast(
+            "Pinned ${feature.label}",
+            "Long-press the bar to reorder",
+            "Undo" to { Settings.set(SettingChange.NavTabs(before)) },
+            icon = feature.icon,
+        )
+    }
+
+    val tileGroups = remember(tabs, demo) {
+        featureGroups
+            .filterNot { it.first == "Tools" }
+            .mapIndexedNotNull { index, (title, group) ->
+                val shown = group.filter { available(it) && it.id !in tabs }
+                if (shown.isEmpty()) null else Triple(index, title, chunkBalanced(shown))
+            }
+    }
+    val tools = remember(tabs, demo) {
+        featureGroups
+            .firstOrNull { it.first == "Tools" }
+            ?.second
+            ?.filter { available(it) && it.id !in tabs }
+            .orEmpty()
+    }
+
     Page("More", MORE) { padding ->
         LazyColumn(contentPadding = padding) {
             item("wrapped") { WrappedCard() }
-            if (unseen > 0) item("changes.new") {
-                val tones = AppTheme.tones
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                        .tappable({ if (INBOX in tabs) nav.goTab(INBOX) else nav.push(Route.Screen(INBOX)) }, "$unseen new changes", Role.Button)
-                        .testTag("more.changes_card"),
-                    padding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                    color = tones.accentTone.subtle,
-                    role = SurfaceRole.Card,
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().heroCookie(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ThemeBadge(BadgeRole.Hero, tones.accent, Modifier.size(44.dp)) {
-                            Icon(Lucide.Bell, null, Modifier.size(20.dp), tint = tones.onAccent)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(if (unseen == 1) "1 new change" else "$unseen new changes", style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Since you last checked", style = MaterialTheme.typography.bodyMedium, color = tones.accentTone.onSubtle)
-                        }
-                        ThemeBadge(BadgeRole.Avatar, MaterialTheme.colorScheme.error, Modifier.size(24.dp)) {
-                            Text(if (unseen > 9) "9+" else "$unseen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onError)
-                        }
-                        Icon(Lucide.ChevronRight, null, tint = tones.accentTone.onSubtle)
-                    }
-                }
-            }
-            featureGroups.forEachIndexed { index, (title, group) ->
+            tileGroups.forEach { (index, title, rows) ->
                 item(title) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
@@ -115,81 +120,69 @@ fun MoreScreen() {
                             color = MaterialTheme.colorScheme.primary,
                         )
                         val shape = sectionShapes.getOrElse(index) { sectionShapes[0] }
-                        val rows = remember(group, demo) { group.filter { available(it) }.chunked(COLUMNS) }
                         Column(Modifier.clip(MaterialTheme.shapes.extraLarge), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                             rows.forEach { row ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                                     row.forEach { f ->
-                                        val pinned = f.id in tabs
-                                        val onClick: () -> Unit = remember(f.id, pinned, nav) {
-                                            {
-                                                if (pinned) nav.goTab(f.id) else nav.push(Route.Screen(f.id))
-                                            }
-                                        }
-                                        FeatureTile(f, pinned, shape, tileShape, onClick, Modifier.weight(1f))
+                                        val onClick: () -> Unit = remember(f.id, nav) { { nav.push(Route.Screen(f.id)) } }
+                                        val onLongClick: (() -> Unit)? = if (f.fullScreen) null else ({ pin(f) })
+                                        FeatureTile(f, shape, tileShape, onClick, onLongClick, Modifier.weight(1f))
                                     }
-                                    repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                                 }
                             }
                         }
                     }
                 }
             }
-            item("community") {
-                CommunityMoreCard {
-                    if (COMMUNITY in tabs) nav.goTab(COMMUNITY) else nav.push(Route.Screen(COMMUNITY))
+            if (tools.isNotEmpty()) {
+                item("tools") {
+                    ListGroup("Tools") {
+                        tools.forEach { f ->
+                            GroupItem(
+                                toolLabel(f),
+                                "more.${f.id}",
+                                f.icon,
+                                toolSubtitle(f),
+                                onClick = { nav.push(Route.Screen(f.id)) },
+                                trailing = { Chevron() },
+                            )
+                        }
+                    }
                 }
             }
-            item("app") {
-                ListGroup("App") {
-                    InboxRow(unseen)
-                    GroupItem(
-                        "Refresh all",
-                        "more.fetch_all",
-                        Lucide.CloudDownload,
-                        FetchAll.status ?: "Update all your VTOP pages now",
-                        onClick = { FetchAll.start() },
-                        trailing = { if (FetchAll.running) LoadingIndicator(Modifier.size(30.dp)) },
-                        on = FetchAll.running,
-                        below = { if (FetchAll.running) LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp)) },
-                    )
-                    appItems.forEach { f ->
-                        GroupItem(f.label, "more.${f.id}", f.icon, onClick = { nav.push(Route.Screen(f.id)) }, trailing = { Chevron() })
-                    }
-                    // The demo account reaches no server; uninvited users see the invite-only screen on open.
-                    if (!demo && AppStore.view.features.serverConfigured) {
-                        GroupItem("Connected apps", "more.connected_apps", Lucide.Unplug, "Browser extension and AI apps", onClick = { nav.push(Route.Screen(CONNECTED_APPS)) }, trailing = { Chevron() })
-                        GroupItem(
-                            "Feedback",
-                            "more.feedback",
-                            Lucide.MessageSquare,
-                            if (feedbackUnread > 0) "You have a new reply" else "Report a bug or suggest an idea",
-                            onClick = { nav.push(Route.Screen(FEEDBACK)) },
-                            trailing = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (feedbackUnread > 0) StatusChip("$feedbackUnread new", AppTheme.tones.accentTone)
-                                    Chevron()
-                                }
-                            },
-                        )
-                    }
-                    GroupItem("About", "more.about", Lucide.Info, version?.let { "Version $it · What's new and credits" } ?: "What's new and credits", onClick = { nav.push(Route.Screen(UPDATES)) }, trailing = { Chevron() })
+            if (COMMUNITY !in tabs) {
+                item("community") {
+                    CommunityMoreCard { nav.push(Route.Screen(COMMUNITY)) }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, tileShape: Shape, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FeatureTile(
+    feature: Feature,
+    shape: Shape,
+    tileShape: Shape,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
-    val tones = AppTheme.tones
     val design = AppTheme.design
     val resolvedIcon = design.controls.iconOverride(feature.id) ?: feature.icon
     design.surface.Container(
         role = SurfaceRole.Tile,
         modifier = modifier
-            .tappable(onClick, if (pinned) "${feature.label}, in the bar" else feature.label, Role.Button)
+            .clip(tileShape)
+            .combinedClickable(
+                onClickLabel = feature.label,
+                onLongClickLabel = if (onLongClick != null) "Pin ${feature.label} to the bar" else null,
+                onLongClick = onLongClick,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .testTag("more.${feature.id}"),
         shape = tileShape,
         fill = AppTheme.colors.card,
@@ -197,40 +190,32 @@ private fun FeatureTile(feature: Feature, pinned: Boolean, shape: Shape, tileSha
         onClick = null,
         padding = PaddingValues(0.dp),
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, end = 4.dp, bottom = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (design.surface.id == vitapmate.ui.system.EXPRESSIVE_ID) {
-                    Box(Modifier.size(54.dp).background(if (pinned) scheme.primary else scheme.secondaryContainer, shape), Alignment.Center) {
-                        Icon(resolvedIcon, null, Modifier.size(24.dp), tint = if (pinned) scheme.onPrimary else scheme.onSecondaryContainer)
-                    }
-                } else {
-                    ThemeBadge(BadgeRole.Icon, if (pinned) scheme.primary else scheme.secondaryContainer, Modifier.size(54.dp)) {
-                        design.controls.ThemedIcon(
-                            icon = resolvedIcon,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            tint = if (pinned) scheme.onPrimary else scheme.onSecondaryContainer,
-                        )
-                    }
+        Column(
+            Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, end = 4.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (design.surface.id == vitapmate.ui.system.EXPRESSIVE_ID) {
+                Box(Modifier.size(54.dp).background(scheme.secondaryContainer, shape), Alignment.Center) {
+                    Icon(resolvedIcon, null, Modifier.size(24.dp), tint = scheme.onSecondaryContainer)
                 }
-                Text(
-                    feature.label,
-                    Modifier.fillMaxWidth().padding(top = 10.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = scheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                )
-            }
-            if (pinned) {
-                ThemeBadge(
-                    BadgeRole.Avatar,
-                    tones.accentTone.subtle,
-                    Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 12.dp).size(24.dp),
-                ) {
-                    Icon(Lucide.Pin, null, Modifier.size(14.dp), tint = tones.accentTone.onSubtle)
+            } else {
+                ThemeBadge(BadgeRole.Icon, scheme.secondaryContainer, Modifier.size(54.dp)) {
+                    design.controls.ThemedIcon(
+                        icon = resolvedIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
+                        tint = scheme.onSecondaryContainer,
+                    )
                 }
             }
+            Text(
+                feature.label,
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = scheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
         }
     }
 }
