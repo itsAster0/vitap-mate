@@ -454,3 +454,353 @@ describe("icons", () => {
     expect((await view()).draftRevision).toBe(before);
   });
 });
+
+describe("applying from Discord", () => {
+  const GUILD = "111111111111111111";
+  const OWNER = "222222222222222222";
+  const ALICE = "333333333333333333";
+  const BOB = "444444444444444444";
+  const CHANNEL = "555555555555555555";
+  const CDN = "https://cdn.discordapp.com/ephemeral-attachments/1/2/icon.png?ex=1&hm=2";
+  const FILE_TYPES = [".png", ".jpg", ".jpeg", ".webp"];
+
+  let t: T;
+  let posts: Array<{ path: string; body: Record<string, unknown> }>;
+  let send: (payload: object) => Promise<Record<string, any>>;
+  let cdnBody: Uint8Array<ArrayBuffer> | string;
+
+  /** Only the header is read, so a header and some padding stand in for a picture. */
+  const png = (side: number) => {
+    const b = new Uint8Array(new ArrayBuffer(80));
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    new DataView(b.buffer).setUint32(16, side);
+    new DataView(b.buffer).setUint32(20, side);
+    return b;
+  };
+
+  beforeEach(async () => {
+    t = await setup();
+    const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+    for (const [k, value] of Object.entries({
+      DISCORD_PUBLIC_KEY: hex(await crypto.subtle.exportKey("raw", pair.publicKey)),
+      DISCORD_BOT_TOKEN: "bot-test-token",
+      DISCORD_ADMIN_USER_ID: OWNER,
+      DISCORD_GUILD_ID: GUILD,
+      DISCORD_API_URL: "https://discord.test/api/v10",
+    })) {
+      vi.stubEnv(k, value);
+    }
+    posts = [];
+    cdnBody = png(256);
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+      if (url.hostname === "cdn.discordapp.com") return new Response(cdnBody);
+      posts.push({ path: url.pathname.replace("/api/v10", ""), body: JSON.parse(String(init?.body ?? "{}")) });
+      return Response.json({ id: "910000000000000001" });
+    });
+    send = async (payload) => {
+      const body = JSON.stringify(payload);
+      const time = String(Math.floor(Date.now() / 1000));
+      const sig = await crypto.subtle.sign({ name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(time + body));
+      const res = await t.fetch("/discord/interactions", {
+        method: "POST",
+        headers: { "x-signature-ed25519": hex(sig), "x-signature-timestamp": time },
+        body,
+      });
+      expect(res.status).toBe(200);
+      return res.json();
+    };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const user = (id: string, globalName: string | null = "Alice K") => ({
+    guild_id: GUILD,
+    channel_id: CHANNEL,
+    member: { user: { id, username: id === BOB ? "bob" : "alice", global_name: globalName } },
+  });
+  const command = (name: string, id = ALICE, options?: unknown[]) => ({ type: 2, ...user(id), data: { name, ...(options ? { options } : {}) } });
+  const click = (customId: string, id = ALICE) => ({ type: 3, ...user(id), data: { custom_id: customId, component_type: 2 } });
+  const pick = (value: string, id = ALICE) => ({ type: 3, ...user(id), data: { custom_id: "prj:pick", component_type: 3, values: [value] } });
+  type Upload = { size?: number; width?: number | null; height?: number | null; url?: string };
+  const upload = (icon: Upload | undefined) => {
+    if (!icon) return { part: { type: 18, component: { type: 19, custom_id: "icon", values: [] } }, resolved: {} };
+    const { size = 4000, width = 256, height = 256, url = CDN } = icon;
+    const attachment = { id: "120000000000000001", filename: "icon.png", size, url, proxy_url: url, content_type: "image/png", ...(width === null ? {} : { width }), ...(height === null ? {} : { height }), placeholder: null };
+    return { part: { type: 18, component: { type: 19, custom_id: "icon", values: [attachment.id] } }, resolved: { resolved: { attachments: { [attachment.id]: attachment } } } };
+  };
+  const text = (customId: string, value: string) => ({ type: 18, component: { type: 4, custom_id: customId, value } });
+  const FORM = { name: "Block Finder", description: "Finds free blocks.", url: "blockfinder.example", kind: "website" };
+  const form = (fields: Partial<typeof FORM> & { icon?: Upload } = {}, customId = "prj:form", id = ALICE, globalName: string | null = "Alice K") => {
+    const f = { ...FORM, ...fields };
+    const icon = upload(fields.icon);
+    return {
+      type: 5,
+      ...user(id, globalName),
+      data: {
+        custom_id: customId,
+        components: [text("name", f.name), text("description", f.description), text("url", f.url), { type: 18, component: { type: 3, custom_id: "kind", values: [f.kind] } }, icon.part],
+        ...icon.resolved,
+      },
+    };
+  };
+  const more = (applicationId: string, fields: { maker?: string; sourceUrl?: string; icon?: Upload } = {}, id = ALICE) => {
+    const icon = upload(fields.icon);
+    return {
+      type: 5,
+      ...user(id),
+      data: { custom_id: `prj:more:${applicationId}`, components: [text("maker", fields.maker ?? ""), text("sourceUrl", fields.sourceUrl ?? ""), icon.part], ...icon.resolved },
+    };
+  };
+  const applications = () => t.run((ctx) => ctx.db.query("communityApplications").collect());
+  const openApplications = () => t.mutation(internal.community.edit, { change: { op: "applyOpen", open: true } });
+  const decide = (status: "approved" | "declined", reason?: string) =>
+    t.run(async (ctx) => {
+      for (const a of await ctx.db.query("communityApplications").collect()) {
+        if (a.status === "pending") await ctx.db.patch(a._id, { status, decidedAt: Math.floor(Date.now() / 1000), ...(reason ? { reason } : {}) });
+      }
+    });
+  const scheduledIcons = () =>
+    t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.name.includes("saveIcon") && f.state.kind === "pending"));
+  /** Runs what was scheduled for now, keeping the clock. */
+  const drain = async () => {
+    const at = Date.now();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(at);
+    await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(0));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(at);
+  };
+  /** Alice's project "a", on both copies. */
+  const seedOwn = () =>
+    t.run(async (ctx) => {
+      const page = { ...emptyPage(), apply: { ...emptyPage().apply, open: true }, sections: [{ id: "s1", title: null, projects: [project("a", { makerDiscordId: ALICE })] }] };
+      for (const key of ["draft", "live"] as const) await ctx.db.insert("communityPages", { key, revision: 1, ...page, updatedAt: 1 });
+    });
+
+  it("opens the form when applications are open and the student has sent nothing", async () => {
+    await openApplications();
+    for (const res of [await send(command("project")), await send(click("prj:open"))]) {
+      expect(res.type).toBe(9);
+      expect(res.data.custom_id).toBe("prj:form");
+      const parts = res.data.components as Array<{ type: number; label: string; description?: string; component: Record<string, any> }>;
+      expect(parts.map((p) => p.type)).toEqual([18, 18, 18, 18, 18]);
+      const [name, description, link, kind, icon] = parts.map((p) => p.component);
+      expect(name).toMatchObject({ type: 4, custom_id: "name", style: 1, max_length: 40, required: true });
+      expect(description).toMatchObject({ type: 4, custom_id: "description", style: 2, max_length: 300, required: true });
+      expect(link).toMatchObject({ type: 4, custom_id: "url", max_length: 300, required: true });
+      expect(kind).toMatchObject({ type: 3, custom_id: "kind" });
+      expect(kind.options.map((o: { value: string }) => o.value)).toEqual(["app", "website", "tool"]);
+      expect(icon).toMatchObject({ type: 19, custom_id: "icon", required: false, min_values: 0, max_values: 1, file_types: FILE_TYPES });
+      expect(parts[4].description).toBe("PNG, JPG or WebP. Square, 128 to 1024 px, up to 512 KB.");
+    }
+  });
+
+  it("says applications are closed, but a maker can still change their own project", async () => {
+    expect(await send(command("project"))).toMatchObject({ type: 4, data: { content: "We're not taking new projects right now.", flags: 64 } });
+    expect(await send(click("prj:open"))).toMatchObject({ data: { content: "We're not taking new projects right now." } });
+    expect((await send(form())).data.content).toBe("We're not taking new projects right now.");
+    expect(await applications()).toEqual([]);
+
+    await seedOwn();
+    await t.mutation(internal.community.edit, { change: { op: "applyOpen", open: false } });
+    const status = await send(command("project"));
+    expect(status.data.content).toContain("We're not taking new projects right now.");
+    const options = status.data.components[0].components[0].options.map((o: { value: string }) => o.value);
+    expect(options).toEqual(["a"]);
+    expect((await send(pick("a"))).data.custom_id).toBe("prj:form:a");
+    expect((await send(pick("new"))).data.content).toBe("We're not taking new projects right now.");
+    await send(form({ name: "Block Finder", description: "Does something useful.", url: "https://a.example/", kind: "app" }, "prj:form:a"));
+    expect((await applications()).map((a) => a.fields)).toEqual([{ name: "Block Finder" }]);
+  });
+
+  it("stores a sent form and answers privately, naming the maker shown", async () => {
+    await openApplications();
+    const res = await send(form({ url: "  blockfinder.example " }));
+    const [stored] = await applications();
+    expect(stored).toMatchObject({
+      discordUserId: ALICE,
+      discordUsername: "alice",
+      status: "pending",
+      fields: { name: "Block Finder", maker: "Alice K", description: "Finds free blocks.", kind: "website", url: "https://blockfinder.example/" },
+    });
+    expect(stored.projectId).toBeUndefined();
+    expect(res.type).toBe(4);
+    expect(res.data.flags).toBe(64);
+    expect(res.data.allowed_mentions).toEqual({ parse: [] });
+    expect(res.data.content.startsWith("Got it! We'll look at Block Finder and message you.")).toBe(true);
+    expect(res.data.content).toContain("Alice K");
+    expect(res.data.components[0].components[0]).toMatchObject({ type: 2, label: "Add more", custom_id: `prj:more:${stored._id}` });
+
+    const marked = await send(form({ name: "Block*Finder <@&1>" }, "prj:form", ALICE, "__Alice__"));
+    expect(marked.data.content).toContain("Block\\*Finder");
+    expect(marked.data.content).toContain("\\_\\_Alice\\_\\_");
+    expect(marked.data.allowed_mentions).toEqual({ parse: [] });
+
+    const plain = await send(form({ name: "Second" }, "prj:form", BOB, null));
+    expect(plain.data.content).toContain("bob");
+    expect((await applications()).find((a) => a.discordUserId === BOB)?.fields.maker).toBe("bob");
+  });
+
+  it("refuses an http link with the reason and everything typed, and stores nothing", async () => {
+    await openApplications();
+    const res = await send(form({ url: "http://blockfinder.example" }));
+    expect(res.data.flags).toBe(64);
+    expect(res.data.content).toContain("https");
+    expect(res.data.content).toContain("```");
+    for (const typed of ["Block Finder", "Finds free blocks.", "http://blockfinder.example"]) expect(res.data.content).toContain(typed);
+    expect(await applications()).toEqual([]);
+  });
+
+  it("reports a bad icon by its stated size at once and keeps the application without it", async () => {
+    await openApplications();
+    const res = await send(form({ icon: { size: 600 * 1024 } }));
+    expect(res.data.content).toContain("The icon is over 512 KB.");
+    const [stored] = await applications();
+    expect(stored.iconNote).toBe("The icon is over 512 KB.");
+    expect(stored.icon).toBeUndefined();
+    expect(await scheduledIcons()).toEqual([]);
+
+    // A renamed text file has no picture size.
+    const text = await send(form({ name: "Other", icon: { width: null, height: null } }));
+    expect(text.data.content).toContain("The icon must be a PNG, JPG or WebP picture.");
+  });
+
+  it("copies a good icon onto the application", async () => {
+    await openApplications();
+    await send(form({ icon: {} }));
+    expect(await scheduledIcons()).toHaveLength(1);
+    await drain();
+    const [stored] = await applications();
+    expect(stored.icon).toMatch(/^[0-9a-f]{32}$/);
+    // Waiting applications keep their icon through the sweep.
+    advance(24 * 3600);
+    await t.mutation(internal.sweeps.quarter, {});
+    expect((await t.fetch(`/community/icons/${stored.icon}`)).status).toBe(200);
+  });
+
+  it("keeps an application whose upload turns out not to be a picture, and says why", async () => {
+    await openApplications();
+    cdnBody = "only text, renamed icon.png";
+    await send(form({ icon: {} }));
+    await drain();
+    const [stored] = await applications();
+    expect(stored.status).toBe("pending");
+    expect(stored.icon).toBeUndefined();
+    expect(stored.iconNote).toBe("The icon must be a PNG, JPG or WebP picture.");
+    expect((await send(command("project"))).data.content).toContain("The icon must be a PNG, JPG or WebP picture.");
+  });
+
+  it("adds a maker, source code and icon while waiting, and only for its sender", async () => {
+    await openApplications();
+    await send(form());
+    const [{ _id: id }] = await applications();
+
+    const opened = await send(click(`prj:more:${id}`));
+    expect(opened.type).toBe(9);
+    expect(opened.data.custom_id).toBe(`prj:more:${id}`);
+    expect(opened.data.components.map((p: { type: number; component: { custom_id: string } }) => [p.type, p.component.custom_id])).toEqual([
+      [18, "maker"],
+      [18, "sourceUrl"],
+      [18, "icon"],
+    ]);
+    expect((await send(click(`prj:more:${id}`, BOB))).type).toBe(4);
+    expect((await send(more(id, { maker: "Mallory" }, BOB))).type).toBe(4);
+
+    const res = await send(more(id, { maker: "  Team  Blocks ", sourceUrl: "github.com/alice/blocks", icon: {} }));
+    expect(res.data.flags).toBe(64);
+    await drain();
+    const [stored] = await applications();
+    expect(stored.fields).toMatchObject({ maker: "Team Blocks", sourceUrl: "https://github.com/alice/blocks" });
+    expect(stored.icon).toMatch(/^[0-9a-f]{32}$/);
+
+    await decide("declined", "Not for students");
+    expect((await send(click(`prj:more:${id}`))).data.content).toBe("This one has already been decided.");
+    expect((await send(more(id, { maker: "Late" }))).data.content).toBe("This one has already been decided.");
+    expect((await applications())[0].fields.maker).toBe("Team Blocks");
+  });
+
+  it("holds two waiting applications per student, 5 an hour per student and 60 an hour in all", async () => {
+    await openApplications();
+    await send(form({ name: "One" }));
+    await send(form({ name: "Two" }));
+    expect((await send(form({ name: "Three" }))).data.content).toContain("2");
+    expect(await applications()).toHaveLength(2);
+
+    await decide("declined");
+    for (const name of ["Three", "Four", "Five"]) {
+      await send(form({ name }));
+      await decide("declined");
+    }
+    expect(await applications()).toHaveLength(5);
+    const sixth = await send(form({ name: "Six" }));
+    expect(sixth.data.content).toMatch(/try again/i);
+    expect(await applications()).toHaveLength(5);
+  });
+
+  it("takes at most 60 applications an hour from everyone", async () => {
+    await openApplications();
+    for (let i = 0; i < 60; i++) await send(form({ name: `P${i}` }, "prj:form", String(300000000000000100n + BigInt(i))));
+    expect(await applications()).toHaveLength(60);
+    const last = await send(form({ name: "Last" }, "prj:form", BOB));
+    expect(last.data.content).toMatch(/try again/i);
+    expect(await applications()).toHaveLength(60);
+  }, 60_000);
+
+  it("shows each status and lets a maker change their own project", async () => {
+    await seedOwn();
+    await send(form({ name: "Waiting one" }));
+    const status = await send(command("project"));
+    expect(status.data.flags).toBe(64);
+    expect(status.data.content).toContain("Project a");
+    expect(status.data.content).toContain("Waiting");
+    const menu = status.data.components[0].components[0];
+    expect(menu.custom_id).toBe("prj:pick");
+    expect(menu.options).toEqual([
+      { label: "Add another project", value: "new" },
+      { label: "Change Project a", value: "a" },
+    ]);
+    await decide("declined", "Too close to an existing one");
+    expect((await send(command("project"))).data.content).toContain("Not accepted: Too close to an existing one");
+
+    const opened = await send(pick("a"));
+    expect(opened.data.custom_id).toBe("prj:form:a");
+    const values = opened.data.components.map((p: { component: { value?: string } }) => p.component.value);
+    expect(values.slice(0, 3)).toEqual(["Project a", "Does something useful.", "https://a.example/"]);
+    expect(opened.data.components[3].component.options.find((o: { default?: boolean }) => o.default).value).toBe("app");
+    expect(opened.data.components[4].component.required).toBe(false);
+
+    const same = { name: "Project a", description: "Does something useful.", url: "a.example", kind: "app" };
+    expect((await send(form(same, "prj:form:a"))).data.content).toBe("Nothing changed.");
+    await send(form({ ...same, name: "Block Finder" }, "prj:form:a"));
+    const changes = () => applications().then((all) => all.filter((a) => a.projectId === "a"));
+    expect((await changes()).map((a) => a.fields)).toEqual([{ name: "Block Finder" }]);
+    await send(form({ ...same, description: "Finds blocks." }, "prj:form:a"));
+    expect((await changes()).map((a) => [a.status, a.fields])).toEqual([["pending", { description: "Finds blocks." }]]);
+    expect((await t.query(api.community.page, {})).sections[0].projects[0].name).toBe("Project a");
+
+    // Someone else's project.
+    expect((await send(pick("a", BOB))).type).toBe(4);
+    expect((await send(form({ ...same, name: "Hijack" }, "prj:form:a", BOB))).type).toBe(4);
+    expect(await changes()).toHaveLength(1);
+  });
+
+  it("posts the add button for the owner only", async () => {
+    const refused = await send(command("community", ALICE, [{ type: 1, name: "post", options: [] }]));
+    expect(refused.data.flags).toBe(64);
+    expect(posts).toEqual([]);
+    const done = await send(command("community", OWNER, [{ type: 1, name: "post", options: [{ type: 7, name: "channel", value: CHANNEL }] }]));
+    expect(done.data.flags).toBe(64);
+    expect(posts).toHaveLength(1);
+    expect(posts[0].path).toBe(`/channels/${CHANNEL}/messages`);
+    expect(posts[0].body).toMatchObject({
+      embeds: [{ title: "Add your project", description: "Made an app, website or tool for VIT-AP students? Send it in and it could show up in Vitap Mate." }],
+      components: [{ type: 1, components: [{ type: 2, label: "Add your project", custom_id: "prj:open" }] }],
+      allowed_mentions: { parse: [] },
+    });
+  });
+});

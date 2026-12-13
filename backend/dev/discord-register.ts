@@ -1,5 +1,5 @@
-// Registers the serverless Discord bot's slash commands (`/request`, `/invite`, `/control` and
-// `/feedback`) with Discord's Application Commands API (guild-scoped via `DISCORD_GUILD_ID` by default;
+// Registers the serverless Discord bot's slash commands (`/request`, `/invite`, `/control`,
+// `/feedback`, `/project` and `/community`) with Discord's Application Commands API (guild-scoped via `DISCORD_GUILD_ID` by default;
 // pass `--global` to register globally). Reads `DISCORD_APP_ID`, `DISCORD_BOT_TOKEN`, and
 // `DISCORD_GUILD_ID` from the shell environment, falling back to `bunx convex env get`.
 //
@@ -30,6 +30,13 @@ export type DiscordCommandDef = {
 
 const TEXT_CHANNEL_TYPES = [0, 5]; // GUILD_TEXT, GUILD_ANNOUNCEMENT
 
+const CHANNEL_OPTION: DiscordCommandOption = {
+  type: 7,
+  name: "channel",
+  description: "Target channel (defaults to the current channel)",
+  channel_types: TEXT_CHANNEL_TYPES,
+  required: false,
+};
 const FEEDBACK_ID_OPTION: DiscordCommandOption = {
   type: 3,
   name: "id",
@@ -395,6 +402,31 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
             choices: Object.values(STATUS_CHOICES),
           },
         ],
+      },
+    ],
+  },
+  {
+    name: "project",
+    description: "Add your project to Vitap Mate, or see how yours are doing",
+    contexts: [0],
+  },
+  {
+    name: "community",
+    description: "Community projects page (bot owner only)",
+    default_member_permissions: "0",
+    contexts: [0],
+    options: [
+      {
+        type: 1,
+        name: "panel",
+        description: "Post the Community projects panel (use a private channel)",
+        options: [CHANNEL_OPTION],
+      },
+      {
+        type: 1,
+        name: "post",
+        description: "Post the Add your project button",
+        options: [CHANNEL_OPTION],
       },
     ],
   },

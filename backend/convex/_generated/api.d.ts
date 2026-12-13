@@ -33,6 +33,7 @@ import type * as lib_community from "../lib/community.js";
 import type * as lib_credentials from "../lib/credentials.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_discordApi from "../lib/discordApi.js";
+import type * as lib_discordCommunity from "../lib/discordCommunity.js";
 import type * as lib_discordControl from "../lib/discordControl.js";
 import type * as lib_discordFeedback from "../lib/discordFeedback.js";
 import type * as lib_discordVerify from "../lib/discordVerify.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   "lib/credentials": typeof lib_credentials;
   "lib/crypto": typeof lib_crypto;
   "lib/discordApi": typeof lib_discordApi;
+  "lib/discordCommunity": typeof lib_discordCommunity;
   "lib/discordControl": typeof lib_discordControl;
   "lib/discordFeedback": typeof lib_discordFeedback;
   "lib/discordVerify": typeof lib_discordVerify;

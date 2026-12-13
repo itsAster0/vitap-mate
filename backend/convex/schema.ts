@@ -523,6 +523,37 @@ export default defineSchema({
     .index("by_hash", ["hash"])
     .index("by_checkAt", ["checkAt"]),
 
+  /** A student's request, from Discord, to add a project to the Community page or to change one
+   * of theirs (`projectId`). A change holds only the fields that differ from the live page. */
+  communityApplications: defineTable({
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    projectId: v.optional(v.string()),
+    fields: v.object({
+      name: v.optional(v.string()),
+      maker: v.optional(v.string()),
+      description: v.optional(v.string()),
+      kind: v.optional(communityKind),
+      url: v.optional(v.string()),
+      sourceUrl: v.optional(v.string()),
+    }),
+    icon: v.optional(v.string()),
+    tint: v.optional(v.string()),
+    /** Why the picture sent was not used, in words for the student. */
+    iconNote: v.optional(v.string()),
+    status: v.union(v.literal("pending"), v.literal("approved"), v.literal("declined")),
+    reason: v.optional(v.string()),
+    notified: v.optional(v.boolean()),
+    decidedAt: v.optional(v.number()),
+    /** Its review card. */
+    channelId: v.optional(v.string()),
+    messageId: v.optional(v.string()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_user_status", ["discordUserId", "status"])
+    .index("by_status_createdAt", ["status", "createdAt"]),
+
   /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
    * the private Discord feedback channel. */
   feedbackThreads: defineTable({

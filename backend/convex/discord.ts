@@ -35,6 +35,20 @@ import {
 } from "./lib/discordVerify";
 import type { ClientConfigPayload } from "./lib/clientConfig";
 import {
+  type ApplyId,
+  CLOSED,
+  REFUSAL,
+  addPost,
+  added,
+  applyForm,
+  kindLabel,
+  moreForm,
+  parseApplyId,
+  received,
+  statusMessage,
+  typedBack,
+} from "./lib/discordCommunity";
+import {
   MAX_FEEDBACK_BODY,
   STATUS_LABEL,
   feedbackCard,
@@ -982,18 +996,38 @@ function optionsToMap(options: unknown): Record<string, unknown> {
   return out;
 }
 
-function modalValues(components: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
+/** A file sent in a form, as Discord describes it. Width and height are null for what is not a
+ * picture. */
+export type Upload = { url: string; size: number; width: number | null; height: number | null; placeholder: string | null };
+export type FormValues = { text: Record<string, string>; files: Record<string, Upload[]> };
+
+const num = (value: unknown): number | null => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+/** What a form sent. Old forms send rows (`components`) of text inputs; newer ones send Labels,
+ * each with one `component`: a text input (`value`), a menu (`values`, the first is kept) or a
+ * file upload (type 19, whose `values` are ids in `resolved.attachments`). */
+export function modalValues(components: unknown, resolved?: unknown): FormValues {
+  const out: FormValues = { text: {}, files: {} };
   if (!Array.isArray(components)) return out;
-  for (const rowItem of components) {
-    const row = asObj(rowItem);
-    const inner = row?.components;
-    if (!Array.isArray(inner)) continue;
+  const attachments = asObj(asObj(resolved)?.attachments);
+  for (const item of components) {
+    const outer = asObj(item);
+    const inner = Array.isArray(outer?.components) ? outer.components : [outer?.component];
     for (const compItem of inner) {
       const comp = asObj(compItem);
       const id = str(comp?.custom_id);
-      const val = str(comp?.value);
-      if (id !== undefined && val !== undefined) out[id] = val;
+      if (id === undefined || !comp) continue;
+      const value = str(comp.value);
+      const values = Array.isArray(comp.values) ? comp.values.filter((x): x is string => typeof x === "string") : null;
+      if (value !== undefined) out.text[id] = value;
+      else if (values !== null && comp.type === 19) {
+        out.files[id] = values.flatMap((key) => {
+          const file = asObj(attachments?.[key]);
+          const url = str(file?.url);
+          const size = num(file?.size);
+          return url === undefined || size === null ? [] : [{ url, size, width: num(file?.width), height: num(file?.height), placeholder: str(file?.placeholder) ?? null }];
+        });
+      } else if (values !== null) out.text[id] = values[0] ?? "";
     }
   }
   return out;
@@ -1691,6 +1725,86 @@ async function handleFeedbackAction(
   }
 }
 
+// ---- Community projects (`/project`, `/community`, `prj:*`) -------------------------------
+
+const COMMUNITY_ADMIN_ONLY = "Only the bot owner can manage Community projects.";
+
+/** The form for a student with nothing sent yet; otherwise how theirs are doing. */
+async function openApply(ctx: ActionCtx, discordUserId: string): Promise<Response> {
+  const mine = await ctx.runQuery(internal.community.mine, { discordUserId });
+  if (mine.projects.length === 0 && mine.applications.length === 0) return mine.open ? applyForm() : ephemeral(CLOSED);
+  return statusMessage(mine);
+}
+
+async function handleApply(
+  ctx: ActionCtx,
+  id: ApplyId,
+  p: { form: FormValues | null; picked: string | undefined; actorUserId: string; actorUsername: string; displayName: string },
+): Promise<Response> {
+  const { form, actorUserId } = p;
+  if (form === null) {
+    if (id.kind === "open") return await openApply(ctx, actorUserId);
+    if (id.kind === "form") return ephemeral("Unknown button action.");
+    const mine = await ctx.runQuery(internal.community.mine, { discordUserId: actorUserId });
+    if (id.kind === "pick") {
+      if (p.picked === "new") return mine.open ? applyForm() : ephemeral(CLOSED);
+      const project = mine.projects.find((x) => x.id === p.picked);
+      return project ? applyForm(project, project.id) : ephemeral(REFUSAL.not_yours);
+    }
+    const application = mine.applications.find((a) => a.id === id.applicationId);
+    if (!application) return ephemeral(REFUSAL.not_yours);
+    return application.status === "pending" ? moreForm(id.applicationId) : ephemeral(REFUSAL.decided);
+  }
+
+  const icon = form.files.icon?.[0] ?? null;
+  if (id.kind === "form") {
+    const { name = "", description = "", url = "", kind = "" } = form.text;
+    const res = await ctx.runMutation(internal.community.apply, {
+      discordUserId: actorUserId,
+      discordUsername: p.actorUsername,
+      displayName: p.displayName,
+      projectId: id.projectId,
+      name,
+      description,
+      url,
+      kind,
+      icon,
+    });
+    if (res.ok) return received(res);
+    if ("refused" in res) return ephemeral(REFUSAL[res.refused]);
+    return typedBack(res.invalid, [
+      ["Name", name],
+      ["What it does", description],
+      ["Link", url],
+      ["Type", kindLabel(kind)],
+    ]);
+  }
+  if (id.kind === "more") {
+    const { maker = "", sourceUrl = "" } = form.text;
+    const res = await ctx.runMutation(internal.community.addMore, { applicationId: id.applicationId, discordUserId: actorUserId, maker, sourceUrl, icon });
+    if (res.ok) return added(res.iconNote);
+    if ("refused" in res) return ephemeral(REFUSAL[res.refused]);
+    return typedBack(res.invalid, [
+      ["Name to show", maker],
+      ["Source code", sourceUrl],
+    ]);
+  }
+  return ephemeral("Unknown modal submission.");
+}
+
+async function handleCommunityCommand(params: { channelId: string; options: unknown }): Promise<Response> {
+  const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
+  if (str(top?.name) !== "post") return ephemeral("Please choose a `/community` subcommand.");
+  const target = str(optionsToMap(top?.options).channel) || params.channelId;
+  if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
+  const posted = await postChannelMessage(target, addPost(), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
+  if (!posted.ok) {
+    logError({}, `discord: failed to post the community post to ${target}: ${posted.error}`);
+    return ephemeral(`Could not post in <#${target}>. Check the bot's channel permissions.`);
+  }
+  return ephemeral(`Posted the Add your project button in <#${target}>.`);
+}
+
 /** HTTP action handler mounted on `POST /discord/interactions`. */
 export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Promise<Response> {
   const raw = await readBodyCapped(req, MAX_BODY_BYTES);
@@ -1723,13 +1837,14 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
   const user = asObj(member?.user) ?? asObj(body.user);
   const actorUserId = str(user?.id) ?? "";
   const actorUsername = str(user?.username)?.trim() || str(user?.global_name)?.trim() || "unknown";
+  const displayName = str(user?.global_name)?.trim() || actorUsername;
   if (!isDiscordSnowflake(actorUserId)) {
     return ephemeral("Could not identify your Discord account.");
   }
 
   const data = asObj(body.data);
 
-  // Type 2: APPLICATION_COMMAND (`/request`, `/invite`, `/control`, `/feedback`).
+  // Type 2: APPLICATION_COMMAND (`/request`, `/invite`, `/control`, `/feedback`, `/project`, `/community`).
   if (body.type === 2) {
     const commandName = str(data?.name);
     if (commandName === "request") {
@@ -1751,6 +1866,11 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
       if (!isDiscordAdmin(actorUserId)) return ephemeral(FEEDBACK_ADMIN_ONLY);
       return await handleFeedbackCommand(ctx, { guildId, channelId, actorUserId, options: data?.options });
     }
+    if (commandName === "project") return await openApply(ctx, actorUserId);
+    if (commandName === "community") {
+      if (!isDiscordAdmin(actorUserId)) return ephemeral(COMMUNITY_ADMIN_ONLY);
+      return await handleCommunityCommand({ channelId, options: data?.options });
+    }
     if (commandName === "invite") {
       return await handleInviteAdminCommand(ctx, {
         guildId,
@@ -1767,10 +1887,18 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
   if (feedbackId.startsWith("fb:")) {
     if (!isDiscordAdmin(actorUserId)) return ephemeral(FEEDBACK_ADMIN_ONLY);
     return await handleFeedbackAction(ctx, feedbackId, {
-      values: modalValues(data?.components),
+      values: modalValues(data?.components).text,
       messageId: str(asObj(body.message)?.id),
       actorUserId,
     });
+  }
+
+  // `prj:*`: anyone in the server; each student reaches only their own applications and projects.
+  const applyId = body.type === 3 || body.type === 5 ? parseApplyId(str(data?.custom_id) ?? "") : null;
+  if (applyId) {
+    const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
+    const form = body.type === 5 ? modalValues(data?.components, data?.resolved) : null;
+    return await handleApply(ctx, applyId, { form, picked, actorUserId, actorUsername, displayName });
   }
 
   // Type 3: MESSAGE_COMPONENT (panel button, Approve/Deny buttons).
@@ -1829,10 +1957,10 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     const customId = str(data?.custom_id) ?? "";
     if (customId.startsWith("ctl:")) {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      return await handleControlModal(ctx, guildId, customId, modalValues(data?.components), actorUserId);
+      return await handleControlModal(ctx, guildId, customId, modalValues(data?.components).text, actorUserId);
     }
     if (customId === "inv:submit_modal") {
-      const values = modalValues(data?.components);
+      const values = modalValues(data?.components).text;
       return await submitInviteRequest(ctx, {
         guildId,
         channelId,

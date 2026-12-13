@@ -7,6 +7,7 @@ import { DISCORD_COMMANDS, commandsForScope, registerDiscordCommands } from "../
 import { T0, advance, phone, prove, setup, type T } from "../test/kit";
 import { api, internal } from "./_generated/api";
 import { bytesToHex } from "./lib/crypto";
+import { modalValues } from "./discord";
 import { DISCORD_COLOR, escapeDiscordMarkdown, isStudentRequestRegno } from "./lib/discordVerify";
 
 afterEach(() => {
@@ -186,8 +187,13 @@ describe("Discord verification, PING, and command registry", () => {
   });
 
   it("exports valid /request and admin-locked /invite command definitions and strips contexts for guild scope", async () => {
-    expect(DISCORD_COMMANDS.map((c) => c.name)).toEqual(["request", "invite", "control", "feedback"]);
-    const [reqCmd, invCmd, ctlCmd, fbCmd] = DISCORD_COMMANDS;
+    expect(DISCORD_COMMANDS.map((c) => c.name)).toEqual(["request", "invite", "control", "feedback", "project", "community"]);
+    const [reqCmd, invCmd, ctlCmd, fbCmd, prjCmd, cpCmd] = DISCORD_COMMANDS;
+    expect(prjCmd.options).toBeUndefined();
+    expect(prjCmd.default_member_permissions).toBeUndefined();
+    expect(cpCmd.default_member_permissions).toBe("0");
+    expect(cpCmd.options?.map((o) => o.name)).toEqual(["panel", "post"]);
+    expect(cpCmd.options?.every((o) => o.options?.map((c) => c.name).join() === "channel")).toBe(true);
     expect(fbCmd.default_member_permissions).toBe("0");
     expect(fbCmd.options?.map((o) => o.name)).toEqual(["channel", "reply", "status", "list"]);
     expect(ctlCmd.default_member_permissions).toBe("0");
@@ -233,6 +239,33 @@ describe("Discord verification, PING, and command registry", () => {
     expect(putCalls).toHaveLength(1);
     expect(putCalls[0].path).toBe(`/api/v10/applications/100000000000000001/guilds/${GUILD_ID}/commands`);
     expect((putCalls[0].body as Array<Record<string, unknown>>).every((c) => !("contexts" in c))).toBe(true);
+  });
+
+  it("reads old-style form rows and the newer labelled parts, menus and uploads", () => {
+    // `inv:submit_modal`, `ctl:*` and `fb:*` forms send rows of text inputs.
+    expect(
+      modalValues([
+        { type: 1, components: [{ type: 4, custom_id: "regno", value: "22BCE0001" }] },
+        { type: 1, components: [{ type: 4, custom_id: "body", value: "hi" }] },
+      ]),
+    ).toEqual({ text: { regno: "22BCE0001", body: "hi" }, files: {} });
+    const attachment = { id: "120000000000000001", filename: "a.png", size: 900, url: "https://cdn.discordapp.com/a.png", width: 256, height: 200, placeholder: "AAAA" };
+    expect(
+      modalValues(
+        [
+          { type: 18, id: 1, component: { type: 4, custom_id: "name", value: "Block Finder" } },
+          { type: 18, id: 2, component: { type: 3, custom_id: "kind", values: ["tool"] } },
+          { type: 18, id: 3, component: { type: 19, custom_id: "icon", values: [attachment.id] } },
+          { type: 18, id: 4, component: { type: 19, custom_id: "none", values: [] } },
+          { type: 18, id: 5, component: { type: 19, custom_id: "missing", values: ["120000000000000009"] } },
+        ],
+        { attachments: { [attachment.id]: attachment } },
+      ),
+    ).toEqual({
+      text: { name: "Block Finder", kind: "tool" },
+      files: { icon: [{ url: attachment.url, size: 900, width: 256, height: 200, placeholder: "AAAA" }], none: [], missing: [] },
+    });
+    expect(modalValues(undefined)).toEqual({ text: {}, files: {} });
   });
 
   it("validates student regnos strictly and rejects casual chat words", () => {
