@@ -6,6 +6,8 @@ import vitapmate.data.demo
 import vitapmate.data.Settings
 import vitapmate.observability.Log
 import vitapmate.platform.nowMs
+import vitapmate.features.community.CommunityMoreCard
+import vitapmate.ui.COMMUNITY
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.Chevron
 import vitapmate.ui.FEEDBACK
@@ -132,6 +134,9 @@ fun MoreScreen() {
                         }
                     }
                 }
+            }
+            item("community") {
+                CommunityMoreCard { nav.push(Route.Screen(COMMUNITY)) }
             }
             item("app") {
                 ListGroup("App") {
