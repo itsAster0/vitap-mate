@@ -387,10 +387,7 @@ impl Core {
         self.0.cached_community_upvotes()
     }
 
-    pub async fn fetch_community_upvotes(
-        &self,
-        flow: String,
-    ) -> Result<Vec<String>, CoreError> {
+    pub async fn fetch_community_upvotes(&self, flow: String) -> Result<Vec<String>, CoreError> {
         catch_async_result(self.0.fetch_community_upvotes(flow)).await
     }
 
