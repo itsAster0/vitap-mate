@@ -62,6 +62,7 @@ check("guides:demo", Object.keys(demoGuide.pages).length > 10);
 const guide = await fetch(`${base}/guides/forwarding/1-add.webp`);
 check("GET /guides/* image", guide.status === 200 && guide.headers.get("content-type") === "image/webp");
 check("GET /guides/* 304", (await fetch(`${base}/guides/forwarding/1-add.webp`, { headers: { "if-none-match": guide.headers.get("etag") ?? "" } })).status === 304);
+check("GET /community/icons/<unknown> 404", (await fetch(`${base}/community/icons/00000000000000000000000000000000`)).status === 404);
 
 // ---- demo ----------------------------------------------------------------------------------
 const demoPhone = await phone();

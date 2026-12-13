@@ -5,6 +5,7 @@ import { internalMutation } from "./_generated/server";
 import { DEMO_INACTIVE_SECS } from "./auth";
 import { revokeDevice, saveRecord } from "./lib/accounts";
 import { REQUEST_KEEP_SECS, SESSION_CACHE_SECS } from "./lib/accountState";
+import { sweepIcons } from "./community";
 import { recordOf } from "./lib/identity";
 import { sweepLogins } from "./logins";
 import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
@@ -112,5 +113,6 @@ export const quarter = internalMutation({
         .take(BATCH);
       for (const row of staleRequests) await ctx.db.delete(row._id);
     }
+    await sweepIcons(ctx, at, BATCH);
   },
 });

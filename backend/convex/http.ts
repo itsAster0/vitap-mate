@@ -22,6 +22,7 @@ import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
 import { POLL_AFTER_MS, generatePairCode, pairCode } from "./lib/pairing";
 import { accountId, env, logError, logWarn, now, parseObject, str } from "./lib/util";
+import { isIconName } from "./community";
 import { handleDiscordInteraction } from "./discord";
 import { hostOf, redirectMatches, redirectUriOk, s256 } from "./oauth";
 import { begin, cachedCookies } from "./sessions";
@@ -531,6 +532,20 @@ http.route({
     const headers = { "cache-control": "public, max-age=3600", etag: file.etag };
     if (req.headers.get("if-none-match") === file.etag) return new Response(null, { status: 304, headers });
     return new Response(new Uint8Array(fromBase64(file.body)!), { headers: { ...headers, "content-type": file.type } });
+  }),
+});
+
+// Community project icons: named by their picture, so the answer never changes.
+http.route({
+  pathPrefix: "/community/icons/",
+  method: "GET",
+  handler: route(async (ctx, req) => {
+    const name = decodeSegment(new URL(req.url).pathname.slice("/community/icons/".length));
+    const found = isIconName(name) ? await ctx.runQuery(internal.community.iconBytes, { icon: name }) : null;
+    if (!found) return error(404, "not_found", "No such route.");
+    const headers = { "cache-control": "public, max-age=31536000, immutable", etag: `"${name}"`, "x-content-type-options": "nosniff" };
+    if (etagMatches(req.headers.get("if-none-match"), headers.etag)) return new Response(null, { status: 304, headers });
+    return new Response(found.bytes, { headers: { ...headers, "content-type": found.type } });
   }),
 });
 

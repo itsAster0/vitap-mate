@@ -1,10 +1,11 @@
 // Community projects: the page rules, the public view shared with the app, the draft and live
 // copies, and Publish.
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vector from "../../rust/vmate-shared/vectors/community_page.json";
-import { type T, setup } from "../test/kit";
+import { type T, advance, setup } from "../test/kit";
 import { api, internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import type { Change } from "./community";
 import {
   type Page,
@@ -264,5 +265,168 @@ describe("community page", () => {
     await seedBoth(pageOf(["a"]));
     await expect(edit({ op: "hide", id: "zzz", hidden: true })).rejects.toThrow();
     await expect(edit({ op: "size", id: "zzz", size: "big" })).rejects.toThrow();
+  });
+});
+
+describe("icons", () => {
+  let t: T;
+  let discord: { urls: string[]; answer: (url: URL) => Response };
+  beforeEach(async () => {
+    t = await setup();
+    discord = { urls: [], answer: () => new Response("no", { status: 404 }) };
+    vi.stubGlobal("fetch", async (input: string | URL | Request) => {
+      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+      discord.urls.push(url.href);
+      return discord.answer(url);
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** Only the header is read, so a header and some padding stand in for a picture. */
+  const pngBytes = (width: number, height: number, extra = 40) => {
+    const b = new Uint8Array(new ArrayBuffer(33 + extra));
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const view = new DataView(b.buffer);
+    view.setUint32(16, width);
+    view.setUint32(20, height);
+    return b;
+  };
+  const CDN = "https://cdn.discordapp.com/attachments/1/2/icon.png?ex=1&hm=2";
+  const serve = (bytes: Uint8Array<ArrayBuffer> | string, status = 200) => {
+    discord.answer = () => new Response(bytes, { status });
+  };
+  const save = (extra: { url?: string; size?: number; placeholder?: string | null; attempt?: number } = {}) =>
+    t.action(internal.community.saveIcon, { target: { project: "a" }, url: CDN, size: 1000, placeholder: null, attempt: 0, ...extra });
+  const seed = (key: "draft" | "live", page: Page) =>
+    t.run(async (ctx) => {
+      await ctx.db.insert("communityPages", { key, revision: 1, ...page, updatedAt: 1 });
+    });
+  const draftIcon = async () => (await t.query(internal.community.adminView, {})).draft.sections[0].projects[0].icon;
+  const rows = () => t.run((ctx) => ctx.db.query("communityIcons").collect());
+
+  it("stores a good picture, points the draft project at it and serves it", async () => {
+    await seed("draft", pageOf(["a"]));
+    const png = pngBytes(512, 512);
+    serve(png);
+    const header = 63 | (32 << 6) | (32 << 12);
+    const placeholder = btoa(String.fromCharCode(header & 255, (header >> 8) & 255, header >> 16, 0, 0));
+    const result = await save({ placeholder });
+    expect(result).toMatchObject({ ok: true });
+    const icon = (result as { icon: string }).icon;
+    const expected = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", png)), (x) => x.toString(16).padStart(2, "0"))
+      .join("")
+      .slice(0, 32);
+    expect(icon).toBe(expected);
+    expect(await draftIcon()).toBe(icon);
+    expect((await view()).draft.sections[0].projects[0].tint).toBe("#FFFEFC");
+
+    const res = await t.fetch(`/community/icons/${icon}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(png);
+
+    const again = await t.fetch(`/community/icons/${icon}`, { headers: { "if-none-match": res.headers.get("etag") ?? "" } });
+    expect(again.status).toBe(304);
+  });
+
+  const view = () => t.query(internal.community.adminView, {});
+
+  it("answers 404 for bad and unknown names", async () => {
+    for (const path of ["nope", "../x", "0123456789abcdef0123456789abcdef", "0123456789ABCDEF0123456789ABCDEF", "%2e%2e%2fx"]) {
+      expect((await t.fetch(`/community/icons/${path}`)).status, path).toBe(404);
+    }
+  });
+
+  it("stores the same picture once", async () => {
+    await seed("draft", pageOf(["a"]));
+    serve(pngBytes(256, 256));
+    await save();
+    await save();
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("refuses what is not a usable picture, and keeps the page as it was", async () => {
+    await seed("draft", pageOf(["a"]));
+    serve("this is only text, called icon.png");
+    expect(await save()).toEqual({ ok: false, problem: "The icon must be a PNG, JPG or WebP picture." });
+    serve(pngBytes(64, 64));
+    expect(await save()).toEqual({ ok: false, problem: "The icon must be between 128 and 1024 pixels on each side." });
+    serve(pngBytes(2000, 2000));
+    expect(await save()).toEqual({ ok: false, problem: "The icon must be between 128 and 1024 pixels on each side." });
+    serve(pngBytes(1000, 500));
+    expect(await save()).toEqual({ ok: false, problem: "The icon must be square, or close to it." });
+    serve(pngBytes(512, 512, 600 * 1024));
+    expect(await save()).toEqual({ ok: false, problem: "The icon is over 512 KB." });
+    // The size Discord reported is enough to refuse it without a download.
+    discord.urls.length = 0;
+    expect(await save({ size: 600 * 1024 })).toEqual({ ok: false, problem: "The icon is over 512 KB." });
+    expect(discord.urls).toEqual([]);
+    expect(await rows()).toHaveLength(0);
+    expect(await draftIcon()).toBeNull();
+  });
+
+  it("never requests a host other than Discord's", async () => {
+    await seed("draft", pageOf(["a"]));
+    serve(pngBytes(256, 256));
+    for (const url of ["https://evil.example/x.png", "http://cdn.discordapp.com/x.png", "https://cdn.discordapp.com.evil.example/x.png", "https://a@evil.example/", "not a link"]) {
+      expect(await save({ url }), url).toMatchObject({ ok: false });
+    }
+    expect(discord.urls).toEqual([]);
+    serve(pngBytes(256, 256));
+    expect(await save({ url: "https://media.discordapp.net/attachments/1/2/icon.png" })).toMatchObject({ ok: true });
+  });
+
+  it("tries a failed download again after 1 and 10 minutes, then gives up", async () => {
+    await seed("draft", pageOf(["a"]));
+    vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
+    serve("", 500);
+    const scheduled = () => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) => f.state.kind === "pending").map((f) => Math.round((f.scheduledTime - Date.now()) / 1000)));
+    expect(await save()).toEqual({ ok: false, problem: null });
+    expect(discord.urls).toHaveLength(1);
+    expect(await scheduled()).toEqual([60]);
+
+    vi.advanceTimersByTime(60_000);
+    await t.finishInProgressScheduledFunctions();
+    expect(discord.urls).toHaveLength(2);
+    expect(await scheduled()).toEqual([600]);
+
+    vi.advanceTimersByTime(600_000);
+    await t.finishInProgressScheduledFunctions();
+    expect(discord.urls).toHaveLength(3);
+    expect(await scheduled()).toEqual([]);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it("sweeps unused icons after a day and keeps the ones the page still uses", async () => {
+    const put = (n: number) => t.mutation(internal.community.putIcon, { hash: n.toString(16).padStart(32, "0"), type: "image/png", bytes: pngBytes(256, 256).buffer });
+    const [inDraft, inLive, inHidden, unused] = await Promise.all([put(1), put(2), put(3), put(4)]);
+    await seed("draft", pageOf(["a"]));
+    await seed("live", pageOf(["b", "c"]));
+    await t.run(async (ctx) => {
+      const [draft, live] = await ctx.db.query("communityPages").collect();
+      const mark = (r: Doc<"communityPages">, icons: (string | null)[], hidden: boolean[] = []) =>
+        ctx.db.patch(r._id, { sections: r.sections.map((s) => ({ ...s, projects: s.projects.map((p, i) => ({ ...p, icon: icons[i] ?? null, hidden: hidden[i] ?? false })) })) });
+      await mark(draft, [inDraft]);
+      await mark(live, [inLive, inHidden], [false, true]);
+    });
+
+    advance(24 * 3600 - 1);
+    await t.mutation(internal.sweeps.quarter, {});
+    expect(await rows()).toHaveLength(4);
+
+    advance(1);
+    await t.mutation(internal.sweeps.quarter, {});
+    expect((await rows()).map((r) => r.hash).sort()).toEqual([inDraft, inLive, inHidden].sort());
+    expect(unused).not.toBe(inDraft);
+    expect((await t.fetch(`/community/icons/${unused}`)).status).toBe(404);
+    expect((await t.fetch(`/community/icons/${inHidden}`)).status).toBe(200);
+    // Kept ones are looked at again a week later.
+    const next = Math.min(...(await rows()).map((r) => r.checkAt));
+    expect(next).toBe(Math.floor(Date.now() / 1000) + 7 * 24 * 3600);
   });
 });

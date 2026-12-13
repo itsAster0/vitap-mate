@@ -43,6 +43,7 @@ import type * as lib_googleAuth from "../lib/googleAuth.js";
 import type * as lib_guideFiles from "../lib/guideFiles.js";
 import type * as lib_httpKit from "../lib/httpKit.js";
 import type * as lib_identity from "../lib/identity.js";
+import type * as lib_image from "../lib/image.js";
 import type * as lib_jwt from "../lib/jwt.js";
 import type * as lib_mailSeal from "../lib/mailSeal.js";
 import type * as lib_mailboxes from "../lib/mailboxes.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   "lib/guideFiles": typeof lib_guideFiles;
   "lib/httpKit": typeof lib_httpKit;
   "lib/identity": typeof lib_identity;
+  "lib/image": typeof lib_image;
   "lib/jwt": typeof lib_jwt;
   "lib/mailSeal": typeof lib_mailSeal;
   "lib/mailboxes": typeof lib_mailboxes;

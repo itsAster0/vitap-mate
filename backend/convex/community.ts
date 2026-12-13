@@ -1,9 +1,11 @@
 // Community projects: the page phones read (`page`), and the owner's draft and live copies behind
 // the Discord panel. Page rules live in lib/community.ts.
 
+import { readStreamCapped } from "@vmate/edge-kit/http";
 import { type Infer, v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { type MutationCtx, type QueryCtx, internalMutation, internalQuery, query } from "./_generated/server";
+import { type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import {
   MAX_APPLY_LINE,
   MAX_LINE,
@@ -23,10 +25,11 @@ import {
   renameSection,
   setSize,
 } from "./lib/community";
-import { randomBytes } from "./lib/crypto";
+import { randomBytes, sha256Hex } from "./lib/crypto";
 import { SHORT_ID_ALPHABET } from "./lib/discordFeedback";
 import { badRequest } from "./lib/errors";
-import { now } from "./lib/util";
+import { MAX_ICON_BYTES, averageColor, iconProblem, readPicture } from "./lib/image";
+import { logWarn, now } from "./lib/util";
 import { communityKind } from "./schema";
 
 type Key = "draft" | "live";
@@ -202,3 +205,111 @@ export const publish = internalMutation({
     return { ok: true };
   },
 });
+
+// Icons. Discord's attachment links expire, so the picture is copied at once and only our own
+// address is kept: `/community/icons/<icon>`, served by http.ts.
+
+const ICON_HOSTS: ReadonlySet<string> = new Set(["cdn.discordapp.com", "media.discordapp.net"]);
+const ICON_FETCH_MS = 8000;
+/** Seconds to wait before the second and the third try. */
+const ICON_RETRY_SECS = [60, 600];
+const ICON_CHECK_SECS = 24 * 3600;
+const ICON_RECHECK_SECS = 7 * ICON_CHECK_SECS;
+const ICON_NAME = /^[0-9a-f]{32}$/;
+
+export const isIconName = (name: string): boolean => ICON_NAME.test(name);
+
+/** Where the picture goes. Task 3 adds `{ application }`. */
+const iconTarget = v.object({ project: v.string() });
+
+export type IconResult = { ok: true; icon: string } | { ok: false; problem: string };
+
+/** Downloads a Discord upload, checks the bytes and stores it; then points `target` at it. A
+ * failed download is tried again after 1 and 10 minutes. A picture that can't be used comes back
+ * as `problem`, in words for the student. */
+export const saveIcon = internalAction({
+  args: { target: iconTarget, url: v.string(), size: v.number(), placeholder: v.union(v.string(), v.null()), attempt: v.number() },
+  handler: async (ctx, { target, url, size, placeholder, attempt }): Promise<IconResult | { ok: false; problem: null }> => {
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(url);
+    } catch {
+      // Not a link at all: refused below with the foreign hosts.
+    }
+    if (!parsed || parsed.protocol !== "https:" || !ICON_HOSTS.has(parsed.hostname)) return { ok: false, problem: "The icon must be uploaded to Discord." };
+    if (size > MAX_ICON_BYTES) return { ok: false, problem: iconProblem({ size, width: null, height: null }) ?? "" };
+
+    let body: ArrayBuffer | null = null;
+    try {
+      const res = await fetch(parsed, { signal: AbortSignal.timeout(ICON_FETCH_MS) });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      body = await readStreamCapped(res.body, Number(res.headers.get("content-length") ?? "") || null, MAX_ICON_BYTES);
+    } catch (e) {
+      const delay = ICON_RETRY_SECS[attempt];
+      logWarn({}, `community: icon download failed (${e instanceof Error ? e.message : "error"}), ${delay === undefined ? "giving up" : `retry in ${delay}s`}`);
+      if (delay !== undefined) await ctx.scheduler.runAfter(delay * 1000, internal.community.saveIcon, { target, url, size, placeholder, attempt: attempt + 1 });
+      return { ok: false, problem: null };
+    }
+    if (body === null) return { ok: false, problem: iconProblem({ size: MAX_ICON_BYTES + 1, width: null, height: null }) ?? "" };
+
+    const bytes = new Uint8Array(body);
+    const picture = readPicture(bytes);
+    const problem = iconProblem({ size: bytes.length, width: picture?.width ?? null, height: picture?.height ?? null });
+    if (problem !== null || picture === null) return { ok: false, problem: problem ?? "" };
+
+    const icon = await ctx.runMutation(internal.community.putIcon, { hash: (await sha256Hex(bytes)).slice(0, 32), type: picture.type, bytes: body });
+    await ctx.runMutation(internal.community.setIcon, { target, icon, tint: averageColor(placeholder) });
+    return { ok: true, icon };
+  },
+});
+
+/** Stores a picture, once. Storing it again only pushes its check a day out. */
+export const putIcon = internalMutation({
+  args: { hash: v.string(), type: v.union(v.literal("image/png"), v.literal("image/jpeg"), v.literal("image/webp")), bytes: v.bytes() },
+  handler: async (ctx, { hash, type, bytes }): Promise<string> => {
+    const at = now();
+    const existing = await ctx.db
+      .query("communityIcons")
+      .withIndex("by_hash", (q) => q.eq("hash", hash))
+      .unique();
+    if (existing) await ctx.db.patch(existing._id, { checkAt: at + ICON_CHECK_SECS });
+    else await ctx.db.insert("communityIcons", { hash, type, bytes, checkAt: at + ICON_CHECK_SECS, createdAt: at });
+    return hash;
+  },
+});
+
+/** Points a draft project at a stored icon. The colour is only replaced when Discord sent one. */
+export const setIcon = internalMutation({
+  args: { target: iconTarget, icon: v.string(), tint: v.union(v.string(), v.null()) },
+  handler: async (ctx, { target, icon, tint }): Promise<void> => {
+    await editDraft(ctx, (page) => (findProject(page, target.project) ? patchProject(page, target.project, { icon, ...(tint === null ? {} : { tint }) }) : page));
+  },
+});
+
+export const iconBytes = internalQuery({
+  args: { icon: v.string() },
+  handler: async (ctx, { icon }): Promise<{ type: string; bytes: ArrayBuffer } | null> => {
+    if (!isIconName(icon)) return null;
+    const found = await ctx.db
+      .query("communityIcons")
+      .withIndex("by_hash", (q) => q.eq("hash", icon))
+      .unique();
+    return found ? { type: found.type, bytes: found.bytes } : null;
+  },
+});
+
+/** Part of the 15-minute sweep: icons whose check is due are kept 7 days more when the draft or
+ * the live page (hidden projects included) still shows them, and deleted otherwise. */
+export async function sweepIcons(ctx: MutationCtx, at: number, limit: number): Promise<void> {
+  const due = await ctx.db
+    .query("communityIcons")
+    .withIndex("by_checkAt", (q) => q.lte("checkAt", at))
+    .take(limit);
+  if (due.length === 0) return;
+  const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+  const used = new Set([draft, live].flatMap((r) => pageOf(r).sections.flatMap((s) => s.projects.map((p) => p.icon))));
+  for (const icon of due) {
+    if (used.has(icon.hash)) await ctx.db.patch(icon._id, { checkAt: at + ICON_RECHECK_SECS });
+    else await ctx.db.delete(icon._id);
+  }
+}

@@ -511,6 +511,18 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
+  /** Community project pictures, named by the first 32 hex characters of their SHA-256. The
+   * sweep reads rows whose `checkAt` is due, then keeps the ones the page still uses. */
+  communityIcons: defineTable({
+    hash: v.string(),
+    type: v.union(v.literal("image/png"), v.literal("image/jpeg"), v.literal("image/webp")),
+    bytes: v.bytes(),
+    checkAt: v.number(),
+    createdAt: v.number(),
+  })
+    .index("by_hash", ["hash"])
+    .index("by_checkAt", ["checkAt"]),
+
   /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
    * the private Discord feedback channel. */
   feedbackThreads: defineTable({
