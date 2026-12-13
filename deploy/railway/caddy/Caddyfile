@@ -14,19 +14,19 @@
 		tracing {
 			span caddy.convex_sync
 		}
-		reverse_proxy convex.railway.internal:3210
+		reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210
 	}
 	handle /version {
 		tracing {
 			span caddy.convex_version
 		}
-		reverse_proxy convex.railway.internal:3210
+		reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210
 	}
 	handle /proof/v2* {
 		tracing {
 			span caddy.verifier
 		}
-		reverse_proxy verifier.railway.internal:8080 {
+		reverse_proxy {$VERIFIER_HOST:verifier.railway.internal}:8080 {
 			health_uri /healthz
 			health_interval 5s
 			health_timeout 2s
@@ -37,6 +37,6 @@
 		tracing {
 			span caddy.convex_http
 		}
-		reverse_proxy convex.railway.internal:3211
+		reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3211
 	}
 }
