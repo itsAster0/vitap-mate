@@ -39,6 +39,33 @@ export const requestAsker = v.object({
 
 export const feedbackCategory = v.union(v.literal("bug"), v.literal("feature"), v.literal("vtop"), v.literal("other"));
 /** `replied`: the developer answered last; a student reply opens it again. */
+export const communityKind = v.union(v.literal("app"), v.literal("website"), v.literal("tool"));
+export const communityProject = v.object({
+  id: v.string(),
+  name: v.string(),
+  maker: v.string(),
+  description: v.string(),
+  kind: communityKind,
+  url: v.string(),
+  sourceUrl: v.union(v.string(), v.null()),
+  size: v.union(v.literal("wide"), v.literal("card")),
+  color: v.union(v.literal("theme"), v.literal("icon")),
+  icon: v.union(v.string(), v.null()),
+  tint: v.union(v.string(), v.null()),
+  until: v.union(v.number(), v.null()),
+  hidden: v.boolean(),
+  /** Never sent to phones. */
+  makerDiscordId: v.string(),
+});
+/** The page fields shared by the `draft` and `live` rows of `communityPages`. */
+export const communityPageFields = {
+  title: v.string(),
+  showOnMore: v.boolean(),
+  apply: v.object({ open: v.boolean(), title: v.string(), body: v.string() }),
+  topId: v.union(v.string(), v.null()),
+  sections: v.array(v.object({ id: v.string(), title: v.union(v.string(), v.null()), projects: v.array(communityProject) })),
+};
+
 export const feedbackStatus = v.union(v.literal("open"), v.literal("replied"), v.literal("planned"), v.literal("resolved"));
 const feedbackSender = v.union(v.literal("student"), v.literal("dev"));
 /** What the app attaches to a report when the student leaves diagnostics on. */
@@ -472,6 +499,17 @@ export default defineSchema({
     .index("by_regno_status", ["regno", "status"])
     .index("by_user_status", ["discordUserId", "status"])
     .index("by_status_createdAt", ["status", "createdAt"]),
+
+  /** The Community projects page, kept twice: `draft` (what the owner arranges) and `live` (what
+   * phones read); publishing copies one over the other. `revision` goes up on every change. */
+  communityPages: defineTable({
+    key: v.union(v.literal("draft"), v.literal("live")),
+    revision: v.number(),
+    ...communityPageFields,
+    /** Draft row only: a code that lets the owner see the draft in the app. */
+    preview: v.optional(v.object({ code: v.string(), expiresAt: v.number() })),
+    updatedAt: v.number(),
+  }).index("by_key", ["key"]),
 
   /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
    * the private Discord feedback channel. */

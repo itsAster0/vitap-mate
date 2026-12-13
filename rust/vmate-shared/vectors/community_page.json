@@ -1,0 +1,204 @@
+{
+  "now": 1800000000,
+  "stored": {
+    "title": "Community projects",
+    "showOnMore": true,
+    "apply": {
+      "open": true,
+      "title": "Made something?",
+      "body": "Add your project on our Discord"
+    },
+    "topId": "top00001",
+    "sections": [
+      {
+        "id": "sec00001",
+        "title": "Study help",
+        "projects": [
+          {
+            "id": "top00001",
+            "name": "Block Finder",
+            "maker": "Student name",
+            "description": "Find a free classroom block in seconds.",
+            "kind": "app",
+            "url": "https://blocks.example/",
+            "sourceUrl": null,
+            "size": "wide",
+            "color": "icon",
+            "icon": "0123456789abcdef0123456789abcdef",
+            "tint": "#1F7A5C",
+            "until": null,
+            "hidden": false,
+            "makerDiscordId": "100000000000000001"
+          },
+          {
+            "id": "wide0001",
+            "name": "Notes Hub",
+            "maker": "Student name",
+            "description": "Shared notes for every course.\nUpdated each week.",
+            "kind": "website",
+            "url": "https://notes.example/",
+            "sourceUrl": null,
+            "size": "wide",
+            "color": "theme",
+            "icon": "fedcba9876543210fedcba9876543210",
+            "tint": "#3B5BA9",
+            "until": null,
+            "hidden": false,
+            "makerDiscordId": "100000000000000001"
+          },
+          {
+            "id": "card0001",
+            "name": "Quiz Maker",
+            "maker": "Student name",
+            "description": "Turn slides into practice quizzes.",
+            "kind": "tool",
+            "url": "https://quiz.example/",
+            "sourceUrl": null,
+            "size": "card",
+            "color": "theme",
+            "icon": null,
+            "tint": null,
+            "until": null,
+            "hidden": false,
+            "makerDiscordId": "100000000000000001"
+          },
+          {
+            "id": "card0002",
+            "name": "Old Planner",
+            "maker": "Student name",
+            "description": "Plan the semester.",
+            "kind": "tool",
+            "url": "https://planner.example/",
+            "sourceUrl": null,
+            "size": "card",
+            "color": "theme",
+            "icon": null,
+            "tint": null,
+            "until": null,
+            "hidden": true,
+            "makerDiscordId": "100000000000000001"
+          }
+        ]
+      },
+      {
+        "id": "sec00002",
+        "title": null,
+        "projects": [
+          {
+            "id": "gone0001",
+            "name": "Hackathon Board",
+            "maker": "Student name",
+            "description": "Teams for last month's event.",
+            "kind": "website",
+            "url": "https://hack.example/",
+            "sourceUrl": null,
+            "size": "card",
+            "color": "theme",
+            "icon": null,
+            "tint": null,
+            "until": 1799999999,
+            "hidden": false,
+            "makerDiscordId": "100000000000000001"
+          },
+          {
+            "id": "soon0001",
+            "name": "Result Tracker",
+            "maker": "Student name",
+            "description": "Track results with source code.",
+            "kind": "app",
+            "url": "https://results.example/",
+            "sourceUrl": "https://code.example/results",
+            "size": "card",
+            "color": "theme",
+            "icon": null,
+            "tint": null,
+            "until": 1800000001,
+            "hidden": false,
+            "makerDiscordId": "100000000000000001"
+          }
+        ]
+      }
+    ]
+  },
+  "page": {
+    "schema": 1,
+    "revision": 7,
+    "title": "Community projects",
+    "showOnMore": true,
+    "apply": {
+      "open": true,
+      "title": "Made something?",
+      "body": "Add your project on our Discord"
+    },
+    "top": {
+      "id": "top00001",
+      "name": "Block Finder",
+      "maker": "Student name",
+      "description": "Find a free classroom block in seconds.",
+      "kind": "app",
+      "url": "https://blocks.example/",
+      "sourceUrl": null,
+      "size": "wide",
+      "color": "icon",
+      "icon": "0123456789abcdef0123456789abcdef",
+      "tint": "#1F7A5C",
+      "until": null
+    },
+    "sections": [
+      {
+        "id": "sec00001",
+        "title": "Study help",
+        "projects": [
+          {
+            "id": "wide0001",
+            "name": "Notes Hub",
+            "maker": "Student name",
+            "description": "Shared notes for every course.\nUpdated each week.",
+            "kind": "website",
+            "url": "https://notes.example/",
+            "sourceUrl": null,
+            "size": "wide",
+            "color": "theme",
+            "icon": "fedcba9876543210fedcba9876543210",
+            "tint": "#3B5BA9",
+            "until": null
+          },
+          {
+            "id": "card0001",
+            "name": "Quiz Maker",
+            "maker": "Student name",
+            "description": "Turn slides into practice quizzes.",
+            "kind": "tool",
+            "url": "https://quiz.example/",
+            "sourceUrl": null,
+            "size": "card",
+            "color": "theme",
+            "icon": null,
+            "tint": null,
+            "until": null
+          }
+        ]
+      },
+      {
+        "id": "sec00002",
+        "title": null,
+        "projects": [
+          {
+            "id": "soon0001",
+            "name": "Result Tracker",
+            "maker": "Student name",
+            "description": "Track results with source code.",
+            "kind": "app",
+            "url": "https://results.example/",
+            "sourceUrl": "https://code.example/results",
+            "size": "card",
+            "color": "theme",
+            "icon": null,
+            "tint": null,
+            "until": 1800000001
+          }
+        ]
+      }
+    ]
+  }
+}

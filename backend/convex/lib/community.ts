@@ -1,0 +1,301 @@
+// The Community projects page: its shape, limits, text cleaning, the moves the owner makes, and
+// the public view phones read. Pure: no I/O, no clock (callers pass `nowSecs`).
+
+import { cleanHttpsUrl } from "./clientConfig";
+import { badRequest } from "./errors";
+
+export type Kind = "app" | "website" | "tool";
+export type Project = {
+  id: string;
+  name: string;
+  maker: string;
+  description: string;
+  kind: Kind;
+  url: string;
+  sourceUrl: string | null;
+  size: "wide" | "card";
+  color: "theme" | "icon";
+  icon: string | null;
+  tint: string | null;
+  until: number | null;
+  hidden: boolean;
+  makerDiscordId: string;
+};
+export type Section = { id: string; title: string | null; projects: Project[] };
+export type Page = {
+  title: string;
+  showOnMore: boolean;
+  apply: { open: boolean; title: string; body: string };
+  topId: string | null;
+  sections: Section[];
+};
+export type PublicProject = Omit<Project, "hidden" | "makerDiscordId">;
+export type PublicPage = {
+  schema: 1;
+  revision: number;
+  title: string;
+  showOnMore: boolean;
+  apply: Page["apply"];
+  top: PublicProject | null;
+  sections: { id: string; title: string | null; projects: PublicProject[] }[];
+};
+
+export const MAX_PROJECTS = 60;
+export const MAX_SECTIONS = 10;
+export const MAX_LINE = 40;
+export const MAX_DESCRIPTION = 300;
+export const MAX_APPLY_LINE = 120;
+export const MAX_LINK = 300;
+
+export function emptyPage(): Page {
+  return {
+    title: "Community projects",
+    showOnMore: false,
+    apply: { open: false, title: "Made something?", body: "Add your project on our Discord" },
+    topId: null,
+    sections: [],
+  };
+}
+
+const visible = (p: Project, nowSecs: number) => !p.hidden && (p.until === null || p.until > nowSecs);
+
+function publicProject({ hidden: _hidden, makerDiscordId: _maker, ...rest }: Project): PublicProject {
+  return rest;
+}
+
+/** What phones read: no hidden or ended projects, no empty sections, no Discord ids, and the top
+ * project lifted out of its section so it shows once. */
+export function publicPage(page: Page, revision: number, nowSecs: number): PublicPage {
+  const shown = page.sections.flatMap((s) => s.projects).filter((p) => visible(p, nowSecs));
+  const top = shown.find((p) => p.id === page.topId);
+  return {
+    schema: 1,
+    revision,
+    title: page.title,
+    showOnMore: page.showOnMore,
+    apply: page.apply,
+    top: top ? publicProject(top) : null,
+    sections: page.sections
+      .map((s) => ({ id: s.id, title: s.title, projects: s.projects.filter((p) => p !== top && visible(p, nowSecs)).map(publicProject) }))
+      .filter((s) => s.projects.length > 0),
+  };
+}
+
+export function findProject(page: Page, id: string): { section: number; index: number; project: Project } | null {
+  for (const [section, s] of page.sections.entries()) {
+    const index = s.projects.findIndex((p) => p.id === id);
+    if (index >= 0) return { section, index, project: s.projects[index] };
+  }
+  return null;
+}
+
+function mustFind(page: Page, id: string) {
+  return findProject(page, id) ?? badRequest("That project is no longer on the page.");
+}
+
+function sectionIndex(page: Page, id: string): number {
+  const i = page.sections.findIndex((s) => s.id === id);
+  return i >= 0 ? i : badRequest("That section is no longer on the page.");
+}
+
+const mapProjects = (page: Page, fn: (projects: Project[], section: Section) => Project[]): Page => ({
+  ...page,
+  sections: page.sections.map((s) => ({ ...s, projects: fn(s.projects, s) })),
+});
+
+export function addProject(page: Page, project: Project): Page {
+  if (page.sections.flatMap((s) => s.projects).length >= MAX_PROJECTS) badRequest(`The page holds at most ${MAX_PROJECTS} projects.`);
+  if (findProject(page, project.id)) badRequest("That project id is taken.");
+  const sections = page.sections.length > 0 ? page.sections : [{ id: "main", title: null, projects: [] }];
+  const last = sections.length - 1;
+  return { ...page, sections: sections.map((s, i) => (i === last ? { ...s, projects: [...s.projects, project] } : s)) };
+}
+
+export type ProjectPatch = Partial<Omit<Project, "id">>;
+
+/** Text and links in a patch are cleaned here, so every caller is held to the same rules. */
+export function patchProject(page: Page, id: string, patch: ProjectPatch): Page {
+  mustFind(page, id);
+  const clean: ProjectPatch = { ...patch };
+  if (patch.name !== undefined) clean.name = cleanLine(patch.name, MAX_LINE, "name");
+  if (patch.maker !== undefined) clean.maker = cleanLine(patch.maker, MAX_LINE, "maker");
+  if (patch.description !== undefined) clean.description = cleanDescription(patch.description);
+  if (patch.url !== undefined) clean.url = cleanLink(patch.url);
+  if (patch.sourceUrl !== undefined && patch.sourceUrl !== null) clean.sourceUrl = cleanLink(patch.sourceUrl);
+  if (patch.until != null && !Number.isSafeInteger(patch.until)) badRequest("until must be a unix time in seconds.");
+  return mapProjects(page, (projects) => projects.map((p) => (p.id === id ? { ...p, ...clean } : p)));
+}
+
+export function removeProject(page: Page, id: string): Page {
+  mustFind(page, id);
+  return { ...mapProjects(page, (projects) => projects.filter((p) => p.id !== id)), topId: page.topId === id ? null : page.topId };
+}
+
+/** One place up or down. Past the end of a section it goes to the other side of the neighbouring
+ * section; at the very ends nothing changes. */
+export function moveProject(page: Page, id: string, by: -1 | 1): Page {
+  const { section, index, project } = mustFind(page, id);
+  const target = index + by;
+  const here = page.sections[section].projects;
+  if (target >= 0 && target < here.length) {
+    const projects = [...here];
+    [projects[index], projects[target]] = [projects[target], projects[index]];
+    return { ...page, sections: page.sections.map((s, i) => (i === section ? { ...s, projects } : s)) };
+  }
+  const next = section + by;
+  if (next < 0 || next >= page.sections.length) return page;
+  return {
+    ...page,
+    sections: page.sections.map((s, i) => {
+      if (i === section) return { ...s, projects: here.filter((p) => p.id !== id) };
+      if (i === next) return { ...s, projects: by === 1 ? [project, ...s.projects] : [...s.projects, project] };
+      return s;
+    }),
+  };
+}
+
+/** To the end of the chosen section. */
+export function moveToSection(page: Page, id: string, sectionId: string): Page {
+  const { section, project } = mustFind(page, id);
+  const to = sectionIndex(page, sectionId);
+  if (to === section) return page;
+  return mapProjects(page, (projects, s) => (s.id === sectionId ? [...projects, project] : projects.filter((p) => p.id !== id)));
+}
+
+/** "big" makes it the top project and leaves it where it is; any other size ends that. */
+export function setSize(page: Page, id: string, size: "big" | "wide" | "card"): Page {
+  mustFind(page, id);
+  if (size === "big") return { ...page, topId: id };
+  const resized = mapProjects(page, (projects) => projects.map((p) => (p.id === id ? { ...p, size } : p)));
+  return { ...resized, topId: page.topId === id ? null : page.topId };
+}
+
+const cleanSectionTitle = (title: string | null): string | null => {
+  if (title === null || title.trim() === "") return null;
+  return cleanLine(title, MAX_LINE, "section title");
+};
+
+export function addSection(page: Page, id: string, title: string | null): Page {
+  if (page.sections.length >= MAX_SECTIONS) badRequest(`The page holds at most ${MAX_SECTIONS} sections.`);
+  if (page.sections.some((s) => s.id === id)) badRequest("That section id is taken.");
+  return { ...page, sections: [...page.sections, { id, title: cleanSectionTitle(title), projects: [] }] };
+}
+
+export function renameSection(page: Page, id: string, title: string | null): Page {
+  sectionIndex(page, id);
+  const clean = cleanSectionTitle(title);
+  return { ...page, sections: page.sections.map((s) => (s.id === id ? { ...s, title: clean } : s)) };
+}
+
+export function moveSection(page: Page, id: string, by: -1 | 1): Page {
+  const i = sectionIndex(page, id);
+  const j = i + by;
+  if (j < 0 || j >= page.sections.length) return page;
+  const sections = [...page.sections];
+  [sections[i], sections[j]] = [sections[j], sections[i]];
+  return { ...page, sections };
+}
+
+/** Its projects go to the end of the section above, or of the one below for the first. */
+export function removeSection(page: Page, id: string): Page {
+  const i = sectionIndex(page, id);
+  if (page.sections.length === 1) badRequest("The last section can't be removed.");
+  const to = i === 0 ? 1 : i - 1;
+  const moved = page.sections[i].projects;
+  return {
+    ...page,
+    sections: page.sections.flatMap((s, k) => (k === i ? [] : k === to ? [{ ...s, projects: [...s.projects, ...moved] }] : [s])),
+  };
+}
+
+/** One short line per difference between the draft and what phones see. */
+export function unpublished(draft: Page, live: Page): string[] {
+  const lines: string[] = [];
+  const flat = (p: Page) => p.sections.flatMap((s) => s.projects.map((project) => ({ project, section: s.id })));
+  const d = flat(draft);
+  const l = flat(live);
+  const liveById = new Map(l.map((x) => [x.project.id, x]));
+  const draftIds = new Set(d.map((x) => x.project.id));
+  // Place = section plus the project before it among those on both pages, so adding or removing
+  // one project doesn't make every project after it look moved.
+  const place = (list: typeof d, other: Set<string>) => {
+    const out = new Map<string, string>();
+    let prev = "";
+    for (const { project, section } of list) {
+      if (!other.has(project.id)) continue;
+      out.set(project.id, `${section}|${prev}`);
+      prev = project.id;
+    }
+    return out;
+  };
+  const draftPlace = place(d, new Set(liveById.keys()));
+  const livePlace = place(l, draftIds);
+  for (const { project } of d) {
+    const was = liveById.get(project.id)?.project;
+    if (!was) {
+      lines.push(`Added ${project.name}`);
+      continue;
+    }
+    if (was.name !== project.name) lines.push(`Renamed ${was.name} to ${project.name}`);
+    if (draftPlace.get(project.id) !== livePlace.get(project.id)) lines.push(`Moved ${project.name}`);
+    const { name: _a, ...a } = was;
+    const { name: _b, ...b } = project;
+    if (JSON.stringify(a) !== JSON.stringify(b)) lines.push(`Changed ${project.name}`);
+  }
+  for (const { project } of l) if (!draftIds.has(project.id)) lines.push(`Removed ${project.name}`);
+
+  const liveSections = new Map(live.sections.map((s) => [s.id, s]));
+  for (const s of draft.sections) {
+    const was = liveSections.get(s.id);
+    if (!was) lines.push(`Added section ${s.title ?? "(untitled)"}`);
+    else if (was.title !== s.title) lines.push(`Renamed section ${was.title ?? "(untitled)"} to ${s.title ?? "(untitled)"}`);
+  }
+  const draftSections = new Set(draft.sections.map((s) => s.id));
+  for (const s of live.sections) if (!draftSections.has(s.id)) lines.push(`Removed section ${s.title ?? "(untitled)"}`);
+  const common = (p: Page, other: Set<string>) => p.sections.filter((s) => other.has(s.id)).map((s) => s.id).join(",");
+  if (common(draft, new Set(liveSections.keys())) !== common(live, draftSections)) lines.push("Moved sections");
+
+  if (draft.title !== live.title) lines.push("Changed the page title");
+  if (JSON.stringify(draft.apply) !== JSON.stringify(live.apply)) lines.push("Changed the apply words");
+  if (draft.topId !== live.topId) lines.push("Changed the big project");
+  if (draft.showOnMore !== live.showOnMore) lines.push("Changed the card on the More page");
+  return lines;
+}
+
+// Text-direction overrides and isolates, which can make a name read backwards or hide text.
+const DIRECTION = /[؜‎‏‪-‮⁦-⁩]/gu;
+const CONTROL = /\p{Cc}/gu;
+
+function checkLength(text: string, max: number, what: string): string {
+  if (text === "") return badRequest(`${what} is required.`);
+  if ([...text].length > max) return badRequest(`${what} must be at most ${max} characters.`);
+  return text;
+}
+
+/** One required line: line breaks and runs of spaces become one space; control and direction
+ * characters go; joiners inside emoji stay. */
+export function cleanLine(raw: string, max: number, what: string): string {
+  const text = raw.replace(/\s+/gu, " ").replace(CONTROL, "").replace(DIRECTION, "").replace(/ {2,}/g, " ").trim();
+  return checkLength(text, max, what);
+}
+
+/** Like `cleanLine`, but single line breaks stay. */
+export function cleanDescription(raw: string): string {
+  const text = raw
+    .replace(/\r\n?/g, "\n")
+    .replace(CONTROL, (c) => (c === "\n" ? c : c === "\t" ? " " : ""))
+    .replace(DIRECTION, "")
+    .split("\n")
+    .map((line) => line.replace(/[^\S\n]+/gu, " ").trim())
+    .filter((line) => line !== "")
+    .join("\n");
+  return checkLength(text, MAX_DESCRIPTION, "description");
+}
+
+/** A link in its stored form. A missing `https://` is added; `http://` is refused. */
+export function cleanLink(raw: string): string {
+  const text = raw.trim();
+  const url = cleanHttpsUrl(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`, "link");
+  if ([...url].length > MAX_LINK) badRequest(`link must be at most ${MAX_LINK} characters.`);
+  return url;
+}
