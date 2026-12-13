@@ -878,11 +878,13 @@ fn non_empty_trimmed(raw: Option<&str>) -> Option<String> {
     }
 }
 
-fn sanitize_https_url(raw: Option<&str>) -> Option<String> {
+pub(crate) fn sanitize_https_url(raw: Option<&str>) -> Option<String> {
     let trimmed = raw?.trim();
     let rest = trimmed.strip_prefix("https://")?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // A user-info part (`https://google.com@evil.example`) makes the real host the one after `@`.
     if host.is_empty()
+        || host.contains('@')
         || trimmed.chars().any(char::is_control)
         || trimmed.chars().any(char::is_whitespace)
     {
@@ -1094,6 +1096,18 @@ mod tests {
             app_version: "3.2.6".into(),
             install_channel: channel,
         }
+    }
+
+    #[test]
+    fn https_urls_with_a_user_name_are_refused() {
+        assert_eq!(
+            sanitize_https_url(Some("https://google.com@evil.example")),
+            None
+        );
+        assert_eq!(
+            sanitize_https_url(Some("https://a.example/@x")).as_deref(),
+            Some("https://a.example/@x")
+        );
     }
 
     #[test]

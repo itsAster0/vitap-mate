@@ -2982,6 +2982,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "unicode-segmentation"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+
+[[package]]
 name = "universal-hash"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3101,6 +3107,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "unicode-segmentation",
  "vtop-analytics",
  "vtop-proto",
 ]

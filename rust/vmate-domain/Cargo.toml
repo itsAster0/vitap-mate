@@ -16,6 +16,7 @@ vtop-analytics = { path = "../vtop-analytics" }
 vtop-proto = { path = "../vtop-proto" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+unicode-segmentation = { workspace = true }
 boltffi = { version = "0.32.1", optional = true }
 
 [dev-dependencies]
