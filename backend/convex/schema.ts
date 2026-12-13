@@ -38,7 +38,6 @@ export const requestAsker = v.object({
 });
 
 export const feedbackCategory = v.union(v.literal("bug"), v.literal("feature"), v.literal("vtop"), v.literal("other"));
-/** `replied`: the developer answered last; a student reply opens it again. */
 export const communityKind = v.union(v.literal("app"), v.literal("website"), v.literal("tool"));
 export const communityProject = v.object({
   id: v.string(),
@@ -66,6 +65,7 @@ export const communityPageFields = {
   sections: v.array(v.object({ id: v.string(), title: v.union(v.string(), v.null()), projects: v.array(communityProject) })),
 };
 
+/** `replied`: the developer answered last; a student reply opens it again. */
 export const feedbackStatus = v.union(v.literal("open"), v.literal("replied"), v.literal("planned"), v.literal("resolved"));
 const feedbackSender = v.union(v.literal("student"), v.literal("dev"));
 /** What the app attaches to a report when the student leaves diagnostics on. */

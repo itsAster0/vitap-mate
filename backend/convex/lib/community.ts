@@ -196,7 +196,8 @@ export function moveSection(page: Page, id: string, by: -1 | 1): Page {
   return { ...page, sections };
 }
 
-/** Its projects go to the end of the section above, or of the one below for the first. */
+/** Its projects go to the end of the section above; for the first, to the start of the one below,
+ * so the order students see stays the same. */
 export function removeSection(page: Page, id: string): Page {
   const i = sectionIndex(page, id);
   if (page.sections.length === 1) badRequest("The last section can't be removed.");
@@ -204,7 +205,7 @@ export function removeSection(page: Page, id: string): Page {
   const moved = page.sections[i].projects;
   return {
     ...page,
-    sections: page.sections.flatMap((s, k) => (k === i ? [] : k === to ? [{ ...s, projects: [...s.projects, ...moved] }] : [s])),
+    sections: page.sections.flatMap((s, k) => (k === i ? [] : k === to ? [{ ...s, projects: i === 0 ? [...moved, ...s.projects] : [...s.projects, ...moved] }] : [s])),
   };
 }
 

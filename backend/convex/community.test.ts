@@ -92,9 +92,9 @@ describe("page rules", () => {
     expect(ids(moveToSection(pageOf(["a", "b"], ["c"]), "a", "s2"))).toEqual([["b"], ["c", "a"]]);
   });
 
-  it("moves projects of a removed section up, or down for the first, and keeps the last", () => {
+  it("moves projects of a removed section up, or to the start of the next for the first, and keeps the last", () => {
     expect(ids(removeSection(pageOf(["a"], ["b"], ["c"]), "s2"))).toEqual([["a", "b"], ["c"]]);
-    expect(ids(removeSection(pageOf(["a"], ["b"], ["c"]), "s1"))).toEqual([["b", "a"], ["c"]]);
+    expect(ids(removeSection(pageOf(["a"], ["b"], ["c"]), "s1"))).toEqual([["a", "b"], ["c"]]);
     expect(message(() => removeSection(pageOf(["a"]), "s1"))).toContain("last section");
   });
 
@@ -145,7 +145,7 @@ describe("page rules", () => {
     const renamed = { ...live, sections: [{ ...live.sections[0], projects: live.sections[0].projects.map((p) => (p.id === "a" ? { ...p, name: "Fresh" } : p)) }] };
     expect(unpublished(renamed, live)).toEqual(["Renamed Project a to Fresh"]);
     expect(unpublished(addProject(live, project("d")), live)).toEqual(["Added Project d"]);
-    expect(unpublished(moveProject(live, "c", -1), live)).toContain("Moved Project c");
+    expect(unpublished(moveProject(live, "c", -1), live)).toEqual(["Moved Project c", "Moved Project b"]);
     expect(unpublished(removeProject(live, "b"), live)).toEqual(["Removed Project b"]);
   });
 });
