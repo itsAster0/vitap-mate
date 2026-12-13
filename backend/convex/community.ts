@@ -5,7 +5,7 @@ import { readStreamCapped } from "@vmate/edge-kit/http";
 import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import { type ActionCtx, type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import {
   type Kind,
   MAX_APPLY_LINE,
@@ -31,11 +31,12 @@ import {
   removeSection,
   renameSection,
   setSize,
+  unpublished,
 } from "./lib/community";
 import { randomBytes, sha256Hex } from "./lib/crypto";
 import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
-import { type Mine, type Refusal, type ReviewView, decisionMessage, reviewCard } from "./lib/discordCommunity";
-import { SHORT_ID_ALPHABET } from "./lib/discordFeedback";
+import { type Mine, type PanelView, type Refusal, type ReviewView, type WaitingItem, decisionMessage, panelMessage, reviewCard } from "./lib/discordCommunity";
+import { SHORT_ID_ALPHABET, escaped } from "./lib/discordFeedback";
 import { isDiscordSnowflake } from "./lib/discordVerify";
 import { badRequest, errorData } from "./lib/errors";
 import { MAX_ICON_BYTES, averageColor, iconProblem, readPicture } from "./lib/image";
@@ -82,11 +83,13 @@ async function write(ctx: MutationCtx, key: Key, existing: Row | null, next: Pag
   else await ctx.db.insert("communityPages", { key, revision: 1, ...fields });
 }
 
-/** Changes the draft only. */
-async function editDraft(ctx: MutationCtx, fn: (page: Page) => Page): Promise<number> {
+/** Changes the draft only. A change that changes nothing keeps the revision, so a repeated menu
+ * pick doesn't make an open Publish button stale. */
+async function editDraft(ctx: MutationCtx, fn: (page: Page) => Page): Promise<void> {
   const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-  await write(ctx, "draft", draft, fn(pageOf(draft ?? live)));
-  return (draft?.revision ?? 0) + 1;
+  const before = pageOf(draft ?? live);
+  const after = fn(before);
+  if (!draft || JSON.stringify(after) !== JSON.stringify(before)) await write(ctx, "draft", draft, after);
 }
 
 /** Changes both copies at once, for things that must not wait for Publish. Each copy only moves
@@ -202,6 +205,7 @@ export const edit = internalMutation({
       const newId = c.op === "addSection" ? await freshId(ctx) : "";
       await editDraft(ctx, (p) => applyChange(p, c, newId));
     }
+    await panelChanged(ctx);
     return { revision: (await row(ctx, "draft"))?.revision ?? 0 };
   },
 });
@@ -211,8 +215,11 @@ export const publish = internalMutation({
   args: { revision: v.number() },
   handler: async (ctx, { revision }): Promise<{ ok: boolean }> => {
     const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    // Either way the panel redraws: with Publish off, or with the newer draft to check.
+    await panelChanged(ctx);
     if (!draft || draft.revision !== revision) return { ok: false };
     await write(ctx, "live", live, pageOf(draft));
+    log({}, `community: published revision ${revision}`);
     return { ok: true };
   },
 });
@@ -252,9 +259,11 @@ export const saveIcon = internalAction({
     } catch {
       // Not a link at all: refused below with the foreign hosts.
     }
-    // An application keeps going without its picture, and says why.
+    // An application keeps going without its picture, and says why; for a project, the panel's
+    // channel hears why.
     const refuse = async (problem: string): Promise<IconResult> => {
       if ("application" in target) await ctx.runMutation(internal.community.noteIcon, { application: target.application, note: problem });
+      else await iconRefused(ctx, target.project, problem);
       return { ok: false, problem };
     };
     if (!parsed || parsed.protocol !== "https:" || !ICON_HOSTS.has(parsed.hostname)) return await refuse("The icon must be uploaded to Discord.");
@@ -270,6 +279,7 @@ export const saveIcon = internalAction({
       logWarn({}, `community: icon download failed (${e instanceof Error ? e.message : "error"}), ${delay === undefined ? "giving up" : `retry in ${delay}s`}`);
       if (delay !== undefined) await ctx.scheduler.runAfter(delay * 1000, internal.community.saveIcon, { target, url, size, placeholder, attempt: attempt + 1 });
       else if ("application" in target) await ctx.runMutation(internal.community.noteIcon, { application: target.application, note: ICON_LOST });
+      else await iconRefused(ctx, target.project, "It didn't arrive. Try Change icon again.");
       // The card doesn't wait for the retries.
       if (delay !== undefined && attempt === 0 && "application" in target) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: target.application });
       return { ok: false, problem: null };
@@ -284,6 +294,23 @@ export const saveIcon = internalAction({
     const icon = await ctx.runMutation(internal.community.putIcon, { hash: (await sha256Hex(bytes)).slice(0, 32), type: picture.type, bytes: body });
     await ctx.runMutation(internal.community.setIcon, { target, icon, tint: averageColor(placeholder) });
     return { ok: true, icon };
+  },
+});
+
+/** Says in the panel's channel why a project's new icon was not used. */
+async function iconRefused(ctx: ActionCtx, project: string, problem: string): Promise<void> {
+  const found = await ctx.runQuery(internal.community.projectNotice, { project });
+  if (found === null) return;
+  const posted = await postChannelMessage(found.channelId, { content: `The new icon for **${escaped(found.name, 100)}** wasn't used. ${problem}`, allowed_mentions: { parse: [] } });
+  if (!posted.ok) logWarn({}, `community: could not say why project ${project}'s icon was not used: ${posted.error}`);
+}
+
+export const projectNotice = internalQuery({
+  args: { project: v.string() },
+  handler: async (ctx, { project }): Promise<{ channelId: string; name: string } | null> => {
+    const channelId = await communityChannel(ctx);
+    const found = findProject(pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live"))), project);
+    return channelId === null || found === null ? null : { channelId, name: found.project.name };
   },
 });
 
@@ -320,6 +347,7 @@ export const setIcon = internalMutation({
     // A late retry for a project that is gone must not move the revision, or Publish is refused.
     if (!findProject(before, target.project)) return;
     await write(ctx, "draft", draft, patchProject(before, target.project, { icon, ...(tint === null ? {} : { tint }) }));
+    await panelChanged(ctx);
   },
 });
 
@@ -499,6 +527,7 @@ export const apply = internalMutation({
       id = await ctx.db.insert("communityApplications", { ...next, createdAt: at });
     }
     await afterSent(ctx, id, iconNote === null ? a.icon : null);
+    await panelChanged(ctx);
     log({}, `community: application ${id} from ${a.discordUserId}${project ? ` changes project ${project.id}` : ""}`);
     return { ok: true, applicationId: id, name: fields.name ?? project?.name ?? "", maker: fields.maker ?? project?.maker ?? "", iconNote };
   },
@@ -599,10 +628,18 @@ export const setCommunityPanel = internalMutation({
   },
 });
 
-async function viewOf(ctx: QueryCtx, a: Application): Promise<ReviewView> {
-  const draft = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
-  const was = a.projectId === undefined ? null : (findProject(draft, a.projectId)?.project ?? null);
+/** Where icons are served from; null when unset. */
+function iconBase(): string | null {
   const base = (process.env.PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
+  return base === "" ? null : base;
+}
+
+async function viewOf(ctx: QueryCtx, a: Application): Promise<ReviewView> {
+  const [draftRow, liveRow] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+  const draft = pageOf(draftRow ?? liveRow);
+  const was = a.projectId === undefined ? null : (findProject(draft, a.projectId)?.project ?? null);
+  const base = iconBase();
+  const added = a.status === "approved" ? (a.addedProjectId ?? a.projectId) : undefined;
   return {
     id: a._id,
     status: a.status,
@@ -610,10 +647,14 @@ async function viewOf(ctx: QueryCtx, a: Application): Promise<ReviewView> {
     discordUsername: a.discordUsername,
     fields: a.fields,
     target: a.projectId === undefined ? { kind: "new" } : was ? { kind: "change", was } : { kind: "gone" },
-    iconUrl: a.icon !== undefined && base !== "" ? `${base}/community/icons/${a.icon}` : null,
+    iconUrl: a.icon !== undefined && base !== null ? `${base}/community/icons/${a.icon}` : null,
     iconNote: a.iconNote ?? null,
     reason: a.reason ?? null,
     notified: a.notified ?? null,
+    approved:
+      added !== undefined && findProject(draft, added)
+        ? { projectId: added, revision: draftRow?.revision ?? 0, publishable: unpublished(draft, pageOf(liveRow)).length > 0 }
+        : null,
   };
 }
 
@@ -719,8 +760,10 @@ export const decide = internalMutation({
       }
     }
     const at = now();
-    await ctx.db.patch(a._id, { status: decision, reason: cleanReason, decidedAt: at, updatedAt: at });
+    const added = decision === "approved" && a.projectId === undefined ? projectId : undefined;
+    await ctx.db.patch(a._id, { status: decision, reason: cleanReason, decidedAt: at, updatedAt: at, addedProjectId: added });
     await ctx.scheduler.runAfter(0, internal.community.tellStudent, { id: a._id });
+    await panelChanged(ctx);
     log({}, `community: application ${a._id} ${decision}${projectId === undefined ? "" : `, project ${projectId}`}`);
     return { ok: true };
   },
@@ -791,3 +834,72 @@ export async function sweepApplications(ctx: MutationCtx, at: number, batch: num
     for (const a of stale) await ctx.db.delete(a._id);
   }
 }
+
+// The owner's panel: posted once with /community panel, then redrawn after every change.
+
+/** The posted panel, preferring the configured server's. */
+async function panelPlace(ctx: QueryCtx): Promise<{ channelId: string; messageId: string } | null> {
+  const guildId = (process.env.DISCORD_GUILD_ID ?? "").trim();
+  const rows = (await ctx.db.query("discordConfig").collect()).filter((r) => r.communityChannelId !== undefined && r.communityMessageId !== undefined);
+  const found = rows.find((r) => r.guildId === guildId) ?? rows[0];
+  return found?.communityChannelId !== undefined && found.communityMessageId !== undefined ? { channelId: found.communityChannelId, messageId: found.communityMessageId } : null;
+}
+
+/** Redraws the posted panel after this change, when there is one. */
+async function panelChanged(ctx: MutationCtx): Promise<void> {
+  if (await panelPlace(ctx)) await ctx.scheduler.runAfter(0, internal.community.refreshPanel, {});
+}
+
+export const panelState = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<{ view: PanelView; place: { channelId: string; messageId: string } | null }> => {
+    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    const waiting = await ctx.db
+      .query("communityApplications")
+      .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
+      .collect();
+    return {
+      view: { draft: pageOf(draft ?? live), draftRevision: draft?.revision ?? 0, live: pageOf(live), waiting: waiting.length, nowSecs: now(), iconBase: iconBase() },
+      place: await panelPlace(ctx),
+    };
+  },
+});
+
+const PANEL_RETRY_MS = 5000;
+
+/** Redraws the posted panel at its first page. Discord's "too many requests" gets one more try
+ * after 5 seconds; anything else is logged, and Refresh redraws it any time. */
+export const refreshPanel = internalAction({
+  args: { retried: v.optional(v.boolean()) },
+  handler: async (ctx, { retried }): Promise<void> => {
+    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
+    const { view, place } = await ctx.runQuery(internal.community.panelState, {});
+    if (place === null) return;
+    const res = await editChannelMessage(place.channelId, place.messageId, panelMessage(view, 1));
+    if (res.ok) return;
+    logWarn({}, `community: could not redraw the panel: ${res.error}`);
+    if (res.status === 429 && retried !== true) await ctx.scheduler.runAfter(PANEL_RETRY_MS, internal.community.refreshPanel, { retried: true });
+  },
+});
+
+const WAITING_SHOWN = 25;
+
+/** The oldest 25 waiting applications, for the panel's Waiting list. */
+export const waiting = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<Array<WaitingItem & { id: Id<"communityApplications"> }>> => {
+    const rows = await ctx.db
+      .query("communityApplications")
+      .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
+      .take(WAITING_SHOWN);
+    const draft = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
+    return rows.map((a) => ({
+      id: a._id,
+      name: a.fields.name ?? (a.projectId === undefined ? undefined : findProject(draft, a.projectId)?.project.name) ?? "A removed project",
+      change: a.projectId !== undefined,
+      username: a.discordUsername,
+      createdAt: a.createdAt,
+      card: a.channelId !== undefined && a.messageId !== undefined ? { channelId: a.channelId, messageId: a.messageId } : null,
+    }));
+  },
+});

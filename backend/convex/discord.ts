@@ -37,6 +37,9 @@ import type { ClientConfigPayload } from "./lib/clientConfig";
 import {
   type ApplyId,
   CLOSED,
+  type CpId,
+  PANEL_TEXT,
+  type ProjectAction,
   REFUSAL,
   REVIEW_TEXT,
   type ReviewId,
@@ -45,15 +48,27 @@ import {
   applyForm,
   declineForm,
   editApplicationForm,
+  iconForm,
   kindLabel,
+  isReviewId,
+  linksForm,
   moreForm,
+  panelMessage as communityPanel,
   parseApplyId,
-  parseReviewId,
+  parseCpId,
+  privateReply,
+  projectMessage,
   received,
   reviewCard,
   statusMessage,
+  textForm,
   typedBack,
+  untilForm,
+  waitingMessage,
 } from "./lib/discordCommunity";
+import type { Change } from "./community";
+import { endOfDayIndia, findProject } from "./lib/community";
+import { iconProblem } from "./lib/image";
 import {
   MAX_FEEDBACK_BODY,
   STATUS_LABEL,
@@ -1835,11 +1850,166 @@ async function handleReview(ctx: ActionCtx, id: ReviewId, form: FormValues | nul
   return ephemeral(res.reason === "full" ? REVIEW_TEXT.full : REVIEW_TEXT.notFound);
 }
 
-async function handleCommunityCommand(params: { channelId: string; options: unknown }): Promise<Response> {
+/** The owner's text for a refused change, as a sentence. */
+function refusalText(e: unknown): string {
+  const data = errorData(e);
+  if (!data) throw e;
+  return data.error.charAt(0).toUpperCase() + data.error.slice(1);
+}
+
+/** Saves one change; the refusal in words, or null when saved. */
+async function saveChange(ctx: ActionCtx, change: Change): Promise<string | null> {
+  try {
+    await ctx.runMutation(internal.community.edit, { change });
+    return null;
+  } catch (e) {
+    return refusalText(e);
+  }
+}
+
+const KINDS = ["app", "website", "tool"] as const;
+const pickOf = <T extends string>(options: readonly T[], value: string | undefined): T | undefined => options.find((o) => o === value);
+
+/** A control on a project's screen (`cp:p:<id>:<action>`), or the form it opened. Changes answer
+ * by redrawing the screen in place; the posted panel redraws on its own. */
+async function handleProject(ctx: ActionCtx, id: string, action: ProjectAction, p: { form: FormValues | null; picked: string | undefined }): Promise<Response> {
+  const { view } = await ctx.runQuery(internal.community.panelState, {});
+  const project = findProject(view.draft, id)?.project;
+  if (!project) return ephemeral(PANEL_TEXT.gone);
+  const screen = async (): Promise<Response> => {
+    const message = projectMessage((await ctx.runQuery(internal.community.panelState, {})).view, id);
+    return message ? updateMessage(message) : ephemeral(PANEL_TEXT.gone);
+  };
+  const { form, picked } = p;
+
+  if (form !== null) {
+    const t = form.text;
+    let change: Change;
+    let typed: Array<[string, string]>;
+    if (action === "text") {
+      const { name = "", maker = "", description = "", kind = "" } = t;
+      typed = [
+        ["Name", name],
+        ["Maker", maker],
+        ["What it does", description],
+        ["Type", kindLabel(kind)],
+      ];
+      const k = pickOf(KINDS, kind);
+      if (k === undefined) return typedBack("Choose a type: App, Website or Tool.", typed);
+      change = { op: "patch", id, patch: { name, maker, description, kind: k } };
+    } else if (action === "links") {
+      const { url = "", sourceUrl = "" } = t;
+      typed = [
+        ["Link", url],
+        ["Source code", sourceUrl],
+      ];
+      change = { op: "patch", id, patch: { url, sourceUrl: sourceUrl.trim() === "" ? null : sourceUrl } };
+    } else if (action === "until") {
+      const until = t.until ?? "";
+      typed = [["Show until", until]];
+      try {
+        change = { op: "patch", id, patch: { until: endOfDayIndia(until, now()) } };
+      } catch (e) {
+        return typedBack(refusalText(e), typed);
+      }
+    } else if (action === "icon") {
+      const file = form.files.icon?.[0];
+      if (file === undefined) return ephemeral(PANEL_TEXT.noIcon);
+      const problem = iconProblem(file);
+      if (problem !== null) return ephemeral(problem);
+      await ctx.scheduler.runAfter(0, internal.community.saveIcon, { target: { project: id }, url: file.url, size: file.size, placeholder: file.placeholder, attempt: 0 });
+      log({}, `community: new icon for project ${id} on its way`);
+      return ephemeral(PANEL_TEXT.iconSoon);
+    } else {
+      return ephemeral(REVIEW_TEXT.oldPanel);
+    }
+    const refused = await saveChange(ctx, change);
+    return refused === null ? await screen() : typedBack(refused, typed);
+  }
+
+  let change: Change;
+  switch (action) {
+    case "open":
+      return privateReply(projectMessage(view, id) ?? { content: PANEL_TEXT.gone });
+    case "text":
+      return textForm(project);
+    case "links":
+      return linksForm(project);
+    case "icon":
+      return iconForm(project);
+    case "until":
+      return untilForm(project);
+    case "size": {
+      const size = pickOf(["big", "wide", "card"] as const, picked);
+      if (size === undefined) return ephemeral(REVIEW_TEXT.oldPanel);
+      change = { op: "size", id, size };
+      break;
+    }
+    case "section":
+      if (picked === undefined) return ephemeral(REVIEW_TEXT.oldPanel);
+      change = { op: "section", id, sectionId: picked };
+      break;
+    case "color": {
+      const color = pickOf(["theme", "icon"] as const, picked);
+      if (color === undefined) return ephemeral(REVIEW_TEXT.oldPanel);
+      change = { op: "patch", id, patch: { color } };
+      break;
+    }
+    case "up":
+    case "down":
+      change = { op: "move", id, by: action === "up" ? -1 : 1 };
+      break;
+    case "hide":
+    case "show":
+      change = { op: "hide", id, hidden: action === "hide" };
+      break;
+    case "remove":
+      change = { op: "remove", id };
+      break;
+  }
+  const refused = await saveChange(ctx, change);
+  if (refused !== null) return ephemeral(refused);
+  log({}, `community: project ${id} ${action}`);
+  if (action === "remove") return updateMessage({ content: `Removed ${escapeDiscordMarkdown(project.name)}.`, embeds: [], components: [] });
+  return await screen();
+}
+
+/** The posted panel's controls, and the project screens and review cards opened from it. */
+async function handlePanel(ctx: ActionCtx, id: Exclude<CpId, ReviewId>, p: { form: FormValues | null; picked: string | undefined; guildId: string }): Promise<Response> {
+  if (id.kind === "project") return await handleProject(ctx, id.id, id.action, p);
+  if (id.kind === "publish") {
+    const res = await ctx.runMutation(internal.community.publish, { revision: id.revision });
+    return ephemeral(res.ok ? PANEL_TEXT.published : PANEL_TEXT.changed);
+  }
+  const { view } = await ctx.runQuery(internal.community.panelState, {});
+  if (id.kind === "page") return updateMessage(communityPanel(view, id.page));
+  if (id.kind === "refresh") return updateMessage(communityPanel(view, 1));
+  if (id.kind === "pick") {
+    const message = p.picked === undefined ? null : projectMessage(view, p.picked);
+    return message ? privateReply(message) : ephemeral(PANEL_TEXT.gone);
+  }
+  const items = await ctx.runQuery(internal.community.waiting, {});
+  // A card that couldn't be posted gets another try.
+  for (const item of items) if (item.card === null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: item.id });
+  return waitingMessage(items, view.waiting, p.guildId);
+}
+
+async function handleCommunityCommand(ctx: ActionCtx, params: { guildId: string; channelId: string; options: unknown }): Promise<Response> {
   const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
-  if (str(top?.name) !== "post") return ephemeral("Please choose a `/community` subcommand.");
+  const sub = str(top?.name);
+  if (sub !== "post" && sub !== "panel") return ephemeral("Please choose a `/community` subcommand.");
   const target = str(optionsToMap(top?.options).channel) || params.channelId;
   if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
+  if (sub === "panel") {
+    const { view } = await ctx.runQuery(internal.community.panelState, {});
+    const panel = await postChannelMessage(target, communityPanel(view, 1), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
+    if (!panel.ok || !isDiscordSnowflake(panel.messageId)) {
+      logError({}, `discord: failed to post the community panel to ${target}: ${panel.ok ? "no message id" : panel.error}`);
+      return ephemeral(`Could not post the panel in <#${target}>. Check the bot's channel permissions.`);
+    }
+    await ctx.runMutation(internal.community.setCommunityPanel, { guildId: params.guildId, channelId: target, messageId: panel.messageId });
+    return ephemeral(`Posted the Community projects panel in <#${target}>. Review cards go there too, so keep that channel private.`);
+  }
   const posted = await postChannelMessage(target, addPost(), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
   if (!posted.ok) {
     logError({}, `discord: failed to post the community post to ${target}: ${posted.error}`);
@@ -1912,7 +2082,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     if (commandName === "project") return await openApply(ctx, actorUserId);
     if (commandName === "community") {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(COMMUNITY_ADMIN_ONLY);
-      return await handleCommunityCommand({ channelId, options: data?.options });
+      return await handleCommunityCommand(ctx, { guildId, channelId, options: data?.options });
     }
     if (commandName === "invite") {
       return await handleInviteAdminCommand(ctx, {
@@ -1948,9 +2118,12 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
   const communityId = body.type === 3 || body.type === 5 ? (str(data?.custom_id) ?? "") : "";
   if (communityId.startsWith("cp:")) {
     if (!isDiscordAdmin(actorUserId)) return ephemeral(COMMUNITY_ADMIN_ONLY);
-    const reviewId = parseReviewId(communityId);
-    if (!reviewId) return ephemeral(REVIEW_TEXT.oldPanel);
-    return await handleReview(ctx, reviewId, body.type === 5 ? modalValues(data?.components) : null);
+    const cp = parseCpId(communityId);
+    if (!cp) return ephemeral(REVIEW_TEXT.oldPanel);
+    const form = body.type === 5 ? modalValues(data?.components, data?.resolved) : null;
+    if (isReviewId(cp)) return await handleReview(ctx, cp, form);
+    const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
+    return await handlePanel(ctx, cp, { form, picked, guildId });
   }
 
   // Type 3: MESSAGE_COMPONENT (panel button, Approve/Deny buttons).

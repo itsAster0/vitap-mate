@@ -532,6 +532,8 @@ export default defineSchema({
     discordUserId: v.string(),
     discordUsername: v.string(),
     projectId: v.optional(v.string()),
+    /** The project an approved new application became. */
+    addedProjectId: v.optional(v.string()),
     fields: v.object({
       name: v.optional(v.string()),
       maker: v.optional(v.string()),

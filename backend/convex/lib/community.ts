@@ -264,6 +264,36 @@ export function unpublished(draft: Page, live: Page): string[] {
   return lines;
 }
 
+// Dates. A project's `until` is the last second of a day in India (UTC+5:30), where students are.
+
+const INDIA_SECS = 19_800;
+const DAY_SECS = 86_400;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The day in India that `secs` falls on. */
+export function indiaDate(secs: number): { year: number; month: number; day: number; label: string } {
+  const d = new Date((secs + INDIA_SECS) * 1000);
+  const [year, month, day] = [d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()];
+  return { year, month, day, label: `${day} ${MONTHS[month - 1]}` };
+}
+
+/** 23:59:59 India time on the day typed as `31/01/2027` or `2027-01-31`; null when blank. A day
+ * that has passed, doesn't exist or is more than a year ahead is refused. */
+export function endOfDayIndia(text: string, nowSecs: number): number | null {
+  const typed = text.trim();
+  if (typed === "") return null;
+  const dmy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(typed);
+  const ymd = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(typed);
+  const [year, month, day] = dmy ? [dmy[3], dmy[2], dmy[1]].map(Number) : ymd ? [ymd[1], ymd[2], ymd[3]].map(Number) : [];
+  if (year === undefined) return badRequest("Type the date as 31/01/2027 or 2027-01-31.");
+  const start = new Date(Date.UTC(year, month - 1, day));
+  if (start.getUTCFullYear() !== year || start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) return badRequest("That date doesn't exist.");
+  const end = start.getTime() / 1000 + DAY_SECS - 1 - INDIA_SECS;
+  if (end <= nowSecs) return badRequest("That date has passed.");
+  if (end > nowSecs + 366 * DAY_SECS) return badRequest("Choose a date within a year.");
+  return end;
+}
+
 // Text-direction overrides and isolates, which can make a name read backwards or hide text.
 const DIRECTION = /[؜‎‏‪-‮⁦-⁩]/gu;
 const CONTROL = /\p{Cc}/gu;

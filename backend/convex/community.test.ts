@@ -23,9 +23,24 @@ import {
   removeProject,
   removeSection,
   renameSection,
+  endOfDayIndia,
   setSize,
   unpublished,
 } from "./lib/community";
+import {
+  type CpId,
+  PROJECT_ACTIONS,
+  type PanelView,
+  cpId,
+  iconForm,
+  linksForm,
+  panelMessage,
+  parseCpId,
+  projectMessage,
+  textForm,
+  untilForm,
+  waitingMessage,
+} from "./lib/discordCommunity";
 
 const project = (id: string, extra: Partial<Project> = {}): Project => ({
   id,
@@ -138,6 +153,17 @@ describe("page rules", () => {
     expect(message(() => cleanLine("x".repeat(41), 40, "name"))).toContain("at most 40");
     expect(cleanDescription("one  line\r\n\r\n\r\nnext‪ line")).toBe("one line\nnext line");
     expect(message(() => cleanDescription("x".repeat(301)))).toContain("at most 300");
+  });
+
+  it("ends a day at 23:59:59 India time, and refuses bad, past and far dates", () => {
+    const now = 1_800_000_000; // 15 Jan 2027
+    expect(endOfDayIndia("31/01/2027", now)).toBe(1801420199);
+    expect(endOfDayIndia(" 2027-01-31 ", now)).toBe(1801420199);
+    expect(endOfDayIndia("  ", now)).toBeNull();
+    for (const bad of ["31/02/2027", "2027-13-01", "tomorrow", "14/01/2027", "2028-02-01"]) {
+      expect(message(() => endOfDayIndia(bad, now)), bad).toContain("bad_request");
+    }
+    expect(endOfDayIndia("15/01/2027", now)).toBe(1800037799);
   });
 
   it("lists what is unpublished", () => {
@@ -960,7 +986,13 @@ describe("applying from Discord", () => {
       const again = await approve(id);
       expect(again.type).toBe(7);
       expect(JSON.stringify(again.data.embeds)).toContain("Accepted");
-      expect(buttons(again)).toEqual([]);
+      // The decided card offers the new project's screen and Publish.
+      const added = (await applications())[0].addedProjectId!;
+      expect((await draft()).sections[0].projects[0].id).toBe(added);
+      const { draftRevision } = await t.query(internal.community.adminView, {});
+      expect(buttons(again)).toEqual([`cp:p:${added}:open`, `cp:publish:${draftRevision}`]);
+      const opened = await send(click(`cp:p:${added}:open`, OWNER));
+      expect(opened).toMatchObject({ type: 4, data: { flags: 64, embeds: [{ title: "Block Finder" }] } });
       const declineClick = await send(click(`cp:no:${id}`, OWNER));
       expect(declineClick.type).toBe(7);
       expect((await decline(id, "Late")).type).toBe(7);
@@ -1089,6 +1121,449 @@ describe("applying from Discord", () => {
       advance(400 * 24 * 3600);
       await t.mutation(internal.sweeps.quarter, {});
       expect((await applications()).map((a) => a._id)).toEqual([waiting._id]);
+    });
+  });
+
+  describe("the owner's panel", () => {
+    const ADMIN_ONLY = "Only the bot owner can manage Community projects.";
+    /** The first message the fake Discord numbers: the posted panel. */
+    const PANEL = "910000000000000001";
+    const settle = () => t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(1));
+    const panelEdits = () => posts.filter((p) => p.method === "PATCH" && p.path === `/channels/${REVIEW}/messages/${PANEL}`).map((p) => p.body);
+    const postPanel = (who = OWNER) => send(command("community", who, [{ type: 1, name: "panel", options: [{ type: 7, name: "channel", value: REVIEW }] }]));
+    const view = () => t.query(internal.community.adminView, {});
+    const owner = (customId: string, values?: string[], who = OWNER) => ({
+      type: 3,
+      ...user(who),
+      message: { id: "910000000000000099" },
+      data: { custom_id: customId, component_type: values ? 3 : 2, ...(values ? { values } : {}) },
+    });
+    const ownerForm = (customId: string, values: Record<string, string>, who = OWNER, icon?: Upload) => {
+      const file = upload(icon);
+      return {
+        type: 5,
+        ...user(who),
+        message: { id: "910000000000000099" },
+        data: {
+          custom_id: customId,
+          components: [...Object.entries(values).map(([k, value]) => (k === "kind" ? { type: 18, component: { type: 3, custom_id: k, values: [value] } } : text(k, value))), ...(icon ? [file.part] : [])],
+          ...file.resolved,
+        },
+      };
+    };
+    const ids = (page: Page) => page.sections.map((s) => s.projects.map((p) => p.id));
+    const find = (page: Page, id: string) => page.sections.flatMap((s) => s.projects).find((p) => p.id === id);
+    type Component = { type: number; custom_id: string; label?: string; disabled?: boolean; options?: Array<{ value: string }> };
+    const components = (data: { components?: Array<{ components: Component[] }> }) => (data.components ?? []).flatMap((row) => row.components);
+    const button = (data: { components?: Array<{ components: Component[] }> }, customId: string) => components(data).find((c) => c.custom_id === customId);
+    /** Study help: a (big), b (wide), c; Tools: d, e (hidden), f, g, h (until 31 Jan), i. On both copies. */
+    const seedPage = () =>
+      t.run(async (ctx) => {
+        const page: Page = {
+          ...emptyPage(),
+          topId: "a",
+          sections: [
+            { id: "s1", title: "Study help", projects: [project("a"), project("b", { size: "wide" }), project("c")] },
+            { id: "s2", title: "Tools", projects: [project("d"), project("e", { hidden: true }), project("f"), project("g"), project("h", { until: 1801420199 }), project("i")] },
+          ],
+        };
+        for (const key of ["draft", "live"] as const) await ctx.db.insert("communityPages", { key, revision: 1, ...page, updatedAt: 1 });
+      });
+    const seedWaiting = (names: string[]) =>
+      t.run(async (ctx) => {
+        for (const [i, name] of names.entries()) {
+          await ctx.db.insert("communityApplications", {
+            discordUserId: ALICE,
+            discordUsername: "alice",
+            fields: { name, maker: "Alice", description: "x", kind: "app", url: "https://x.example/" },
+            status: "pending",
+            createdAt: 1_799_000_000 + i,
+            updatedAt: 1_799_000_000 + i,
+          });
+        }
+      });
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
+    });
+
+    it("posts the panel with the page in order and remembers it", async () => {
+      await seedPage();
+      await seedWaiting(["One", "Two"]);
+      const res = await postPanel();
+      expect(res).toMatchObject({ type: 4, data: { flags: 64 } });
+      const posted = posts.filter((p) => p.method === "POST" && p.path === `/channels/${REVIEW}/messages`);
+      expect(posted).toHaveLength(1);
+      const embed = posted[0].body.embeds[0];
+      expect(embed.description.startsWith("8 live, 1 hidden, 2 waiting")).toBe(true);
+      expect(embed.description).toContain(
+        [
+          "**Study help**",
+          "1. Project a · Big",
+          "2. Project b · Wide",
+          "3. Project c · Card",
+          "**Tools**",
+          "4. Project d · Card",
+          "5. Project e · Card · hidden",
+          "6. Project f · Card",
+          "7. Project g · Card",
+          "8. Project h · Card · until 31 Jan",
+          "9. Project i · Card",
+        ].join("\n"),
+      );
+      expect(JSON.stringify(embed.fields)).toContain("Nothing");
+      const shown = posted[0].body;
+      expect(button(shown, "cp:pick")?.options?.map((o) => o.value)).toEqual(["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
+      expect(button(shown, "cp:waiting")?.label).toBe("Waiting (2)");
+      expect(button(shown, "cp:publish:1")?.disabled).toBe(true);
+      expect(button(shown, "cp:refresh")).toBeDefined();
+      expect(components(shown).some((c) => c.custom_id.startsWith("cp:page:"))).toBe(false);
+      const [config] = await t.run((ctx) => ctx.db.query("discordConfig").collect());
+      expect(config).toMatchObject({ communityChannelId: REVIEW, communityMessageId: PANEL });
+    });
+
+    it("sends each project control as its change, answers in place and redraws the panel", async () => {
+      await seedPage();
+      await postPanel();
+      const picked = await send(owner("cp:pick", ["c"]));
+      expect(picked).toMatchObject({ type: 4, data: { flags: 64, embeds: [{ title: "Project c" }] } });
+      expect(JSON.stringify(picked.data.embeds)).toContain("3 of 3 in Study help");
+      expect(picked.data.components).toHaveLength(5);
+
+      const cases: Array<[string, string[] | null, (draft: Page, live: Page) => void]> = [
+        ["cp:p:c:size", ["big"], (d) => expect(d.topId).toBe("c")],
+        ["cp:p:c:size", ["wide"], (d) => expect([d.topId, find(d, "c")?.size]).toEqual([null, "wide"])],
+        ["cp:p:c:section", ["s2"], (d) => expect(ids(d)).toEqual([["a", "b"], ["d", "e", "f", "g", "h", "i", "c"]])],
+        ["cp:p:c:color", ["icon"], (d) => expect(find(d, "c")?.color).toBe("icon")],
+        ["cp:p:c:up", null, (d) => expect(ids(d)[1].slice(-2)).toEqual(["c", "i"])],
+        ["cp:p:c:down", null, (d) => expect(ids(d)[1].slice(-2)).toEqual(["i", "c"])],
+        ["cp:p:c:hide", null, (d, l) => expect([find(d, "c")?.hidden, find(l, "c")?.hidden]).toEqual([true, true])],
+        ["cp:p:c:show", null, (d, l) => expect([find(d, "c")?.hidden, find(l, "c")?.hidden]).toEqual([false, false])],
+        ["cp:p:c:hide", null, (d) => expect(find(d, "c")?.hidden).toBe(true)],
+      ];
+      for (const [customId, values, check] of cases) {
+        const before = panelEdits().length;
+        const res = await send(owner(customId, values ?? undefined));
+        expect(res.type, customId).toBe(7);
+        expect(res.data.embeds[0].title).toBe("Project c");
+        const { draft, live, draftRevision } = await view();
+        check(draft, live);
+        if (values) {
+          // A menu sends the wanted value, so the same pick again changes nothing.
+          expect((await send(owner(customId, values))).type).toBe(7);
+          expect((await view()).draftRevision).toBe(draftRevision);
+        }
+        await settle();
+        expect(panelEdits().length, customId).toBeGreaterThan(before);
+        expect(panelEdits().at(-1)!.embeds[0].description).toContain("Project c");
+      }
+      const removed = await send(owner("cp:p:c:remove"));
+      expect(removed).toMatchObject({ type: 7, data: { components: [], embeds: [] } });
+      expect(removed.data.content).toContain("Removed Project c");
+      const { draft, live } = await view();
+      expect([find(draft, "c"), find(live, "c")]).toEqual([undefined, undefined]);
+      expect((await send(owner("cp:p:c:up"))).data.content).toBe("That project is no longer on the page.");
+      await settle();
+      expect(panelEdits().at(-1)!.embeds[0].description).not.toContain("Project c");
+    });
+
+    it("edits text, links, the end date and the icon through forms", async () => {
+      await seedPage();
+      await postPanel();
+      const textForm = await send(owner("cp:p:b:text"));
+      expect(textForm).toMatchObject({ type: 9, data: { custom_id: "cp:p:b:text" } });
+      expect(textForm.data.components.map((p: { component: { custom_id: string; value?: string } }) => [p.component.custom_id, p.component.value])).toEqual([
+        ["name", "Project b"],
+        ["maker", "Student name"],
+        ["description", "Does something useful."],
+        ["kind", undefined],
+      ]);
+      const edited = await send(ownerForm("cp:p:b:text", { name: " Block  Finder ", maker: "Team", description: "Finds blocks.", kind: "tool" }));
+      expect(edited.type).toBe(7);
+      expect(find((await view()).draft, "b")).toMatchObject({ name: "Block Finder", maker: "Team", description: "Finds blocks.", kind: "tool" });
+
+      expect((await send(owner("cp:p:b:links"))).data.custom_id).toBe("cp:p:b:links");
+      await send(ownerForm("cp:p:b:links", { url: "blocks.example", sourceUrl: "github.com/a/b" }));
+      expect(find((await view()).draft, "b")).toMatchObject({ url: "https://blocks.example/", sourceUrl: "https://github.com/a/b" });
+      await send(ownerForm("cp:p:b:links", { url: "blocks.example", sourceUrl: " " }));
+      expect(find((await view()).draft, "b")?.sourceUrl).toBeNull();
+      const refused = await send(ownerForm("cp:p:b:links", { url: "http://blocks.example", sourceUrl: "" }));
+      expect(refused.type).toBe(4);
+      expect(refused.data.content).toContain("http://blocks.example");
+
+      expect((await send(owner("cp:p:b:until"))).data.custom_id).toBe("cp:p:b:until");
+      expect((await send(ownerForm("cp:p:b:until", { until: "31/01/2027" }))).type).toBe(7);
+      expect(find((await view()).draft, "b")?.until).toBe(1801420199);
+      expect((await send(owner("cp:p:b:until"))).data.components[0].component.value).toBe("31/01/2027");
+      const past = await send(ownerForm("cp:p:b:until", { until: "2020-01-01" }));
+      expect(past.type).toBe(4);
+      expect(past.data.content).toContain("2020-01-01");
+      expect(find((await view()).draft, "b")?.until).toBe(1801420199);
+      await send(ownerForm("cp:p:b:until", { until: "" }));
+      expect(find((await view()).draft, "b")?.until).toBeNull();
+
+      const iconForm = await send(owner("cp:p:b:icon"));
+      expect(iconForm.data.components[0].component).toMatchObject({ type: 19, custom_id: "icon", file_types: FILE_TYPES });
+      const big = await send(ownerForm("cp:p:b:icon", {}, OWNER, { size: 900_000 }));
+      expect(big.type).toBe(4);
+      expect(big.data.content).toContain("512 KB");
+      const sent = await send(ownerForm("cp:p:b:icon", {}, OWNER, {}));
+      expect(sent).toMatchObject({ type: 4, data: { flags: 64 } });
+      expect(sent.data.content).toContain("shortly");
+      await settle();
+      expect(find((await view()).draft, "b")?.icon).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    it("posts a refused icon in the panel's channel", async () => {
+      await seedPage();
+      await postPanel();
+      cdnBody = "not a picture";
+      await send(ownerForm("cp:p:b:icon", {}, OWNER, {}));
+      await settle();
+      const notes = posts.filter((p) => p.method === "POST" && p.path === `/channels/${REVIEW}/messages` && typeof p.body.content === "string");
+      expect(notes.map((p) => p.body.content)).toEqual([expect.stringContaining("Project b")]);
+      expect(find((await view()).draft, "b")?.icon).toBeNull();
+    });
+
+    it("turns Move off for the big project and shows Remove only once hidden", async () => {
+      await seedPage();
+      const big = (await send(owner("cp:pick", ["a"]))).data;
+      expect([button(big, "cp:p:a:up")?.disabled, button(big, "cp:p:a:down")?.disabled]).toEqual([true, true]);
+      expect(button(big, "cp:p:a:hide")).toBeDefined();
+      expect(button(big, "cp:p:a:remove")).toBeUndefined();
+      const normal = (await send(owner("cp:pick", ["d"]))).data;
+      expect([button(normal, "cp:p:d:up")?.disabled, button(normal, "cp:p:d:down")?.disabled]).toEqual([false, false]);
+      const hidden = (await send(owner("cp:pick", ["e"]))).data;
+      expect(button(hidden, "cp:p:e:show")).toBeDefined();
+      expect(button(hidden, "cp:p:e:remove")).toBeDefined();
+    });
+
+    it("publishes only the draft the panel showed", async () => {
+      await seedPage();
+      await postPanel();
+      await send(owner("cp:p:b:size", ["card"]));
+      await settle();
+      const { draftRevision } = await view();
+      const shown = panelEdits().at(-1)!;
+      expect(button(shown, `cp:publish:${draftRevision}`)?.disabled).toBe(false);
+      expect(JSON.stringify(shown.embeds[0].fields)).toContain("Changed Project b");
+      const livePage = await t.query(api.community.page, {});
+
+      const before = panelEdits().length;
+      const stale = await send(owner(`cp:publish:${draftRevision - 1}`));
+      expect(stale).toMatchObject({ type: 4, data: { flags: 64, content: "The page changed. Check it and press Publish again." } });
+      expect(await t.query(api.community.page, {})).toEqual(livePage);
+      await settle();
+      expect(panelEdits().length).toBeGreaterThan(before);
+
+      const done = await send(owner(`cp:publish:${draftRevision}`));
+      expect(done).toMatchObject({ type: 4, data: { flags: 64 } });
+      expect((await t.query(api.community.page, {})).revision).toBe(livePage.revision + 1);
+      await settle();
+      expect(components(panelEdits().at(-1)!).find((c) => c.custom_id.startsWith("cp:publish:"))?.disabled).toBe(true);
+    });
+
+    it("pages through more than 25 projects", async () => {
+      await t.run(async (ctx) => {
+        const page = { ...emptyPage(), sections: [{ id: "s1", title: null, projects: Array.from({ length: 26 }, (_, i) => project(`p${i}`)) }] };
+        await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...page, updatedAt: 1 });
+      });
+      await postPanel();
+      const first = posts[0].body;
+      expect(first.embeds[0].footer.text).toBe("Page 1 of 2");
+      expect(button(first, "cp:pick")?.options).toHaveLength(25);
+      const next = await send(owner("cp:page:2"));
+      expect(next.type).toBe(7);
+      expect(next.data.embeds[0].footer.text).toBe("Page 2 of 2");
+      expect(button(next.data, "cp:pick")?.options?.map((o) => o.value)).toEqual(["p25"]);
+      expect(next.data.embeds[0].description).toContain("26. Project p25");
+      const refreshed = await send(owner("cp:refresh"));
+      expect(refreshed.data.embeds[0].footer.text).toBe("Page 1 of 2");
+    });
+
+    it("lists the oldest 25 waiting and posts cards that are missing", async () => {
+      await t.mutation(internal.community.setCommunityPanel, { guildId: GUILD, channelId: REVIEW });
+      await seedWaiting(Array.from({ length: 27 }, (_, i) => `App ${i}`));
+      expect(await t.query(internal.community.waiting, {})).toHaveLength(25);
+      const res = await send(owner("cp:waiting"));
+      expect(res).toMatchObject({ type: 4, data: { flags: 64 } });
+      const shown = JSON.stringify(res.data);
+      expect(shown.indexOf("App 0")).toBeLessThan(shown.indexOf("App 24"));
+      expect(shown).not.toContain("App 25");
+      await settle();
+      expect(posts.filter((p) => p.method === "POST" && p.path === `/channels/${REVIEW}/messages`)).toHaveLength(25);
+    });
+
+    it("tries the panel again once, 5 seconds after Discord says too many requests", async () => {
+      await seedPage();
+      await postPanel();
+      fail[`PATCH /channels/${REVIEW}/messages/${PANEL}`] = 429;
+      await t.action(internal.community.refreshPanel, {});
+      expect(panelEdits()).toHaveLength(1);
+      await t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(5000));
+      expect(panelEdits()).toHaveLength(2);
+    });
+
+    it("refuses everyone but the owner on every id, and changes nothing", async () => {
+      await seedPage();
+      await seedWaiting(["One"]);
+      await postPanel();
+      await settle();
+      const before = { view: await view(), applications: await applications(), config: await t.run((ctx) => ctx.db.query("discordConfig").collect()) };
+      const sent = posts.length;
+      const menus: Record<string, string[]> = { "cp:pick": ["a"], "cp:p:a:size": ["big"], "cp:p:a:section": ["s2"], "cp:p:a:color": ["icon"] };
+      const forms: Record<string, Record<string, string>> = {
+        "cp:p:a:text": { name: "Hijack", maker: "x", description: "x", kind: "app" },
+        "cp:p:a:links": { url: "evil.example", sourceUrl: "" },
+        "cp:p:a:until": { until: "31/01/2027" },
+      };
+      const everyId = [
+        "cp:pick",
+        "cp:page:2",
+        "cp:refresh",
+        "cp:waiting",
+        `cp:publish:${before.view.draftRevision}`,
+        ...["size", "section", "color", "up", "down", "text", "links", "icon", "until", "hide", "show", "remove", "open"].map((a) => `cp:p:a:${a}`),
+      ];
+      for (const customId of everyId) {
+        expect(await send(owner(customId, menus[customId], ALICE)), customId).toMatchObject({ type: 4, data: { flags: 64, content: ADMIN_ONLY } });
+      }
+      for (const [customId, values] of Object.entries(forms)) {
+        expect(await send(ownerForm(customId, values, BOB)), customId).toMatchObject({ type: 4, data: { content: ADMIN_ONLY } });
+      }
+      expect(await send(ownerForm("cp:p:a:icon", {}, BOB, {}))).toMatchObject({ data: { content: ADMIN_ONLY } });
+      expect(await postPanel(ALICE)).toMatchObject({ type: 4, data: { content: ADMIN_ONLY } });
+      await settle();
+      expect(await view()).toEqual(before.view);
+      expect(await applications()).toEqual(before.applications);
+      expect(await t.run((ctx) => ctx.db.query("discordConfig").collect())).toEqual(before.config);
+      expect(posts.length).toBe(sent);
+    });
+
+    it("reads back every id it writes, and sends old ids to a new panel", async () => {
+      const all: CpId[] = [
+        { kind: "pick" },
+        { kind: "page", page: 3 },
+        { kind: "refresh" },
+        { kind: "waiting" },
+        { kind: "publish", revision: 12 },
+        ...PROJECT_ACTIONS.map((action) => ({ kind: "project" as const, id: "AB23CD45", action })),
+        { kind: "ok", id: "k57ab2c" },
+        { kind: "no", id: "k57ab2c" },
+        { kind: "edit", id: "k57ab2c" },
+      ];
+      for (const id of all) {
+        expect(cpId(id).length).toBeLessThanOrEqual(100);
+        expect(parseCpId(cpId(id))).toEqual(id);
+      }
+      for (const bad of ["cp:", "cp:page:x", "cp:page:0", "cp:publish:", "cp:p::up", "cp:p:a:fly", "cp:p:a:up:x", "cp:refresh:1", "cp:ok:"]) {
+        expect(parseCpId(bad), bad).toBeNull();
+      }
+      expect((await send(owner("cp:p:a:fly"))).data.content).toBe("Run /community panel for a new one.");
+    });
+  });
+
+  describe("limits of the owner's messages", () => {
+    const stars = (n: number) => "*".repeat(n);
+    const longProject = (i: number, extra: Partial<Project> = {}): Project =>
+      project(`p${i}`, {
+        name: stars(40),
+        maker: stars(40),
+        description: stars(300),
+        url: `https://${"a".repeat(60)}.example/${stars(200)}`,
+        sourceUrl: `https://${"b".repeat(60)}.example/${stars(200)}`,
+        icon: "0".repeat(32),
+        until: 1801420199,
+        hidden: i % 2 === 0,
+        ...extra,
+      });
+    const viewWith = (count: number): PanelView => {
+      const sections = Array.from({ length: 10 }, (_, s) => ({ id: `s${s}`, title: stars(40), projects: [] as Project[] }));
+      for (let i = 0; i < count; i++) sections[i % 10].projects.push(longProject(i));
+      const draft: Page = { ...emptyPage(), title: stars(40), topId: count > 0 ? "p1" : null, sections };
+      return { draft, draftRevision: 5, live: emptyPage(), waiting: 120, nowSecs: 1_800_000_000, iconBase: "https://vmate.test" };
+    };
+    type Data = {
+      content?: string;
+      embeds?: Array<{ title?: string; description?: string; footer?: { text: string }; fields?: Array<{ name: string; value: string }> }>;
+      components?: Array<{ type: number; components: Array<Record<string, any>> }>;
+    };
+    const withinMessage = (data: Data) => {
+      expect((data.content ?? "").length).toBeLessThanOrEqual(2000);
+      expect((data.components ?? []).length).toBeLessThanOrEqual(5);
+      for (const row of data.components ?? []) {
+        expect(row.type).toBe(1);
+        expect(row.components.length).toBeLessThanOrEqual(5);
+        for (const c of row.components) {
+          expect(c.custom_id.length).toBeLessThanOrEqual(100);
+          if (c.type === 2) expect(c.label.length).toBeLessThanOrEqual(80);
+          if (c.type === 3) {
+            expect(row.components).toHaveLength(1);
+            expect(c.options.length).toBeGreaterThan(0);
+            expect(c.options.length).toBeLessThanOrEqual(25);
+            for (const o of c.options) {
+              expect(o.label.length).toBeLessThanOrEqual(100);
+              expect(o.value.length).toBeLessThanOrEqual(100);
+              expect((o.description ?? "").length).toBeLessThanOrEqual(100);
+            }
+          }
+        }
+      }
+      let total = 0;
+      for (const e of data.embeds ?? []) {
+        expect((e.description ?? "").length).toBeLessThanOrEqual(4096);
+        expect((e.title ?? "").length).toBeLessThanOrEqual(256);
+        expect((e.fields ?? []).length).toBeLessThanOrEqual(25);
+        for (const f of e.fields ?? []) {
+          expect(f.name.length).toBeLessThanOrEqual(256);
+          expect(f.value.length).toBeGreaterThan(0);
+          expect(f.value.length).toBeLessThanOrEqual(1024);
+        }
+        total += (e.title ?? "").length + (e.description ?? "").length + (e.footer?.text ?? "").length;
+        total += (e.fields ?? []).reduce((n, f) => n + f.name.length + f.value.length, 0);
+      }
+      expect(total).toBeLessThanOrEqual(6000);
+    };
+    const withinForm = async (res: Response) => {
+      const { type, data } = (await res.json()) as { type: number; data: { custom_id: string; title: string; components: Array<{ label: string; description?: string; component: Record<string, any> }> } };
+      expect(type).toBe(9);
+      expect(data.custom_id.length).toBeLessThanOrEqual(100);
+      expect(data.title.length).toBeLessThanOrEqual(45);
+      expect(data.components.length).toBeLessThanOrEqual(5);
+      for (const part of data.components) {
+        expect(part.label.length).toBeLessThanOrEqual(45);
+        expect((part.description ?? "").length).toBeLessThanOrEqual(100);
+        const c = part.component;
+        if (c.type === 4 && c.value !== undefined) expect([...c.value].length).toBeLessThanOrEqual(c.max_length);
+      }
+    };
+    const dataOf = async (res: Response) => ((await res.json()) as { data: Data }).data;
+
+    it("keeps every panel, project screen and form inside Discord's limits", async () => {
+      for (const count of [0, 25, 26, 60]) {
+        const v = viewWith(count);
+        const pages = Math.max(1, Math.ceil(count / 25));
+        for (let page = 1; page <= pages; page++) {
+          const panel = panelMessage(v, page) as Data;
+          withinMessage(panel);
+          const all = (panel.components ?? []).flatMap((row) => row.components.map((c) => c.custom_id as string));
+          expect(all.includes("cp:pick"), `${count}`).toBe(count > 0);
+          expect(all.some((id) => id.startsWith("cp:page:")), `${count}`).toBe(count > 25);
+        }
+        for (const p of v.draft.sections.flatMap((s) => s.projects)) {
+          withinMessage(projectMessage(v, p.id) as Data);
+          for (const form of [textForm(p), linksForm(p), iconForm(p), untilForm(p)]) await withinForm(form);
+        }
+      }
+      const waiting = Array.from({ length: 25 }, (_, i) => ({
+        id: `k57ab2c${i}`.padEnd(32, "x"),
+        name: stars(40),
+        change: i % 2 === 0,
+        username: stars(32),
+        createdAt: 1_799_000_000,
+        card: { channelId: "666666666666666666", messageId: "910000000000000001" },
+      }));
+      withinMessage(await dataOf(waitingMessage(waiting, 120, "111111111111111111")));
     });
   });
 });

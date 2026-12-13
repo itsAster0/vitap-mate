@@ -2,7 +2,20 @@
 // replies, the post with the "Add your project" button, the owner's review cards, and the `prj:*`
 // and `cp:*` custom ids.
 
-import { type Kind, MAX_DESCRIPTION, MAX_LINE, MAX_LINK, MAX_PROJECTS, MAX_REASON, type Project } from "./community";
+import {
+  type Kind,
+  MAX_DESCRIPTION,
+  MAX_LINE,
+  MAX_LINK,
+  MAX_PROJECTS,
+  MAX_REASON,
+  type Page,
+  type Project,
+  findProject,
+  indiaDate,
+  publicPage,
+  unpublished,
+} from "./community";
 import { clip, escaped } from "./discordFeedback";
 import { DISCORD_COLOR, type DiscordMessageData, ephemeral, escapeDiscordMarkdown, truncateDiscordMessage } from "./discordVerify";
 
@@ -186,16 +199,61 @@ export function addPost(): DiscordMessageData {
   };
 }
 
-// ---- Reviewing (owner only) -------------------------------------------------------------------
+// ---- Owner ids (`cp:*`) ----------------------------------------------------------------------
 
-/** What a card's button or form asks for; null when the id is not a review id. */
+/** What a control on a project's screen does; `open` brings the screen up from a review card. */
+export const PROJECT_ACTIONS = ["size", "section", "color", "up", "down", "text", "links", "icon", "until", "hide", "show", "remove", "open"] as const;
+export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
+
+/** A review card's button or form. */
 export type ReviewId = { kind: "ok" | "no" | "edit"; id: string };
+/** Every owner button, menu and form. Ids name projects, never places, so an old screen acts on
+ * the page as it is now. */
+export type CpId =
+  | { kind: "pick" | "refresh" | "waiting" }
+  | { kind: "page"; page: number }
+  | { kind: "publish"; revision: number }
+  | { kind: "project"; id: string; action: ProjectAction }
+  | ReviewId;
 
-export function parseReviewId(customId: string): ReviewId | null {
-  const [prefix, kind, id, ...rest] = customId.split(":");
-  if (prefix !== "cp" || !id || rest.length > 0) return null;
-  return kind === "ok" || kind === "no" || kind === "edit" ? { kind, id } : null;
+export const isReviewId = (id: CpId): id is ReviewId => id.kind === "ok" || id.kind === "no" || id.kind === "edit";
+
+export function cpId(id: CpId): string {
+  switch (id.kind) {
+    case "pick":
+    case "refresh":
+    case "waiting":
+      return `cp:${id.kind}`;
+    case "page":
+      return `cp:page:${id.page}`;
+    case "publish":
+      return `cp:publish:${id.revision}`;
+    case "project":
+      return `cp:p:${id.id}:${id.action}`;
+    default:
+      return `cp:${id.kind}:${id.id}`;
+  }
 }
+
+const ID_PART = /^[\w-]{1,40}$/;
+const PAGE_NUMBER = /^[1-9]\d{0,5}$/;
+const REVISION = /^(0|[1-9]\d{0,14})$/;
+const isAction = (s: string): s is ProjectAction => (PROJECT_ACTIONS as readonly string[]).includes(s);
+
+/** Reads an id `cpId` wrote; null for anything else. */
+export function parseCpId(customId: string): CpId | null {
+  const [prefix, kind, a, b, ...rest] = customId.split(":");
+  if (prefix !== "cp" || rest.length > 0) return null;
+  if (kind === "pick" || kind === "refresh" || kind === "waiting") return a === undefined ? { kind } : null;
+  if (kind === "p") return b !== undefined && ID_PART.test(a ?? "") && isAction(b) ? { kind: "project", id: a, action: b } : null;
+  if (a === undefined || b !== undefined) return null;
+  if (kind === "page") return PAGE_NUMBER.test(a) ? { kind, page: Number(a) } : null;
+  if (kind === "publish") return REVISION.test(a) ? { kind, revision: Number(a) } : null;
+  if (kind === "ok" || kind === "no" || kind === "edit") return ID_PART.test(a) ? { kind, id: a } : null;
+  return null;
+}
+
+// ---- Reviewing (owner only) -------------------------------------------------------------------
 
 export const REVIEW_TEXT = {
   full: `The page is full: it holds at most ${MAX_PROJECTS} projects. Remove one, then approve this again.`,
@@ -221,6 +279,8 @@ export type ReviewView = {
   iconNote: string | null;
   reason: string | null;
   notified: boolean | null;
+  /** Once approved: the project in the draft, and the draft's revision for Publish. */
+  approved: { projectId: string; revision: number; publishable: boolean } | null;
 };
 
 const FIELD_ORDER = ["name", "maker", "description", "kind", "url", "sourceUrl"] as const;
@@ -232,6 +292,13 @@ const FIELD_LABEL: Record<(typeof FIELD_ORDER)[number], string> = {
   url: "Link",
   sourceUrl: "Source code",
 };
+const button = (style: number, label: string, customId: string, disabled?: boolean) => ({
+  type: 2,
+  style,
+  label,
+  custom_id: customId,
+  ...(disabled === undefined ? {} : { disabled }),
+});
 const STATUS_COLOR = { pending: DISCORD_COLOR.pending, approved: DISCORD_COLOR.approved, declined: DISCORD_COLOR.denied } as const;
 
 export function reviewName(view: ReviewView): string {
@@ -286,16 +353,21 @@ export function reviewCard(view: ReviewView): DiscordMessageData {
         : `Not accepted${view.reason === null ? "" : `: ${escaped(view.reason, 700)}`}`;
   rows.push({ name: "Status", value: `${state}${view.notified === false ? "\nCouldn't message them" : ""}` });
 
-  const button = (style: number, label: string, customId: string) => ({ type: 2, style, label, custom_id: customId });
   const live = target.kind !== "gone";
+  const { approved } = view;
   const buttons =
-    view.status !== "pending"
-      ? []
-      : [
-          ...(live ? [button(3, "Approve", `cp:ok:${view.id}`)] : []),
-          button(4, "Decline", `cp:no:${view.id}`),
-          ...(live ? [button(2, "Edit", `cp:edit:${view.id}`)] : []),
-        ];
+    view.status === "pending"
+      ? [
+          ...(live ? [button(3, "Approve", cpId({ kind: "ok", id: view.id }))] : []),
+          button(4, "Decline", cpId({ kind: "no", id: view.id })),
+          ...(live ? [button(2, "Edit", cpId({ kind: "edit", id: view.id }))] : []),
+        ]
+      : view.status === "approved" && approved !== null
+        ? [
+            button(2, "Open project", cpId({ kind: "project", id: approved.projectId, action: "open" })),
+            button(3, "Publish", cpId({ kind: "publish", revision: approved.revision }), !approved.publishable),
+          ]
+        : [];
   return {
     embeds: [
       {
@@ -315,7 +387,7 @@ export function declineForm(id: string): Response {
   return Response.json({
     type: 9,
     data: {
-      custom_id: `cp:no:${id}`,
+      custom_id: cpId({ kind: "no", id }),
       title: "Decline",
       components: [part("Reason (optional)", textInput("reason", 2, MAX_REASON, false), "Sent to the student.")],
     },
@@ -329,7 +401,7 @@ export function editApplicationForm(view: ReviewView): Response {
   return Response.json({
     type: 9,
     data: {
-      custom_id: `cp:edit:${view.id}`,
+      custom_id: cpId({ kind: "edit", id: view.id }),
       title: clip(`Edit ${reviewName(view)}`, 45),
       components: [
         part("Name", textInput("name", 1, MAX_LINE, true, values.name)),
@@ -352,4 +424,277 @@ export function decisionMessage(view: ReviewView): string | null {
   if (view.status !== "declined") return null;
   const reason = view.reason === null ? "" : ` Reason: ${esc(view.reason)}${/[.!?]$/.test(view.reason) ? "" : "."}`;
   return `${change ? `Your changes to ${name} weren't` : `${name} wasn't`} accepted this time.${reason} You can change it and send it again with /project.`;
+}
+
+// ---- The owner's panel (posted) and a project's screen (private) -----------------------------
+
+/** What the panel and a project's screen are drawn from. */
+export type PanelView = {
+  draft: Page;
+  draftRevision: number;
+  live: Page;
+  /** Waiting applications. */
+  waiting: number;
+  nowSecs: number;
+  /** Where icons are served, e.g. `https://vmate.example`; null when unknown. */
+  iconBase: string | null;
+};
+
+export const PANEL_TEXT = {
+  changed: "The page changed. Check it and press Publish again.",
+  published: "Published. The app shows the new page now.",
+  gone: "That project is no longer on the page.",
+  iconSoon: "Got it. The new icon shows on this screen shortly. If it can't be used, the reason is posted in the panel's channel.",
+  noIcon: "Choose a picture to upload.",
+} as const;
+
+/** Projects per panel page: a menu holds 25 options. */
+const PER_PAGE = 25;
+const SIZE_LABEL = { big: "Big", wide: "Wide", card: "Card" } as const;
+
+const sizeOf = (page: Page, p: Project): "big" | "wide" | "card" => (page.topId === p.id ? "big" : p.size);
+const sectionName = (title: string | null, i: number) => (title === null ? `Section ${i + 1} (no title)` : title);
+
+/** Whole lines while they fit in `max`, then how many were left out. */
+function fitLines(lines: string[], max: number): string {
+  const out: string[] = [];
+  let used = 0;
+  for (const [i, line] of lines.entries()) {
+    const left = lines.length - i;
+    // Room for the line, its break, and a closing "…and N more".
+    if (used + line.length + 1 > max - (left > 1 ? 20 : 0)) {
+      out.push(`…and ${left} more`);
+      break;
+    }
+    out.push(line);
+    used += line.length + 1;
+  }
+  return out.join("\n");
+}
+
+function whenLine(p: Project, nowSecs: number): string {
+  if (p.until === null) return "";
+  return p.until <= nowSecs ? " · ended" : ` · until ${indiaDate(p.until).label}`;
+}
+
+/** The posted panel: counts, the draft page in order, what is not published yet, a menu of the
+ * same 25 projects, Previous and Next above 25, Waiting, Publish and Refresh. */
+export function panelMessage(view: PanelView, page: number): DiscordMessageData {
+  const { draft, nowSecs } = view;
+  const all = draft.sections.flatMap((s) => s.projects);
+  const pages = Math.max(1, Math.ceil(all.length / PER_PAGE));
+  const current = Math.min(Math.max(1, Math.floor(page)), pages);
+  const from = (current - 1) * PER_PAGE;
+  const to = from + PER_PAGE;
+  const shown = publicPage(view.live, 0, nowSecs);
+  const liveCount = (shown.top ? 1 : 0) + shown.sections.reduce((n, s) => n + s.projects.length, 0);
+
+  const lines: string[] = [];
+  let before = 0;
+  for (const [i, s] of draft.sections.entries()) {
+    const first = before;
+    before += s.projects.length;
+    // An empty section shows on the page of the project before it.
+    const here = s.projects.length === 0 ? Math.min(Math.floor(Math.max(first - 1, 0) / PER_PAGE) + 1, pages) === current : first < to && before > from;
+    if (!here) continue;
+    lines.push(`**${escaped(sectionName(s.title, i), 100)}**`);
+    for (const [k, p] of s.projects.entries()) {
+      const n = first + k;
+      if (n >= from && n < to) lines.push(`${n + 1}. ${escaped(p.name, 100)} · ${SIZE_LABEL[sizeOf(draft, p)]}${p.hidden ? " · hidden" : ""}${whenLine(p, nowSecs)}`);
+    }
+  }
+  if (all.length === 0) lines.push("No projects yet. Approved applications show up here.");
+  const header = `${liveCount} live, ${all.filter((p) => p.hidden).length} hidden, ${view.waiting} waiting`;
+  const changes = unpublished(draft, view.live);
+
+  const options = all.slice(from, to).map((p) => {
+    const found = findProject(draft, p.id);
+    const section = found ? sectionName(draft.sections[found.section].title, found.section) : "";
+    return { label: clip(p.name, 100), value: p.id, description: clip(`${SIZE_LABEL[sizeOf(draft, p)]}${p.hidden ? ", hidden" : ""} · ${section}`, 100) };
+  });
+  const rows = [
+    ...(options.length === 0 ? [] : [{ type: 1, components: [{ type: 3, custom_id: cpId({ kind: "pick" }), placeholder: "Choose a project to change", options }] }]),
+    ...(pages === 1
+      ? []
+      : [
+          {
+            type: 1,
+            components: [
+              button(2, "Previous", cpId({ kind: "page", page: Math.max(1, current - 1) }), current === 1),
+              button(2, "Next", cpId({ kind: "page", page: Math.min(pages, current + 1) }), current === pages),
+            ],
+          },
+        ]),
+    {
+      type: 1,
+      components: [button(2, `Waiting (${view.waiting})`, cpId({ kind: "waiting" })), button(3, "Publish", cpId({ kind: "publish", revision: view.draftRevision }), changes.length === 0)],
+    },
+    { type: 1, components: [button(2, "Refresh", cpId({ kind: "refresh" }))] },
+  ];
+  return {
+    embeds: [
+      {
+        title: "Community projects",
+        description: fitLines([header, "", ...lines], 4096),
+        color: DISCORD_COLOR.pending,
+        fields: [{ name: "Not published yet", value: changes.length === 0 ? "Nothing" : fitLines(changes.map(esc), 1024) }],
+        ...(pages === 1 ? {} : { footer: { text: `Page ${current} of ${pages}` } }),
+      },
+    ],
+    components: rows,
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** A project's own screen; null once it is gone. Every menu sends the wanted value, so a repeated
+ * pick changes nothing. */
+export function projectMessage(view: PanelView, id: string): DiscordMessageData | null {
+  const { draft, nowSecs } = view;
+  const found = findProject(draft, id);
+  if (!found) return null;
+  const { section, index, project: p } = found;
+  const s = draft.sections[section];
+  const size = sizeOf(draft, p);
+  const pid = (action: ProjectAction) => cpId({ kind: "project", id, action });
+  const first = section === 0 && index === 0;
+  const last = section === draft.sections.length - 1 && index === s.projects.length - 1;
+  const shows = p.hidden
+    ? "Hidden"
+    : p.until === null
+      ? "Always"
+      : `${p.until <= nowSecs ? "Ended" : "Until"} ${indiaDate(p.until).label} ${indiaDate(p.until).year}`;
+  const menu = (action: ProjectAction, placeholder: string, options: Array<{ label: string; value: string; default: boolean }>) => ({
+    type: 1,
+    components: [{ type: 3, custom_id: pid(action), placeholder, options }],
+  });
+  return {
+    embeds: [
+      {
+        title: escaped(p.name, 100),
+        description: escaped(p.description, 700),
+        color: DISCORD_COLOR.pending,
+        ...(p.icon !== null && view.iconBase !== null ? { thumbnail: { url: `${view.iconBase}/community/icons/${p.icon}` } } : {}),
+        fields: [
+          { name: "Place", value: `${index + 1} of ${s.projects.length} in ${escaped(sectionName(s.title, section), 100)}${size === "big" ? ", shown at the top" : ""}` },
+          { name: "Type", value: kindLabel(p.kind), inline: true },
+          { name: "Maker", value: escaped(p.maker, 100), inline: true },
+          { name: "Shows", value: shows, inline: true },
+          { name: "Link", value: escaped(p.url, 700) },
+          { name: "Source code", value: p.sourceUrl === null ? "None" : escaped(p.sourceUrl, 700) },
+          ...(findProject(view.live, id) ? [] : [{ name: "Not published yet", value: "Students see it after Publish." }]),
+        ],
+      },
+    ],
+    components: [
+      menu("size", "Size", [
+        { label: "Big (top of the page)", value: "big", default: size === "big" },
+        { label: "Wide card", value: "wide", default: size === "wide" },
+        { label: "Card", value: "card", default: size === "card" },
+      ]),
+      menu(
+        "section",
+        "Section",
+        draft.sections.map((x, i) => ({ label: clip(sectionName(x.title, i), 100), value: x.id, default: i === section })),
+      ),
+      menu("color", "Colour", [
+        { label: "Theme colours", value: "theme", default: p.color === "theme" },
+        { label: "Icon colours", value: "icon", default: p.color === "icon" },
+      ]),
+      {
+        type: 1,
+        components: [
+          button(2, "Move up", pid("up"), size === "big" || first),
+          button(2, "Move down", pid("down"), size === "big" || last),
+          button(2, "Edit text", pid("text")),
+          button(2, "Edit links", pid("links")),
+          button(2, "Change icon", pid("icon")),
+        ],
+      },
+      {
+        type: 1,
+        components: [
+          button(2, "Show until…", pid("until")),
+          p.hidden ? button(3, "Show", pid("show")) : button(2, "Hide", pid("hide")),
+          ...(p.hidden ? [button(4, "Remove", pid("remove"))] : []),
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** A private reply that keeps its embeds and buttons. */
+export function privateReply(data: DiscordMessageData): Response {
+  return Response.json({ type: 4, data: { ...data, flags: 64, allowed_mentions: { parse: [] } } });
+}
+
+const form = (p: Project, action: ProjectAction, title: string, components: unknown[]): Response =>
+  Response.json({ type: 9, data: { custom_id: cpId({ kind: "project", id: p.id, action }), title: clip(`${title} ${p.name}`, 45), components } });
+
+/** Name, maker, description and type. */
+export function textForm(p: Project): Response {
+  return form(p, "text", "Edit", [
+    part("Name", textInput("name", 1, MAX_LINE, true, p.name)),
+    part("Maker", textInput("maker", 1, MAX_LINE, true, p.maker)),
+    part("What does it do?", textInput("description", 2, MAX_DESCRIPTION, true, p.description)),
+    part("Type", {
+      type: 3,
+      custom_id: "kind",
+      required: true,
+      min_values: 1,
+      max_values: 1,
+      options: (Object.keys(KIND_LABEL) as Kind[]).map((k) => ({ label: KIND_LABEL[k], value: k, ...(p.kind === k ? { default: true } : {}) })),
+    }),
+  ]);
+}
+
+/** The link and the source code link; a blank source code link removes it. */
+export function linksForm(p: Project): Response {
+  return form(p, "links", "Links for", [
+    part("Link", textInput("url", 1, MAX_LINK, true, p.url)),
+    part("Source code link", textInput("sourceUrl", 1, MAX_LINK, false, p.sourceUrl ?? undefined, "https://…"), "Leave empty for none."),
+  ]);
+}
+
+export function iconForm(p: Project): Response {
+  return form(p, "icon", "Icon for", [
+    part("Icon", { type: 19, custom_id: "icon", required: true, min_values: 1, max_values: 1, file_types: FILE_TYPES }, ICON_HELP),
+  ]);
+}
+
+/** The last day it shows; blank for always. */
+export function untilForm(p: Project): Response {
+  const d = p.until === null ? null : indiaDate(p.until);
+  const value = d === null ? undefined : `${String(d.day).padStart(2, "0")}/${String(d.month).padStart(2, "0")}/${d.year}`;
+  return form(p, "until", "Show", [
+    part("Show until", textInput("until", 1, 20, false, value, "31/01/2027"), "Blank shows it always. It ends at 23:59 India time that day."),
+  ]);
+}
+
+/** One waiting application as the Waiting list shows it. */
+export type WaitingItem = {
+  id: string;
+  name: string;
+  change: boolean;
+  username: string;
+  createdAt: number;
+  card: { channelId: string; messageId: string } | null;
+};
+
+/** The oldest waiting applications, with links to their cards. */
+export function waitingMessage(items: WaitingItem[], total: number, guildId: string): Response {
+  const lines = items.map((a, i) => {
+    const card = a.card === null ? "card on its way" : `[card](https://discord.com/channels/${guildId}/${a.card.channelId}/${a.card.messageId})`;
+    return `${i + 1}. ${a.change ? "Changes to " : ""}**${escaped(a.name, 100)}** from ${escaped(a.username, 70)}, ${indiaDate(a.createdAt).label} · ${card}`;
+  });
+  return privateReply({
+    embeds: [
+      {
+        title: `Waiting (${total})`,
+        description: lines.length === 0 ? "Nothing is waiting." : fitLines(lines, 4096),
+        color: DISCORD_COLOR.pending,
+        ...(total > items.length ? { footer: { text: `The oldest ${items.length} of ${total}` } } : {}),
+      },
+    ],
+  });
 }
