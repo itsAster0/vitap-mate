@@ -6,6 +6,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 ## [Unreleased]
 
 ### New
+- See apps and websites made by VIT-AP students, in More.
 
 ### Improved
 

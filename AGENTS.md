@@ -28,7 +28,7 @@ core/                 vitapmate.core (VmateFfi*.kt gitignored), vitapmate.host (
                       vitapmate.data (AppCore, AppStore, rememberPage, Consent, VtopCookies, SAF I/O),
                       vitapmate.observability (Log, flow(), Inspector, StateDump, StateRegistry)
 design/               vitapmate.ui: theme, shared Compose widgets (one per file), PageScaffold, Feature
-features/<name>/      17 feature modules (depends on //design only; never imports another feature)
+features/<name>/      18 feature modules (depends on //design only; never imports another feature)
 rust/                 13-crate workspace (full details in rust/ARCHITECTURE.md):
   phone/shared:       vtop-proto, vtop-analytics, vtop-client, vtop-proof, vmate-shared,
                       convex-client, vmate-domain, vmate-core, vmate-ffi
@@ -47,7 +47,7 @@ fastlane/, keystore/  Play Store lanes/changelogs; gitignored release keystore
 |---|---|
 | New VTOP read page | Follow `.agents/skills/add-vtop-page/SKILL.md`: parser in `vtop-proto/src/parser/`, machine in `pages.rs`, `PageSpec` in `spec.rs` (`spec::each`); analytics/view models in `vtop-analytics/src/` (or app-only in `vmate-domain/src/pages/`); `cached_x`/`fetch_x` in `vmate-core/src/pages/<feature>.rs` (`Core::fetch`/`Core::page`/`read_page`); typed `#[boltffi::export]` forwarders in `vmate-ffi/src/pages.rs`. No changes needed in `vtop-client`/`vtop-engine` for read pages (writes/downloads go in `vtop-client/src/client/`). Then run `mise run rust-android-dev` (or `mise run bindings` for compile checks). |
 | Use a page in a screen | `rememberPage<T>(PageId.X)` + `PageScaffold` (`core/src/vitapmate/data/Page.kt`). Add `PageId`/`PageContent` in `vmate-domain/src/policy/page_state.rs` and row in `vmate-core/src/sync/watch.rs`. |
-| New screen | `features/<name>/` (`module.yaml` depends on `//design` only; exposes `<name>Feature: Feature`). Register in `project.yaml`, `app/module.yaml`, and `app/src/vitapmate/Features.kt`. Shared UI → `design/`; shared data → `core/`. |
+| New screen | `features/<name>/` (`module.yaml` depends on `//design` only; exposes `<name>Feature: Feature`). Register in `project.yaml`, `shell/module.yaml`, and `shell/src/vitapmate/Features.kt` (or `Shell.kt` for non-tab routes). Shared UI → `design/`; shared data → `core/`. |
 | Pure math / domain rules | Academic calculations/views → `rust/vtop-analytics/src/` (only depends on `vtop-proto`). App domain rules/state machines → `rust/vmate-domain/src/`. Both enforce 0 I/O, 0 async, 0 `SystemTime` via `clippy.toml`. |
 | Runtime, timers, cache, sync | `rust/vmate-core/src/` (OS-neutral, `#![forbid(unsafe_code)]`, 0 FFI, 0 `target_os` cfg). Async work runs on `Runtime` (never `tokio`) using `Clock` (`ManualClock` / `Runtime::simulated` in tests). App state pushes via `ShellHub` → `ShellView` → `AppStore`; non-coalescable events use `AppEvents`. |
 | Platform services (I/O only) | One of the 4 `Host` ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) in `vmate-core/src/host.rs` → `vmate-ffi/src/host.rs` → `core/src@android/vitapmate/host/` & `VtopCookies.kt`, and `core/src@ios/vitapmate/host/`. Zero decisions in Kotlin. |
@@ -69,7 +69,7 @@ A change that crosses a seam updates its guard in the same change:
 | App ↔ engine / cache / demo | `PageSpec` names & args; `rust/vtop-proto/src/types.rs` (additive `Option`/`#[serde(default)]` only) | `rust/vtop-proto/tests/spec_contract.txt`, parser snapshots, `rust/vmate-core/src/demo/tests.rs` |
 | Proxy Worker's trimming ↔ parsers | `proxy/src/trim.ts` trims only listed read pages; `route.rs` lists the same | `rust/vmate-shared/vectors/proxy_trim.json`, `proxy/src/trim.test.ts`, `trimmed_pages_parse_like_the_originals` |
 | App/engine ↔ backend formats | `rust/vmate-shared` & `packages/edge-kit` | `rust/vmate-shared/vectors`, `backend/convex/lib/*.test.ts`, `mail/src/parse.test.ts`, `mise run check-edge-kit` |
-| Community page | `community:page` shape | `rust/vmate-shared/vectors/community_page.json` (backend test; `vmate-domain` test added by the app half) |
+| Community page | `community:page` shape | `rust/vmate-shared/vectors/community_page.json` (backend and `vmate-domain` tests) |
 | Extension / MCP / engine ↔ backend | `backend/API.md` | `cd backend && bunx vitest run` |
 
 ## Rules
