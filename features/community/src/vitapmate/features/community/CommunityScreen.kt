@@ -1,5 +1,7 @@
 package vitapmate.features.community
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -7,6 +9,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -16,15 +20,25 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.Globe
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Shapes
+import com.composables.icons.lucide.Smartphone
+import com.composables.icons.lucide.Wrench
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -44,12 +58,16 @@ import vitapmate.observability.flow
 import vitapmate.ui.AppTheme
 import vitapmate.ui.COMMUNITY
 import vitapmate.ui.EmptyView
+import vitapmate.ui.LocalNav
 import vitapmate.ui.Page
 import vitapmate.ui.ProblemView
 import vitapmate.ui.Skeleton
+import vitapmate.ui.StatusBarIcons
+import vitapmate.ui.readableOn
 import vitapmate.ui.rememberGuide
 import vitapmate.ui.rememberOpenLink
 import vitapmate.ui.safeDiscordUrl
+import vitapmate.ui.system.BadgeRole
 
 private class CommunityState(
     val page: CommunityPage?,
@@ -133,74 +151,79 @@ fun CommunityScreen(draftCode: String? = null) {
         if (draftCode != null) "$base · Draft" else base
     }
 
-    Page(title, COMMUNITY) { padding ->
-        when {
-            page == null && state.problem != null -> {
-                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-                    ProblemView(state.problem, state.refresh.takeIf { state.problem.retryable }, busy = state.loading)
+    val emptyInvite = page != null && page.top == null && page.sections.isEmpty() && page.apply != null && discordUrl != null
+    val hasHero = page != null && (page.top != null || emptyInvite)
+
+    if (hasHero && page != null) {
+        HeroCommunityScreen(
+            page = page,
+            title = title,
+            emptyInvite = emptyInvite,
+            discordUrl = discordUrl,
+            refreshing = pulling && state.loading,
+            onPull = onPull,
+            onAdd = { discordUrl?.let(openLink) },
+            opener = opener,
+        )
+    } else {
+        Page(title, COMMUNITY) { padding ->
+            when {
+                page == null && state.problem != null -> {
+                    Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                        ProblemView(state.problem, state.refresh.takeIf { state.problem.retryable }, busy = state.loading)
+                    }
                 }
-            }
-            page == null -> {
-                CommunityLoading(Modifier.fillMaxSize().padding(padding))
-            }
-            page.top == null && page.sections.isEmpty() -> {
-                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
-                    EmptyView(
-                        icon = Lucide.Shapes,
-                        title = "Nothing here yet",
-                        message = "Projects made by students will show up here.",
-                    )
+                page == null -> {
+                    CommunityLoading(Modifier.fillMaxSize().padding(padding))
                 }
-            }
-            else -> {
-                val pullState = rememberPullToRefreshState()
-                val listState = rememberLazyListState()
-                val largeText = LocalDensity.current.fontScale > 1.3f
-                PullToRefreshBox(
-                    isRefreshing = pulling && state.loading,
-                    onRefresh = onPull,
-                    modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).testTag("community.list"),
-                    state = pullState,
-                    indicator = { PullToRefreshDefaults.LoadingIndicator(pullState, pulling && state.loading, Modifier.align(Alignment.TopCenter)) },
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = 10.dp,
-                            bottom = padding.calculateBottomPadding() + 24.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        page.top?.let { top ->
-                            item(key = "top:${top.id}") {
-                                CenteredRow {
-                                    WideCard(
-                                        project = top,
-                                        onDetails = { opener.details(top) },
-                                        onOpen = { opener.open(top) },
-                                    )
-                                }
-                            }
-                        }
-                        communitySectionItems(
-                            page = page,
-                            largeText = largeText,
-                            onDetails = opener::details,
-                            onOpen = opener::open,
+                page.sections.isEmpty() -> {
+                    Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
+                        EmptyView(
+                            icon = Lucide.Shapes,
+                            title = "Nothing here yet",
+                            message = "Projects made by students will show up here.",
                         )
-                        val apply = page.apply
-                        if (apply != null && discordUrl != null) {
-                            item(key = "apply") {
-                                CenteredRow(Modifier.padding(top = 4.dp)) {
-                                    AddProjectBox(apply = apply, onAdd = { openLink(discordUrl) })
+                    }
+                }
+                else -> {
+                    val pullState = rememberPullToRefreshState()
+                    val listState = rememberLazyListState()
+                    val largeText = LocalDensity.current.fontScale > 1.3f
+                    PullToRefreshBox(
+                        isRefreshing = pulling && state.loading,
+                        onRefresh = onPull,
+                        modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).testTag("community.list"),
+                        state = pullState,
+                        indicator = { PullToRefreshDefaults.LoadingIndicator(pullState, pulling && state.loading, Modifier.align(Alignment.TopCenter)) },
+                    ) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                top = 10.dp,
+                                bottom = padding.calculateBottomPadding() + 24.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            communitySectionItems(
+                                page = page,
+                                largeText = largeText,
+                                onDetails = opener::details,
+                                onOpen = opener::open,
+                            )
+                            val apply = page.apply
+                            if (apply != null && discordUrl != null) {
+                                item(key = "apply") {
+                                    CenteredRow(Modifier.padding(top = 4.dp)) {
+                                        AddProjectBox(apply = apply, onAdd = { openLink(discordUrl) })
+                                    }
                                 }
                             }
-                        }
-                        item(key = "note") {
-                            CenteredRow {
-                                StudentNote()
+                            item(key = "note") {
+                                CenteredRow {
+                                    StudentNote()
+                                }
                             }
                         }
                     }
@@ -209,6 +232,199 @@ fun CommunityScreen(draftCode: String? = null) {
         }
     }
     opener.Sheet()
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HeroCommunityScreen(
+    page: CommunityPage,
+    title: String,
+    emptyInvite: Boolean,
+    discordUrl: String?,
+    refreshing: Boolean,
+    onPull: () -> Unit,
+    onAdd: () -> Unit,
+    opener: ProjectOpener,
+) {
+    val nav = LocalNav.current
+    val scheme = MaterialTheme.colorScheme
+    val darkTheme = AppTheme.colors.dark
+    val density = LocalDensity.current
+    val largeText = density.fontScale > 1.3f
+    val listState = rememberLazyListState()
+    val pullState = rememberPullToRefreshState()
+    val heroColors = rememberProjectColors(page.top?.tint)
+    val heroOnFill = if (page.top != null) heroColors.onAccent else readableOn(scheme.primary, scheme.onPrimary)
+    val scrollThresholdPx = with(density) { 210.dp.roundToPx() }
+    val barPlain by remember(scrollThresholdPx) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThresholdPx
+        }
+    }
+
+    val darkStatusBarIcons = if (barPlain) !darkTheme else heroOnFill.luminance() < 0.5f
+    StatusBarIcons(dark = darkStatusBarIcons)
+
+    val barBg by animateColorAsState(
+        if (barPlain) scheme.background else Color.Transparent,
+        label = "communityBarBg",
+    )
+    val barContent by animateColorAsState(
+        if (barPlain) scheme.onSurface else heroOnFill,
+        label = "communityBarContent",
+    )
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(Modifier.fillMaxSize().background(scheme.background).testTag("screen.$COMMUNITY")) {
+        PullToRefreshBox(
+            isRefreshing = refreshing,
+            onRefresh = onPull,
+            modifier = Modifier.fillMaxSize().testTag("community.list"),
+            state = pullState,
+            indicator = {
+                PullToRefreshDefaults.LoadingIndicator(
+                    pullState,
+                    refreshing,
+                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp),
+                )
+            },
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = navBottom + 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val top = page.top
+                if (top != null) {
+                    item(key = "top:${top.id}") {
+                        TopProject(
+                            project = top,
+                            onDetails = { opener.details(top) },
+                            onOpen = { opener.open(top) },
+                        )
+                    }
+                    communitySectionItems(
+                        page = page,
+                        largeText = largeText,
+                        onDetails = opener::details,
+                        onOpen = opener::open,
+                    )
+                    val apply = page.apply
+                    if (apply != null && discordUrl != null) {
+                        item(key = "apply") {
+                            CenteredRow(Modifier.padding(top = 4.dp)) {
+                                AddProjectBox(apply = apply, onAdd = onAdd)
+                            }
+                        }
+                    }
+                    item(key = "note") {
+                        CenteredRow {
+                            StudentNote()
+                        }
+                    }
+                } else if (emptyInvite) {
+                    item(key = "top:invite") {
+                        TopInvite(onAdd = onAdd)
+                    }
+                    item(key = "invite:body") {
+                        CenteredRow(Modifier.padding(top = 12.dp)) {
+                            InviteEmptyBody()
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(barBg)
+                .statusBarsPadding()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = nav::pop,
+                modifier = Modifier.size(48.dp).testTag("nav.back"),
+            ) {
+                Icon(Lucide.ArrowLeft, "Back", tint = barContent)
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                color = barContent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InviteEmptyBody() {
+    val scheme = MaterialTheme.colorScheme
+    val outer = RoundedCornerShape(AppTheme.shapes.cornerRadius(26.dp))
+    val inner = RoundedCornerShape(AppTheme.shapes.cornerRadius(8.dp))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Nothing here yet",
+            Modifier.padding(horizontal = 6.dp).semantics { heading() },
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = scheme.onSurface,
+        )
+        Text(
+            "Projects made by students will show up here.",
+            Modifier.padding(horizontal = 6.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = scheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().clip(outer),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            KindTile("Apps", Lucide.Smartphone, 0, inner, Modifier.weight(1f))
+            KindTile("Websites", Lucide.Globe, 1, inner, Modifier.weight(1f))
+            KindTile("Tools", Lucide.Wrench, 2, inner, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun KindTile(
+    label: String,
+    icon: ImageVector,
+    variant: Int,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val badgeShape = AppTheme.design.surface.badgeShape(BadgeRole.Hero, variant)
+    Column(
+        modifier
+            .background(AppTheme.colors.card, shape)
+            .padding(horizontal = 6.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier.size(64.dp).background(scheme.secondaryContainer, badgeShape).clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(26.dp), tint = scheme.onSecondaryContainer)
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 internal fun LazyListScope.communitySectionItems(
