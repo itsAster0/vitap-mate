@@ -12,9 +12,9 @@ rust/                    13-crate Cargo workspace
 ├── vmate-server/        server-only shared boilerplate: init_tracing, EnvConfig, bind_dual_stack, shutdown_signal, optional http (healthz, bearer_token); #![forbid(unsafe_code)]; never compiled for Android
 ├── vmate-shared/        #![forbid(unsafe_code)], formats shared by app, engine and backend (device_sig, mail_seal, tokens, account, engine, mailbox) + golden vectors (device_sig, mail_seal, tokens, engine, server_codes, otp_mail)
 ├── convex-client/       standalone typed Convex WebSocket/JSON sync client (0 workspace deps, #![forbid(unsafe_code)], pruned of unused optimistic-update machinery)
-├── vmate-domain/        pure app domain (0 I/O/async/clock, clippy.toml-enforced, #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))], optional ffi feature): modularized into account, activity, biometric_job, dev, forwarding (MailboxState/Progress reducers), gmail, guides, host, now, server, shell, foundations/, pages/, policy/ (including pure ConsentMachine)
+├── vmate-domain/        pure app domain (0 I/O/async/clock, clippy.toml-enforced, #![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))], optional ffi feature): modularized into account, activity, biometric_job, community, dev, forwarding (MailboxState/Progress reducers), gmail, guides, host, now, server, shell, foundations/, pages/, policy/ (including pure ConsentMachine)
 ├── vmate-core/          OS-neutral app runtime & orchestration (#![forbid(unsafe_code)], 0 FFI, 0 target_os cfg, clippy.toml banning SystemTime::now & ungated session exports): Core, cache + FileSystem/InMemoryFs (store/fs.rs), Runtime::simulated, session, Direct/Proxy routes, cohesive otp/ and sync/ behind PageFetcher, ShellHub pushing ShellView (including docs/gmail/forwarding), delta-aware PageWatch pushing PageSnapshot { status, content: Option<PageContent> }, WsHub, teardown, obs.rs; optional proof plugin
-└── vmate-ffi/           thin BoltFFI 0.32.1 staticlib split by domain (lib.rs, pages.rs, account.rs, remote.rs, tools.rs, host.rs, android_log.rs): 174 exports with typed action enums, VmateFfi.kt (~1.0 MiB), lauxlib rule, Android LogSink / Perfetto ATrace
+└── vmate-ffi/           thin BoltFFI 0.32.1 staticlib split by domain (lib.rs, pages.rs, account.rs, remote.rs, tools.rs, host.rs, android_log.rs): 180 exports with typed action enums, VmateFfi.kt (~1.0 MiB), lauxlib rule, Android LogSink / Perfetto ATrace
 packages/edge-kit/       @vmate/edge-kit: zero-dep Web-Standard TypeScript shared by backend/, mail/, proxy/, extension/ (errors.ts, http.ts, mailbox.ts, vtop.ts)
 backend/                 self-hosted Convex in front of the Engine (TypeScript, at the repo root; backend/README.md)
 mail/ proxy/             the Cloudflare Email Worker and the Proxy route's Worker
@@ -95,7 +95,7 @@ App logic is split into three layered crates:
 - **`vmate-domain`** — pure app domain: 0 I/O, 0 async, 0 `SystemTime`, 0
   `std::fs`, 0 `std::net` (enforced by `vmate-domain/clippy.toml`),
   `#![cfg_attr(not(feature = "ffi"), forbid(unsafe_code))]`. Modularized into
-  `account.rs`, `activity.rs`, `biometric_job.rs`, `dev.rs`, `feedback.rs`, `forwarding.rs`
+  `account.rs`, `activity.rs`, `biometric_job.rs`, `community.rs`, `dev.rs`, `feedback.rs`, `forwarding.rs`
   (pure `MailboxState`/`Progress` reducers), `gmail.rs`, `guides.rs`,
   `host.rs`, `now.rs`, `server.rs`, `shell.rs` (`ShellView`, `shell_boot`),
   `foundations/` (redacting secret newtypes in `secret.rs`, `docs.rs`,
@@ -122,14 +122,14 @@ App logic is split into three layered crates:
 | `pages/` | one file per feature (`attendance.rs`, `timetable.rs`, `marks.rs`, `exams.rs`, `outing.rs`, ...) plus `changes.rs`, `gmail.rs`, `biometric_job.rs`, `wrapped.rs` |
 | `remote/` | `access.rs` (invite-only gate, `access.json` cache/exemption, live `access:check` watch & mandatory Burn-After-Proving), `backend.rs` (+ `backend/{rpc,auth,identity,live}.rs` over `convex-client`), `edge.rs`, `route.rs`, `plugins.rs` (`IdentityProver` / `BurnProver` under feature `proof`), `consent.rs`, `regno.rs`, `account_proof.rs`, `keys.rs`, `handover.rs`, `forwarding.rs`, `feedback.rs` (`feedback:*`; the unread peek never asks or proves), `server.rs` |
 | `store.rs` (+ `store/`) | `fs.rs` (`FileSystem` port: `RealFs` in production, `InMemoryFs` with power-loss crash and `ENOSPC` fault injection in tests), sole crash-safe atomic write (`write_atomic`), JSON file I/O, `account.rs`, `decoded.rs` (1 MiB LRU decoded copies, cleared on `Core::trim_memory`) and `cookies.rs` (shared cookie store) |
-| top level | `transport.rs`, `device.rs`, `dev.rs`, `demo.rs`, `docs.rs`, `gmail.rs`, `guides.rs`, `mess_menu.rs`, `now.rs`, `settings.rs`, `semester_choice.rs`, `assistant.rs`, `inspector.rs`, `events.rs`, `obs.rs` (OS-neutral `tracing` + `LogSink`), `vtop_recent.rs`, `web.rs`, `macros.rs` (`signed_in!`) |
+| top level | `transport.rs`, `community.rs`, `device.rs`, `dev.rs`, `demo.rs`, `docs.rs`, `gmail.rs`, `guides.rs`, `mess_menu.rs`, `now.rs`, `settings.rs`, `semester_choice.rs`, `assistant.rs`, `inspector.rs`, `events.rs`, `obs.rs` (OS-neutral `tracing` + `LogSink`), `vtop_recent.rs`, `web.rs`, `macros.rs` (`signed_in!`) |
 
 - **`vmate-ffi`** — thin BoltFFI 0.32.1 `staticlib` (`crate-type = ["staticlib"]`,
   `rust/boltffi.toml` + `rust/boltffi.dev.toml`, JNI via NDK clang
   `jni_glue.c`, zero JNA, Swift-ready, ProGuard JNI keep rules in
   `app/proguard-rules.pro`). Follows the `lauxlib` rule: calls only
   `vmate-core`'s public API. Split by domain (`lib.rs`, `pages.rs`,
-  `account.rs`, `remote.rs`, `tools.rs`, `host.rs`, `android_log.rs`): 174
+  `account.rs`, `remote.rs`, `tools.rs`, `host.rs`, `android_log.rs`): 180
   exports (flow id first, async exports wrapped in `catch_unwind`) with typed
   action enums (`DocAction`, `DownloadAction`, `DevAction`, `ForwardingAction`,
   `KeyAction`, `ServerAction`, `OutingAction`, `ChangesAction`), `VmateFfi.kt`
@@ -544,11 +544,13 @@ proportionally to 10 MB by `Core::enforce_store_cap`.
 | `filesDir` | `vtop_recent.json` | `vmate-core/src/vtop_recent.rs` | `StoredRecent` JSON (last 6 in-app VTOP URLs per user) | Yes (`STUDENT_FILES`) |
 | `filesDir` | `demo.json` | `vmate-core/src/demo.rs` | Downloaded demo account page bundle JSON | Yes (`STUDENT_FILES`) |
 | `filesDir` | `demo_record.json` | `vmate-core/src/demo.rs` | Debuggable-only recorded pages bundle JSON | No |
+| `filesDir` | `community.json` | `vmate-core/src/community.rs` | `StoredCommunity` JSON (server, raw published `community:page`, opened project hosts) | No |
 | `filesDir` | `state.json` | `core/src/vitapmate/observability/StateDump.kt` | Debuggable-only `vitapmate.DUMP` snapshot JSON | No |
 | `cacheDir` | `changes.json` | `vmate-core/src/pages/changes.rs` | `ChangeStore` JSON (change inbox & notification watermark) | Yes (`STUDENT_FILES`) |
 | `cacheDir` | `logs/app.jsonl`, `logs/app.jsonl.1` | `vmate-core/src/obs.rs` | Structured JSON-lines log (rolls at 1 MB) | No |
 | `cacheDir` | `activity.jsonl` | `vmate-core/src/inspector/history.rs` | Finished Activity runs JSON-lines | No |
 | `cacheDir` | `guides/<path>`, `guides/<path>.etag` | `vmate-core/src/guides.rs` | Cached help JSON, WebP images & HTTP ETags | No |
+| `cacheDir` | `community/<icon>` | `vmate-core/src/community.rs` | Cached community project icons (named by content hash) | No |
 
 ## Tests
 

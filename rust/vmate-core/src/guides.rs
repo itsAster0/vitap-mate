@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -221,86 +221,105 @@ impl Core {
         let span = span("fetch_guide", flow);
         async {
             let file = self.guide_file(path).ok_or(GuideError::Unreachable)?;
-            let mut tag_name = file.clone().into_os_string();
-            tag_name.push(".etag");
-            let tag = PathBuf::from(tag_name);
-            let transport = self.shared.http.clone().ok_or(GuideError::Unreachable)?;
-            let mut headers = vec![("x-request-id".to_owned(), flow.to_owned())];
-            if self.shared.fs.exists(&file)
-                && let Ok(bytes) = self.shared.fs.read_bytes(&tag)
-                && let Ok(etag) = String::from_utf8(bytes)
-            {
-                headers.push(("If-None-Match".to_owned(), etag));
-            }
-            let server = self.configured_server().ok_or(GuideError::Unreachable)?;
-            let started = self.shared.runtime.clock().now_ms();
-            let hop = Hop {
-                method: "GET".to_owned(),
-                url: format!("{server}/guides/{path}"),
-                headers,
-                body: Vec::new(),
-                timeout: TIMEOUT,
-                connect_timeout: CONNECT_TIMEOUT,
-                download_to: None,
-                retry: true,
-            };
-            let response = transport.send(hop).await.map_err(|error| {
-                warn!(path, %error, "guide not fetched");
-                GuideError::Unreachable
-            })?;
-            let status = response.status;
-            let ms = self.shared.runtime.clock().now_ms() - started;
-            info!(path, status, ms, "guide");
-            match status {
-                304 if self.shared.fs.exists(&file) => Ok(file),
-                200 => {
-                    let etag = response.header("ETag").map(str::to_owned);
-                    if response
-                        .content_length()
-                        .is_some_and(|len| len > MAX_GUIDE_BYTES as u64)
-                    {
-                        warn!(path, "guide response exceeds size limit");
-                        return Err(GuideError::Unreachable);
-                    }
-                    let mut response = response;
-                    let mut bytes = Vec::new();
-                    while let Some(chunk) = response
-                        .chunk()
-                        .await
-                        .map_err(|_| GuideError::Unreachable)?
-                    {
-                        if bytes.len().saturating_add(chunk.len()) > MAX_GUIDE_BYTES {
-                            warn!(path, "guide response exceeds size limit");
-                            return Err(GuideError::Unreachable);
-                        }
-                        bytes.extend_from_slice(&chunk);
-                    }
-                    let keep = || -> std::io::Result<()> {
-                        if let Some(parent) = file.parent() {
-                            self.shared.fs.create_dir_all(parent)?;
-                        }
-                        self.shared.fs.write_atomic(&file, &bytes)?;
-                        match &etag {
-                            Some(etag) => self.shared.fs.write_atomic(&tag, etag.as_bytes()),
-                            None => self.shared.fs.remove_file(&tag).or_else(|e| {
-                                if e.kind() == std::io::ErrorKind::NotFound {
-                                    Ok(())
-                                } else {
-                                    Err(e)
-                                }
-                            }),
-                        }
-                    };
-                    keep().map_err(|error| {
-                        warn!(path, %error, "guide not kept");
-                        GuideError::Unreachable
-                    })?;
-                    Ok(file)
-                }
-                _ => Err(GuideError::Unreachable),
-            }
+            let mut tag = file.clone().into_os_string();
+            tag.push(".etag");
+            self.download(
+                flow,
+                &format!("guides/{path}"),
+                &file,
+                Some(Path::new(&tag)),
+            )
+            .await?;
+            Ok(file)
         }
         .instrument(span)
         .await
+    }
+
+    /// `GET {server}/{web_path}` written to `file` atomically, at most 2 MiB. With `tag`, the
+    /// ETag is kept there and sent back, so an unchanged file answers 304 and stays as it is.
+    pub(crate) async fn download(
+        &self,
+        flow: &str,
+        web_path: &str,
+        file: &Path,
+        tag: Option<&Path>,
+    ) -> Result<(), GuideError> {
+        let transport = self.shared.http.clone().ok_or(GuideError::Unreachable)?;
+        let mut headers = vec![("x-request-id".to_owned(), flow.to_owned())];
+        if let Some(tag) = tag
+            && self.shared.fs.exists(file)
+            && let Ok(bytes) = self.shared.fs.read_bytes(tag)
+            && let Ok(etag) = String::from_utf8(bytes)
+        {
+            headers.push(("If-None-Match".to_owned(), etag));
+        }
+        let server = self.configured_server().ok_or(GuideError::Unreachable)?;
+        let started = self.shared.runtime.clock().now_ms();
+        let hop = Hop {
+            method: "GET".to_owned(),
+            url: format!("{server}/{web_path}"),
+            headers,
+            body: Vec::new(),
+            timeout: TIMEOUT,
+            connect_timeout: CONNECT_TIMEOUT,
+            download_to: None,
+            retry: true,
+        };
+        let response = transport.send(hop).await.map_err(|error| {
+            warn!(path = web_path, %error, "not downloaded");
+            GuideError::Unreachable
+        })?;
+        let status = response.status;
+        let ms = self.shared.runtime.clock().now_ms() - started;
+        info!(path = web_path, status, ms, "download");
+        match status {
+            304 if tag.is_some() && self.shared.fs.exists(file) => Ok(()),
+            200 => {
+                let etag = response.header("ETag").map(str::to_owned);
+                if response
+                    .content_length()
+                    .is_some_and(|len| len > MAX_GUIDE_BYTES as u64)
+                {
+                    warn!(path = web_path, "download exceeds size limit");
+                    return Err(GuideError::Unreachable);
+                }
+                let mut response = response;
+                let mut bytes = Vec::new();
+                while let Some(chunk) = response
+                    .chunk()
+                    .await
+                    .map_err(|_| GuideError::Unreachable)?
+                {
+                    if bytes.len().saturating_add(chunk.len()) > MAX_GUIDE_BYTES {
+                        warn!(path = web_path, "download exceeds size limit");
+                        return Err(GuideError::Unreachable);
+                    }
+                    bytes.extend_from_slice(&chunk);
+                }
+                let keep = || -> std::io::Result<()> {
+                    if let Some(parent) = file.parent() {
+                        self.shared.fs.create_dir_all(parent)?;
+                    }
+                    self.shared.fs.write_atomic(file, &bytes)?;
+                    let Some(tag) = tag else { return Ok(()) };
+                    match &etag {
+                        Some(etag) => self.shared.fs.write_atomic(tag, etag.as_bytes()),
+                        None => self.shared.fs.remove_file(tag).or_else(|e| {
+                            if e.kind() == std::io::ErrorKind::NotFound {
+                                Ok(())
+                            } else {
+                                Err(e)
+                            }
+                        }),
+                    }
+                };
+                keep().map_err(|error| {
+                    warn!(path = web_path, %error, "download not kept");
+                    GuideError::Unreachable
+                })
+            }
+            _ => Err(GuideError::Unreachable),
+        }
     }
 }

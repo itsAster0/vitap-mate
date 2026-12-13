@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use vmate_domain::activity::{SyncKind, SyncOutcome, SyncResult, TrackEnd};
+use vmate_domain::community::CommunityPage;
 use vmate_domain::dev::CacheScope;
 use vmate_domain::foundations::docs::{
     Doc, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
@@ -337,6 +338,46 @@ impl Core {
         path: String,
     ) -> Result<String, GuideError> {
         catch_async_result_with(self.0.fetch_guide_image(flow, path), |_| {
+            GuideError::Unreachable
+        })
+        .await
+    }
+
+    // --- Community projects ---
+
+    pub fn cached_community(&self) -> Option<CommunityPage> {
+        self.0.cached_community()
+    }
+
+    pub async fn fetch_community(&self, flow: String) -> Result<CommunityPage, GuideError> {
+        catch_async_result_with(self.0.fetch_community(flow), |_| GuideError::Unreachable).await
+    }
+
+    pub fn cached_community_icon(&self, icon: String) -> Option<String> {
+        self.0.cached_community_icon(icon)
+    }
+
+    pub async fn fetch_community_icon(
+        &self,
+        flow: String,
+        icon: String,
+    ) -> Result<String, GuideError> {
+        catch_async_result_with(self.0.fetch_community_icon(flow, icon), |_| {
+            GuideError::Unreachable
+        })
+        .await
+    }
+
+    pub fn open_community(&self, flow: String, id: String, url: String, agreed: bool) -> bool {
+        self.0.open_community(flow, id, url, agreed)
+    }
+
+    pub async fn fetch_community_draft(
+        &self,
+        flow: String,
+        code: String,
+    ) -> Result<Option<CommunityPage>, GuideError> {
+        catch_async_result_with(self.0.fetch_community_draft(flow, code), |_| {
             GuideError::Unreachable
         })
         .await

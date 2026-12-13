@@ -286,7 +286,7 @@ fn strict_link(raw: &str) -> Option<String> {
 }
 
 /// Names the icon folder can hold; also keeps `../x` out of it.
-fn is_icon_name(name: &str) -> bool {
+pub fn is_icon_name(name: &str) -> bool {
     (1..=MAX_ICON).contains(&name.len())
         && name
             .bytes()

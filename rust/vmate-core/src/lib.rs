@@ -21,7 +21,7 @@
 //! 2. **Session slot** (`Core::slot`) — dropped before calling `account_changed()`,
 //!    `identity_may_have_changed()`, or `otp::Board::close_all()`.
 //! 3. **File locks** (`store::Locks`: `account` → `forwarding`; `changes`; `device`; `demo`;
-//!    `regno`; `access`; `config`; `forwarding_leave`; `SettingsStore::write_lock`;
+//!    `regno`; `access`; `config`; `community`; `forwarding_leave`; `SettingsStore::write_lock`;
 //!    `Shared::consent_write`; `Shared::docs_write`) — `account` may nest `forwarding`
 //!    (`Core::forget_held`); `SettingsStore::write_lock` may nest `SettingsStore::state`;
 //!    `consent_write` may nest `Shared::consent`; `docs_write` may nest `Shared::docs`; `config`
@@ -65,6 +65,7 @@
 mod macros;
 
 mod assistant;
+mod community;
 mod demo;
 mod dev;
 mod device;

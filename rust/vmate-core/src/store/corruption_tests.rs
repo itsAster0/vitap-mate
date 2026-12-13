@@ -14,8 +14,9 @@ use vmate_domain::policy::route_plan::Route;
 use vmate_domain::policy::settings_rows::{SettingChange, Settings, ThemeMode};
 use vtop_client::types::PersistedVtopSession;
 
+use crate::community;
 use crate::device::StoredDevice;
-use crate::remote::{consent, forwarding, route};
+use crate::remote::{consent, edge, forwarding, route};
 use crate::runtime::{ManualClock, Runtime};
 use crate::settings::SettingsStore;
 use crate::store::fs::{FileSystem, InMemoryFs, RealFs};
@@ -40,6 +41,7 @@ const VALID_DOCS_INDEX: &str = r#"{"sort":"NameAscending","docs":[{"id":"d1","na
 const VALID_ATTENDANCE: &str = r#"{"records":[{"serial":"1","category":"","course_name":"CSE1001 - Intro - ETH","course_code":"CSE1001","course_type":"ETH","faculty_detail":"","classes_attended":"9","total_classes":"10","attendance_percentage":"90","attendence_fat_cat":"","debar_status":"","course_id":"c1"}],"semester_id":"AP2026","update_time":42}"#;
 const VALID_TIMETABLE: &str = r#"{"slots":[{"serial":"1","day":"MON","slot":"A1","course_code":"CSE1001","course_type":"ETH","room_no":"101","block":"AB1","start_time":"08:00","end_time":"08:50","name":"Intro","kind":"Theory","faculty":"","credits":"4"}],"courses":[],"semester_id":"AP2026","update_time":42}"#;
 const VALID_MARKS: &str = r#"{"records":[{"serial":"1","coursecode":"CSE1001","coursetitle":"Intro","coursetype":"ETH","faculity":"","slot":"A1","marks":[]}],"semester_id":"AP2026","update_time":42}"#;
+const VALID_COMMUNITY: &str = r#"{"server":"https://vmate.test.example","page":{"schema":1,"sections":[{"id":"s1","title":null,"projects":[{"id":"p1","name":"Block Finder","maker":"Student","kind":"app","url":"https://blocks.example/","size":"card"}]}]},"opened":{"p1":"blocks.example"}}"#;
 
 struct ScratchDir {
     root: PathBuf,
@@ -458,6 +460,41 @@ const MATRIX: &[PersistedFileCase] = &[
             let marks = reopened.cached_marks("f".into(), String::new()).expect(ctx);
             assert_eq!(marks.courses.len(), 1, "{ctx}");
             assert_eq!(marks.courses[0].code, "CSE1001", "{ctx}");
+        },
+    },
+    PersistedFileCase {
+        name: "community.json",
+        rel_path: community::FILE,
+        valid_json: VALID_COMMUNITY,
+        real_disk: false,
+        prerequisites: &[(edge::SERVER_FILE, "https://vmate.test.example\n")],
+        assert_safe_default: |core, ctx| {
+            assert!(core.cached_community().is_none(), "{ctx}");
+            assert!(
+                !core.open_community(
+                    "f".into(),
+                    "p1".into(),
+                    "https://blocks.example/".into(),
+                    false
+                ),
+                "{ctx}"
+            );
+        },
+        assert_subsequent_write: |core, harness, ctx| {
+            let valid: serde_json::Value = serde_json::from_str(VALID_COMMUNITY).unwrap();
+            core.try_write_plain(community::FILE, &valid).expect(ctx);
+            let reopened = harness.boot();
+            let page = reopened.cached_community().expect(ctx);
+            assert_eq!(page.sections.len(), 1, "{ctx}");
+            assert!(
+                reopened.open_community(
+                    "f".into(),
+                    "p1".into(),
+                    "https://blocks.example/".into(),
+                    false
+                ),
+                "{ctx}"
+            );
         },
     },
 ];
