@@ -5,7 +5,7 @@ import { readStreamCapped } from "@vmate/edge-kit/http";
 import { type Infer, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { type ActionCtx, type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
+import { type ActionCtx, type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import {
   type Kind,
   MAX_APPLY_LINE,
@@ -23,6 +23,7 @@ import {
   cleanLink,
   emptyPage,
   findProject,
+  isProjectVisible,
   moveProject,
   moveSection,
   moveToSection,
@@ -39,7 +40,8 @@ import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi
 import { type Mine, type PanelView, type Refusal, type ReviewView, type WaitingItem, decisionMessage, panelMessage, reviewCard } from "./lib/discordCommunity";
 import { SHORT_ID_ALPHABET, escaped } from "./lib/discordFeedback";
 import { isDiscordSnowflake } from "./lib/discordVerify";
-import { badRequest, errorData } from "./lib/errors";
+import { badRequest, errorData, fail } from "./lib/errors";
+import { caller, realCaller } from "./lib/identity";
 import { MAX_ICON_BYTES, averageColor, iconProblem, readPicture } from "./lib/image";
 import { rateLimits } from "./lib/rateLimits";
 import { log, logWarn, now } from "./lib/util";
@@ -60,12 +62,109 @@ function pageOf(r: Row | null): Page {
   return { title, showOnMore, apply, topId, sections };
 }
 
+/** Current upvote counts by project id (at most MAX_PROJECTS rows). */
+async function voteCounts(ctx: QueryCtx): Promise<Record<string, number>> {
+  const rows = await ctx.db.query("communityVoteCounts").collect();
+  const out: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.count > 0) out[r.projectId] = r.count;
+  }
+  return out;
+}
+
+/** Atomically adjusts a project's upvote count and keeps zero-count rows pruned. */
+async function adjustVoteCount(ctx: MutationCtx, projectId: string, delta: number): Promise<number> {
+  const existing = await ctx.db
+    .query("communityVoteCounts")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .unique();
+  const next = Math.max(0, (existing?.count ?? 0) + delta);
+  if (next === 0) {
+    if (existing) await ctx.db.delete(existing._id);
+  } else if (existing) {
+    await ctx.db.patch(existing._id, { count: next });
+  } else {
+    await ctx.db.insert("communityVoteCounts", { projectId, count: next });
+  }
+  return next;
+}
+
+/** Deletes all upvote rows and the count row for a permanently removed project. */
+async function deleteProjectVotes(ctx: MutationCtx, projectId: string): Promise<void> {
+  const votes = await ctx.db
+    .query("communityUpvotes")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .collect();
+  for (const vRow of votes) await ctx.db.delete(vRow._id);
+  const countRow = await ctx.db
+    .query("communityVoteCounts")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .unique();
+  if (countRow) await ctx.db.delete(countRow._id);
+}
+
+/** Removes all of an account's community upvotes and decrements project counts (called on account deletion). */
+export async function removeAccountUpvotes(ctx: MutationCtx, accountId: Id<"accounts">): Promise<void> {
+  const votes = await ctx.db
+    .query("communityUpvotes")
+    .withIndex("by_account", (q) => q.eq("accountId", accountId))
+    .collect();
+  for (const vRow of votes) {
+    await adjustVoteCount(ctx, vRow.projectId, -1);
+    await ctx.db.delete(vRow._id);
+  }
+}
+
 /** What phones read. Takes `{}` and no `flow`, so every phone shares one subscription. */
 export const page = query({
   args: {},
   handler: async (ctx): Promise<PublicPage> => {
-    const live = await row(ctx, "live");
-    return publicPage(pageOf(live), live?.revision ?? 0, now());
+    const [live, counts] = await Promise.all([row(ctx, "live"), voteCounts(ctx)]);
+    return publicPage(pageOf(live), live?.revision ?? 0, now(), counts);
+  },
+});
+
+/** Project ids the signed-in student has upvoted. Empty for the demo account. */
+export const myUpvotes = query({
+  args: {},
+  handler: async (ctx): Promise<string[]> => {
+    const me = await caller(ctx);
+    const account = me.account;
+    if (!account) return [];
+    const rows = await ctx.db
+      .query("communityUpvotes")
+      .withIndex("by_account", (q) => q.eq("accountId", account._id))
+      .collect();
+    return rows.map((r) => r.projectId);
+  },
+});
+
+/** Adds or removes the signed-in student's upvote on a live project. */
+export const toggleUpvote = mutation({
+  args: { flow: v.string(), projectId: v.string() },
+  handler: async (ctx, { flow, projectId }): Promise<{ upvoted: boolean; upvotes: number }> => {
+    const me = await realCaller(ctx);
+    const rl = await rateLimits.limit(ctx, "communityUpvote", { key: me.account._id });
+    if (!rl.ok) fail("rate_limited", "Too many upvotes right now. Try again in a moment.");
+    const existing = await ctx.db
+      .query("communityUpvotes")
+      .withIndex("by_account_project", (q) => q.eq("accountId", me.account._id).eq("projectId", projectId))
+      .unique();
+    if (existing) {
+      await ctx.db.delete(existing._id);
+      const upvotes = await adjustVoteCount(ctx, projectId, -1);
+      log({ flow, regno: me.regno }, `community: removed upvote on ${projectId}`);
+      return { upvoted: false, upvotes };
+    }
+    const live = pageOf(await row(ctx, "live"));
+    const found = findProject(live, projectId);
+    if (!found || !isProjectVisible(found.project, now())) {
+      badRequest("That project is no longer on the page.");
+    }
+    await ctx.db.insert("communityUpvotes", { accountId: me.account._id, projectId, createdAt: now() });
+    const upvotes = await adjustVoteCount(ctx, projectId, 1);
+    log({ flow, regno: me.regno }, `community: upvoted ${projectId}`);
+    return { upvoted: true, upvotes };
   },
 });
 
@@ -200,6 +299,7 @@ export const edit = internalMutation({
     } else if (c.op === "remove") {
       if (!findProject(current, c.id)?.project.hidden) badRequest("Hide a project before removing it.");
       await editBoth(ctx, ifPresent(c.id, (p) => removeProject(p, c.id)));
+      await deleteProjectVotes(ctx, c.id);
     } else if (c.op === "applyOpen") {
       await editBoth(ctx, (p) => ({ ...p, apply: { ...p.apply, open: c.open } }));
     } else {
@@ -234,7 +334,7 @@ export const preview = query({
     const draft = await row(ctx, "draft");
     const shown = draft?.preview;
     if (!draft || !shown || shown.expiresAt <= now() || shown.code !== code.trim().toUpperCase()) return null;
-    return publicPage(pageOf(draft), draft.revision, now());
+    return publicPage(pageOf(draft), draft.revision, now(), await voteCounts(ctx));
   },
 });
 
@@ -897,13 +997,13 @@ async function panelChanged(ctx: MutationCtx): Promise<void> {
 export const panelState = internalQuery({
   args: {},
   handler: async (ctx): Promise<{ view: PanelView; place: { channelId: string; messageId: string } | null }> => {
-    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    const [draft, live, counts] = await Promise.all([row(ctx, "draft"), row(ctx, "live"), voteCounts(ctx)]);
     const waiting = await ctx.db
       .query("communityApplications")
       .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
       .collect();
     return {
-      view: { draft: pageOf(draft ?? live), draftRevision: draft?.revision ?? 0, live: pageOf(live), waiting: waiting.length, nowSecs: now(), iconBase: iconBase() },
+      view: { draft: pageOf(draft ?? live), draftRevision: draft?.revision ?? 0, live: pageOf(live), waiting: waiting.length, nowSecs: now(), iconBase: iconBase(), counts },
       place: await panelPlace(ctx),
     };
   },

@@ -560,6 +560,23 @@ export default defineSchema({
     .index("by_status_createdAt", ["status", "createdAt"])
     .index("by_status_decidedAt", ["status", "decidedAt"]),
 
+  /** One student's upvote on a Community project, keyed by verified account (`regno`). */
+  communityUpvotes: defineTable({
+    accountId: v.id("accounts"),
+    projectId: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_account", ["accountId"])
+    .index("by_project", ["projectId"])
+    .index("by_account_project", ["accountId", "projectId"]),
+
+  /** Denormalized upvote counts per Community project (at most MAX_PROJECTS rows) so `community:page`
+   * stays cheap and every upvote pushes live counts to subscribed phones. */
+  communityVoteCounts: defineTable({
+    projectId: v.string(),
+    count: v.number(),
+  }).index("by_project", ["projectId"]),
+
   /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
    * the private Discord feedback channel. */
   feedbackThreads: defineTable({

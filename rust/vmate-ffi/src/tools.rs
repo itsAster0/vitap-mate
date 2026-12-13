@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use vmate_domain::activity::{SyncKind, SyncOutcome, SyncResult, TrackEnd};
-use vmate_domain::community::CommunityPage;
+use vmate_domain::community::{CommunityPage, CommunityUpvoteResult};
 use vmate_domain::dev::CacheScope;
 use vmate_domain::foundations::docs::{
     Doc, DocReconcile, DocSort, FolderFile, PendingDownload, StoredSavedFile,
@@ -381,6 +381,25 @@ impl Core {
             GuideError::Unreachable
         })
         .await
+    }
+
+    pub fn cached_community_upvotes(&self) -> Vec<String> {
+        self.0.cached_community_upvotes()
+    }
+
+    pub async fn fetch_community_upvotes(
+        &self,
+        flow: String,
+    ) -> Result<Vec<String>, CoreError> {
+        catch_async_result(self.0.fetch_community_upvotes(flow)).await
+    }
+
+    pub async fn toggle_community_upvote(
+        &self,
+        flow: String,
+        project_id: String,
+    ) -> Result<CommunityUpvoteResult, CoreError> {
+        catch_async_result(self.0.toggle_community_upvote(flow, project_id)).await
     }
 
     // --- Gmail ---

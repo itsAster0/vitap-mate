@@ -82,7 +82,8 @@ fun CommunityMoreCard(onSeeAll: () -> Unit) {
     val canInvite = current.apply != null && discordUrl != null
     if (current.more.isEmpty() && !canInvite) return
 
-    val opener = rememberProjectOpener(page = current, remember = true)
+    val votes = rememberCommunityVotes(page = current, enabled = true)
+    val opener = rememberProjectOpener(page = current, remember = true, votes = votes)
     val scheme = MaterialTheme.colorScheme
     val cardShape = RoundedCornerShape(AppTheme.shapes.cornerRadius(28.dp))
 

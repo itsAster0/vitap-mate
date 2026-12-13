@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vector from "../../rust/vmate-shared/vectors/community_page.json";
-import { type T, advance, setup } from "../test/kit";
+import { type T, advance, codeOf, phone, prove, setup } from "../test/kit";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { Change } from "./community";
@@ -81,7 +81,7 @@ const message = (fn: () => unknown): string => {
 
 describe("page rules", () => {
   it("matches the shared example", () => {
-    expect(publicPage(vector.stored as Page, 7, vector.now)).toEqual(vector.page);
+    expect(publicPage(vector.stored as Page, 7, vector.now, vector.counts)).toEqual(vector.page);
   });
 
   it("moves a project past the end of its section into the next one, and back", () => {
@@ -1837,6 +1837,103 @@ describe("applying from Discord", () => {
         card: { channelId: "666666666666666666", messageId: "910000000000000001" },
       }));
       withinMessage(await dataOf(waitingMessage(waiting, 120, "111111111111111111")));
+    });
+  });
+
+  describe("upvotes", () => {
+    let t: T;
+    beforeEach(async () => {
+      t = await setup();
+    });
+
+    async function seedPublished(id: string) {
+      await t.run(async (ctx) => {
+        const page: Page = {
+          ...emptyPage(),
+          sections: [{ id: "sec1", title: null, projects: [project(id)] }],
+        };
+        const at = 1_800_000_000;
+        await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...page, updatedAt: at });
+        await ctx.db.insert("communityPages", { key: "live", revision: 1, ...page, updatedAt: at });
+      });
+    }
+
+    it("toggles per verified account, deduplicates across phones, and updates public page and Discord panel", async () => {
+      await seedPublished("proj0001");
+      const p1 = await prove(t, await phone(1), "24BCE0001");
+      const p1SecondPhone = await prove(t, await phone(2), "24BCE0001");
+      const p2 = await prove(t, await phone(3), "24BCE0002");
+
+      // Public page starts at 0 upvotes; student's list is empty.
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].upvotes).toBe(0);
+      expect(await p1.as.query(api.community.myUpvotes, {})).toEqual([]);
+
+      // Student 1 upvotes from phone 1; phone 2 sees it and toggling from phone 2 removes it.
+      expect(await p1.as.mutation(api.community.toggleUpvote, { flow: "f1", projectId: "proj0001" })).toEqual({ upvoted: true, upvotes: 1 });
+      expect(await p1SecondPhone.as.query(api.community.myUpvotes, {})).toEqual(["proj0001"]);
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].upvotes).toBe(1);
+
+      // Student 2 also upvotes -> count is 2.
+      expect(await p2.as.mutation(api.community.toggleUpvote, { flow: "f2", projectId: "proj0001" })).toEqual({ upvoted: true, upvotes: 2 });
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].upvotes).toBe(2);
+
+      // Discord panel and project view show the upvote count.
+      const { view } = await t.query(internal.community.panelState, {});
+      expect(view.counts).toEqual({ proj0001: 2 });
+      const panel = panelMessage(view, 1) as { embeds: Array<{ description: string }> };
+      expect(panel.embeds[0].description).toContain("▲ 2");
+      const projMsg = projectMessage(view, "proj0001") as { embeds: Array<{ fields: Array<{ name: string; value: string }> }> };
+      expect(projMsg.embeds[0].fields.find((f) => f.name === "Upvotes")?.value).toBe("2");
+
+      // Student 1 toggles off from phone 2 -> count drops to 1.
+      expect(await p1SecondPhone.as.mutation(api.community.toggleUpvote, { flow: "f3", projectId: "proj0001" })).toEqual({ upvoted: false, upvotes: 1 });
+      expect(await p1.as.query(api.community.myUpvotes, {})).toEqual([]);
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].upvotes).toBe(1);
+    });
+
+    it("rejects unauthenticated callers, demo accounts, and non-live projects while still allowing undo on hidden", async () => {
+      await seedPublished("proj0001");
+      const student = await prove(t, await phone(1), "24BCE0010");
+      expect(await codeOf(t.mutation(api.community.toggleUpvote, { flow: "f", projectId: "proj0001" }))).toBe("unauthenticated");
+      expect(await codeOf(t.query(api.community.myUpvotes, {}))).toBe("unauthenticated");
+
+      // Demo account gets empty myUpvotes and cannot toggle.
+      const demoPhone = await phone(99);
+      const demoTok = await t.action(api.auth.token, await demoPhone.signed("auth:token", { demo: true, device: demoPhone.device }));
+      const demoAs = t.withIdentity({ subject: demoPhone.deviceId, regno: demoTok.regno, acct: demoTok.account, demo: true });
+      expect(await demoAs.query(api.community.myUpvotes, {})).toEqual([]);
+      expect(await codeOf(demoAs.mutation(api.community.toggleUpvote, { flow: "f", projectId: "proj0001" }))).toBe("demo_unavailable");
+
+      // Unknown project cannot be upvoted.
+      expect(await codeOf(student.as.mutation(api.community.toggleUpvote, { flow: "f", projectId: "nope0001" }))).toBe("bad_request");
+
+      // Upvote while live, then hide -> student can still undo, but cannot re-upvote while hidden.
+      await student.as.mutation(api.community.toggleUpvote, { flow: "f", projectId: "proj0001" });
+      await t.mutation(internal.community.edit, { change: { op: "hide", id: "proj0001", hidden: true } });
+      expect(await student.as.mutation(api.community.toggleUpvote, { flow: "f", projectId: "proj0001" })).toEqual({ upvoted: false, upvotes: 0 });
+      expect(await codeOf(student.as.mutation(api.community.toggleUpvote, { flow: "f", projectId: "proj0001" }))).toBe("bad_request");
+    });
+
+    it("cleans up upvotes when a project is permanently removed or an account is deleted", async () => {
+      await seedPublished("proj0001");
+      const s1 = await prove(t, await phone(1), "24BCE0021");
+      const s2 = await prove(t, await phone(2), "24BCE0022");
+      await s1.as.mutation(api.community.toggleUpvote, { flow: "f1", projectId: "proj0001" });
+      await s2.as.mutation(api.community.toggleUpvote, { flow: "f2", projectId: "proj0001" });
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].upvotes).toBe(2);
+
+      // Deleting s1's account removes their upvote and decrements count to 1.
+      await s1.as.mutation(api.account.remove, { flow: "f3" });
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].upvotes).toBe(1);
+
+      // Permanently removing the project deletes all remaining vote rows and the count row.
+      await t.mutation(internal.community.edit, { change: { op: "hide", id: "proj0001", hidden: true } });
+      await t.mutation(internal.community.edit, { change: { op: "remove", id: "proj0001" } });
+      const leftover = await t.run(async (ctx) => ({
+        votes: await ctx.db.query("communityUpvotes").collect(),
+        counts: await ctx.db.query("communityVoteCounts").collect(),
+      }));
+      expect(leftover).toEqual({ votes: [], counts: [] });
     });
   });
 });

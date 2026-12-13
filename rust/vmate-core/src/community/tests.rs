@@ -525,3 +525,67 @@ fn live_change_updates_and_keeps_the_new_page() {
     assert_eq!(ids(&phone.core.cached_community().unwrap()), ["p2"]);
     watch.stop();
 }
+
+#[test]
+fn upvotes_do_not_prompt_when_unlinked_and_sign_out_clears_votes_only() {
+    let phone = Phone::boot();
+    phone.backend.set_page(Some(page(vec![project(
+        "p1",
+        "https://one.example/",
+        None,
+    )])));
+    assert_eq!(
+        phone.fetch().unwrap().sections[0].rows[0].projects[0].upvotes,
+        0
+    );
+
+    // Unlinked / signed out: fetch_community_upvotes returns empty without calling the server.
+    let core = phone.core.clone();
+    let mine = phone
+        .run(async move { core.fetch_community_upvotes("f".into()).await })
+        .unwrap();
+    assert!(mine.is_empty());
+    assert!(
+        !phone
+            .backend
+            .calls()
+            .iter()
+            .any(|(path, _)| path == "community:myUpvotes")
+    );
+
+    // Recording an upvote updates both votes cache and cached page count.
+    phone.core.record_community_upvote(SERVER, "p1", true, 5);
+    assert_eq!(phone.core.cached_community_upvotes(), vec!["p1".to_owned()]);
+    assert_eq!(
+        phone.core.cached_community().unwrap().sections[0].rows[0].projects[0].upvotes,
+        5
+    );
+
+    // Toggling off clears the vote and patches the count back down.
+    phone.core.record_community_upvote(SERVER, "p1", false, 4);
+    assert!(phone.core.cached_community_upvotes().is_empty());
+    assert_eq!(
+        phone.core.cached_community().unwrap().sections[0].rows[0].projects[0].upvotes,
+        4
+    );
+
+    // Sign-out wipes community_votes.json (STUDENT_FILES) while keeping community.json.
+    phone.core.record_community_upvote(SERVER, "p1", true, 5);
+    assert_eq!(phone.core.cached_community_upvotes(), vec!["p1".to_owned()]);
+    phone.core.forget(&STUDENT_FILES);
+    assert!(phone.core.cached_community_upvotes().is_empty());
+    assert!(phone.core.cached_community().is_some());
+}
+
+#[test]
+fn toggle_community_upvote_rejects_signed_out() {
+    let phone = Phone::boot();
+    let core = phone.core.clone();
+    let err = phone
+        .run(async move { core.toggle_community_upvote("f".into(), "p1".into()).await })
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        vmate_domain::policy::problem::CoreError::NotSignedIn
+    ));
+}

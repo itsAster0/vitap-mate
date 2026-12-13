@@ -5,6 +5,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { type MutationCtx, action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { removeAccountUpvotes } from "./community";
 import { ACCOUNT_OWNED_TABLES, deleteOwned, keysOf, phoneOf, phoneRows, phonesOf, saveRecord, scheduleMcpEvict, signInsOf, unlinkPhone } from "./lib/accounts";
 import { AccountRecord, SESSION_CACHE_SECS, parseSettings, phoneId, semesterId } from "./lib/accountState";
 import { deleteMailbox } from "./lib/mailboxes";
@@ -204,6 +205,7 @@ export const remove = mutation({
     for (const table of ACCOUNT_OWNED_TABLES) {
       await deleteOwned(ctx, table, id);
     }
+    await removeAccountUpvotes(ctx, id);
     for (const status of ["pending", "approved", "denied"] as const) {
       const reqs = await ctx.db
         .query("inviteRequests")

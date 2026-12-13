@@ -476,6 +476,8 @@ export type PanelView = {
   nowSecs: number;
   /** Where icons are served, e.g. `https://vmate.example`; null when unknown. */
   iconBase: string | null;
+  /** Upvote counts by project id. */
+  counts?: Readonly<Record<string, number>>;
 };
 
 export const PANEL_TEXT = {
@@ -540,7 +542,9 @@ export function panelMessage(view: PanelView, page: number): DiscordMessageData 
     lines.push(`**${escaped(sectionName(s.title, i), 100)}**`);
     for (const [k, p] of s.projects.entries()) {
       const n = first + k;
-      if (n >= from && n < to) lines.push(`${n + 1}. ${escaped(p.name, 100)} · ${SIZE_LABEL[sizeOf(draft, p)]}${p.hidden ? " · hidden" : ""}${whenLine(p, nowSecs)}`);
+      const votes = view.counts?.[p.id] ?? 0;
+      const votePart = votes > 0 ? ` · ▲ ${votes}` : "";
+      if (n >= from && n < to) lines.push(`${n + 1}. ${escaped(p.name, 100)} · ${SIZE_LABEL[sizeOf(draft, p)]}${votePart}${p.hidden ? " · hidden" : ""}${whenLine(p, nowSecs)}`);
     }
   }
   if (all.length === 0) lines.push("No projects yet. Approved applications show up here.");
@@ -625,6 +629,7 @@ export function projectMessage(view: PanelView, id: string): DiscordMessageData 
           { name: "Type", value: kindLabel(p.kind), inline: true },
           { name: "Maker", value: escaped(p.maker, 100), inline: true },
           { name: "Shows", value: shows, inline: true },
+          { name: "Upvotes", value: String(view.counts?.[p.id] ?? 0), inline: true },
           { name: "Link", value: escaped(p.url, 700) },
           { name: "Source code", value: p.sourceUrl === null ? "None" : escaped(p.sourceUrl, 700) },
           ...(findProject(view.live, id) ? [] : [{ name: "Not published yet", value: "Students see it after Publish." }]),

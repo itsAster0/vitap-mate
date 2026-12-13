@@ -136,7 +136,8 @@ fun CommunityScreen(draftCode: String? = null) {
     val page = state.page
     val openLink = rememberOpenLink()
     val discordUrl = safeDiscordUrl(AppStore.view.discordUrl)
-    val opener = rememberProjectOpener(page = page, remember = draftCode == null)
+    val votes = rememberCommunityVotes(page = page, enabled = draftCode == null)
+    val opener = rememberProjectOpener(page = page, remember = draftCode == null, votes = votes)
     var pulling by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) {
         if (!state.loading) pulling = false
@@ -164,6 +165,7 @@ fun CommunityScreen(draftCode: String? = null) {
             onPull = onPull,
             onAdd = { discordUrl?.let(openLink) },
             opener = opener,
+            votes = votes,
         )
     } else {
         Page(title, COMMUNITY) { padding ->
@@ -209,6 +211,7 @@ fun CommunityScreen(draftCode: String? = null) {
                             communitySectionItems(
                                 page = page,
                                 largeText = largeText,
+                                votes = votes,
                                 onDetails = opener::details,
                                 onOpen = opener::open,
                             )
@@ -245,6 +248,7 @@ private fun HeroCommunityScreen(
     onPull: () -> Unit,
     onAdd: () -> Unit,
     opener: ProjectOpener,
+    votes: CommunityVotes,
 ) {
     val nav = LocalNav.current
     val scheme = MaterialTheme.colorScheme
@@ -301,6 +305,7 @@ private fun HeroCommunityScreen(
                     item(key = "top:${top.id}") {
                         TopProject(
                             project = top,
+                            votes = votes,
                             onDetails = { opener.details(top) },
                             onOpen = { opener.open(top) },
                         )
@@ -308,6 +313,7 @@ private fun HeroCommunityScreen(
                     communitySectionItems(
                         page = page,
                         largeText = largeText,
+                        votes = votes,
                         onDetails = opener::details,
                         onOpen = opener::open,
                     )
@@ -430,6 +436,7 @@ private fun KindTile(
 internal fun LazyListScope.communitySectionItems(
     page: CommunityPage,
     largeText: Boolean,
+    votes: CommunityVotes,
     onDetails: (CommunityProject) -> Unit,
     onOpen: (CommunityProject) -> Unit,
 ) {
@@ -457,12 +464,14 @@ internal fun LazyListScope.communitySectionItems(
                         ) {
                             PictureCard(
                                 project = left,
+                                votes = votes,
                                 onDetails = { onDetails(left) },
                                 onOpen = { onOpen(left) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             PictureCard(
                                 project = right,
+                                votes = votes,
                                 onDetails = { onDetails(right) },
                                 onOpen = { onOpen(right) },
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -476,6 +485,7 @@ internal fun LazyListScope.communitySectionItems(
                         CenteredRow {
                             WideCard(
                                 project = project,
+                                votes = votes,
                                 onDetails = { onDetails(project) },
                                 onOpen = { onOpen(project) },
                             )

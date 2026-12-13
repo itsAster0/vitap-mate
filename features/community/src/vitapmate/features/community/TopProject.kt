@@ -45,12 +45,14 @@ internal fun topNameSize(longestWordFits: (Int) -> Boolean, lines: (Int) -> Int)
 @Composable
 internal fun TopProject(
     project: CommunityProject,
+    votes: CommunityVotes,
     onDetails: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = rememberProjectColors(project.tint)
-    val summary = remember(project) { projectCardSummary(project) }
+    val count = votes.countOf(project)
+    val summary = remember(project, count) { projectCardSummary(project, count) }
     val heroShape = AppTheme.design.surface.badgeShape(BadgeRole.Hero, project.variant)
 
     TopHeroContainer(
@@ -75,15 +77,26 @@ internal fun TopProject(
             )
         },
         button = {
-            TopHeroButton(
-                fill = colors.accent,
-                onFill = colors.onAccent,
-                label = project.openLabel,
-                contentDesc = "Open ${project.name}",
-                icon = Lucide.ArrowUpRight,
-                tag = "community.top.open.${project.id}",
-                onClick = onOpen,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TopHeroButton(
+                    fill = colors.accent,
+                    onFill = colors.onAccent,
+                    label = project.openLabel,
+                    contentDesc = "Open ${project.name}",
+                    icon = Lucide.ArrowUpRight,
+                    tag = "community.top.open.${project.id}",
+                    onClick = onOpen,
+                )
+                HeroUpvotePill(
+                    project = project,
+                    votes = votes,
+                    fill = colors.accent,
+                    onFill = colors.onAccent,
+                )
+            }
         },
     )
 }

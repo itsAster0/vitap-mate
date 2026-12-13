@@ -807,6 +807,7 @@ fn sign_out_leaves_only_the_phone_files() {
         demo::FILE,
         vtop_recent::FILE,
         "vitian_session.sealed",
+        community::VOTES_FILE,
     ];
     for file in student.iter().chain(&kept) {
         fs::write(dir.join(file), "{}").unwrap();

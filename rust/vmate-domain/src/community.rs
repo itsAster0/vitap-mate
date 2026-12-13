@@ -72,6 +72,14 @@ pub struct CommunityProject {
     pub variant: i32,
     /// `0xRRGGBB`; `None` means theme colours.
     pub tint: Option<u32>,
+    pub upvotes: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct CommunityUpvoteResult {
+    pub upvoted: bool,
+    pub upvotes: u32,
 }
 
 /// The host (with any port) of an `https` link, or `None` when it has none or carries a user name.
@@ -259,6 +267,12 @@ fn read_project(
         .map(str::to_uppercase)
         .unwrap_or_default();
 
+    let upvotes = obj
+        .get("upvotes")
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0);
+
     seen.insert(id.to_owned());
     Some(CommunityProject {
         id: id.to_owned(),
@@ -274,6 +288,7 @@ fn read_project(
         // A sum over the bytes, so the same id gets the same look on every run and phone.
         variant: id.bytes().fold(0, |sum, b| sum + i32::from(b)),
         tint,
+        upvotes,
         url,
     })
 }
@@ -395,6 +410,7 @@ mod tests {
         assert_eq!(top.open_label, "Open app");
         assert_eq!(top.host, "blocks.example");
         assert_eq!(top.initial, "B");
+        assert_eq!(top.upvotes, 12);
         assert_eq!(page.sections[0].title.as_deref(), Some("Study help"));
         assert_eq!(ids(&page), ["top00001", "wide0001", "card0001", "soon0001"]);
         assert_eq!(page.more.len(), 4);
@@ -405,7 +421,9 @@ mod tests {
             "Shared notes for every course.\nUpdated each week."
         );
         assert_eq!(notes.tint, None, "theme colour ignores the tint");
+        assert_eq!(notes.upvotes, 3);
         let tracker = &page.sections[1].rows[0].projects[0];
+        assert_eq!(tracker.upvotes, 0);
         assert_eq!(
             tracker.source_url.as_deref(),
             Some("https://code.example/results")

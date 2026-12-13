@@ -29,7 +29,7 @@ export type Page = {
   topId: string | null;
   sections: Section[];
 };
-export type PublicProject = Omit<Project, "hidden" | "makerDiscordId">;
+export type PublicProject = Omit<Project, "hidden" | "makerDiscordId"> & { upvotes: number };
 export type PublicPage = {
   schema: 1;
   revision: number;
@@ -60,16 +60,17 @@ export function emptyPage(): Page {
   };
 }
 
-const visible = (p: Project, nowSecs: number) => !p.hidden && (p.until === null || p.until > nowSecs);
+export const isProjectVisible = (p: Project, nowSecs: number): boolean => !p.hidden && (p.until === null || p.until > nowSecs);
 
-function publicProject({ hidden: _hidden, makerDiscordId: _maker, ...rest }: Project): PublicProject {
-  return rest;
+function publicProject({ hidden: _hidden, makerDiscordId: _maker, ...rest }: Project, counts?: Readonly<Record<string, number>>): PublicProject {
+  const raw = counts?.[rest.id] ?? 0;
+  return { ...rest, upvotes: Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0 };
 }
 
 /** What phones read: no hidden or ended projects, no empty sections, no Discord ids, and the top
  * project lifted out of its section so it shows once. */
-export function publicPage(page: Page, revision: number, nowSecs: number): PublicPage {
-  const shown = page.sections.flatMap((s) => s.projects).filter((p) => visible(p, nowSecs));
+export function publicPage(page: Page, revision: number, nowSecs: number, counts?: Readonly<Record<string, number>>): PublicPage {
+  const shown = page.sections.flatMap((s) => s.projects).filter((p) => isProjectVisible(p, nowSecs));
   const top = shown.find((p) => p.id === page.topId);
   return {
     schema: 1,
@@ -77,9 +78,13 @@ export function publicPage(page: Page, revision: number, nowSecs: number): Publi
     title: page.title,
     showOnMore: page.showOnMore,
     apply: page.apply,
-    top: top ? publicProject(top) : null,
+    top: top ? publicProject(top, counts) : null,
     sections: page.sections
-      .map((s) => ({ id: s.id, title: s.title, projects: s.projects.filter((p) => p !== top && visible(p, nowSecs)).map(publicProject) }))
+      .map((s) => ({
+        id: s.id,
+        title: s.title,
+        projects: s.projects.filter((p) => p !== top && isProjectVisible(p, nowSecs)).map((p) => publicProject(p, counts)),
+      }))
       .filter((s) => s.projects.length > 0),
   };
 }

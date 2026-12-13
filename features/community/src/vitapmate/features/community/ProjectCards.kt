@@ -131,12 +131,16 @@ internal fun ProjectPicture(
     }
 }
 
-internal fun projectCardSummary(project: CommunityProject): String = buildString {
+internal fun projectCardSummary(project: CommunityProject, upvotes: UInt = project.upvotes): String = buildString {
     append(project.name)
     append(", ")
     append(project.kindLabel)
     append(", made by ")
     append(project.maker)
+    if (upvotes > 0u) {
+        append(", ")
+        append(if (upvotes == 1u) "1 upvote" else "$upvotes upvotes")
+    }
     if (project.description.isNotBlank()) {
         append(", ")
         append(project.description)
@@ -146,57 +150,66 @@ internal fun projectCardSummary(project: CommunityProject): String = buildString
 @Composable
 internal fun PictureCard(
     project: CommunityProject,
+    votes: CommunityVotes,
     onDetails: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val cardShape = RoundedCornerShape(AppTheme.shapes.cornerRadius(26.dp))
-    val summary = remember(project) { projectCardSummary(project) }
+    val count = votes.countOf(project)
+    val summary = remember(project, count) { projectCardSummary(project, count) }
 
     Surface(
         modifier = modifier.clip(cardShape).testTag("community.card.${project.id}"),
         shape = cardShape,
         color = AppTheme.colors.card,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .tappable(onDetails, "See details", Role.Button)
-                    .clearAndSetSemantics { contentDescription = summary },
-            ) {
-                ProjectPicture(
-                    project = project,
-                    modifier = Modifier.fillMaxWidth().height(120.dp),
-                )
-                Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 10.dp)) {
-                    Text(
-                        project.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold),
-                        color = scheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .tappable(onDetails, "See details", Role.Button)
+                        .clearAndSetSemantics { contentDescription = summary },
+                ) {
+                    ProjectPicture(
+                        project = project,
+                        modifier = Modifier.fillMaxWidth().height(120.dp),
                     )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        project.description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurfaceVariant,
-                        minLines = 2,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                    Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 10.dp)) {
+                        Text(
+                            project.name,
+                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.5.sp, fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            project.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                            minLines = 2,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                    CardOpenButton(
+                        project = project,
+                        label = "Open",
+                        onOpen = onOpen,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-                CardOpenButton(
-                    project = project,
-                    label = "Open",
-                    onOpen = onOpen,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            OverlayUpvotePill(
+                project = project,
+                votes = votes,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
         }
     }
 }
@@ -204,13 +217,15 @@ internal fun PictureCard(
 @Composable
 internal fun WideCard(
     project: CommunityProject,
+    votes: CommunityVotes,
     onDetails: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val cardShape = RoundedCornerShape(AppTheme.shapes.cornerRadius(26.dp))
-    val summary = remember(project) { projectCardSummary(project) }
+    val count = votes.countOf(project)
+    val summary = remember(project, count) { projectCardSummary(project, count) }
     val largeText = LocalDensity.current.fontScale > 1.3f
 
     Surface(
@@ -254,13 +269,18 @@ internal fun WideCard(
                         )
                     }
                 }
-                Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     CardOpenButton(
                         project = project,
                         label = project.openLabel,
                         onOpen = onOpen,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                     )
+                    CardUpvotePill(project = project, votes = votes)
                 }
             }
         } else {
@@ -299,12 +319,19 @@ internal fun WideCard(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        CardOpenButton(
-                            project = project,
-                            label = project.openLabel,
-                            onOpen = onOpen,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CardOpenButton(
+                                project = project,
+                                label = project.openLabel,
+                                onOpen = onOpen,
+                                modifier = Modifier.weight(1f),
+                            )
+                            CardUpvotePill(project = project, votes = votes)
+                        }
                     }
                 }
             }

@@ -49,6 +49,8 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
    * can't fill the table or the icon store. */
   communityApplyUser: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
   communityApply: { kind: "token bucket", rate: 60, period: HOUR, capacity: 60 },
+  /** Community project upvote toggles, by account id. */
+  communityUpvote: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 20 },
   /** Feedback threads a student opens and replies they send, by account. */
   feedbackCreate: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
   feedbackReply: { kind: "token bucket", rate: 30, period: HOUR, capacity: 15 },

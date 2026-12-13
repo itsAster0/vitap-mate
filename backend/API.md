@@ -252,6 +252,16 @@ Public queries, no auth, shared by every phone:
   while the owner's preview code is live and matches, else `null`. Apps must not
   keep it as the saved page.
 
+Authenticated student upvote calls (require the phone's access JWT):
+
+- `community:myUpvotes {}` returns the array of project ids upvoted by the
+  caller's verified account (`[]` for the demo account).
+- `community:toggleUpvote { flow, projectId }` adds or removes the caller's
+  upvote on a live project (`realCaller`, rate-limited) and returns
+  `{ upvoted, upvotes }`. Removing an existing upvote is allowed even if the
+  project was later hidden. Deleting the account (`account:remove`) removes its
+  upvotes and decrements counts.
+
 ## Convex functions (phones & extension)
 
 Phones talk to Convex over `/api/*` using signed `vm1` calls (`auth:proveStart`,

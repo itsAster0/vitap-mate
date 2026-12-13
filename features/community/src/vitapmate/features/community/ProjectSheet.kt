@@ -75,6 +75,7 @@ private fun CommunityPage.findProject(id: String): CommunityProject? {
 internal fun rememberProjectOpener(
     page: CommunityPage?,
     remember: Boolean = true,
+    votes: CommunityVotes? = null,
 ): ProjectOpener {
     val scope = rememberCoroutineScope()
     val openLink = rememberOpenLink()
@@ -142,7 +143,7 @@ internal fun rememberProjectOpener(
         }
     }
 
-    return remember(scope, openLink, remember, activeProject, sheetMode, busy) {
+    return remember(scope, openLink, remember, votes, activeProject, sheetMode, busy) {
         ProjectOpener(
             openAction = ::requestOpen,
             detailsAction = { project ->
@@ -165,6 +166,7 @@ internal fun rememberProjectOpener(
                     } else {
                         DetailsSheetContent(
                             project = project,
+                            votes = votes,
                             onOpen = { requestOpen(project) },
                             onSource = project.sourceUrl?.let { url -> { openLink(url) } },
                         )
@@ -235,6 +237,7 @@ private fun SheetProjectHeader(
 @Composable
 private fun DetailsSheetContent(
     project: CommunityProject,
+    votes: CommunityVotes?,
     onOpen: () -> Unit,
     onSource: (() -> Unit)?,
 ) {
@@ -277,6 +280,36 @@ private fun DetailsSheetContent(
         StudentNote(Modifier.padding(horizontal = 0.dp))
         Spacer(Modifier.height(16.dp))
         if (onSource != null) {
+            Button(
+                onPress = onOpen,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("community.sheet.open"),
+                variant = ButtonVariant.Primary,
+                prefix = Lucide.ArrowUpRight,
+            ) {
+                Text(project.openLabel)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (votes != null) {
+                    SheetUpvoteButton(
+                        project = project,
+                        votes = votes,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Button(
+                    onPress = onSource,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("community.sheet.source"),
+                    variant = ButtonVariant.Tonal,
+                    prefix = Lucide.CodeXml,
+                ) {
+                    Text("Source code")
+                }
+            }
+        } else if (votes != null) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -289,14 +322,10 @@ private fun DetailsSheetContent(
                 ) {
                     Text(project.openLabel)
                 }
-                Button(
-                    onPress = onSource,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("community.sheet.source"),
-                    variant = ButtonVariant.Tonal,
-                    prefix = Lucide.CodeXml,
-                ) {
-                    Text("Source code")
-                }
+                SheetUpvoteButton(
+                    project = project,
+                    votes = votes,
+                )
             }
         } else {
             Button(

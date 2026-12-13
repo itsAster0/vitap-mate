@@ -1,5 +1,9 @@
 {
   "now": 1800000000,
+  "counts": {
+    "top00001": 12,
+    "wide0001": 3
+  },
   "stored": {
     "title": "Community projects",
     "showOnMore": true,
@@ -142,7 +146,8 @@
       "color": "icon",
       "icon": "0123456789abcdef0123456789abcdef",
       "tint": "#1F7A5C",
-      "until": null
+      "until": null,
+      "upvotes": 12
     },
     "sections": [
       {
@@ -161,7 +166,8 @@
             "color": "theme",
             "icon": "fedcba9876543210fedcba9876543210",
             "tint": "#3B5BA9",
-            "until": null
+            "until": null,
+            "upvotes": 3
           },
           {
             "id": "card0001",
@@ -175,7 +181,8 @@
             "color": "theme",
             "icon": null,
             "tint": null,
-            "until": null
+            "until": null,
+            "upvotes": 0
           }
         ]
       },
@@ -195,7 +202,8 @@
             "color": "theme",
             "icon": null,
             "tint": null,
-            "until": 1800000001
+            "until": 1800000001,
+            "upvotes": 0
           }
         ]
       }

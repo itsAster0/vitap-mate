@@ -20,7 +20,7 @@ convex/proxy.ts         proxy:info, the Proxy route's Worker (PROXY_URL)
 convex/pair.ts          pair:info and pairing a browser or AI app
 convex/devices.ts       the install itself
 convex/discord.ts       serverless Discord bot (`POST /discord/interactions`): `/request`, `/invite`, modal panel & Approve/Deny cards, admin-only `/control` Control Panel (kill-switches, notices, version policy, access/invite flags), admin-only `/feedback`
-convex/community.ts     Community projects page: public live `community:page {}` and `community:preview { code }`, draft/live documents, applications, icons (`GET /community/icons/<icon>`), publish
+convex/community.ts     Community projects page: public live `community:page {}` and `community:preview { code }`, authenticated `community:myUpvotes {}` and `community:toggleUpvote { flow, projectId }`, draft/live documents, applications, icons (`GET /community/icons/<icon>`), publish
 convex/feedback.ts      student feedback threads: live feedback:list, create, reply, markRead; one card per thread in a private Discord channel, answered there (`/feedback`, card buttons)
 convex/sessions.ts      key holders' session requests, sessions:pending, sessions:answer, sessions:scrubRequest (30 s cookie scrub when storage off), sessions:evictMcpCache
 convex/keys.ts          access keys for the extension and MCP: named when made, renamed, revoked (revoking evicts MCP RAM cache); setOutings and setSession (an AI app may take the live VTOP session; off by default)
