@@ -10,9 +10,12 @@ import {
   type Kind,
   MAX_APPLY_LINE,
   MAX_LINE,
+  MAX_PROJECTS,
+  MAX_REASON,
   type Page,
   type Project,
   type PublicPage,
+  addProject,
   addSection,
   cleanDescription,
   cleanLine,
@@ -30,8 +33,10 @@ import {
   setSize,
 } from "./lib/community";
 import { randomBytes, sha256Hex } from "./lib/crypto";
-import type { Mine, Refusal } from "./lib/discordCommunity";
+import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
+import { type Mine, type Refusal, type ReviewView, decisionMessage, reviewCard } from "./lib/discordCommunity";
 import { SHORT_ID_ALPHABET } from "./lib/discordFeedback";
+import { isDiscordSnowflake } from "./lib/discordVerify";
 import { badRequest, errorData } from "./lib/errors";
 import { MAX_ICON_BYTES, averageColor, iconProblem, readPicture } from "./lib/image";
 import { rateLimits } from "./lib/rateLimits";
@@ -265,6 +270,8 @@ export const saveIcon = internalAction({
       logWarn({}, `community: icon download failed (${e instanceof Error ? e.message : "error"}), ${delay === undefined ? "giving up" : `retry in ${delay}s`}`);
       if (delay !== undefined) await ctx.scheduler.runAfter(delay * 1000, internal.community.saveIcon, { target, url, size, placeholder, attempt: attempt + 1 });
       else if ("application" in target) await ctx.runMutation(internal.community.noteIcon, { application: target.application, note: ICON_LOST });
+      // The card doesn't wait for the retries.
+      if (delay !== undefined && attempt === 0 && "application" in target) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: target.application });
       return { ok: false, problem: null };
     }
     if (body === null) return await refuse(iconProblem({ size: MAX_ICON_BYTES + 1, width: null, height: null }) ?? "");
@@ -303,7 +310,9 @@ export const setIcon = internalMutation({
     if ("application" in target) {
       // Decided meanwhile: what was approved stays as it was.
       const application = await ctx.db.get(target.application);
-      if (application?.status === "pending") await ctx.db.patch(application._id, { icon, tint: tint ?? undefined, iconNote: undefined, updatedAt: now() });
+      if (application?.status !== "pending") return;
+      await ctx.db.patch(application._id, { icon, tint: tint ?? undefined, iconNote: undefined, updatedAt: now() });
+      await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: application._id });
       return;
     }
     const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
@@ -319,7 +328,9 @@ export const noteIcon = internalMutation({
   args: { application: v.id("communityApplications"), note: v.string() },
   handler: async (ctx, { application, note }): Promise<void> => {
     const found = await ctx.db.get(application);
-    if (found?.status === "pending") await ctx.db.patch(application, { iconNote: note, updatedAt: now() });
+    if (found?.status !== "pending") return;
+    await ctx.db.patch(application, { iconNote: note, updatedAt: now() });
+    await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: application });
   },
 });
 
@@ -379,7 +390,7 @@ export type Refused = { ok: false; refused: Refusal } | { ok: false; invalid: st
 export type Applied = { ok: true; applicationId: Id<"communityApplications">; name: string; maker: string; iconNote: string | null };
 
 /** A cleaning rule's refusal, in a sentence for the student. */
-function invalid(e: unknown): Refused {
+function invalid(e: unknown): { ok: false; invalid: string } {
   const data = errorData(e);
   if (!data) throw e;
   return { ok: false, invalid: data.error.charAt(0).toUpperCase() + data.error.slice(1) };
@@ -407,9 +418,12 @@ function differences(project: Project, typed: Fields): Fields {
   return out;
 }
 
-/** Copies an upload after the answer, since Discord wants one within 3 seconds. */
-async function takeIcon(ctx: MutationCtx, application: Id<"communityApplications">, icon: Upload): Promise<void> {
-  await ctx.scheduler.runAfter(0, internal.community.saveIcon, { target: { application }, url: icon.url, size: icon.size, placeholder: icon.placeholder, attempt: 0 });
+/** After an application is sent or added to: copies its upload after the answer, since Discord
+ * wants one within 3 seconds, and brings its card up to date. With an upload, `saveIcon` updates
+ * the card after its first try, so the card isn't posted twice at once. */
+async function afterSent(ctx: MutationCtx, application: Id<"communityApplications">, icon: Upload | null): Promise<void> {
+  if (icon === null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: application });
+  else await ctx.scheduler.runAfter(0, internal.community.saveIcon, { target: { application }, url: icon.url, size: icon.size, placeholder: icon.placeholder, attempt: 0 });
 }
 
 const waitingOf = (ctx: QueryCtx, discordUserId: string) =>
@@ -484,7 +498,7 @@ export const apply = internalMutation({
     } else {
       id = await ctx.db.insert("communityApplications", { ...next, createdAt: at });
     }
-    if (a.icon !== null && iconNote === null) await takeIcon(ctx, id, a.icon);
+    await afterSent(ctx, id, iconNote === null ? a.icon : null);
     log({}, `community: application ${id} from ${a.discordUserId}${project ? ` changes project ${project.id}` : ""}`);
     return { ok: true, applicationId: id, name: fields.name ?? project?.name ?? "", maker: fields.maker ?? project?.maker ?? "", iconNote };
   },
@@ -517,7 +531,7 @@ export const addMore = internalMutation({
 
     const iconNote = a.icon === null ? null : iconProblem(a.icon);
     await ctx.db.patch(application._id, { fields, ...(a.icon === null ? {} : { iconNote: iconNote ?? undefined }), updatedAt: now() });
-    if (a.icon !== null && iconNote === null) await takeIcon(ctx, application._id, a.icon);
+    await afterSent(ctx, application._id, iconNote === null ? a.icon : null);
     log({}, `community: application ${application._id} added to by ${a.discordUserId}`);
     return { ok: true, iconNote };
   },
@@ -557,3 +571,223 @@ export const mine = internalQuery({
     };
   },
 });
+
+// Reviewing, from the cards in the panel's channel (`cp:ok|no|edit:<id>`). Approving writes into
+// the draft only; students see it after Publish.
+
+type Application = Doc<"communityApplications">;
+
+/** Where the review cards go: the panel's channel. */
+async function communityChannel(ctx: QueryCtx): Promise<string | null> {
+  const guildId = (process.env.DISCORD_GUILD_ID ?? "").trim();
+  const rows = await ctx.db.query("discordConfig").collect();
+  const found = rows.find((r) => r.guildId === guildId && r.communityChannelId !== undefined) ?? rows.find((r) => r.communityChannelId !== undefined);
+  return found?.communityChannelId ?? null;
+}
+
+/** Remembers the panel, as `setControlPanel` does; its channel also gets the review cards. */
+export const setCommunityPanel = internalMutation({
+  args: { guildId: v.string(), channelId: v.string(), messageId: v.optional(v.string()) },
+  handler: async (ctx, { guildId, channelId, messageId }): Promise<void> => {
+    const at = now();
+    const found = await ctx.db
+      .query("discordConfig")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .unique();
+    if (found) await ctx.db.patch(found._id, { communityChannelId: channelId, communityMessageId: messageId, updatedAt: at });
+    else await ctx.db.insert("discordConfig", { guildId, requestChannelIds: [], communityChannelId: channelId, communityMessageId: messageId, updatedAt: at });
+  },
+});
+
+async function viewOf(ctx: QueryCtx, a: Application): Promise<ReviewView> {
+  const draft = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
+  const was = a.projectId === undefined ? null : (findProject(draft, a.projectId)?.project ?? null);
+  const base = (process.env.PUBLIC_URL ?? "").trim().replace(/\/+$/, "");
+  return {
+    id: a._id,
+    status: a.status,
+    discordUserId: a.discordUserId,
+    discordUsername: a.discordUsername,
+    fields: a.fields,
+    target: a.projectId === undefined ? { kind: "new" } : was ? { kind: "change", was } : { kind: "gone" },
+    iconUrl: a.icon !== undefined && base !== "" ? `${base}/community/icons/${a.icon}` : null,
+    iconNote: a.iconNote ?? null,
+    reason: a.reason ?? null,
+    notified: a.notified ?? null,
+  };
+}
+
+async function applicationOf(ctx: QueryCtx, id: string): Promise<Application | null> {
+  const normalized = ctx.db.normalizeId("communityApplications", id);
+  return normalized === null ? null : await ctx.db.get(normalized);
+}
+
+/** One application as its card shows it, where cards go, and where its own card is. */
+export const review = internalQuery({
+  args: { id: v.string() },
+  handler: async (ctx, { id }): Promise<{ view: ReviewView; channelId: string | null; card: { channelId: string; messageId: string } | null } | null> => {
+    const a = await applicationOf(ctx, id);
+    if (!a) return null;
+    return {
+      view: await viewOf(ctx, a),
+      channelId: await communityChannel(ctx),
+      card: a.channelId !== undefined && a.messageId !== undefined ? { channelId: a.channelId, messageId: a.messageId } : null,
+    };
+  },
+});
+
+export const recordCard = internalMutation({
+  args: { id: v.id("communityApplications"), channelId: v.string(), messageId: v.string() },
+  handler: async (ctx, { id, channelId, messageId }): Promise<void> => {
+    if (await ctx.db.get(id)) await ctx.db.patch(id, { channelId, messageId });
+  },
+});
+
+/** Posts the application's card, or brings it up to date; a deleted card is posted again. Quiet
+ * without `DISCORD_BOT_TOKEN`.
+ * shortcut: a failed call is logged, not retried (the next change to the application tries again,
+ * and the panel's Waiting list shows it meanwhile); add retries if cards go missing. */
+export const syncCard = internalAction({
+  args: { id: v.id("communityApplications") },
+  handler: async (ctx, { id }): Promise<void> => {
+    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
+    const found = await ctx.runQuery(internal.community.review, { id });
+    if (!found) return;
+    const message = reviewCard(found.view);
+    if (found.card) {
+      const edited = await editChannelMessage(found.card.channelId, found.card.messageId, message);
+      if (edited.ok) return;
+      logWarn({}, `community: could not update the card of application ${id}: ${edited.error}`);
+      // 404: someone deleted the card, so it is posted again below.
+      if (edited.status !== 404) return;
+    }
+    if (!found.channelId) {
+      logWarn({}, `community: no panel channel is set; application ${id} has no card`);
+      return;
+    }
+    const posted = await postChannelMessage(found.channelId, message);
+    if (!posted.ok) logWarn({}, `community: could not post the card of application ${id}: ${posted.error}`);
+    else if (isDiscordSnowflake(posted.messageId)) await ctx.runMutation(internal.community.recordCard, { id, channelId: found.channelId, messageId: posted.messageId });
+  },
+});
+
+export type Decided = { ok: true } | { ok: false; reason: "decided" | "full" | "gone" | "not_found" };
+
+/** Approves or declines a waiting application, once: a second click finds it decided. A new
+ * project goes to the end of the draft's last section as a card in theme colours; a change writes
+ * only its own parts into the draft, so the owner's edits to other parts stay. */
+export const decide = internalMutation({
+  args: { id: v.string(), decision: v.union(v.literal("approved"), v.literal("declined")), reason: v.optional(v.string()) },
+  handler: async (ctx, { id, decision, reason }): Promise<Decided> => {
+    const a = await applicationOf(ctx, id);
+    if (!a) return { ok: false, reason: "not_found" };
+    if (a.status !== "pending") return { ok: false, reason: "decided" };
+    const cleanReason = decision === "declined" && reason !== undefined && reason.trim() !== "" ? cleanLine(reason, MAX_REASON, "reason") : undefined;
+    let projectId = a.projectId;
+    if (decision === "approved") {
+      const draft = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
+      const icon = a.icon === undefined ? {} : { icon: a.icon, tint: a.tint ?? null };
+      if (projectId !== undefined) {
+        if (!findProject(draft, projectId)) return { ok: false, reason: "gone" };
+        const target = projectId;
+        await editDraft(ctx, (p) => patchProject(p, target, { ...a.fields, ...icon }));
+      } else {
+        if (draft.sections.flatMap((s) => s.projects).length >= MAX_PROJECTS) return { ok: false, reason: "full" };
+        const { name, maker, description, kind, url, sourceUrl } = a.fields;
+        if (name === undefined || maker === undefined || description === undefined || kind === undefined || url === undefined) {
+          return badRequest("That application is missing a part.");
+        }
+        projectId = await freshId(ctx);
+        const project: Project = {
+          id: projectId,
+          name,
+          maker,
+          description,
+          kind,
+          url,
+          sourceUrl: sourceUrl ?? null,
+          size: "card",
+          color: "theme",
+          icon: null,
+          tint: null,
+          ...icon,
+          until: null,
+          hidden: false,
+          makerDiscordId: a.discordUserId,
+        };
+        await editDraft(ctx, (p) => addProject(p, project));
+      }
+    }
+    const at = now();
+    await ctx.db.patch(a._id, { status: decision, reason: cleanReason, decidedAt: at, updatedAt: at });
+    await ctx.scheduler.runAfter(0, internal.community.tellStudent, { id: a._id });
+    log({}, `community: application ${a._id} ${decision}${projectId === undefined ? "" : `, project ${projectId}`}`);
+    return { ok: true };
+  },
+});
+
+export const recordNotified = internalMutation({
+  args: { id: v.id("communityApplications"), notified: v.boolean() },
+  handler: async (ctx, { id, notified }): Promise<void> => {
+    if (!(await ctx.db.get(id))) return;
+    await ctx.db.patch(id, { notified });
+    await ctx.scheduler.runAfter(0, internal.community.syncCard, { id });
+  },
+});
+
+/** Messages the student how it went, then redraws the card. Closed messages are no failure: the
+ * card says so, and /project shows the same status and reason. */
+export const tellStudent = internalAction({
+  args: { id: v.id("communityApplications") },
+  handler: async (ctx, { id }): Promise<void> => {
+    const found = await ctx.runQuery(internal.community.review, { id });
+    const content = found ? decisionMessage(found.view) : null;
+    if (!found || content === null) return;
+    const sent = await sendDm(found.view.discordUserId, { content, allowed_mentions: { parse: [] } });
+    if (!sent.ok) logWarn({}, `community: could not message ${found.view.discordUserId} about application ${id}: ${sent.error}`);
+    await ctx.runMutation(internal.community.recordNotified, { id, notified: sent.ok });
+  },
+});
+
+export type Edited = { ok: true } | { ok: false; reason: "decided" | "gone" | "not_found" } | { ok: false; invalid: string };
+
+/** The owner's edit of a waiting application. A change keeps only what differs from the project
+ * in the draft. */
+export const editApplication = internalMutation({
+  args: { id: v.string(), name: v.string(), maker: v.string(), description: v.string(), url: v.string(), sourceUrl: v.string() },
+  handler: async (ctx, e): Promise<Edited> => {
+    const a = await applicationOf(ctx, e.id);
+    if (!a) return { ok: false, reason: "not_found" };
+    if (a.status !== "pending") return { ok: false, reason: "decided" };
+    const was = a.projectId === undefined ? null : (findProject(pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live"))), a.projectId)?.project ?? null);
+    if (a.projectId !== undefined && !was) return { ok: false, reason: "gone" };
+    let fields: Fields;
+    try {
+      const typed: Fields = {
+        name: cleanLine(e.name, MAX_LINE, "name"),
+        maker: cleanLine(e.maker, MAX_LINE, "maker"),
+        description: cleanDescription(e.description),
+        url: cleanLink(e.url),
+        ...(e.sourceUrl.trim() === "" ? {} : { sourceUrl: cleanLink(e.sourceUrl) }),
+      };
+      fields = was ? differences(was, { ...a.fields, ...typed }) : { ...typed, ...(a.fields.kind === undefined ? {} : { kind: a.fields.kind }) };
+    } catch (err) {
+      return invalid(err);
+    }
+    await ctx.db.patch(a._id, { fields, updatedAt: now() });
+    log({}, `community: application ${a._id} edited by the owner`);
+    return { ok: true };
+  },
+});
+
+/** Part of the 15-minute sweep: decided applications go 30 days after the decision, when /project
+ * stops showing them. Waiting ones stay. */
+export async function sweepApplications(ctx: MutationCtx, at: number, batch: number): Promise<void> {
+  for (const status of ["approved", "declined"] as const) {
+    const stale = await ctx.db
+      .query("communityApplications")
+      .withIndex("by_status_decidedAt", (q) => q.eq("status", status).lte("decidedAt", at - SHOWN_SECS))
+      .take(batch);
+    for (const a of stale) await ctx.db.delete(a._id);
+  }
+}

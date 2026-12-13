@@ -52,7 +52,7 @@ export function clip(text: string, max: number): string {
 }
 
 /** Student text with its markdown escaped, at most `max` long and never cut inside an escape. */
-function escaped(text: string, max: number): string {
+export function escaped(text: string, max: number): string {
   let out = "";
   for (const ch of text) {
     const next = escapeDiscordMarkdown(ch);

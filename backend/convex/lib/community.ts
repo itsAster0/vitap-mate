@@ -46,6 +46,7 @@ export const MAX_LINE = 40;
 export const MAX_DESCRIPTION = 300;
 export const MAX_APPLY_LINE = 120;
 export const MAX_LINK = 300;
+export const MAX_REASON = 300;
 
 export function emptyPage(): Page {
   return {

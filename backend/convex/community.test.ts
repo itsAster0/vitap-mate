@@ -461,11 +461,15 @@ describe("applying from Discord", () => {
   const ALICE = "333333333333333333";
   const BOB = "444444444444444444";
   const CHANNEL = "555555555555555555";
+  const REVIEW = "666666666666666666";
+  const DM = "777777777777777777";
   const CDN = "https://cdn.discordapp.com/ephemeral-attachments/1/2/icon.png?ex=1&hm=2";
   const FILE_TYPES = [".png", ".jpg", ".jpeg", ".webp"];
 
   let t: T;
-  let posts: Array<{ path: string; body: Record<string, unknown> }>;
+  let posts: Array<{ method: string; path: string; body: Record<string, any> }>;
+  /** Answers for Discord calls that should fail, by `METHOD /path`. */
+  let fail: Record<string, number>;
   let send: (payload: object) => Promise<Record<string, any>>;
   let cdnBody: Uint8Array<ArrayBuffer> | string;
 
@@ -492,12 +496,19 @@ describe("applying from Discord", () => {
       vi.stubEnv(k, value);
     }
     posts = [];
+    fail = {};
     cdnBody = png(256);
+    let messageId = 910000000000000001n;
     vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
       if (url.hostname === "cdn.discordapp.com") return new Response(cdnBody);
-      posts.push({ path: url.pathname.replace("/api/v10", ""), body: JSON.parse(String(init?.body ?? "{}")) });
-      return Response.json({ id: "910000000000000001" });
+      const method = init?.method ?? "GET";
+      const path = url.pathname.replace("/api/v10", "");
+      posts.push({ method, path, body: JSON.parse(String(init?.body ?? "{}")) });
+      const status = fail[`${method} ${path}`];
+      if (status !== undefined) return Response.json({ message: "refused", code: status === 403 ? 50007 : 10008 }, { status });
+      if (path === "/users/@me/channels") return Response.json({ id: DM });
+      return Response.json({ id: String(messageId++) });
     });
     send = async (payload) => {
       const body = JSON.stringify(payload);
@@ -801,6 +812,283 @@ describe("applying from Discord", () => {
       embeds: [{ title: "Add your project", description: "Made an app, website or tool for VIT-AP students? Send it in and it could show up in Vitap Mate." }],
       components: [{ type: 1, components: [{ type: 2, label: "Add your project", custom_id: "prj:open" }] }],
       allowed_mentions: { parse: [] },
+    });
+  });
+  describe("reviewing", () => {
+    const ADMIN_ONLY = "Only the bot owner can manage Community projects.";
+    const panel = () => t.mutation(internal.community.setCommunityPanel, { guildId: GUILD, channelId: REVIEW });
+    const cardPosts = () => posts.filter((p) => p.method === "POST" && p.path === `/channels/${REVIEW}/messages`);
+    const cardEdits = () => posts.filter((p) => p.method === "PATCH" && p.path.startsWith(`/channels/${REVIEW}/messages/`));
+    /** The card as Discord last saw it. */
+    const lastCard = () => [...cardPosts(), ...cardEdits()].map((p) => p.body).at(-1) ?? null;
+    const dms = () => posts.filter((p) => p.path === `/channels/${DM}/messages`).map((p) => p.body.content as string);
+    const approve = (id: string, who = OWNER) => send(click(`cp:ok:${id}`, who));
+    const submit = (customId: string, values: Record<string, string>, who = OWNER) => ({
+      type: 5,
+      ...user(who),
+      message: { id: "910000000000000001" },
+      data: { custom_id: customId, components: Object.entries(values).map(([k, value]) => text(k, value)) },
+    });
+    const decline = (id: string, reason = "", who = OWNER) => send(submit(`cp:no:${id}`, { reason }, who));
+    const draft = async () => (await t.query(internal.community.adminView, {})).draft;
+    const buttons = (res: Record<string, any>) => (res.data.components ?? []).flatMap((row: { components: Array<{ custom_id: string }> }) => row.components.map((c) => c.custom_id));
+    /** One new application from Alice, sent and carded. */
+    const applied = async (fields: Partial<typeof FORM> & { icon?: Upload } = {}, who = ALICE) => {
+      await send(form(fields, "prj:form", who));
+      await settle();
+      return String((await applications()).find((a) => a.discordUserId === who && a.status === "pending")!._id);
+    };
+
+    /** Scheduled work runs only here, so nothing fires between two steps of a test. Each turn
+     * moves the clock 1 ms: a 0 ms advance leaves work scheduled for now waiting. */
+    const settle = () => t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(1));
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ now: Date.now(), toFake: ["Date", "setTimeout", "clearTimeout"] });
+      await panel();
+    });
+
+    it("posts one card for a new application in the panel's channel", async () => {
+      await openApplications();
+      await send(form({ name: "Block_Finder", icon: {} }));
+      await settle();
+      const [{ _id: id, icon }] = await applications();
+      await send(more(String(id), { maker: "Team Blocks", sourceUrl: "github.com/alice/blocks" }));
+      await settle();
+      expect(cardPosts()).toHaveLength(1);
+      const card = lastCard()!;
+      expect(card.allowed_mentions).toEqual({ parse: [] });
+      const embed = card.embeds[0];
+      expect(embed.thumbnail).toEqual({ url: `https://vmate.test/community/icons/${icon}` });
+      const shown = JSON.stringify(embed);
+      for (const part of ["Block\\\\_Finder", "Website", "Finds free blocks.", "https://blockfinder.example/", "Host", "https://github.com/alice/blocks", "Team Blocks", `<@${ALICE}>`, "alice", "Waiting"]) {
+        expect(shown, part).toContain(part);
+      }
+      expect(buttons({ data: card })).toEqual([`cp:ok:${id}`, `cp:no:${id}`, `cp:edit:${id}`]);
+      expect((await applications())[0]).toMatchObject({ channelId: REVIEW, messageId: "910000000000000001" });
+    });
+
+    it("keeps an application and logs it when no channel is set", async () => {
+      await openApplications();
+      await t.run(async (ctx) => {
+        for (const row of await ctx.db.query("discordConfig").collect()) await ctx.db.delete(row._id);
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      await send(form());
+      await settle();
+      const [stored] = await applications();
+      expect(stored.status).toBe("pending");
+      expect(posts.filter((p) => p.path.startsWith("/channels/"))).toEqual([]);
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines.some((l) => l.includes(String(stored._id)))).toBe(true);
+      expect(lines.join("\n")).not.toContain("Block Finder");
+      warn.mockRestore();
+    });
+
+    it("adds an approved project to the end of the draft only, and tells the student", async () => {
+      await t.run(async (ctx) => {
+        const page = { ...emptyPage(), apply: { ...emptyPage().apply, open: true }, sections: [{ id: "s1", title: null, projects: [project("x")] }, { id: "s2", title: "Tools", projects: [project("y")] }] };
+        for (const key of ["draft", "live"] as const) await ctx.db.insert("communityPages", { key, revision: 1, ...page, updatedAt: 1 });
+      });
+      const id = await applied({ icon: {} });
+      const icon = (await applications())[0].icon;
+      const before = await t.query(api.community.page, {});
+
+      const res = await approve(id);
+      expect(res.type).toBe(7);
+      expect(JSON.stringify(res.data.embeds)).toContain("Accepted");
+      expect(buttons(res)).not.toContain(`cp:ok:${id}`);
+      const added = (await draft()).sections[1].projects;
+      expect(added.map((p) => p.name)).toEqual(["Project y", "Block Finder"]);
+      expect(added[1]).toMatchObject({ size: "card", color: "theme", icon, maker: "Alice K", url: "https://blockfinder.example/", sourceUrl: null, hidden: false, until: null, makerDiscordId: ALICE });
+      expect(await t.query(api.community.page, {})).toEqual(before);
+
+      await settle();
+      expect(dms()).toEqual(["Good news! Block Finder was accepted and will show in the app soon."]);
+      expect((await applications())[0]).toMatchObject({ status: "approved", notified: true });
+
+      await t.mutation(internal.community.publish, { revision: (await t.query(internal.community.adminView, {})).draftRevision });
+      expect((await t.query(api.community.page, {})).sections[1].projects.map((p) => p.name)).toEqual(["Project y", "Block Finder"]);
+    });
+
+    it("writes only the changed parts of an approved change, keeping the owner's edits", async () => {
+      await seedOwn();
+      const same = { name: "Project a", description: "Does something useful.", url: "a.example", kind: "app" };
+      await send(form({ ...same, name: "Block Finder" }, "prj:form:a"));
+      await settle();
+      const [{ _id: id }] = await applications();
+      expect(JSON.stringify(lastCard())).toContain("Project a");
+      await t.mutation(internal.community.edit, { change: { op: "patch", id: "a", patch: { description: "Owner's words." } } });
+
+      expect((await approve(String(id))).type).toBe(7);
+      expect((await draft()).sections[0].projects[0]).toMatchObject({ name: "Block Finder", description: "Owner's words.", url: "https://a.example/" });
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].name).toBe("Project a");
+      await settle();
+      expect(dms()).toEqual(["Your changes to Block Finder were accepted and will show in the app soon."]);
+    });
+
+    it("declines with and without a reason", async () => {
+      await openApplications();
+      const id = await applied();
+      const opened = await send(click(`cp:no:${id}`, OWNER));
+      expect(opened.type).toBe(9);
+      expect(opened.data.custom_id).toBe(`cp:no:${id}`);
+      expect(opened.data.components[0].component).toMatchObject({ type: 4, custom_id: "reason", style: 2, max_length: 300, required: false });
+
+      const res = await decline(id, "Please add a source code link.");
+      expect(res.type).toBe(7);
+      expect(JSON.stringify(res.data.embeds)).toContain("Please add a source code link.");
+      expect(buttons(res)).toEqual([]);
+      const other = await applied({ name: "Second" }, BOB);
+      await decline(other);
+      await settle();
+      expect(dms()).toEqual([
+        "Block Finder wasn't accepted this time. Reason: Please add a source code link. You can change it and send it again with /project.",
+        "Second wasn't accepted this time. You can change it and send it again with /project.",
+      ]);
+      expect((await applications()).map((a) => [a.status, a.reason])).toEqual([
+        ["declined", "Please add a source code link."],
+        ["declined", undefined],
+      ]);
+      expect((await draft()).sections).toEqual([]);
+    });
+
+    it("decides once when Approve is clicked twice, or Approve then Decline", async () => {
+      await openApplications();
+      const id = await applied();
+      await approve(id);
+      const again = await approve(id);
+      expect(again.type).toBe(7);
+      expect(JSON.stringify(again.data.embeds)).toContain("Accepted");
+      expect(buttons(again)).toEqual([]);
+      const declineClick = await send(click(`cp:no:${id}`, OWNER));
+      expect(declineClick.type).toBe(7);
+      expect((await decline(id, "Late")).type).toBe(7);
+      await settle();
+      expect((await draft()).sections.flatMap((s) => s.projects)).toHaveLength(1);
+      expect(dms()).toHaveLength(1);
+      expect((await applications())[0]).toMatchObject({ status: "approved" });
+      expect((await applications())[0].reason).toBeUndefined();
+    });
+
+    it("refuses Approve on a full page and on a change to a removed project", async () => {
+      await t.run(async (ctx) => {
+        const page = { ...emptyPage(), apply: { ...emptyPage().apply, open: true }, sections: [{ id: "s1", title: null, projects: Array.from({ length: 60 }, (_, i) => project(`p${i}`)) }] };
+        for (const key of ["draft", "live"] as const) await ctx.db.insert("communityPages", { key, revision: 1, ...page, updatedAt: 1 });
+      });
+      const id = await applied();
+      const full = await approve(id);
+      expect(full.type).toBe(4);
+      expect(full.data.content).toContain("full");
+      expect((await applications())[0].status).toBe("pending");
+      expect((await draft()).sections[0].projects).toHaveLength(60);
+      expect(dms()).toEqual([]);
+    });
+
+    it("leaves only Decline when the changed project was removed", async () => {
+      await seedOwn();
+      await send(form({ name: "Block Finder", description: "Does something useful.", url: "a.example", kind: "app" }, "prj:form:a"));
+      await settle();
+      const id = String((await applications())[0]._id);
+      await t.mutation(internal.community.edit, { change: { op: "hide", id: "a", hidden: true } });
+      await t.mutation(internal.community.edit, { change: { op: "remove", id: "a" } });
+      const res = await approve(id);
+      expect(res.type).toBe(7);
+      expect(buttons(res)).toEqual([`cp:no:${id}`]);
+      expect(JSON.stringify(res.data.embeds)).toContain("no longer on the page");
+      expect((await applications())[0].status).toBe("pending");
+      expect((await send(click(`cp:edit:${id}`, OWNER))).type).toBe(7);
+      await decline(id);
+      expect((await applications())[0].status).toBe("declined");
+    });
+
+    it("notes on the card when the student can't be messaged, and /project still says why", async () => {
+      await openApplications();
+      const id = await applied();
+      fail[`POST /channels/${DM}/messages`] = 403;
+      await decline(id, "Not for students");
+      await settle();
+      expect((await applications())[0]).toMatchObject({ status: "declined", notified: false });
+      expect(JSON.stringify(lastCard())).toContain("Couldn't message them");
+      expect(posts.filter((p) => p.method === "POST" && p.path.startsWith("/channels/") && p.path !== `/channels/${REVIEW}/messages` && p.path !== `/channels/${DM}/messages`)).toEqual([]);
+      expect((await send(command("project"))).data.content).toContain("Not accepted: Not for students");
+    });
+
+    it("posts the card again when it was deleted", async () => {
+      await openApplications();
+      await applied();
+      const [{ messageId }] = await applications();
+      fail[`PATCH /channels/${REVIEW}/messages/${messageId}`] = 404;
+      await t.action(internal.community.syncCard, { id: (await applications())[0]._id });
+      expect(cardPosts()).toHaveLength(2);
+      const after = (await applications())[0].messageId;
+      expect(after).not.toBe(messageId);
+      expect(after).toBe("910000000000000002");
+    });
+
+    it("lets the owner edit an application before deciding", async () => {
+      await openApplications();
+      const id = await applied();
+      const opened = await send(click(`cp:edit:${id}`, OWNER));
+      expect(opened.type).toBe(9);
+      expect(opened.data.custom_id).toBe(`cp:edit:${id}`);
+      expect(opened.data.components.map((p: { component: { custom_id: string; value?: string } }) => [p.component.custom_id, p.component.value])).toEqual([
+        ["name", "Block Finder"],
+        ["maker", "Alice K"],
+        ["description", "Finds free blocks."],
+        ["url", "https://blockfinder.example/"],
+        ["sourceUrl", undefined],
+      ]);
+      const values = { name: "Block  Finder 2", maker: "Team", description: "Finds blocks.", url: "blocks.example", sourceUrl: "" };
+      const res = await send(submit(`cp:edit:${id}`, values));
+      expect(res.type).toBe(7);
+      expect(JSON.stringify(res.data.embeds)).toContain("Block Finder 2");
+      expect((await applications())[0].fields).toEqual({ name: "Block Finder 2", maker: "Team", description: "Finds blocks.", url: "https://blocks.example/", kind: "website" });
+      const refused = await send(submit(`cp:edit:${id}`, { ...values, url: "http://blocks.example" }));
+      expect(refused.type).toBe(4);
+      expect(refused.data.content).toContain("http://blocks.example");
+      expect((await applications())[0].fields.url).toBe("https://blocks.example/");
+    });
+
+    it("refuses everyone but the owner, and changes nothing", async () => {
+      await openApplications();
+      const id = await applied();
+      const before = await applications();
+      const sent = posts.length;
+      for (const payload of [
+        click(`cp:ok:${id}`, ALICE),
+        click(`cp:no:${id}`, ALICE),
+        submit(`cp:no:${id}`, { reason: "x" }, ALICE),
+        click(`cp:edit:${id}`, BOB),
+        submit(`cp:edit:${id}`, { name: "Hijack", maker: "x", description: "x", url: "x.example", sourceUrl: "" }, BOB),
+        click("cp:nope", ALICE),
+      ]) {
+        expect(await send(payload)).toMatchObject({ type: 4, data: { flags: 64, content: ADMIN_ONLY } });
+      }
+      await settle();
+      expect(await applications()).toEqual(before);
+      expect(posts.length).toBe(sent);
+      expect((await send(click("cp:nope", OWNER))).data.content).toBe("Run /community panel for a new one.");
+    });
+
+    it("deletes decided applications 30 days after the decision and never waiting ones", async () => {
+      await openApplications();
+      const old = await applied({ name: "Old" }, BOB);
+      advance(40 * 24 * 3600);
+      await t.mutation(internal.sweeps.quarter, {});
+      expect(await applications()).toHaveLength(1);
+      await decline(old);
+      await send(form());
+      const waiting = (await applications()).find((a) => a.status === "pending")!;
+      advance(30 * 24 * 3600 - 1);
+      await t.mutation(internal.sweeps.quarter, {});
+      expect(await applications()).toHaveLength(2);
+      advance(1);
+      await t.mutation(internal.sweeps.quarter, {});
+      expect((await applications()).map((a) => a._id)).toEqual([waiting._id]);
+      advance(400 * 24 * 3600);
+      await t.mutation(internal.sweeps.quarter, {});
+      expect((await applications()).map((a) => a._id)).toEqual([waiting._id]);
     });
   });
 });

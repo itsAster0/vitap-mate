@@ -394,6 +394,9 @@ export default defineSchema({
     updatesRoleId: v.optional(v.string()),
     /** Private channel the student feedback cards go to (overrides `DISCORD_FEEDBACK_CHANNEL_ID`). */
     feedbackChannelId: v.optional(v.string()),
+    /** The Community projects panel (`/community panel`); its channel also holds the review cards. */
+    communityChannelId: v.optional(v.string()),
+    communityMessageId: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_guild", ["guildId"]),
 
@@ -552,7 +555,8 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_user_status", ["discordUserId", "status"])
-    .index("by_status_createdAt", ["status", "createdAt"]),
+    .index("by_status_createdAt", ["status", "createdAt"])
+    .index("by_status_decidedAt", ["status", "decidedAt"]),
 
   /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
    * the private Discord feedback channel. */

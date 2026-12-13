@@ -38,13 +38,19 @@ import {
   type ApplyId,
   CLOSED,
   REFUSAL,
+  REVIEW_TEXT,
+  type ReviewId,
   addPost,
   added,
   applyForm,
+  declineForm,
+  editApplicationForm,
   kindLabel,
   moreForm,
   parseApplyId,
+  parseReviewId,
   received,
+  reviewCard,
   statusMessage,
   typedBack,
 } from "./lib/discordCommunity";
@@ -1792,6 +1798,43 @@ async function handleApply(
   return ephemeral("Unknown modal submission.");
 }
 
+/** A click on a review card (`cp:ok|no|edit:<id>`), or the decline or edit form it opened. A
+ * decided application answers with its card redrawn, so a second click changes nothing. */
+async function handleReview(ctx: ActionCtx, id: ReviewId, form: FormValues | null): Promise<Response> {
+  const card = async (): Promise<Response> => {
+    const found = await ctx.runQuery(internal.community.review, { id: id.id });
+    return found ? updateMessage(reviewCard(found.view)) : ephemeral(REVIEW_TEXT.notFound);
+  };
+  if (form === null && id.kind !== "ok") {
+    const found = await ctx.runQuery(internal.community.review, { id: id.id });
+    if (!found) return ephemeral(REVIEW_TEXT.notFound);
+    const { view } = found;
+    if (view.status !== "pending" || (id.kind === "edit" && view.target.kind === "gone")) return updateMessage(reviewCard(view));
+    return id.kind === "no" ? declineForm(id.id) : editApplicationForm(view);
+  }
+  if (id.kind === "edit" && form !== null) {
+    const { name = "", maker = "", description = "", url = "", sourceUrl = "" } = form.text;
+    const res = await ctx.runMutation(internal.community.editApplication, { id: id.id, name, maker, description, url, sourceUrl });
+    if ("invalid" in res) {
+      return typedBack(res.invalid, [
+        ["Name", name],
+        ["Maker", maker],
+        ["Description", description],
+        ["Link", url],
+        ["Source code", sourceUrl],
+      ]);
+    }
+    return res.ok || res.reason !== "not_found" ? await card() : ephemeral(REVIEW_TEXT.notFound);
+  }
+  const res = await ctx.runMutation(internal.community.decide, {
+    id: id.id,
+    decision: id.kind === "ok" ? "approved" : "declined",
+    ...(form?.text.reason === undefined ? {} : { reason: form.text.reason }),
+  });
+  if (res.ok || res.reason === "decided" || res.reason === "gone") return await card();
+  return ephemeral(res.reason === "full" ? REVIEW_TEXT.full : REVIEW_TEXT.notFound);
+}
+
 async function handleCommunityCommand(params: { channelId: string; options: unknown }): Promise<Response> {
   const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
   if (str(top?.name) !== "post") return ephemeral("Please choose a `/community` subcommand.");
@@ -1899,6 +1942,15 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
     const form = body.type === 5 ? modalValues(data?.components, data?.resolved) : null;
     return await handleApply(ctx, applyId, { form, picked, actorUserId, actorUsername, displayName });
+  }
+
+  // `cp:*`: the owner's review cards and panel; nothing is read before the check.
+  const communityId = body.type === 3 || body.type === 5 ? (str(data?.custom_id) ?? "") : "";
+  if (communityId.startsWith("cp:")) {
+    if (!isDiscordAdmin(actorUserId)) return ephemeral(COMMUNITY_ADMIN_ONLY);
+    const reviewId = parseReviewId(communityId);
+    if (!reviewId) return ephemeral(REVIEW_TEXT.oldPanel);
+    return await handleReview(ctx, reviewId, body.type === 5 ? modalValues(data?.components) : null);
   }
 
   // Type 3: MESSAGE_COMPONENT (panel button, Approve/Deny buttons).

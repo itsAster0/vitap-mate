@@ -5,7 +5,7 @@ import { internalMutation } from "./_generated/server";
 import { DEMO_INACTIVE_SECS } from "./auth";
 import { revokeDevice, saveRecord } from "./lib/accounts";
 import { REQUEST_KEEP_SECS, SESSION_CACHE_SECS } from "./lib/accountState";
-import { sweepIcons } from "./community";
+import { sweepApplications, sweepIcons } from "./community";
 import { recordOf } from "./lib/identity";
 import { sweepLogins } from "./logins";
 import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
@@ -37,8 +37,8 @@ export const fiveMinutes = internalMutation({
 });
 
 /** Every 15 minutes: sealed mail past its use (an OTP box after 5 minutes, a confirmation after
- * a day), cached sessions past their week and saved credentials past the student's chosen
- * lifetime. */
+ * a day), cached sessions past their week, saved credentials past the student's chosen lifetime,
+ * decided Community applications after 30 days and unused Community icons. */
 export const quarter = internalMutation({
   args: {},
   handler: async (ctx) => {
@@ -113,6 +113,7 @@ export const quarter = internalMutation({
         .take(BATCH);
       for (const row of staleRequests) await ctx.db.delete(row._id);
     }
+    await sweepApplications(ctx, at, BATCH);
     await sweepIcons(ctx, at);
   },
 });

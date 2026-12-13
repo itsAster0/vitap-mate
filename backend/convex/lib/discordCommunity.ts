@@ -1,8 +1,9 @@
 // Discord messages and forms for Community projects (community.ts): the student's forms and
-// replies, the post with the "Add your project" button, and the `prj:*` custom ids.
+// replies, the post with the "Add your project" button, the owner's review cards, and the `prj:*`
+// and `cp:*` custom ids.
 
-import { type Kind, MAX_DESCRIPTION, MAX_LINE, MAX_LINK } from "./community";
-import { clip } from "./discordFeedback";
+import { type Kind, MAX_DESCRIPTION, MAX_LINE, MAX_LINK, MAX_PROJECTS, MAX_REASON, type Project } from "./community";
+import { clip, escaped } from "./discordFeedback";
 import { DISCORD_COLOR, type DiscordMessageData, ephemeral, escapeDiscordMarkdown, truncateDiscordMessage } from "./discordVerify";
 
 export const PRJ = { open: "prj:open", pick: "prj:pick", form: "prj:form", more: "prj:more" } as const;
@@ -183,4 +184,172 @@ export function addPost(): DiscordMessageData {
     components: [{ type: 1, components: [{ type: 2, style: 1, label: "Add your project", custom_id: PRJ.open }] }],
     allowed_mentions: { parse: [] },
   };
+}
+
+// ---- Reviewing (owner only) -------------------------------------------------------------------
+
+/** What a card's button or form asks for; null when the id is not a review id. */
+export type ReviewId = { kind: "ok" | "no" | "edit"; id: string };
+
+export function parseReviewId(customId: string): ReviewId | null {
+  const [prefix, kind, id, ...rest] = customId.split(":");
+  if (prefix !== "cp" || !id || rest.length > 0) return null;
+  return kind === "ok" || kind === "no" || kind === "edit" ? { kind, id } : null;
+}
+
+export const REVIEW_TEXT = {
+  full: `The page is full: it holds at most ${MAX_PROJECTS} projects. Remove one, then approve this again.`,
+  notFound: "That application is no longer here.",
+  oldPanel: "Run /community panel for a new one.",
+} as const;
+
+export type ApplicationFields = { name?: string; maker?: string; description?: string; kind?: Kind; url?: string; sourceUrl?: string };
+type Shown = Pick<Project, "name" | "maker" | "description" | "kind" | "url" | "sourceUrl">;
+
+/** One application as its card shows it. */
+export type ReviewView = {
+  id: string;
+  status: "pending" | "approved" | "declined";
+  discordUserId: string;
+  discordUsername: string;
+  /** Everything for a new project; only the parts that differ for a change. */
+  fields: ApplicationFields;
+  /** A new project, a change with the project as the draft has it now, or a change to a project
+   * removed meanwhile. */
+  target: { kind: "new" } | { kind: "change"; was: Shown } | { kind: "gone" };
+  iconUrl: string | null;
+  iconNote: string | null;
+  reason: string | null;
+  notified: boolean | null;
+};
+
+const FIELD_ORDER = ["name", "maker", "description", "kind", "url", "sourceUrl"] as const;
+const FIELD_LABEL: Record<(typeof FIELD_ORDER)[number], string> = {
+  name: "Name",
+  maker: "Maker",
+  description: "Description",
+  kind: "Type",
+  url: "Link",
+  sourceUrl: "Source code",
+};
+const STATUS_COLOR = { pending: DISCORD_COLOR.pending, approved: DISCORD_COLOR.approved, declined: DISCORD_COLOR.denied } as const;
+
+export function reviewName(view: ReviewView): string {
+  return view.fields.name ?? (view.target.kind === "change" ? view.target.was.name : "a removed project");
+}
+
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+/** One shown value, escaped. A field holds 1,024 characters, so a change's new value (up to 300
+ * characters, 600 escaped) and its old one cut to 300 fit together. */
+function shown(key: (typeof FIELD_ORDER)[number], value: string | null | undefined, max: number): string {
+  if (value === null || value === undefined) return "None";
+  return escaped(key === "kind" ? kindLabel(value) : value, max);
+}
+
+/** The review card: everything for a new project, only what changes for a change, and Approve,
+ * Decline and Edit while it waits. */
+export function reviewCard(view: ReviewView): DiscordMessageData {
+  const { fields, target } = view;
+  const name = escaped(reviewName(view), 200);
+  const rows: Array<{ name: string; value: string; inline?: boolean }> = [];
+  if (target.kind === "change") {
+    for (const key of FIELD_ORDER) {
+      if (fields[key] === undefined) continue;
+      rows.push({ name: FIELD_LABEL[key], value: `${shown(key, fields[key], 600)}\nWas: ${shown(key, target.was[key] === null ? null : clip(target.was[key], 300), 400)}` });
+      if (key === "url") rows.push({ name: "Host", value: escaped(hostOf(fields.url ?? ""), 300), inline: true });
+    }
+  } else {
+    rows.push(
+      { name: "Type", value: shown("kind", fields.kind, 40), inline: true },
+      { name: "Maker", value: shown("maker", fields.maker, 100), inline: true },
+      { name: "Description", value: shown("description", fields.description, 700) },
+      { name: "Link", value: shown("url", fields.url, 700) },
+      { name: "Host", value: fields.url === undefined ? "None" : escaped(hostOf(fields.url), 300), inline: true },
+      { name: "Source code", value: shown("sourceUrl", fields.sourceUrl, 700), inline: true },
+    );
+  }
+  rows.push({ name: "Discord user", value: `<@${view.discordUserId}> (${escaped(view.discordUsername, 100)})`, inline: true });
+  if (view.iconNote !== null) rows.push({ name: "Icon not used", value: escaped(view.iconNote, 300) });
+  const state =
+    view.status === "pending"
+      ? target.kind === "gone"
+        ? "Waiting. The project is no longer on the page, so this can only be declined."
+        : "Waiting"
+      : view.status === "approved"
+        ? "Accepted"
+        : `Not accepted${view.reason === null ? "" : `: ${escaped(view.reason, 700)}`}`;
+  rows.push({ name: "Status", value: `${state}${view.notified === false ? "\nCouldn't message them" : ""}` });
+
+  const button = (style: number, label: string, customId: string) => ({ type: 2, style, label, custom_id: customId });
+  const live = target.kind !== "gone";
+  const buttons =
+    view.status !== "pending"
+      ? []
+      : [
+          ...(live ? [button(3, "Approve", `cp:ok:${view.id}`)] : []),
+          button(4, "Decline", `cp:no:${view.id}`),
+          ...(live ? [button(2, "Edit", `cp:edit:${view.id}`)] : []),
+        ];
+  return {
+    embeds: [
+      {
+        title: target.kind === "new" ? `New project: ${name}` : `Changes to ${name}`,
+        color: STATUS_COLOR[view.status],
+        ...(view.iconUrl === null ? {} : { thumbnail: { url: view.iconUrl } }),
+        fields: rows,
+      },
+    ],
+    components: buttons.length === 0 ? [] : [{ type: 1, components: buttons }],
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** Asks for an optional reason, which goes to the student. */
+export function declineForm(id: string): Response {
+  return Response.json({
+    type: 9,
+    data: {
+      custom_id: `cp:no:${id}`,
+      title: "Decline",
+      components: [part("Reason (optional)", textInput("reason", 2, MAX_REASON, false), "Sent to the student.")],
+    },
+  });
+}
+
+/** The owner's edit before deciding. Type is changed later in the project's own screen, as a form
+ * holds 5 parts. */
+export function editApplicationForm(view: ReviewView): Response {
+  const values: Partial<Shown> = { ...(view.target.kind === "change" ? view.target.was : {}), ...view.fields };
+  return Response.json({
+    type: 9,
+    data: {
+      custom_id: `cp:edit:${view.id}`,
+      title: clip(`Edit ${reviewName(view)}`, 45),
+      components: [
+        part("Name", textInput("name", 1, MAX_LINE, true, values.name)),
+        part("Maker", textInput("maker", 1, MAX_LINE, true, values.maker)),
+        part("Description", textInput("description", 2, MAX_DESCRIPTION, true, values.description)),
+        part("Link", textInput("url", 1, MAX_LINK, true, values.url)),
+        part("Source code", textInput("sourceUrl", 1, MAX_LINK, false, values.sourceUrl ?? undefined, "https://…")),
+      ],
+    },
+  });
+}
+
+/** The direct message telling the student how it went; null while it waits. */
+export function decisionMessage(view: ReviewView): string | null {
+  const name = esc(reviewName(view));
+  const change = view.target.kind !== "new";
+  if (view.status === "approved") {
+    return change ? `Your changes to ${name} were accepted and will show in the app soon.` : `Good news! ${name} was accepted and will show in the app soon.`;
+  }
+  if (view.status !== "declined") return null;
+  const reason = view.reason === null ? "" : ` Reason: ${esc(view.reason)}${/[.!?]$/.test(view.reason) ? "" : "."}`;
+  return `${change ? `Your changes to ${name} weren't` : `${name} wasn't`} accepted this time.${reason} You can change it and send it again with /project.`;
 }
