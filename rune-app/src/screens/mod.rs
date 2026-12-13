@@ -1,0 +1,14 @@
+pub mod account;
+pub mod attendance;
+pub mod campus;
+pub mod changes;
+pub mod coursepage;
+pub mod developer;
+pub mod exams;
+pub mod grades;
+pub mod login;
+pub mod marks;
+pub mod more;
+pub mod settings;
+pub mod timetable;
+pub mod wrapped;

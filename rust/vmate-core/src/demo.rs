@@ -159,6 +159,14 @@ impl Core {
         .await
     }
 
+    /// Enters the demo account in RAM from a preloaded `demo.json` bundle (zero network/disk).
+    pub async fn enter_demo_bundle(&self, flow: String, bytes: Vec<u8>) -> Result<(), CoreError> {
+        traced("enter_demo_bundle", &flow, async {
+            self.open_demo_preview(&flow, bytes).await
+        })
+        .await
+    }
+
     pub(crate) async fn open_demo_preview(
         &self,
         _flow: &str,

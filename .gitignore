@@ -63,3 +63,8 @@ backend/.convex
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Local Rune framework checkout for rune-app prototype
+.rune-src/
+rune-app/target/
+rune-app/target-dev/

@@ -1,0 +1,63 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "vmate-rune"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Experimental Rune GPU-rendered native UI for vitap-mate wired directly to vmate-core (zero FFI)"
+
+[lib]
+name = "vmate_rune"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "vmate-rune"
+path = "src/main.rs"
+
+[dependencies]
+# Local checkout of https://github.com/anomalyco/rune @ ad99bca782aa79120cb93b68d777867c1f113efd
+# For remote builds without .rune-src, replace these path deps & patches with:
+#   git = "https://github.com/anomalyco/rune", rev = "ad99bca782aa79120cb93b68d777867c1f113efd"
+rune = { path = "../.rune-src/crates/rune", default-features = false, features = ["accessibility", "png", "jpeg", "webp", "metal-backend"] }
+vmate-core = { path = "../rust/vmate-core" }
+vmate-domain = { path = "../rust/vmate-domain" }
+vtop-analytics = { path = "../rust/vtop-analytics" }
+vtop-client = { path = "../rust/vtop-client", features = ["reqwest"] }
+vtop-proto = { path = "../rust/vtop-proto" }
+async-channel = "2"
+async-trait = "0.1"
+futures-lite = "2"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "gzip", "brotli"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.43.0", features = ["macros", "rt-multi-thread", "time", "net", "sync", "io-util"] }
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+miniz_oxide = "0.9"
+roxmltree = "0.21"
+base64 = "0.23"
+
+[patch.crates-io]
+wgpu-hal = { path = "../.rune-src/vendor/wgpu-hal" }
+naga = { path = "../.rune-src/vendor/naga" }
+winit = { path = "../.rune-src/vendor/winit" }
+sctk-adwaita = { path = "../.rune-src/vendor/sctk-adwaita" }
+parley_engine = { path = "../.rune-src/vendor/parley_engine" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

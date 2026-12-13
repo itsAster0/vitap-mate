@@ -1,0 +1,5 @@
+/target/
+/target-dev/
+/snaps/*.tmp.png
+/parity/shots/
+/parity/shots_v2/
