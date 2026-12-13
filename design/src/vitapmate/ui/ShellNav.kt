@@ -23,6 +23,7 @@ const val SYNC_HISTORY = "sync_history"
 const val UPDATES = "updates"
 const val INBOX = "inbox"
 const val FEEDBACK = "feedback"
+const val COMMUNITY = "community"
 
 fun VtopRoute.title(): String = when (this) {
     VtopRoute.DIRECT -> "Direct"

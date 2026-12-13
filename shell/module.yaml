@@ -32,6 +32,7 @@ dependencies:
   - //features/biometric: exported
   - //features/vtop: exported
   - //features/wrapped: exported
+  - //features/community: exported
   # Typed back stack and predictive back for the shell (Compose Multiplatform build).
   - org.jetbrains.androidx.navigation3:navigation3-ui:1.2.0: exported
 

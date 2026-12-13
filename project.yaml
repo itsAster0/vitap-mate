@@ -8,6 +8,7 @@ modules:
   - features/attendance
   - features/biometric
   - features/calendar
+  - features/community
   - features/coursepage
   - features/developer
   - features/docs

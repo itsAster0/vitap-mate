@@ -35,6 +35,7 @@ import vitapmate.features.account.AccountScreen
 import vitapmate.features.account.ConnectedAppsScreen
 import vitapmate.features.account.ConnectionScreen
 import vitapmate.features.account.FeedbackScreen
+import vitapmate.features.community.CommunityScreen
 import vitapmate.features.account.VitianBackupScreen
 import vitapmate.features.developer.ActivityScreen
 import vitapmate.features.developer.DeveloperHost
@@ -54,6 +55,7 @@ import vitapmate.observability.StateRegistry
 import vitapmate.ui.ACCOUNT
 import vitapmate.ui.ACTIVITY
 import vitapmate.ui.ACTIVITY_HISTORY
+import vitapmate.ui.COMMUNITY
 import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.CONNECTION
 import vitapmate.ui.VITIAN_BACKUP
@@ -143,7 +145,7 @@ fun Shell(nav: Nav) {
         open.screen = null
         when {
             id in tabs -> nav.goTab(id)
-            id == INBOX || id == FEEDBACK || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
+            id == INBOX || id == FEEDBACK || id == COMMUNITY || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
         }
     }
     host.HostBackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }
@@ -472,6 +474,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             }
             UPDATES -> UpdatesScreen()
             INBOX -> InboxScreen()
+            COMMUNITY -> CommunityScreen()
             else -> {
                 val f = featureById(route.id) ?: return Page(route.id, route.id) { ComingSoon(route.id) }
                 if (f.fullScreen) return Box(Modifier.fillMaxSize().testTag("screen.${f.id}")) { f.content() }
