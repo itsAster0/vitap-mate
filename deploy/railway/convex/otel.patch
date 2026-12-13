@@ -41,14 +41,13 @@ index 8e7c944..01f40a9 100644
          let mut request_builder = self
              .http_client
              .request(request.method, request.url.as_str());
-@@ -145,20 +155,36 @@ impl FetchClient for ProxiedFetchClient {
+@@ -145,20 +155,35 @@ impl FetchClient for ProxiedFetchClient {
              }
              request_builder = request_builder.header(name.as_str(), value.as_bytes());
          }
 -        let raw_request = request_builder.build()?;
 +        let mut raw_request = request_builder.build()?;
 +        if req_host.ends_with(".railway.internal")
-+            && !raw_request.headers().contains_key("traceparent")
 +            && let Some(ctx) = fastrace::collector::SpanContext::from_span(&span)
 +            && let Ok(val) = http::HeaderValue::from_str(&ctx.encode_w3c_traceparent())
 +        {
@@ -86,7 +85,7 @@ index 8e7c944..01f40a9 100644
                  anyhow::bail!(FetchAborted);
              },
          };
-@@ -166,9 +192,16 @@ impl FetchClient for ProxiedFetchClient {
+@@ -166,9 +191,16 @@ impl FetchClient for ProxiedFetchClient {
              // SSRF mitigated -- our proxy blocked this request because it was
              // directed at a non-public IP range. Don't send back the raw HTTP response as
              // it leaks internal implementation details in the response headers.
@@ -253,7 +252,7 @@ new file mode 100644
 index 0000000..f05e0d4
 --- /dev/null
 +++ b/crates/local_backend/src/otel.rs
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,217 @@
 +use std::{
 +    borrow::Cow,
 +    collections::{
@@ -283,7 +282,6 @@ index 0000000..f05e0d4
 +use opentelemetry_otlp::WithHttpConfig as _;
 +use opentelemetry_sdk::Resource;
 +
-+const DEFAULT_MIN_INTERNAL_SPAN_US: u64 = 1_000;
 +const HOT_CACHE_SPAN_MIN_NS: u64 = 5_000_000;
 +
 +fn non_empty_env(name: &str) -> Option<String> {
@@ -328,40 +326,41 @@ index 0000000..f05e0d4
 +    builder.build()
 +}
 +
-+/// Drops noisy sub-millisecond internal Rust closure spans while preserving every SERVER, CLIENT,
-+/// ERROR, UDF entrypoint, and meaningful internal span, and re-parenting kept children so traces
-+/// stay connected.
++/// Keeps only HTTP boundary (`SERVER`, `CLIENT`) and `ERROR` spans by default — dropping the
++/// redundant `:3211 -> :3210` `/http/{*rest}` hop and all internal Rust call-stack spans — while
++/// re-parenting kept children so cross-service traces stay connected. Set
++/// `OTEL_MIN_INTERNAL_SPAN_US` (e.g. `1000` or `0`) to opt into internal spans for profiling.
 +struct FilteringReporter {
 +    inner: OpenTelemetryReporter,
-+    min_internal_ns: u64,
++    min_internal_ns: Option<u64>,
 +}
 +
 +impl FilteringReporter {
 +    fn should_keep(&self, span: &SpanRecord) -> bool {
-+        if self.min_internal_ns == 0 {
-+            return true;
-+        }
 +        let mut is_boundary = false;
 +        let mut is_error = false;
-+        let mut is_udf_entry = false;
++        let mut is_internal_http_hop = false;
 +        for (k, v) in &span.properties {
 +            match k.as_ref() {
 +                "span.kind" if !v.eq_ignore_ascii_case("internal") => is_boundary = true,
 +                "span.status_code" if v.eq_ignore_ascii_case("error") => is_error = true,
-+                "udf_type" => is_udf_entry = true,
++                "http.route" if v.as_ref() == "/http/{*rest}" => is_internal_http_hop = true,
 +                _ => {},
 +            }
 +        }
-+        if is_boundary || is_error || is_udf_entry {
++        if is_internal_http_hop {
++            return false;
++        }
++        if is_boundary || is_error {
++            return true;
++        }
++        let Some(min_internal_ns) = self.min_internal_ns else {
++            return false;
++        };
++        if min_internal_ns == 0 {
 +            return true;
 +        }
 +        let name = span.name.as_ref();
-+        if matches!(
-+            name,
-+            "fetch_cache_misses" | "v8_collect_garbage" | "Commit::write_to_persistence"
-+        ) {
-+            return true;
-+        }
 +        let is_hot_cache_noise = name.contains("get_module_with_metadata")
 +            || name.contains("UdfPhase<_>::get_module")
 +            || name.contains("FunctionRunnerInMemoryIndexes")
@@ -374,7 +373,7 @@ index 0000000..f05e0d4
 +        if is_hot_cache_noise {
 +            return span.duration_ns >= HOT_CACHE_SPAN_MIN_NS;
 +        }
-+        span.duration_ns >= self.min_internal_ns
++        span.duration_ns >= min_internal_ns
 +    }
 +}
 +
@@ -403,7 +402,7 @@ index 0000000..f05e0d4
 +        }
 +        for span in &mut kept {
 +            let mut parent = span.parent_id;
-+            for _ in 0..64 {
++            for _ in 0..128 {
 +                if kept_ids.contains(&parent) {
 +                    break;
 +                }
@@ -451,8 +450,7 @@ index 0000000..f05e0d4
 +    };
 +
 +    let min_us = non_empty_env("OTEL_MIN_INTERNAL_SPAN_US")
-+        .and_then(|v| v.parse::<u64>().ok())
-+        .unwrap_or(DEFAULT_MIN_INTERNAL_SPAN_US);
++        .and_then(|v| v.parse::<u64>().ok());
 +    let resource = build_resource();
 +    let scope = InstrumentationScope::builder("convex-local-backend")
 +        .with_version(SERVER_VERSION_STR.to_string())
@@ -461,14 +459,14 @@ index 0000000..f05e0d4
 +        .with_block_on(move |future| handle.block_on(future));
 +    let reporter = FilteringReporter {
 +        inner,
-+        min_internal_ns: min_us.saturating_mul(1_000),
++        min_internal_ns: min_us.map(|v| v.saturating_mul(1_000)),
 +    };
 +    fastrace::set_reporter(
 +        reporter,
 +        Config::default().report_interval(Duration::from_secs(1)),
 +    );
 +    tracing::info!(
-+        min_internal_span_us = min_us,
++        min_internal_span_us = ?min_us,
 +        "OpenTelemetry OTLP tracing enabled for fastrace"
 +    );
 +}
