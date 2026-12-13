@@ -1,0 +1,4 @@
+• Added Community projects in More: discover, open, and upvote apps, websites, and tools built by VIT-AP students.
+• Added an in-app Feedback channel in More and Settings with optional logs and live replies.
+• Community and Changes can now be pinned in Tabs in the bar.
+• Fixed Data saver outing limits/messages, duplicate outing requests on drops, and VTOP outages showing as offline.

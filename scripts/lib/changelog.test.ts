@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import {
   PLAY_CHANGELOG_MAX_CHARS,
+  bumpLatestRelease,
   charCount,
+  computeNextVersion,
   computeVersionCode,
   formatPlayNotes,
   parseChangelog,
@@ -10,6 +12,7 @@ import {
   toConvexRegisterPayload,
   toGithubReleaseBody,
   toUpdatesRelease,
+  validateVersionName,
 } from "./changelog";
 
 const SAMPLE = `# Changelog
@@ -106,12 +109,32 @@ describe("changelog parser & renderer", () => {
     expect(() => formatPlayNotes(longEntry)).toThrow(/501 chars/);
   });
 
-  it("computes versionCode with M mmm p bb and avoids used codes", () => {
-    expect(computeVersionCode("3.2.8", [3002700])).toBe(3002800);
-    expect(computeVersionCode("3.3.0", [3003000])).toBe(3003001);
-    expect(computeVersionCode("3.2.8", [3002800, 3002801])).toBe(3002802);
-    expect(() => computeVersionCode("3.2.10", [])).toThrow(/exceeds 9/);
-    expect(() => computeVersionCode("bad", [])).toThrow(/major\.minor\.patch/);
+  it("computes YYMMDDbb versionCode and YY.M.N CalVer without leading zeros", () => {
+    expect(computeVersionCode("2026-12-13", [3003001])).toBe(26121301);
+    expect(computeVersionCode("2026-12-13", [3003001, 26121301])).toBe(26121302);
+    expect(computeVersionCode("2027-01-05", [26121302])).toBe(27010501);
+    expect(() => computeVersionCode("2026-12-12", [26121301])).toThrow(/above 26121301/);
+    expect(() => computeVersionCode("bad", [])).toThrow(/YYYY-MM-DD/);
+
+    expect(computeNextVersion("2026-12-13", ["3.2.8"])).toBe("26.12.1");
+    expect(computeNextVersion("2026-12-13", ["26.12.1", "3.2.8"])).toBe("26.12.2");
+    expect(computeNextVersion("2027-01-05", ["26.12.2"])).toBe("27.1.1");
+
+    expect(validateVersionName("26.12.1")).toBe("26.12.1");
+    expect(() => validateVersionName("26.01.1")).toThrow(/without leading zeros/);
+  });
+
+  it("bumps the latest release build code and folds [Unreleased] bullets", () => {
+    const parsed = parseChangelog(SAMPLE);
+    const { doc, entry } = bumpLatestRelease(parsed, {
+      code: 26121301,
+      date: "2026-12-13",
+    });
+    expect(doc.unreleased).toEqual([]);
+    expect(entry.version).toBe("3.2.7");
+    expect(entry.code).toBe(26121301);
+    expect(entry.play).toBeNull();
+    expect(entry.sections.map((s) => s.title)).toEqual(["New", "Improved", "Fixed"]);
   });
 
   it("rejects empty [Unreleased], duplicate versions, and invalid priority", () => {

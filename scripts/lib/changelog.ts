@@ -56,27 +56,61 @@ export function charCount(text: string): number {
   return [...text].length;
 }
 
-/** Computes a `versionCode` using the `M mmm p bb` scheme (`3.2.8` -> `3002800`), bumping `bb`
- * if that code was already used. Throws when `patch > 9` (needs an explicit `--code` or minor bump). */
-export function computeVersionCode(version: string, existingCodes: Iterable<number>): number {
-  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim());
-  if (!m) throw new Error(`version must be major.minor.patch (e.g. 3.2.8), got "${version}"`);
-  const major = Number(m[1]);
-  const minor = Number(m[2]);
-  const patch = Number(m[3]);
-  if (major < 3 || minor > 999) {
-    throw new Error(`version "${version}" is out of range for M mmm p bb`);
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parseDateParts(date: string): { year: number; yy: number; month: number; day: number } {
+  const m = DATE_RE.exec(date.trim());
+  if (!m) throw new Error(`date must be YYYY-MM-DD, got "${date}"`);
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (year < 2026 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) {
+    throw new Error(`date "${date}" is out of range for YYMMDDbb`);
   }
-  if (patch > 9) {
-    throw new Error(`patch "${patch}" exceeds 9 in M mmm p bb; bump minor or pass --code explicitly`);
+  return { year, yy: year % 100, month, day };
+}
+
+/** Validates a 3-part integer version compatible with both Android and Apple App Store
+ * (`MARKETING_VERSION` forbids leading zeros like `26.01.1`). */
+export function validateVersionName(version: string): string {
+  const clean = version.trim();
+  if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(clean)) {
+    throw new Error(`version must be three dot-separated integers without leading zeros (e.g. 26.12.1), got "${version}"`);
   }
-  const used = new Set(existingCodes);
-  const base = major * 1_000_000 + minor * 1_000 + patch * 100;
-  for (let build = 0; build < 100; build++) {
+  return clean;
+}
+
+/** Auto-generates the next CalVer `YY.M.N` version for `date` (e.g. `26.12.1`, `26.12.2`, `27.1.1`). */
+export function computeNextVersion(date: string, existingVersions: Iterable<string>): string {
+  const { yy, month } = parseDateParts(date);
+  const prefix = `${yy}.${month}.`;
+  let maxN = 0;
+  for (const v of existingVersions) {
+    if (!v.startsWith(prefix)) continue;
+    const rest = v.slice(prefix.length);
+    if (/^[1-9]\d*$/.test(rest)) {
+      maxN = Math.max(maxN, Number(rest));
+    }
+  }
+  return `${prefix}${maxN + 1}`;
+}
+
+/** Computes a strictly increasing `YYMMDDbb` versionCode (e.g. `2026-12-13` -> `26121301`),
+ * bumping `bb` (`01..99`) past any used code and above the highest existing code. */
+export function computeVersionCode(date: string, existingCodes: Iterable<number>): number {
+  const { yy, month, day } = parseDateParts(date);
+  const used = new Set<number>();
+  let maxUsed = 0;
+  for (const c of existingCodes) {
+    used.add(c);
+    if (c > maxUsed) maxUsed = c;
+  }
+  const base = yy * 1_000_000 + month * 10_000 + day * 100;
+  for (let build = 1; build <= 99; build++) {
     const candidate = base + build;
-    if (!used.has(candidate)) return candidate;
+    if (!used.has(candidate) && candidate > maxUsed) return candidate;
   }
-  throw new Error(`all 100 build slots (${base}..${base + 99}) are used for ${version}`);
+  throw new Error(`no unused YYMMDDbb code for ${date} (${base + 1}..${base + 99}) above ${maxUsed}; pass --code explicitly`);
 }
 
 function parseMetaLine(line: string, version: string): { code: number; priority: number } {
@@ -376,6 +410,60 @@ export function promoteUnreleased(
       header: doc.header,
       unreleased: [],
       releases: [entry, ...doc.releases],
+    },
+  };
+}
+
+/** Updates the latest release's build code (for internal iterations before production), folding
+ * any `[Unreleased]` bullets into it without changing its versionName. */
+export function bumpLatestRelease(
+  doc: ParsedChangelog,
+  opts: {
+    code: number;
+    date: string;
+    priority?: number;
+    summary?: string;
+  },
+): { doc: ParsedChangelog; entry: ReleaseEntry } {
+  const latest = doc.releases[0];
+  if (!latest) throw new Error("CHANGELOG.md has no release to bump");
+  if (doc.releases.some((r) => r.code === opts.code)) {
+    throw new Error(`versionCode ${opts.code} already exists in CHANGELOG.md`);
+  }
+  const merged = latest.sections.map((s) => ({ title: s.title, items: [...s.items] }));
+  let addedAny = false;
+  for (const incoming of doc.unreleased) {
+    if (incoming.items.length === 0) continue;
+    let target = merged.find((s) => s.title === incoming.title);
+    if (!target) {
+      target = { title: incoming.title, items: [] };
+      merged.push(target);
+    }
+    const existing = new Set(target.items.map((i) => i.text));
+    for (const item of incoming.items) {
+      if (!existing.has(item.text)) {
+        target.items.push(item);
+        addedAny = true;
+      }
+    }
+  }
+  merged.sort((a, b) => SECTION_TITLES.indexOf(a.title) - SECTION_TITLES.indexOf(b.title));
+  const entry: ReleaseEntry = {
+    ...latest,
+    code: opts.code,
+    date: opts.date,
+    priority: opts.priority ?? latest.priority,
+    summary: opts.summary?.trim() || latest.summary,
+    sections: merged,
+    // Drop custom ### Play when new bullets were folded in so Play notes regenerate cleanly.
+    play: addedAny ? null : latest.play,
+  };
+  return {
+    entry,
+    doc: {
+      header: doc.header,
+      unreleased: [],
+      releases: [entry, ...doc.releases.slice(1)],
     },
   };
 }

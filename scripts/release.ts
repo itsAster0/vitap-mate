@@ -1,7 +1,7 @@
 // Release orchestrator driven by root `CHANGELOG.md`.
 // Subcommands:
 //   bun scripts/release.ts notes [since] [--append]
-//   bun scripts/release.ts prep <version> [--code N] [--priority 0-5] [--date YYYY-MM-DD] [--summary "..."] [--allow-empty]
+//   bun scripts/release.ts prep [version] [--bump] [--code N] [--priority 0-5] [--date YYYY-MM-DD] [--summary "..."] [--allow-empty]
 //   bun scripts/release.ts sync
 //   bun scripts/release.ts check
 //   bun scripts/release.ts github-notes [version]
@@ -16,7 +16,9 @@ import {
   type ParsedChangelog,
   type ReleaseEntry,
   type SectionTitle,
+  bumpLatestRelease,
   charCount,
+  computeNextVersion,
   computeVersionCode,
   formatPlayNotes,
   parseChangelog,
@@ -25,6 +27,7 @@ import {
   toConvexRegisterPayload,
   toGithubReleaseBody,
   toUpdatesRelease,
+  validateVersionName,
 } from "./lib/changelog";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -275,44 +278,62 @@ function cmdNotes(args: string[]): void {
   printServerDrift(since);
 }
 
+function todayIst(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
 function cmdPrep(args: string[]): void {
   const { positional, flags } = parseFlags(args);
-  const version = positional[0]?.replace(/^v/, "").trim();
-  if (!version) {
-    throw new Error("usage: bun scripts/release.ts prep <version> [--code N] [--priority 0-5] [--date YYYY-MM-DD]");
-  }
+  const bump = flags.get("bump") === true;
+  const date = flagStr(flags, "date") ?? todayIst();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date must be YYYY-MM-DD, got "${date}"`);
+
   const doc = parseChangelog(readFileSync(CHANGELOG_PATH, "utf8"));
   const usedCodes = new Set([...doc.releases.map((r) => r.code), ...existingPlayCodes()]);
   const codeFlag = flagStr(flags, "code");
-  const code = codeFlag ? Number(codeFlag) : computeVersionCode(version, usedCodes);
+  const code = codeFlag ? Number(codeFlag) : computeVersionCode(date, usedCodes);
   if (!Number.isInteger(code) || code < 1) throw new Error(`invalid --code "${codeFlag}"`);
   if (usedCodes.has(code)) throw new Error(`versionCode ${code} was already used`);
 
   const prioFlag = flagStr(flags, "priority");
-  const priority = prioFlag === undefined ? DEFAULT_UPDATE_PRIORITY : Number(prioFlag);
-  if (!Number.isInteger(priority) || priority < 0 || priority > 5) {
+  const priority = prioFlag === undefined ? undefined : Number(prioFlag);
+  if (priority !== undefined && (!Number.isInteger(priority) || priority < 0 || priority > 5)) {
     throw new Error(`--priority must be 0..5, got "${prioFlag}"`);
   }
-  const date = flagStr(flags, "date") ?? new Date().toISOString().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date must be YYYY-MM-DD, got "${date}"`);
 
-  const { doc: nextDoc, entry } = promoteUnreleased(doc, {
-    version,
-    code,
-    priority,
-    date,
-    summary: flagStr(flags, "summary"),
-    allowEmpty: flags.get("allow-empty") === true,
-  });
+  let nextDoc: ParsedChangelog;
+  let entry: ReleaseEntry;
+  if (bump) {
+    if (positional[0]) throw new Error("--bump reuses the latest versionName; omit <version>");
+    ({ doc: nextDoc, entry } = bumpLatestRelease(doc, {
+      code,
+      date,
+      priority,
+      summary: flagStr(flags, "summary"),
+    }));
+  } else {
+    const rawVersion = positional[0]?.replace(/^v/, "").trim();
+    const version = rawVersion
+      ? validateVersionName(rawVersion)
+      : computeNextVersion(date, doc.releases.map((r) => r.version));
+    ({ doc: nextDoc, entry } = promoteUnreleased(doc, {
+      version,
+      code,
+      priority: priority ?? DEFAULT_UPDATE_PRIORITY,
+      date,
+      summary: flagStr(flags, "summary"),
+      allowEmpty: flags.get("allow-empty") === true,
+    }));
+  }
 
   // Validate Play notes length before mutating any files.
   formatPlayNotes(entry);
 
   writeFileSync(CHANGELOG_PATH, renderChangelog(nextDoc));
-  writeAppModuleVersion(version, code);
+  writeAppModuleVersion(entry.version, entry.code);
   syncDerivedFiles(nextDoc);
 
-  console.log(`\nPrepared release ${version} (${code}), priority ${priority}.`);
+  console.log(`\nPrepared release ${entry.version} (${entry.code}), priority ${entry.priority}.`);
   console.log("Review CHANGELOG.md (summary + ### Play), then run `mise run check`.");
   try {
     printServerDrift(lastReleaseRef());

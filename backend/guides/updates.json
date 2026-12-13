@@ -149,35 +149,28 @@
         },
         {
           "text": "Community projects in More showcases apps, websites, and tools made by VIT-AP students, with live updates and verified student upvotes.",
-          "since": 3003001
+          "since": 26121301
         }
       ]
     }
   ],
   "releases": [
     {
-      "version": "3.3.0",
-      "code": 3003001,
-      "summary": "3.3.0 adds Community projects in More so you can discover, open, and upvote apps, websites, and tools built by VIT-AP students.",
+      "version": "26.12.1",
+      "code": 26121301,
+      "summary": "26.12.1 adds Community projects with student upvotes, an in-app Feedback channel, pinnable Community and Changes tabs, and Data saver & VTOP outage fixes.",
       "sections": [
         {
           "title": "New",
           "items": [
-            "Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, and open them straight from the app.",
-            "Upvote your favourite student projects with your linked account, with live counts and saved pages available anytime."
-          ]
-        }
-      ]
-    },
-    {
-      "version": "3.2.9",
-      "code": 3002903,
-      "summary": "3.2.9 adds an in-app Feedback channel, fixes outing limits, messages and names with Data saver on, stops outing requests being sent twice, and no longer reports VTOP outages as no internet.",
-      "sections": [
-        {
-          "title": "New",
-          "items": [
+            "Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, open them straight from the app, and upvote your favourites with your linked account.",
             "Added an in-app Feedback channel in More and Settings so you can report bugs or share ideas linked to your account, optionally attach app logs, and follow replies live."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Community and Changes can now be pinned directly in Tabs in the bar."
           ]
         },
         {

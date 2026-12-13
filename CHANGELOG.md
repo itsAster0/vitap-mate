@@ -1,7 +1,7 @@
 # Changelog
 
 All notable user-facing changes to Vitap Mate live here.
-Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <version>` to promote them and update `app/module.yaml`, Play changelogs, `backend/guides/updates.json`, `guideFiles.ts`, and `fastlane/priorities.json`.
+Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (auto `YY.M.N` / `YYMMDDbb`, or `--bump` to bump only the build code) to update `app/module.yaml`, iOS project, Play changelogs, `backend/guides/updates.json`, `guideFiles.ts`, and `fastlane/priorities.json`.
 
 ## [Unreleased]
 
@@ -11,22 +11,17 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 
 ### Fixed
 
-## [3.3.0] - 2026-12-13
-<!-- release: code=3003001 priority=2 -->
+## [26.12.1] - 2026-12-13
+<!-- release: code=26121301 priority=2 -->
 
-> 3.3.0 adds Community projects in More so you can discover, open, and upvote apps, websites, and tools built by VIT-AP students.
-
-### New
-- Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, and open them straight from the app.
-- Upvote your favourite student projects with your linked account, with live counts and saved pages available anytime.
-
-## [3.2.9] - 2026-12-11
-<!-- release: code=3002903 priority=2 -->
-
-> 3.2.9 adds an in-app Feedback channel, fixes outing limits, messages and names with Data saver on, stops outing requests being sent twice, and no longer reports VTOP outages as no internet.
+> 26.12.1 adds Community projects with student upvotes, an in-app Feedback channel, pinnable Community and Changes tabs, and Data saver & VTOP outage fixes.
 
 ### New
+- Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, open them straight from the app, and upvote your favourites with your linked account.
 - Added an in-app Feedback channel in More and Settings so you can report bugs or share ideas linked to your account, optionally attach app logs, and follow replies live.
+
+### Improved
+- Community and Changes can now be pinned directly in Tabs in the bar.
 
 ### Fixed
 - Fixed outing date limits and VTOP's own messages going missing with Data saver on.
@@ -37,10 +32,10 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 - Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors.
 
 ### Play
-• Added a Feedback channel in More and Settings: report bugs or share ideas, attach app logs if you like, and follow replies live.
-• Fixed outing date limits, VTOP's messages and some names going wrong with Data saver on.
-• Outing requests are never sent twice when the connection drops.
-• VTOP being down no longer shows as "No internet connection".
+• Added Community projects in More: discover, open, and upvote apps, websites, and tools built by VIT-AP students.
+• Added an in-app Feedback channel in More and Settings with optional logs and live replies.
+• Community and Changes can now be pinned in Tabs in the bar.
+• Fixed Data saver outing limits/messages, duplicate outing requests on drops, and VTOP outages showing as offline.
 
 ## [3.2.8] - 2026-12-11
 <!-- release: code=3002805 priority=2 -->
