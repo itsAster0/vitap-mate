@@ -492,3 +492,27 @@ fn live_update_cards_follow_the_switch_and_the_hub_names_what_is_on() {
     assert!(notifications(&s).contains("Live updates paused"));
     assert!(!notifications(&off).contains("Live"));
 }
+
+#[test]
+fn developer_community_draft_row_follows_preview_update() {
+    let rows = settings_rows(
+        SettingsPage::Developer,
+        Settings::default(),
+        SettingsHost::default(),
+    );
+    let idx = rows
+        .iter()
+        .position(
+            |r| matches!(r, SettingRow::Action { item, .. } if item.tag == "dev.update_preview"),
+        )
+        .expect("dev.update_preview present");
+    match &rows[idx + 1] {
+        SettingRow::Action { item, action, .. } => {
+            assert_eq!(item.tag, "dev.community_draft");
+            assert_eq!(item.label, "Community draft");
+            assert_eq!(item.detail, "See the page before students do");
+            assert_eq!(*action, SettingAction::PreviewCommunity);
+        }
+        other => panic!("expected community draft action row, got {other:?}"),
+    }
+}

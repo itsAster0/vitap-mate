@@ -416,6 +416,7 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
         Route.ThemeStudio -> ThemeStudioScreen()
         is Route.Settings -> SettingsPageScreen(route.page)
         is Route.FlowLog -> FlowScreen(route.flow)
+        is Route.CommunityDraft -> CommunityScreen(draftCode = route.code)
         is Route.Detail -> {
             val detail = featureById(route.feature)?.detail ?: return Page(route.title, "detail") { ComingSoon(route.feature) }
             val nav = LocalNav.current

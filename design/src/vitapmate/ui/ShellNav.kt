@@ -57,6 +57,10 @@ sealed interface Route {
         override val key get() = "detail:" + listOf(feature, item, title).joinToString("\u0000")
     }
 
+    data class CommunityDraft(val code: String) : Route {
+        override val key get() = "community.draft:$code"
+    }
+
     companion object {
         fun parse(key: String): Route = when {
             key == Tabs.key -> Tabs
@@ -65,6 +69,7 @@ sealed interface Route {
                 SettingsPage.entries.firstOrNull { it.name == key.removePrefix("settings.page:") }?.let(::Settings) ?: Screen(key)
             key.startsWith("flow:") -> FlowLog(key.removePrefix("flow:"))
             key.startsWith("detail:") -> key.removePrefix("detail:").split("\u0000").let { Detail(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
+            key.startsWith("community.draft:") -> CommunityDraft(key.removePrefix("community.draft:"))
             else -> Screen(key)
         }
     }

@@ -127,6 +127,7 @@ pub enum SettingAction {
     TestNotification,
     PreviewLiveUpdates,
     PreviewUpdate,
+    PreviewCommunity,
     ResetTimes,
     ClearSemester,
     ClearAll,
@@ -815,6 +816,15 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
             "The update pill (on the tabs) or the level 5 screen, without Play",
         ),
         SettingAction::PreviewUpdate,
+    ));
+    rows.push(action(
+        item(
+            "dev.community_draft",
+            SettingIcon::Sparkles,
+            "Community draft",
+            "See the page before students do",
+        ),
+        SettingAction::PreviewCommunity,
     ));
 
     let changed = REFRESH_TIMES

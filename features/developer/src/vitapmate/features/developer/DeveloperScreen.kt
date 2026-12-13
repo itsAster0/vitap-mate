@@ -88,6 +88,7 @@ fun DeveloperScreen(host: DeveloperHost) {
     var editServer by remember { mutableStateOf(false) }
     var setAccount by remember { mutableStateOf(false) }
     var previewUpdate by remember { mutableStateOf(false) }
+    var communityDraft by remember { mutableStateOf(false) }
     val haptics = rememberHaptics()
     var serverRead by remember { mutableIntStateOf(0) }
     val server by produceState<String?>(null, serverRead) { value = dev("dev.server") { c, f -> c.devForwardingServer(f) } }
@@ -137,6 +138,7 @@ fun DeveloperScreen(host: DeveloperHost) {
             SettingAction.TEST_NOTIFICATION -> scope.launch { offMain("ui.dev", "test notification") { host.onTestNotification() } }
             SettingAction.PREVIEW_LIVE_UPDATES -> scope.launch { offMain("ui.dev", "live preview") { host.onPreviewLiveUpdates() } }
             SettingAction.PREVIEW_UPDATE -> previewUpdate = true
+            SettingAction.PREVIEW_COMMUNITY -> communityDraft = true
             SettingAction.RESET_TIMES -> scope.launch {
                 withContext(Dispatchers.IO) {
                     tunables().forEach { Settings.apply(SettingChange.Tunable(it.key, null)) }
@@ -200,6 +202,19 @@ fun DeveloperScreen(host: DeveloperHost) {
     }
 
     if (previewUpdate) UpdatePreviewDialog(host.onPreviewUpdate, host.onPreviewConfig) { previewUpdate = false }
+    if (communityDraft) {
+        TextDialog(
+            title = "Community draft",
+            note = "Code from Discord",
+            current = "",
+            number = false,
+            check = { it.trim().isNotEmpty() },
+            onDismiss = { communityDraft = false },
+            confirmLabel = "Show",
+        ) { code ->
+            nav.push(Route.CommunityDraft(code.trim()))
+        }
+    }
     if (setAccount) CredentialsDialog({ setAccount = false }) { username, password ->
         scope.launch {
             dev("dev.set_account") { c, f -> c.devAction(f, DevAction.SetAccount(username, password)) }?.let {

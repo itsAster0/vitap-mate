@@ -21,7 +21,8 @@ fun TextDialog(
     number: Boolean,
     check: (String) -> Boolean,
     onDismiss: () -> Unit,
-    onDefault: () -> Unit,
+    onDefault: (() -> Unit)? = null,
+    confirmLabel: String = "Save",
     onSave: (String) -> Unit,
 ) {
     val text = rememberTextFieldState(current)
@@ -29,7 +30,7 @@ fun TextDialog(
     AppDialog(
         onDismiss,
         title,
-        "Save",
+        confirmLabel,
         {
             onSave(value.trim())
             onDismiss()
@@ -37,10 +38,12 @@ fun TextDialog(
         confirmEnabled = check(value),
         confirmTag = "dev.edit.save",
         extra = {
-            TextButton({
-                onDefault()
-                onDismiss()
-            }, Modifier.testTag("dev.edit.default")) { Text("Default") }
+            if (onDefault != null) {
+                TextButton({
+                    onDefault()
+                    onDismiss()
+                }, Modifier.testTag("dev.edit.default")) { Text("Default") }
+            }
         },
     ) {
         Text(note)
