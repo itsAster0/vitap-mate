@@ -5,7 +5,7 @@
 
 ARG CONVEX_COMMIT=17e3bda173888c344348b785d8bc454a6c6e96c4
 
-FROM lukemathwalker/cargo-chef:latest-rust-1-bookworm AS build
+FROM lukemathwalker/cargo-chef:latest-rust-1-bookworm@sha256:fc04067c9b19eb7da7e5055327fcdb050cf8802ea653ded9b68c59708033f8a5 AS build
 SHELL ["/bin/bash", "-e", "-o", "pipefail", "-c"]
 
 ARG CONVEX_COMMIT
@@ -69,7 +69,7 @@ cp target/release/convex-local-backend /out/convex-local-backend
 strip /out/convex-local-backend
 EOF
 
-FROM ghcr.io/convex/convex-backend:latest
+FROM ghcr.io/convex/convex-backend@sha256:2b4141b902e6557e4f238f0dd40d2cd5ab77f5094995d4d0339570a186549bf4
 COPY --from=build --chmod=755 /out/convex-local-backend /convex/convex-local-backend
 COPY start.sh /convex/start.sh
 RUN chmod +x /convex/start.sh

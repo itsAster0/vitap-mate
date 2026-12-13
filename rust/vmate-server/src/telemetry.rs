@@ -5,25 +5,33 @@
 //! `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_SERVICE_VERSION`,
 //! `OTEL_TRACES_EXPORTER`) without hardcoding any endpoint, protocol, or header.
 
+use std::fmt;
 use std::io::IsTerminal;
 use std::sync::Arc;
 use std::time::Duration;
 
 use opentelemetry::propagation::TextMapCompositePropagator;
-use opentelemetry::trace::TracerProvider as _;
-use opentelemetry::{KeyValue, global};
+use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+use opentelemetry::{Context, KeyValue, global};
 use opentelemetry_http::{Bytes, HttpClient, HttpError, Request, Response};
 use opentelemetry_otlp::WithHttpConfig as _;
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::error::{OTelSdkError, OTelSdkResult};
 use opentelemetry_sdk::propagation::{BaggagePropagator, TraceContextPropagator};
 use opentelemetry_sdk::trace::{SdkTracerProvider, SpanData, SpanExporter};
+use tracing::field::{Field, Visit};
+use tracing::{Event, Subscriber};
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use tracing_subscriber::filter::filter_fn;
+use tracing_subscriber::fmt::format::Writer;
+use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields};
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Layer};
 
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+const OTLP_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Keeps the OpenTelemetry tracer provider alive and flushes pending spans on shutdown.
 #[must_use = "keep the telemetry guard alive until server shutdown and call shutdown_async() before exit"]
@@ -123,16 +131,24 @@ pub fn init_tracing(instrumentation_scope: &'static str) -> TelemetryGuard {
     });
 
     let fmt_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let fmt_layer = tracing_subscriber::fmt::layer()
-        .with_ansi(std::io::stdout().is_terminal())
-        .with_filter(fmt_filter);
+    let is_tty = std::io::stdout().is_terminal();
+    let fmt_layer = match select_log_format(non_empty_env("LOG_FORMAT").as_deref(), is_tty) {
+        LogFormat::Json => tracing_subscriber::fmt::layer()
+            .event_format(JsonTraceFormat)
+            .with_filter(fmt_filter)
+            .boxed(),
+        LogFormat::Pretty => tracing_subscriber::fmt::layer()
+            .with_ansi(is_tty)
+            .with_filter(fmt_filter)
+            .boxed(),
+    };
 
     // Per-layer filters keep stdout governed by `RUST_LOG` (e.g. `warn,vtop_verifier=info`) while
     // always exporting spans from our server/client crates (including `vmate_server::http`
     // and `vtop_client::client::transport`) to OpenTelemetry.
     tracing_subscriber::registry()
-        .with(fmt_layer)
         .with(otel_layer)
+        .with(fmt_layer)
         .init();
 
     match outcome {
@@ -341,7 +357,150 @@ pub(crate) fn build_otlp_http_client() -> Result<reqwest::Client, reqwest::Error
     builder
         .connect_timeout(Duration::from_secs(5))
         .timeout(Duration::from_secs(10))
+        // Railway's host OTLP proxy closes idle sockets around 15s; expire pooled connections
+        // slightly earlier to avoid spurious TCP_INVALID_SYN drops on reuse.
+        .pool_idle_timeout(OTLP_POOL_IDLE_TIMEOUT)
         .build()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LogFormat {
+    Json,
+    Pretty,
+}
+
+fn select_log_format(override_env: Option<&str>, is_tty: bool) -> LogFormat {
+    match override_env.map(str::to_ascii_lowercase).as_deref() {
+        Some("json") => LogFormat::Json,
+        Some("text" | "pretty") => LogFormat::Pretty,
+        _ if is_tty => LogFormat::Pretty,
+        _ => LogFormat::Json,
+    }
+}
+
+fn active_trace_ids() -> Option<(String, String)> {
+    let span_cx = tracing::Span::current().context();
+    let span_ref = span_cx.span();
+    let sc = span_ref.span_context();
+    if sc.is_valid() {
+        return Some((sc.trace_id().to_string(), sc.span_id().to_string()));
+    }
+    let current_cx = Context::current();
+    let current_ref = current_cx.span();
+    let sc = current_ref.span_context();
+    if sc.is_valid() {
+        return Some((sc.trace_id().to_string(), sc.span_id().to_string()));
+    }
+    None
+}
+
+struct JsonFieldVisitor {
+    message: Option<String>,
+    fields: serde_json::Map<String, serde_json::Value>,
+}
+
+impl JsonFieldVisitor {
+    fn new() -> Self {
+        Self {
+            message: None,
+            fields: serde_json::Map::new(),
+        }
+    }
+
+    fn insert(&mut self, name: &str, value: serde_json::Value) {
+        if matches!(name, "level" | "target" | "trace_id" | "span_id") {
+            return;
+        }
+        self.fields.insert(name.to_owned(), value);
+    }
+}
+
+impl Visit for JsonFieldVisitor {
+    fn record_bool(&mut self, field: &Field, value: bool) {
+        self.insert(field.name(), serde_json::Value::Bool(value));
+    }
+
+    fn record_i64(&mut self, field: &Field, value: i64) {
+        self.insert(field.name(), serde_json::Value::from(value));
+    }
+
+    fn record_u64(&mut self, field: &Field, value: u64) {
+        self.insert(field.name(), serde_json::Value::from(value));
+    }
+
+    fn record_f64(&mut self, field: &Field, value: f64) {
+        if let Some(num) = serde_json::Number::from_f64(value) {
+            self.insert(field.name(), serde_json::Value::Number(num));
+        }
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == "message" {
+            self.message = Some(value.to_owned());
+        } else {
+            self.insert(field.name(), serde_json::Value::String(value.to_owned()));
+        }
+    }
+
+    fn record_error(&mut self, field: &Field, value: &(dyn std::error::Error + 'static)) {
+        self.insert(field.name(), serde_json::Value::String(value.to_string()));
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        let rendered = format!("{value:?}");
+        if field.name() == "message" {
+            self.message = Some(rendered);
+        } else {
+            self.insert(field.name(), serde_json::Value::String(rendered));
+        }
+    }
+}
+
+/// Emits single-line JSON structured logs matching Railway's schema (`message`, `level`,
+/// `trace_id`, `span_id`, plus top-level structured attributes) so log lines link to traces.
+struct JsonTraceFormat;
+
+impl<S, N> FormatEvent<S, N> for JsonTraceFormat
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+    N: for<'a> FormatFields<'a> + 'static,
+{
+    fn format_event(
+        &self,
+        _ctx: &FmtContext<'_, S, N>,
+        mut writer: Writer<'_>,
+        event: &Event<'_>,
+    ) -> fmt::Result {
+        let meta = event.metadata();
+        let mut visitor = JsonFieldVisitor::new();
+        event.record(&mut visitor);
+
+        let level = match *meta.level() {
+            tracing::Level::ERROR => "error",
+            tracing::Level::WARN => "warn",
+            tracing::Level::INFO => "info",
+            tracing::Level::DEBUG => "debug",
+            tracing::Level::TRACE => "trace",
+        };
+        let message = visitor.message.unwrap_or_else(|| meta.name().to_owned());
+
+        let mut obj = serde_json::Map::with_capacity(visitor.fields.len() + 5);
+        obj.insert("level".into(), serde_json::Value::String(level.into()));
+        obj.insert("message".into(), serde_json::Value::String(message));
+        obj.insert(
+            "target".into(),
+            serde_json::Value::String(meta.target().to_owned()),
+        );
+        if let Some((trace_id, span_id)) = active_trace_ids() {
+            obj.insert("trace_id".into(), serde_json::Value::String(trace_id));
+            obj.insert("span_id".into(), serde_json::Value::String(span_id));
+        }
+        obj.extend(visitor.fields);
+
+        let line =
+            serde_json::to_string(&serde_json::Value::Object(obj)).map_err(|_| fmt::Error)?;
+        writeln!(writer, "{line}")
+    }
 }
 
 /// Runs async `reqwest::Client` OTLP exports on the caller's Tokio runtime so
@@ -428,6 +587,102 @@ mod tests {
         ));
         assert!(!has_resource_attr(Some("service.name="), "service.name"));
         assert!(!has_resource_attr(None, "service.name"));
+    }
+
+    #[test]
+    fn select_log_format_respects_override_and_tty_default() {
+        assert_eq!(select_log_format(None, true), LogFormat::Pretty);
+        assert_eq!(select_log_format(None, false), LogFormat::Json);
+        assert_eq!(select_log_format(Some("json"), true), LogFormat::Json);
+        assert_eq!(select_log_format(Some("JSON"), true), LogFormat::Json);
+        assert_eq!(select_log_format(Some("text"), false), LogFormat::Pretty);
+        assert_eq!(select_log_format(Some("pretty"), false), LogFormat::Pretty);
+    }
+
+    #[test]
+    fn json_trace_format_includes_trace_and_span_ids_even_inside_filtered_child_span() {
+        use std::io;
+        use std::sync::Mutex;
+
+        use opentelemetry::trace::{SpanContext, SpanId, TraceFlags, TraceId, TraceState};
+        use tracing::subscriber::with_default;
+
+        #[derive(Clone, Default)]
+        struct BufWriter(Arc<Mutex<Vec<u8>>>);
+
+        impl io::Write for BufWriter {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.lock().unwrap().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let buf = BufWriter::default();
+        let make_writer = {
+            let buf = buf.clone();
+            move || buf.clone()
+        };
+
+        let provider = SdkTracerProvider::builder().build();
+        let tracer = provider.tracer("vmate-server-test");
+        let otel_layer = tracing_opentelemetry::layer()
+            .with_tracer(tracer)
+            .with_filter(filter_fn(|meta| {
+                should_export_metadata(meta, tracing::Level::INFO)
+            }));
+        let fmt_layer = tracing_subscriber::fmt::layer()
+            .event_format(JsonTraceFormat)
+            .with_writer(make_writer);
+        let subscriber = tracing_subscriber::registry()
+            .with(otel_layer)
+            .with(fmt_layer);
+
+        let expected_trace_id = TraceId::from_hex("4bf92f3577b34da6a3ce929d0e0e4736").unwrap();
+        let parent_span_id = SpanId::from_hex("00f067aa0ba902b7").unwrap();
+        let parent_cx = Context::new().with_remote_span_context(SpanContext::new(
+            expected_trace_id,
+            parent_span_id,
+            TraceFlags::SAMPLED,
+            true,
+            TraceState::default(),
+        ));
+
+        with_default(subscriber, || {
+            let root = tracing::info_span!(target: "vmate_server::http", "http.server.request");
+            root.set_parent(parent_cx).unwrap();
+            let _root_guard = root.enter();
+            tracing::info!(target: "vtop_verifier::proof", phase = "ticket", ms = 42u64, "proof step");
+
+            let access = tracing::info_span!(target: "vtop_engine::access", "request");
+            let _access_guard = access.enter();
+            tracing::info!(target: "vtop_engine::access", status = 200u16, "handled");
+        });
+
+        let output = String::from_utf8(buf.0.lock().unwrap().clone()).unwrap();
+        let lines: Vec<serde_json::Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2, "expected 2 JSON log lines, got: {output}");
+
+        let first = &lines[0];
+        assert_eq!(first["level"], "info");
+        assert_eq!(first["message"], "proof step");
+        assert_eq!(first["target"], "vtop_verifier::proof");
+        assert_eq!(first["phase"], "ticket");
+        assert_eq!(first["ms"], 42);
+        assert_eq!(first["trace_id"], "4bf92f3577b34da6a3ce929d0e0e4736");
+        assert!(first["span_id"].as_str().is_some_and(|s| s.len() == 16));
+
+        let second = &lines[1];
+        assert_eq!(second["level"], "info");
+        assert_eq!(second["message"], "handled");
+        assert_eq!(second["status"], 200);
+        assert_eq!(second["trace_id"], "4bf92f3577b34da6a3ce929d0e0e4736");
+        assert_eq!(second["span_id"], first["span_id"]);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

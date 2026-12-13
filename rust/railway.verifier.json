@@ -1,11 +1,25 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "build": {
-    "builder": "RAILPACK"
+    "builder": "RAILPACK",
+    "watchPatterns": [
+      "/rust/Cargo.toml",
+      "/rust/Cargo.lock",
+      "/rust/rust-toolchain.toml",
+      "/rust/railpack.verifier.json",
+      "/rust/railway.verifier.json",
+      "/rust/vmate-server/**",
+      "/rust/vmate-shared/**",
+      "/rust/vtop-proto/**",
+      "/rust/vtop-proof/**",
+      "/rust/vtop-client/**",
+      "/rust/vtop-verifier/**"
+    ]
   },
   "deploy": {
     "healthcheckPath": "/healthz",
     "healthcheckTimeout": 60,
+    "drainingSeconds": 15,
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 10
   }
