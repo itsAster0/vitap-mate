@@ -1,4 +1,5 @@
-• Added Community projects in More: discover, open, and upvote apps, websites, and tools built by VIT-AP students.
-• Added an in-app Feedback channel in More and Settings with optional logs and live replies.
+• Added Community projects in More: discover, open, and upvote apps and tools built by VIT-AP students.
+• Added an in-app Feedback channel with optional logs and live replies.
 • Community and Changes can now be pinned in Tabs in the bar.
-• Fixed Data saver outing limits/messages, duplicate outing requests on drops, and VTOP outages showing as offline.
+• Fixed background sync retry loops (defaulting to 12 h) and crashes when switching themes.
+• Fixed Data saver outing issues, duplicate outing requests, and VTOP outages showing as offline.

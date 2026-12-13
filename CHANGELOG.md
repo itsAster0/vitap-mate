@@ -14,7 +14,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 ## [26.12.1] - 2026-12-13
 <!-- release: code=26121301 priority=2 -->
 
-> 26.12.1 adds Community projects with student upvotes, an in-app Feedback channel, pinnable Community and Changes tabs, and Data saver & VTOP outage fixes.
+> 26.12.1 adds Community projects with student upvotes, an in-app Feedback channel, pinnable Community and Changes tabs, and fixes background sync retry loops (now defaulting to 12 hours), theme switching crashes, Data saver issues, and VTOP outage detection.
 
 ### New
 - Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, open them straight from the app, and upvote your favourites with your linked account.
@@ -22,8 +22,11 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Improved
 - Community and Changes can now be pinned directly in Tabs in the bar.
+- Changed the default background sync interval to 12 hours.
 
 ### Fixed
+- Fixed background sync getting stuck in rapid retry loops on unstable networks.
+- Fixed crashes when switching between themes (including Liquid Glass, Theme Studio layers, and light/dark modes).
 - Fixed outing date limits and VTOP's own messages going missing with Data saver on.
 - Outing requests are never sent twice when the connection drops midway; the app now asks you to check your requests list instead.
 - Fixed names and messages occasionally losing spaces or words with Data saver on.
@@ -32,10 +35,11 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 - Updated the in-app VTOP browser to distinguish VTOP outages and timeouts from offline connection errors.
 
 ### Play
-• Added Community projects in More: discover, open, and upvote apps, websites, and tools built by VIT-AP students.
-• Added an in-app Feedback channel in More and Settings with optional logs and live replies.
+• Added Community projects in More: discover, open, and upvote apps and tools built by VIT-AP students.
+• Added an in-app Feedback channel with optional logs and live replies.
 • Community and Changes can now be pinned in Tabs in the bar.
-• Fixed Data saver outing limits/messages, duplicate outing requests on drops, and VTOP outages showing as offline.
+• Fixed background sync retry loops (defaulting to 12 h) and crashes when switching themes.
+• Fixed Data saver outing issues, duplicate outing requests, and VTOP outages showing as offline.
 
 ## [3.2.8] - 2026-12-11
 <!-- release: code=3002805 priority=2 -->
