@@ -11,13 +11,14 @@ use serde_json::{Value, json};
 use vtop_client::client::{Hop, HopFuture, HopResponse, Transport, TransportError};
 
 use super::{FILE, MAX_BYTES};
-use crate::remote::backend::{Backend, Kind, OnUpdate};
+use crate::remote::backend::{Backend, Kind, LiveListener, OnUpdate};
 use crate::runtime::{ManualClock, Runtime};
 use crate::store::fs::InMemoryFs;
 use crate::{Core, STUDENT_FILES, Shared};
 use convex_client::{CallError, Served};
 use vmate_domain::community::CommunityPage;
 use vmate_domain::guides::GuideError;
+use vmate_domain::server::{LiveError, LiveTopic};
 
 const SERVER: &str = "https://vmate.test.example";
 const NOW_MS: i64 = 1_800_000_000_000;
@@ -51,6 +52,8 @@ struct Answers {
     draft: Option<Value>,
     offline: bool,
     calls: Vec<(String, Value)>,
+    watches: Vec<(u64, OnUpdate)>,
+    next_watch: u64,
 }
 
 #[derive(Default)]
@@ -59,6 +62,14 @@ struct CommunityBackend(Mutex<Answers>);
 impl CommunityBackend {
     fn set_page(&self, page: Option<Value>) {
         self.0.lock().unwrap().page = page;
+    }
+
+    fn push_page(&self, page: Value) {
+        let mut state = self.0.lock().unwrap();
+        state.page = Some(page.clone());
+        for (_, on_update) in &state.watches {
+            on_update(Ok(page.clone()));
+        }
     }
 
     fn set_offline(&self, offline: bool) {
@@ -96,11 +107,24 @@ impl Backend for CommunityBackend {
 
     fn set_auth(&self, _jwt: Option<String>) {}
 
-    fn watch(&self, _path: &str, _args: Value, _on_update: OnUpdate) -> u64 {
-        0
+    fn watch(&self, path: &str, _args: Value, on_update: OnUpdate) -> u64 {
+        let mut state = self.0.lock().unwrap();
+        state.next_watch += 1;
+        let id = state.next_watch;
+        if path != "community:page" {
+            return id;
+        }
+        let current = state.page.clone();
+        if let Some(page) = current {
+            on_update(Ok(page));
+        }
+        state.watches.push((id, on_update));
+        id
     }
 
-    fn unwatch(&self, _id: u64) {}
+    fn unwatch(&self, id: u64) {
+        self.0.lock().unwrap().watches.retain(|(w, _)| *w != id);
+    }
 }
 
 /// Icons: each `GET` answers with the queued body (none left: unreachable).
@@ -460,4 +484,44 @@ fn sign_out_keeps_the_page() {
     assert!(phone.stored().is_some());
     assert!(phone.core.cached_community().is_some());
     assert!(phone.open("p1", "https://one.example/", false));
+}
+
+#[test]
+fn live_change_updates_and_keeps_the_new_page() {
+    #[derive(Default)]
+    struct Heard(Mutex<usize>);
+    impl LiveListener for Heard {
+        fn on_change(&self) {
+            *self.0.lock().unwrap() += 1;
+        }
+        fn on_error(&self, _error: LiveError) {}
+    }
+
+    let phone = Phone::boot();
+    phone.backend.set_page(Some(page(vec![project(
+        "p1",
+        "https://one.example/",
+        None,
+    )])));
+    assert_eq!(ids(&phone.fetch().unwrap()), ["p1"]);
+
+    phone.core.app_shown("f".into(), true);
+    let heard = Arc::new(Heard::default());
+    let core = phone.core.clone();
+    let listener = heard.clone();
+    let watch = phone
+        .run(async move {
+            core.live_watch("f".into(), LiveTopic::Community, listener)
+                .await
+        })
+        .unwrap();
+    assert_eq!(*heard.0.lock().unwrap(), 1);
+
+    phone
+        .backend
+        .push_page(page(vec![project("p2", "https://two.example/", None)]));
+    assert_eq!(*heard.0.lock().unwrap(), 2);
+    assert_eq!(ids(&phone.fetch().unwrap()), ["p2"]);
+    assert_eq!(ids(&phone.core.cached_community().unwrap()), ["p2"]);
+    watch.stop();
 }

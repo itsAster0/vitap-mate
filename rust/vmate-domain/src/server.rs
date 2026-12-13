@@ -17,6 +17,14 @@ pub enum LiveTopic {
     SessionRequests,
     SignIns,
     Feedback,
+    Community,
+}
+
+impl LiveTopic {
+    /// True for topics that follow a public query without sign-in, feature flags or JWT renewal.
+    pub const fn is_public(self) -> bool {
+        matches!(self, Self::Community)
+    }
 }
 
 /// Why a live subscription failed.

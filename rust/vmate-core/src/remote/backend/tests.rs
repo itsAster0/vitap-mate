@@ -298,6 +298,103 @@ async fn live_followed_only_while_shown() {
 }
 
 #[tokio::test]
+async fn public_community_watch_works_signed_out_and_skips_renewal() {
+    let dir = std::env::temp_dir().join(format!(
+        "vmate-core-backend-community-live-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let edge = Arc::new(Mutex::new(Edge::default()));
+    let server = serve(edge.clone()).await;
+    fs::write(dir.join(crate::remote::edge::SERVER_FILE), &server).unwrap();
+    let core = Core::for_test(&dir).into_arc();
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::default());
+
+    can(
+        &edge,
+        "community:page",
+        200,
+        json!({ "schema": 1, "sections": [] }),
+    );
+    can(
+        &edge,
+        "community:page",
+        200,
+        json!({ "schema": 1, "sections": [] }),
+    );
+    let heard = Arc::new(Heard::default());
+
+    core.app_shown("f".into(), true);
+    let watch = core
+        .clone()
+        .live_watch("f-c".into(), LiveTopic::Community, heard.clone())
+        .await
+        .unwrap();
+    assert_eq!(*heard.0.lock().unwrap(), ["change"]);
+    assert_eq!(core.live_changes("f".into(), LiveTopic::Community), 1);
+    assert_eq!(paths(&edge), ["community:page"]);
+    assert!(
+        !core.shared.backend_state().renewal.is_running(),
+        "public topic must never start JWT renewal"
+    );
+
+    // Leaves screen -> pauses; returns -> subscribes and hears a change again.
+    core.app_shown("f".into(), false);
+    assert_eq!(edge.lock().unwrap().unwatched.len(), 1);
+    core.app_shown("f".into(), true);
+    assert_eq!(*heard.0.lock().unwrap(), ["change", "change"]);
+    assert_eq!(core.live_changes("f".into(), LiveTopic::Community), 2);
+    assert_eq!(paths(&edge), ["community:page", "community:page"]);
+    assert!(!core.shared.backend_state().renewal.is_running());
+
+    // An `unauthenticated` error on a public topic is Transient and asks for no renewal.
+    watch.stop();
+    can(
+        &edge,
+        "community:page",
+        401,
+        json!({ "code": "unauthenticated", "message": "expired" }),
+    );
+    let errs = Arc::new(Heard::default());
+    let err_watch = core
+        .clone()
+        .live_watch("f-err".into(), LiveTopic::Community, errs.clone())
+        .await
+        .unwrap();
+    assert_eq!(*errs.0.lock().unwrap(), ["Transient"]);
+    assert!(!core.shared.backend_state().renewal.is_running());
+    assert_eq!(
+        paths(&edge),
+        ["community:page", "community:page", "community:page"]
+    );
+    err_watch.stop();
+    let _ = fs::remove_dir_all(&dir);
+
+    // Private topics (Account) still start JWT renewal.
+    let (signed_core, signed_edge, signed_server) = setup("account-renewal").await;
+    let signed_core = signed_core.into_arc();
+    signed_core.app_shown("f".into(), true);
+    keep_token(&signed_core, &signed_server);
+    can(
+        &signed_edge,
+        "account:view",
+        200,
+        json!({ "thisPhone": true }),
+    );
+    let acct = signed_core
+        .clone()
+        .live_watch("f-a".into(), LiveTopic::Account, Arc::new(Heard::default()))
+        .await
+        .unwrap();
+    assert!(
+        signed_core.shared.backend_state().renewal.is_running(),
+        "private topic must still run JWT renewal"
+    );
+    acct.stop();
+}
+
+#[tokio::test]
 async fn a_sign_out_the_server_missed_is_sent_later() {
     let (core, edge, server) = setup("signout-later").await;
     keep_token(&core, &server);

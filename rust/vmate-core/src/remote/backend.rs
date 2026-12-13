@@ -206,10 +206,11 @@ impl Core {
         }
     }
 
-    /// Follows `topic` as the student this install proved to be while the app is on screen
-    /// (`Core::app_shown`): `listener` hears each change as soon as the server has it. Without an
-    /// identity (it never proves) or a forwarding address for [`LiveTopic::MailInbox`], an error,
-    /// and the caller reads once instead.
+    /// Follows `topic` while the app is on screen (`Core::app_shown`): `listener` hears each
+    /// change as soon as the server has it. Private topics follow as the student this install
+    /// proved to be (returning an error without an identity — it never proves — or without a
+    /// forwarding address for [`LiveTopic::MailInbox`]); public topics ([`LiveTopic::is_public`])
+    /// follow without sign-in or feature flags.
     pub async fn live_watch(
         self: Arc<Self>,
         flow: String,
@@ -217,18 +218,21 @@ impl Core {
         listener: Arc<dyn LiveListener>,
     ) -> Result<Arc<LiveWatch>, CoreError> {
         crate::traced("live_watch", &flow, async {
-            let flags = self.feature_flags();
-            let allowed = match topic {
-                LiveTopic::Account | LiveTopic::SignIns | LiveTopic::Feedback => {
-                    flags.account_sync || flags.connected_apps
+            if !topic.is_public() {
+                let flags = self.feature_flags();
+                let allowed = match topic {
+                    LiveTopic::Account | LiveTopic::SignIns | LiveTopic::Feedback => {
+                        flags.account_sync || flags.connected_apps
+                    }
+                    LiveTopic::MailInbox => flags.mail_forwarding,
+                    LiveTopic::SessionRequests => flags.connected_apps,
+                    LiveTopic::Community => true,
+                };
+                if !allowed {
+                    return Err(CoreError::Other {
+                        reason: "This feature isn't enabled right now.".into(),
+                    });
                 }
-                LiveTopic::MailInbox => flags.mail_forwarding,
-                LiveTopic::SessionRequests => flags.connected_apps,
-            };
-            if !allowed {
-                return Err(CoreError::Other {
-                    reason: "This feature isn't enabled right now.".into(),
-                });
             }
             let (path, args) = match topic {
                 LiveTopic::Account => ("account:view", json!({})),
@@ -244,8 +248,13 @@ impl Core {
                 LiveTopic::SessionRequests => ("sessions:pending", json!({})),
                 LiveTopic::SignIns => ("account:signIns", json!({})),
                 LiveTopic::Feedback => ("feedback:list", json!({})),
+                LiveTopic::Community => ("community:page", json!({})),
             };
-            let stamp = self.ensure_identity(&flow, path, false).await?;
+            let stamp = if topic.is_public() {
+                self.shared.backend_state().auth.stamp()
+            } else {
+                self.ensure_identity(&flow, path, false).await?
+            };
             let _backend = self.backend()?;
             let watch = Arc::new(LiveWatch {
                 core: Arc::downgrade(&self),
@@ -323,12 +332,23 @@ impl Core {
         self.on_config_app_shown(on_screen);
     }
 
-    /// Stops every live watch before the server signs this install out, so the server doesn't
-    /// run them again for a phone it just dropped (each would fail `device_removed`, then
-    /// `unauthenticated`). Their listeners hear nothing more; the app is signing out.
+    /// Stops every private live watch before the server signs this install out, so the server
+    /// doesn't run them again for a phone it just dropped (each would fail `device_removed`, then
+    /// `unauthenticated`). Public watches stay alive.
     pub(crate) fn stop_live_watches(&self) {
-        let live = std::mem::take(&mut self.shared.backend_state().live);
-        for watch in live.iter().filter_map(Weak::upgrade) {
+        let mut to_stop = Vec::new();
+        {
+            let mut state = self.shared.backend_state();
+            state.live.retain(|weak| match weak.upgrade() {
+                Some(watch) if watch.topic.is_public() => true,
+                Some(watch) => {
+                    to_stop.push(watch);
+                    false
+                }
+                None => false,
+            });
+        }
+        for watch in to_stop {
             watch.stop();
         }
     }

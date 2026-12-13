@@ -66,8 +66,9 @@ fn tell_error(listener: &dyn LiveListener, error: LiveError) {
 pub(super) struct ActiveWatch {
     backend: Arc<dyn Backend>,
     id: u64,
-    /// While any is held, the JWT is renewed before it runs out ([`Renewal`]).
-    held: Arc<()>,
+    /// While any is held, the JWT is renewed before it runs out ([`Renewal`]). `None` for public
+    /// topics ([`LiveTopic::is_public`]), which never hold or trigger JWT renewal.
+    held: Option<Arc<()>>,
     shared: Weak<Shared>,
 }
 
@@ -102,14 +103,19 @@ impl LiveWatch {
         let Ok(backend) = core.backend() else {
             return;
         };
-        let held = Arc::new(());
-        let start_run_id = {
-            let mut state = core.shared.backend_state();
-            state.renewal.watch(&held, &self.flow)
+        let held = if self.topic.is_public() {
+            None
+        } else {
+            let held = Arc::new(());
+            let start_run_id = {
+                let mut state = core.shared.backend_state();
+                state.renewal.watch(&held, &self.flow)
+            };
+            if let Some(run_id) = start_run_id {
+                run_renewal_coordinator(Arc::downgrade(core), &core.shared, run_id);
+            }
+            Some(held)
         };
-        if let Some(run_id) = start_run_id {
-            run_renewal_coordinator(Arc::downgrade(core), &core.shared, run_id);
-        }
         let weak_core = Arc::downgrade(core);
         let renew_flow = self.flow.clone();
         let topic = self.topic;
@@ -133,7 +139,9 @@ impl LiveWatch {
             }
             Err(error) => {
                 let error = edge_error(path, error);
-                if let Some(core) = weak_core.upgrade() {
+                if !topic.is_public()
+                    && let Some(core) = weak_core.upgrade()
+                {
                     if error.is(&ServerCode::Unauthenticated) {
                         let failed_epoch = seen_jwt_epoch.load(Ordering::Relaxed);
                         core.on_jwt_rejected(Some(failed_epoch));
@@ -170,8 +178,11 @@ impl LiveWatch {
         };
         if !installed {
             backend.unwatch(id);
+            let had_held = held.is_some();
             drop(held);
-            core.shared.backend_state().renewal.poke();
+            if had_held {
+                core.shared.backend_state().renewal.poke();
+            }
         }
     }
 
@@ -183,8 +194,9 @@ impl LiveWatch {
             .take();
         if let Some(active) = taken {
             active.backend.unwatch(active.id);
+            let had_held = active.held.is_some();
             drop(active.held);
-            if let Some(shared) = active.shared.upgrade() {
+            if had_held && let Some(shared) = active.shared.upgrade() {
                 shared.backend_state().renewal.poke();
             }
         }
@@ -352,6 +364,11 @@ impl Renewal {
     pub(super) fn poke(&mut self) {
         self.retry_after_ms = None;
         self.bump_and_wake();
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_running(&self) -> bool {
+        self.running
     }
 
     /// Cancels any running coordinator task (e.g. when [`Core`] drops) and returns it so the
