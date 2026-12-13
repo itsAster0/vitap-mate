@@ -37,9 +37,13 @@ import {
   panelMessage,
   parseCpId,
   projectMessage,
+  sectionForm,
+  sectionsMessage,
+  settingsMessage,
   textForm,
   untilForm,
   waitingMessage,
+  wordsForm,
 } from "./lib/discordCommunity";
 
 const project = (id: string, extra: Partial<Project> = {}): Project => ({
@@ -285,6 +289,48 @@ describe("community page", () => {
     const page = await t.query(api.community.page, {});
     expect(page.apply.open).toBe(true);
     expect(page.sections).toEqual([]);
+  });
+
+  it("keeps the preview code of the draft and matches it in any letter case until it expires", async () => {
+    await seedBoth(pageOf(["a"]));
+    const { code } = await t.mutation(internal.community.startPreview, {});
+    expect(code).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
+    await edit({ op: "patch", id: "a", patch: { name: "Draft name" } });
+    for (const typed of [code, code.toLowerCase()]) {
+      const shown = await t.query(api.community.preview, { code: typed });
+      expect(shown?.sections[0].projects[0].name).toBe("Draft name");
+    }
+    expect(JSON.stringify(await t.query(api.community.preview, { code }))).not.toMatch(/100000000000000001|makerDiscordId/);
+    expect(await t.query(api.community.preview, { code: "AAAAAAAA" })).toBeNull();
+    expect(await t.query(api.community.preview, { code: "" })).toBeNull();
+    expect((await t.query(api.community.page, {})).sections[0].projects[0].name).toBe("Project a");
+
+    const next = await t.mutation(internal.community.startPreview, {});
+    expect(await t.query(api.community.preview, { code })).toBeNull();
+    expect(await t.query(api.community.preview, { code: next.code })).not.toBeNull();
+    advance(3599);
+    expect(await t.query(api.community.preview, { code: next.code })).not.toBeNull();
+    advance(2);
+    expect(await t.query(api.community.preview, { code: next.code })).toBeNull();
+  });
+
+  it("starts a preview before anything is drafted without touching the draft's revision", async () => {
+    const { code } = await t.mutation(internal.community.startPreview, {});
+    expect((await t.query(api.community.preview, { code }))?.sections).toEqual([]);
+    expect((await view()).draftRevision).toBe(1);
+    await edit({ op: "addSection", title: "More" });
+    expect((await t.query(api.community.preview, { code }))?.revision).toBe(2);
+  });
+
+  it("changes sections one control at a time and keeps the last one", async () => {
+    await seedBoth(pageOf(["a"], ["b"]));
+    await edit({ op: "renameSection", sectionId: "s1", title: "  First " });
+    await edit({ op: "moveSection", sectionId: "s1", by: 1 });
+    expect((await view()).draft.sections.map((s) => [s.id, s.title])).toEqual([["s2", "Section 2"], ["s1", "First"]]);
+    await edit({ op: "removeSection", sectionId: "s2" });
+    expect(ids((await view()).draft)).toEqual([["b", "a"]]);
+    await expect(edit({ op: "removeSection", sectionId: "s1" })).rejects.toThrow();
+    expect(ids((await view()).live)).toEqual([["a"], ["b"]]);
   });
 
   it("refuses an unknown project", async () => {
@@ -1404,24 +1450,156 @@ describe("applying from Discord", () => {
       expect(panelEdits()).toHaveLength(2);
     });
 
+    it("arranges sections from their own screen and redraws the panel", async () => {
+      await seedPage();
+      await postPanel();
+      const opened = await send(owner("cp:sections"));
+      expect(opened).toMatchObject({ type: 4, data: { flags: 64 } });
+      expect(button(opened.data, "cp:s:pick")?.options?.map((o) => o.value)).toEqual(["s1", "s2"]);
+      expect(button(opened.data, "cp:s:add")).toBeDefined();
+      expect(components(opened.data).some((c) => c.custom_id.startsWith("cp:s:s1:"))).toBe(false);
+
+      const picked = await send(owner("cp:s:pick", ["s1"]));
+      expect(picked.type).toBe(7);
+      expect(button(picked.data, "cp:s:s1:up")?.disabled).toBe(true);
+      expect(button(picked.data, "cp:s:s1:down")?.disabled).toBe(false);
+      expect(button(picked.data, "cp:s:s1:remove")?.disabled).toBe(false);
+
+      const down = await send(owner("cp:s:s1:down"));
+      expect(down.type).toBe(7);
+      expect((await view()).draft.sections.map((s) => s.id)).toEqual(["s2", "s1"]);
+      expect(button(down.data, "cp:s:s1:down")?.disabled).toBe(true);
+      expect(button(down.data, "cp:s:s1:up")?.disabled).toBe(false);
+      expect((await send(owner("cp:s:s1:up"))).type).toBe(7);
+      expect((await view()).draft.sections.map((s) => s.id)).toEqual(["s1", "s2"]);
+
+      const addForm = await send(owner("cp:s:add"));
+      expect(addForm).toMatchObject({ type: 9, data: { custom_id: "cp:s:add" } });
+      expect((await send(ownerForm("cp:s:add", { title: " Games " }))).type).toBe(7);
+      expect((await send(ownerForm("cp:s:add", { title: "" }))).type).toBe(7);
+      expect((await view()).draft.sections.map((s) => s.title)).toEqual(["Study help", "Tools", "Games", null]);
+
+      const renameForm = await send(owner("cp:s:s2:rename"));
+      expect(renameForm).toMatchObject({ type: 9, data: { custom_id: "cp:s:s2:rename" } });
+      expect(renameForm.data.components[0].component.value).toBe("Tools");
+      expect((await send(ownerForm("cp:s:s2:rename", { title: "Utilities" }))).type).toBe(7);
+      expect((await view()).draft.sections[1].title).toBe("Utilities");
+
+      const removed = await send(owner("cp:s:s2:remove"));
+      expect(removed.type).toBe(7);
+      expect(ids((await view()).draft)[0]).toEqual(["a", "b", "c", "d", "e", "f", "g", "h", "i"]);
+      expect((await view()).live.sections).toHaveLength(2);
+      await settle();
+      expect(panelEdits().at(-1)!.embeds[0].description).not.toContain("Utilities");
+    });
+
+    it("refuses to remove the last section and a section that is gone", async () => {
+      await seedPage();
+      await t.mutation(internal.community.edit, { change: { op: "removeSection", sectionId: "s2" } });
+      const pick = await send(owner("cp:s:pick", ["s1"]));
+      expect(button(pick.data, "cp:s:s1:remove")?.disabled).toBe(true);
+      const refused = await send(owner("cp:s:s1:remove"));
+      expect(refused).toMatchObject({ type: 4, data: { flags: 64 } });
+      expect(refused.data.content).toContain("last section");
+      expect((await send(owner("cp:s:s2:up"))).data.content).toContain("no longer on the page");
+      expect((await view()).draft.sections.map((s) => s.id)).toEqual(["s1"]);
+    });
+
+    it("keeps page words, no big project and the More card for Publish, and opens applications at once", async () => {
+      await seedPage();
+      await postPanel();
+      const opened = await send(owner("cp:settings"));
+      expect(opened).toMatchObject({ type: 4, data: { flags: 64 } });
+      for (const id of ["cp:g:words", "cp:g:notop", "cp:g:more:on", "cp:g:apply:open"]) expect(button(opened.data, id), id).toBeDefined();
+
+      const form = await send(owner("cp:g:words"));
+      expect(form).toMatchObject({ type: 9, data: { custom_id: "cp:g:words" } });
+      expect(form.data.components.map((p: { component: { custom_id: string; value?: string } }) => [p.component.custom_id, p.component.value])).toEqual([
+        ["title", "Community projects"],
+        ["applyTitle", "Made something?"],
+        ["applyBody", "Add your project on our Discord"],
+      ]);
+      const words = await send(ownerForm("cp:g:words", { title: " Our  projects ", applyTitle: "Built it?", applyBody: "Tell us" }));
+      expect(words.type).toBe(7);
+      expect(JSON.stringify(words.data.embeds)).toContain("Our projects");
+      expect(await send(owner("cp:g:notop"))).toMatchObject({ type: 7 });
+      const more = await send(owner("cp:g:more:on"));
+      expect(button(more.data, "cp:g:more:off")).toBeDefined();
+      let { draft, live } = await view();
+      expect([draft.title, draft.apply.title, draft.apply.body, draft.topId, draft.showOnMore]).toEqual(["Our projects", "Built it?", "Tell us", null, true]);
+      expect([live.title, live.topId, live.showOnMore]).toEqual(["Community projects", "a", false]);
+      expect((await send(ownerForm("cp:g:words", { title: "", applyTitle: "x", applyBody: "y" }))).type).toBe(4);
+
+      const open = await send(owner("cp:g:apply:open"));
+      expect(button(open.data, "cp:g:apply:close")).toBeDefined();
+      ({ draft, live } = await view());
+      expect([draft.apply.open, live.apply.open, live.title]).toEqual([true, true, "Community projects"]);
+      expect((await t.query(api.community.page, {})).apply.open).toBe(true);
+      await send(owner("cp:g:apply:close"));
+      expect((await t.query(api.community.page, {})).apply.open).toBe(false);
+
+      expect(await t.mutation(internal.community.publish, { revision: (await view()).draftRevision })).toEqual({ ok: true });
+      const page = await t.query(api.community.page, {});
+      expect([page.title, page.top, page.showOnMore]).toEqual(["Our projects", null, true]);
+      await settle();
+      expect(panelEdits().length).toBeGreaterThan(0);
+    });
+
+    it("opens applications before the first publish, with a live page that has no projects", async () => {
+      await send(owner("cp:g:apply:open"));
+      const page = await t.query(api.community.page, {});
+      expect([page.apply.open, page.sections]).toEqual([true, []]);
+      expect((await view()).live.sections).toEqual([]);
+    });
+
+    it("gives the owner a code to see the draft in the app", async () => {
+      await seedPage();
+      expect(components(panelMessage((await t.query(internal.community.panelState, {})).view, 1) as { components: Array<{ components: Component[] }> }).map((c) => c.custom_id)).toEqual(
+        expect.arrayContaining(["cp:sections", "cp:settings", "cp:preview", "cp:waiting"]),
+      );
+      const res = await send(owner("cp:preview"));
+      expect(res).toMatchObject({ type: 4, data: { flags: 64 } });
+      const code = /^In the app: Settings, Developer options, Community draft\. Code: ([2-9A-HJ-NP-Z]{8})\. It works for an hour\.$/.exec(res.data.content)?.[1];
+      expect(code).toBeDefined();
+      await send(owner("cp:p:a:hide"));
+      await send(owner("cp:p:b:hide"));
+      const shown = await t.query(api.community.preview, { code: code!.toLowerCase() });
+      expect(shown?.top).toBeNull();
+      expect(JSON.stringify(shown)).not.toContain("b\"");
+      const again = /Code: (\w{8})\./.exec((await send(owner("cp:preview"))).data.content)?.[1];
+      expect(again).not.toBe(code);
+      expect(await t.query(api.community.preview, { code: code! })).toBeNull();
+      expect(await t.query(api.community.preview, { code: again! })).not.toBeNull();
+    });
+
     it("refuses everyone but the owner on every id, and changes nothing", async () => {
       await seedPage();
       await seedWaiting(["One"]);
       await postPanel();
       await settle();
-      const before = { view: await view(), applications: await applications(), config: await t.run((ctx) => ctx.db.query("discordConfig").collect()) };
+      const before = { view: await view(), pages: await t.run((ctx) => ctx.db.query("communityPages").collect()), applications: await applications(), config: await t.run((ctx) => ctx.db.query("discordConfig").collect()) };
       const sent = posts.length;
-      const menus: Record<string, string[]> = { "cp:pick": ["a"], "cp:p:a:size": ["big"], "cp:p:a:section": ["s2"], "cp:p:a:color": ["icon"] };
+      const menus: Record<string, string[]> = { "cp:s:pick": ["s1"], "cp:pick": ["a"], "cp:p:a:size": ["big"], "cp:p:a:section": ["s2"], "cp:p:a:color": ["icon"] };
       const forms: Record<string, Record<string, string>> = {
         "cp:p:a:text": { name: "Hijack", maker: "x", description: "x", kind: "app" },
         "cp:p:a:links": { url: "evil.example", sourceUrl: "" },
         "cp:p:a:until": { until: "31/01/2027" },
+        "cp:s:add": { title: "Hijack" },
+        "cp:s:s1:rename": { title: "Hijack" },
+        "cp:g:words": { title: "Hijack", applyTitle: "x", applyBody: "y" },
       };
       const everyId = [
         "cp:pick",
         "cp:page:2",
         "cp:refresh",
         "cp:waiting",
+        "cp:sections",
+        "cp:settings",
+        "cp:preview",
+        "cp:s:pick",
+        "cp:s:add",
+        ...["rename", "up", "down", "remove"].map((a) => `cp:s:s1:${a}`),
+        ...["words", "notop", "more:on", "more:off", "apply:open", "apply:close"].map((a) => `cp:g:${a}`),
         `cp:publish:${before.view.draftRevision}`,
         ...["size", "section", "color", "up", "down", "text", "links", "icon", "until", "hide", "show", "remove", "open"].map((a) => `cp:p:a:${a}`),
       ];
@@ -1435,6 +1613,7 @@ describe("applying from Discord", () => {
       expect(await postPanel(ALICE)).toMatchObject({ type: 4, data: { content: ADMIN_ONLY } });
       await settle();
       expect(await view()).toEqual(before.view);
+      expect(await t.run((ctx) => ctx.db.query("communityPages").collect())).toEqual(before.pages);
       expect(await applications()).toEqual(before.applications);
       expect(await t.run((ctx) => ctx.db.query("discordConfig").collect())).toEqual(before.config);
       expect(posts.length).toBe(sent);
@@ -1446,6 +1625,13 @@ describe("applying from Discord", () => {
         { kind: "page", page: 3 },
         { kind: "refresh" },
         { kind: "waiting" },
+        { kind: "sections" },
+        { kind: "settings" },
+        { kind: "preview" },
+        { kind: "section", id: null, action: "pick" },
+        { kind: "section", id: null, action: "add" },
+        ...(["rename", "up", "down", "remove"] as const).map((action) => ({ kind: "section" as const, id: "AB23CD45", action })),
+        ...(["words", "notop", "more:on", "more:off", "apply:open", "apply:close"] as const).map((action) => ({ kind: "setting" as const, action })),
         { kind: "publish", revision: 12 },
         ...PROJECT_ACTIONS.map((action) => ({ kind: "project" as const, id: "AB23CD45", action })),
         { kind: "ok", id: "k57ab2c" },
@@ -1456,7 +1642,7 @@ describe("applying from Discord", () => {
         expect(cpId(id).length).toBeLessThanOrEqual(100);
         expect(parseCpId(cpId(id))).toEqual(id);
       }
-      for (const bad of ["cp:", "cp:page:x", "cp:page:0", "cp:publish:", "cp:p::up", "cp:p:a:fly", "cp:p:a:up:x", "cp:refresh:1", "cp:ok:"]) {
+      for (const bad of ["cp:", "cp:page:x", "cp:page:0", "cp:publish:", "cp:p::up", "cp:p:a:fly", "cp:p:a:up:x", "cp:refresh:1", "cp:ok:", "cp:s:", "cp:s:a:fly", "cp:s:a:up:x", "cp:s:pick:up:x", "cp:g:more", "cp:g:more:maybe", "cp:g:words:x", "cp:sections:x"]) {
         expect(parseCpId(bad), bad).toBeNull();
       }
       expect((await send(owner("cp:p:a:fly"))).data.content).toBe("Run /community panel for a new one.");
@@ -1554,6 +1740,10 @@ describe("applying from Discord", () => {
           withinMessage(projectMessage(v, p.id) as Data);
           for (const form of [textForm(p), linksForm(p), iconForm(p), untilForm(p)]) await withinForm(form);
         }
+        withinMessage(settingsMessage(v) as Data);
+        for (const selected of [undefined, ...v.draft.sections.map((x) => x.id)]) withinMessage(sectionsMessage(v, selected) as Data);
+        for (const section of [null, ...v.draft.sections]) await withinForm(sectionForm(section));
+        await withinForm(wordsForm(v.draft));
       }
       const waiting = Array.from({ length: 25 }, (_, i) => ({
         id: `k57ab2c${i}`.padEnd(32, "x"),

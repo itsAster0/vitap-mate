@@ -210,6 +210,33 @@ export const edit = internalMutation({
   },
 });
 
+const PREVIEW_SECS = 3600;
+
+/** Gives the owner a code that shows the draft in the app for an hour; a new code replaces the
+ * old one. The code sits on the draft row, which is made first if there is none yet. */
+export const startPreview = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ code: string }> => {
+    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    const code = Array.from(randomBytes(8), (b) => SHORT_ID_ALPHABET[b & 31]).join("");
+    const preview = { code, expiresAt: now() + PREVIEW_SECS };
+    if (draft) await ctx.db.patch(draft._id, { preview });
+    else await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...pageOf(live), preview, updatedAt: now() });
+    return { code };
+  },
+});
+
+/** The draft as phones would see it, for the code from Preview; null for any other code. */
+export const preview = query({
+  args: { code: v.string() },
+  handler: async (ctx, { code }): Promise<PublicPage | null> => {
+    const draft = await row(ctx, "draft");
+    const shown = draft?.preview;
+    if (!draft || !shown || shown.expiresAt <= now() || shown.code !== code.trim().toUpperCase()) return null;
+    return publicPage(pageOf(draft), draft.revision, now());
+  },
+});
+
 /** Copies the draft over the live page, but only if the draft is still the one the owner saw. */
 export const publish = internalMutation({
   args: { revision: v.number() },

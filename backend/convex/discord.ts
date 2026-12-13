@@ -60,11 +60,15 @@ import {
   projectMessage,
   received,
   reviewCard,
+  sectionForm,
+  sectionsMessage,
+  settingsMessage,
   statusMessage,
   textForm,
   typedBack,
   untilForm,
   waitingMessage,
+  wordsForm,
 } from "./lib/discordCommunity";
 import type { Change } from "./community";
 import { endOfDayIndia, findProject } from "./lib/community";
@@ -1974,6 +1978,58 @@ async function handleProject(ctx: ActionCtx, id: string, action: ProjectAction, 
   return await screen();
 }
 
+/** One control on the sections screen, or the form it opened. Changes answer by redrawing the
+ * screen in place. */
+async function handleSection(ctx: ActionCtx, id: Extract<CpId, { kind: "section" }>, p: { form: FormValues | null; picked: string | undefined }): Promise<Response> {
+  const screen = async (selected?: string): Promise<Response> => updateMessage(sectionsMessage((await ctx.runQuery(internal.community.panelState, {})).view, selected));
+  if (id.action === "pick") return await screen(p.picked);
+  const title = p.form?.text.title ?? "";
+  let change: Change;
+  if (id.id === null) {
+    if (p.form === null) return sectionForm(null);
+    change = { op: "addSection", title };
+  } else {
+    const section = (await ctx.runQuery(internal.community.panelState, {})).view.draft.sections.find((s) => s.id === id.id);
+    if (!section) return ephemeral(PANEL_TEXT.noSection);
+    if (id.action === "rename") {
+      if (p.form === null) return sectionForm(section);
+      change = { op: "renameSection", sectionId: id.id, title };
+    } else {
+      change = id.action === "remove" ? { op: "removeSection", sectionId: id.id } : { op: "moveSection", sectionId: id.id, by: id.action === "up" ? -1 : 1 };
+    }
+  }
+  const refused = await saveChange(ctx, change);
+  if (refused !== null) return p.form === null ? ephemeral(refused) : typedBack(refused, [["Title", title]]);
+  log({}, `community: section ${id.id ?? "new"} ${id.action}`);
+  return await screen(id.id !== null && id.action !== "remove" ? id.id : undefined);
+}
+
+/** One page setting, or the form for the page's words. */
+async function handleSetting(ctx: ActionCtx, action: Extract<CpId, { kind: "setting" }>["action"], form: FormValues | null): Promise<Response> {
+  let change: Change;
+  if (action === "words") {
+    if (form === null) return wordsForm((await ctx.runQuery(internal.community.panelState, {})).view.draft);
+    const { title = "", applyTitle = "", applyBody = "" } = form.text;
+    change = { op: "words", title, applyTitle, applyBody };
+    const refused = await saveChange(ctx, change);
+    if (refused !== null) {
+      return typedBack(refused, [
+        ["Page title", title],
+        ["Apply title", applyTitle],
+        ["Apply line", applyBody],
+      ]);
+    }
+  } else {
+    const refused = await saveChange(
+      ctx,
+      action === "notop" ? { op: "noTop" } : action.startsWith("more:") ? { op: "showOnMore", on: action === "more:on" } : { op: "applyOpen", open: action === "apply:open" },
+    );
+    if (refused !== null) return ephemeral(refused);
+  }
+  log({}, `community: setting ${action}`);
+  return updateMessage(settingsMessage((await ctx.runQuery(internal.community.panelState, {})).view));
+}
+
 /** The posted panel's controls, and the project screens and review cards opened from it. */
 async function handlePanel(ctx: ActionCtx, id: Exclude<CpId, ReviewId>, p: { form: FormValues | null; picked: string | undefined; guildId: string }): Promise<Response> {
   if (id.kind === "project") return await handleProject(ctx, id.id, id.action, p);
@@ -1981,7 +2037,15 @@ async function handlePanel(ctx: ActionCtx, id: Exclude<CpId, ReviewId>, p: { for
     const res = await ctx.runMutation(internal.community.publish, { revision: id.revision });
     return ephemeral(res.ok ? PANEL_TEXT.published : PANEL_TEXT.changed);
   }
+  if (id.kind === "section") return await handleSection(ctx, id, p);
+  if (id.kind === "setting") return await handleSetting(ctx, id.action, p.form);
+  if (id.kind === "preview") {
+    const { code } = await ctx.runMutation(internal.community.startPreview, {});
+    return ephemeral(`In the app: Settings, Developer options, Community draft. Code: ${code}. It works for an hour.`);
+  }
   const { view } = await ctx.runQuery(internal.community.panelState, {});
+  if (id.kind === "sections") return privateReply(sectionsMessage(view));
+  if (id.kind === "settings") return privateReply(settingsMessage(view));
   if (id.kind === "page") return updateMessage(communityPanel(view, id.page));
   if (id.kind === "refresh") return updateMessage(communityPanel(view, 1));
   if (id.kind === "pick") {

@@ -4,13 +4,16 @@
 
 import {
   type Kind,
+  MAX_APPLY_LINE,
   MAX_DESCRIPTION,
   MAX_LINE,
   MAX_LINK,
   MAX_PROJECTS,
   MAX_REASON,
+  MAX_SECTIONS,
   type Page,
   type Project,
+  type Section,
   findProject,
   indiaDate,
   publicPage,
@@ -205,12 +208,20 @@ export function addPost(): DiscordMessageData {
 export const PROJECT_ACTIONS = ["size", "section", "color", "up", "down", "text", "links", "icon", "until", "hide", "show", "remove", "open"] as const;
 export type ProjectAction = (typeof PROJECT_ACTIONS)[number];
 
+/** The buttons of the sections screen that act on one section. */
+export const SECTION_ACTIONS = ["rename", "up", "down", "remove"] as const;
+/** The page settings that change by one press or form. */
+export const SETTING_ACTIONS = ["words", "notop", "more:on", "more:off", "apply:open", "apply:close"] as const;
+
 /** A review card's button or form. */
 export type ReviewId = { kind: "ok" | "no" | "edit"; id: string };
 /** Every owner button, menu and form. Ids name projects, never places, so an old screen acts on
  * the page as it is now. */
 export type CpId =
-  | { kind: "pick" | "refresh" | "waiting" }
+  | { kind: "pick" | "refresh" | "waiting" | "sections" | "settings" | "preview" }
+  | { kind: "section"; id: null; action: "pick" | "add" }
+  | { kind: "section"; id: string; action: (typeof SECTION_ACTIONS)[number] }
+  | { kind: "setting"; action: (typeof SETTING_ACTIONS)[number] }
   | { kind: "page"; page: number }
   | { kind: "publish"; revision: number }
   | { kind: "project"; id: string; action: ProjectAction }
@@ -223,7 +234,14 @@ export function cpId(id: CpId): string {
     case "pick":
     case "refresh":
     case "waiting":
+    case "sections":
+    case "settings":
+    case "preview":
       return `cp:${id.kind}`;
+    case "section":
+      return id.id === null ? `cp:s:${id.action}` : `cp:s:${id.id}:${id.action}`;
+    case "setting":
+      return `cp:g:${id.action}`;
     case "page":
       return `cp:page:${id.page}`;
     case "publish":
@@ -244,7 +262,15 @@ const isAction = (s: string): s is ProjectAction => (PROJECT_ACTIONS as readonly
 export function parseCpId(customId: string): CpId | null {
   const [prefix, kind, a, b, ...rest] = customId.split(":");
   if (prefix !== "cp" || rest.length > 0) return null;
-  if (kind === "pick" || kind === "refresh" || kind === "waiting") return a === undefined ? { kind } : null;
+  if (kind === "pick" || kind === "refresh" || kind === "waiting" || kind === "sections" || kind === "settings" || kind === "preview") return a === undefined ? { kind } : null;
+  if (kind === "s") {
+    if (b === undefined) return a === "pick" || a === "add" ? { kind: "section", id: null, action: a } : null;
+    return ID_PART.test(a ?? "") && (SECTION_ACTIONS as readonly string[]).includes(b) ? { kind: "section", id: a as string, action: b as (typeof SECTION_ACTIONS)[number] } : null;
+  }
+  if (kind === "g") {
+    const action = b === undefined ? a : `${a}:${b}`;
+    return (SETTING_ACTIONS as readonly string[]).includes(action ?? "") ? { kind: "setting", action: action as (typeof SETTING_ACTIONS)[number] } : null;
+  }
   if (kind === "p") return b !== undefined && ID_PART.test(a ?? "") && isAction(b) ? { kind: "project", id: a, action: b } : null;
   if (a === undefined || b !== undefined) return null;
   if (kind === "page") return PAGE_NUMBER.test(a) ? { kind, page: Number(a) } : null;
@@ -446,6 +472,7 @@ export const PANEL_TEXT = {
   gone: "That project is no longer on the page.",
   iconSoon: "Got it. The new icon shows on this screen shortly. If it can't be used, the reason is posted in the panel's channel.",
   noIcon: "Choose a picture to upload.",
+  noSection: "That section is no longer on the page.",
 } as const;
 
 /** Projects per panel page: a menu holds 25 options. */
@@ -527,7 +554,13 @@ export function panelMessage(view: PanelView, page: number): DiscordMessageData 
         ]),
     {
       type: 1,
-      components: [button(2, `Waiting (${view.waiting})`, cpId({ kind: "waiting" })), button(3, "Publish", cpId({ kind: "publish", revision: view.draftRevision }), changes.length === 0)],
+      components: [
+        button(2, "Sections", cpId({ kind: "sections" })),
+        button(2, "Page settings", cpId({ kind: "settings" })),
+        button(2, `Waiting (${view.waiting})`, cpId({ kind: "waiting" })),
+        button(2, "Preview", cpId({ kind: "preview" })),
+        button(3, "Publish", cpId({ kind: "publish", revision: view.draftRevision }), changes.length === 0),
+      ],
     },
     { type: 1, components: [button(2, "Refresh", cpId({ kind: "refresh" }))] },
   ];
@@ -623,6 +656,95 @@ export function projectMessage(view: PanelView, id: string): DiscordMessageData 
   };
 }
 
+/** The sections in order and a menu to choose one; with one chosen, its controls. Controls carry
+ * the section's id, so an old screen acts on the section, not its place. */
+export function sectionsMessage(view: PanelView, selected?: string): DiscordMessageData {
+  const { sections } = view.draft;
+  const at = sections.findIndex((s) => s.id === selected);
+  const count = (s: Section) => `${s.projects.length} ${s.projects.length === 1 ? "project" : "projects"}`;
+  const sid = (action: (typeof SECTION_ACTIONS)[number]) => cpId({ kind: "section", id: sections[at].id, action });
+  const rows = [
+    ...(sections.length === 0
+      ? []
+      : [
+          {
+            type: 1,
+            components: [
+              {
+                type: 3,
+                custom_id: cpId({ kind: "section", id: null, action: "pick" }),
+                placeholder: "Choose a section to change",
+                options: sections.map((s, i) => ({ label: clip(sectionName(s.title, i), 100), value: s.id, description: count(s), default: i === at })),
+              },
+            ],
+          },
+        ]),
+    {
+      type: 1,
+      components: [
+        button(3, "Add", cpId({ kind: "section", id: null, action: "add" }), sections.length >= MAX_SECTIONS),
+        ...(at < 0
+          ? []
+          : [
+              button(2, "Rename", sid("rename")),
+              button(2, "Move up", sid("up"), at === 0),
+              button(2, "Move down", sid("down"), at === sections.length - 1),
+              button(4, "Remove", sid("remove"), sections.length === 1),
+            ]),
+      ],
+    },
+  ];
+  const lines = sections.map((s, i) => `${i + 1}. ${escaped(sectionName(s.title, i), 100)} · ${count(s)}`);
+  return {
+    embeds: [
+      {
+        title: "Sections",
+        description: fitLines(lines.length === 0 ? ["No sections yet."] : lines, 4096),
+        color: DISCORD_COLOR.pending,
+        footer: { text: "A section's projects go to its neighbour when it is removed." },
+      },
+    ],
+    components: rows,
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** The page's words, big project, More card and applications; the first three change on Publish,
+ * applications at once. */
+export function settingsMessage(view: PanelView): DiscordMessageData {
+  const { draft } = view;
+  const top = draft.topId === null ? undefined : findProject(draft, draft.topId)?.project;
+  return {
+    embeds: [
+      {
+        title: "Page settings",
+        description: "Words, the big project and the More card show in the app after Publish. Applications open or close at once.",
+        color: DISCORD_COLOR.pending,
+        fields: [
+          { name: "Page title", value: escaped(draft.title, 100), inline: true },
+          { name: "Apply title", value: escaped(draft.apply.title, 100), inline: true },
+          { name: "Apply line", value: escaped(draft.apply.body, 300) },
+          { name: "Big project", value: top === undefined ? "None" : escaped(top.name, 100), inline: true },
+          { name: "Card on the More page", value: draft.showOnMore ? "On" : "Off", inline: true },
+          { name: "Applications", value: draft.apply.open ? "Open" : "Closed", inline: true },
+        ],
+      },
+    ],
+    components: [
+      {
+        type: 1,
+        components: [
+          button(2, "Edit words", cpId({ kind: "setting", action: "words" })),
+          button(2, "No big project", cpId({ kind: "setting", action: "notop" }), top === undefined),
+          draft.showOnMore ? button(2, "Hide More card", cpId({ kind: "setting", action: "more:off" })) : button(2, "Show More card", cpId({ kind: "setting", action: "more:on" })),
+          draft.apply.open ? button(4, "Close applications", cpId({ kind: "setting", action: "apply:close" })) : button(3, "Open applications", cpId({ kind: "setting", action: "apply:open" })),
+        ],
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+}
+
 /** A private reply that keeps its embeds and buttons. */
 export function privateReply(data: DiscordMessageData): Response {
   return Response.json({ type: 4, data: { ...data, flags: 64, allowed_mentions: { parse: [] } } });
@@ -696,5 +818,33 @@ export function waitingMessage(items: WaitingItem[], total: number, guildId: str
         ...(total > items.length ? { footer: { text: `The oldest ${items.length} of ${total}` } } : {}),
       },
     ],
+  });
+}
+
+/** The title of a new section, or of `section` to rename it; blank means no title. */
+export function sectionForm(section: Section | null): Response {
+  return Response.json({
+    type: 9,
+    data: {
+      custom_id: cpId({ kind: "section", ...(section === null ? { id: null, action: "add" as const } : { id: section.id, action: "rename" as const }) }),
+      title: section === null ? "Add a section" : "Rename section",
+      components: [part("Title", textInput("title", 1, MAX_LINE, false, section?.title ?? undefined), "Leave empty for no title.")],
+    },
+  });
+}
+
+/** The page title and the words of the apply card. */
+export function wordsForm(page: Page): Response {
+  return Response.json({
+    type: 9,
+    data: {
+      custom_id: cpId({ kind: "setting", action: "words" }),
+      title: "Edit words",
+      components: [
+        part("Page title", textInput("title", 1, MAX_LINE, true, page.title)),
+        part("Apply title", textInput("applyTitle", 1, MAX_LINE, true, page.apply.title)),
+        part("Apply line", textInput("applyBody", 1, MAX_APPLY_LINE, true, page.apply.body)),
+      ],
+    },
   });
 }
