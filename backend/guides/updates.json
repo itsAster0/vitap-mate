@@ -146,11 +146,29 @@
         {
           "text": "Live VTOP notices and automatic parser pauses alert you when VTOP changes, keep your saved data readable without risking account lockouts, and show update prompts on both Play Store and sideloaded builds.",
           "since": 3002608
+        },
+        {
+          "text": "Community projects in More showcases apps, websites, and tools made by VIT-AP students, with live updates and verified student upvotes.",
+          "since": 3003001
         }
       ]
     }
   ],
   "releases": [
+    {
+      "version": "3.3.0",
+      "code": 3003001,
+      "summary": "3.3.0 adds Community projects in More so you can discover, open, and upvote apps, websites, and tools built by VIT-AP students.",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, and open them straight from the app.",
+            "Upvote your favourite student projects with your linked account, with live counts and saved pages available anytime."
+          ]
+        }
+      ]
+    },
     {
       "version": "3.2.9",
       "code": 3002903,

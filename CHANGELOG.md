@@ -6,11 +6,19 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep <ver
 ## [Unreleased]
 
 ### New
-- See apps and websites made by VIT-AP students, in More.
 
 ### Improved
 
 ### Fixed
+
+## [3.3.0] - 2026-12-13
+<!-- release: code=3003001 priority=2 -->
+
+> 3.3.0 adds Community projects in More so you can discover, open, and upvote apps, websites, and tools built by VIT-AP students.
+
+### New
+- Added Community projects in More so you can discover apps, websites, and tools made by VIT-AP students, view details, and open them straight from the app.
+- Upvote your favourite student projects with your linked account, with live counts and saved pages available anytime.
 
 ## [3.2.9] - 2026-12-11
 <!-- release: code=3002903 priority=2 -->
