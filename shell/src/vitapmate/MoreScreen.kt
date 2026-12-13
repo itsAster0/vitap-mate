@@ -14,6 +14,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.MessageSquare
+import com.composables.icons.lucide.Unplug
 import vitapmate.core.SettingChange
 import vitapmate.core.navTabsAdd
 import vitapmate.data.AppStore
@@ -24,7 +28,9 @@ import vitapmate.observability.Log
 import vitapmate.platform.nowMs
 import vitapmate.ui.AppTheme
 import vitapmate.ui.COMMUNITY
+import vitapmate.ui.CONNECTED_APPS
 import vitapmate.ui.Chevron
+import vitapmate.ui.FEEDBACK
 import vitapmate.ui.Feature
 import vitapmate.ui.GroupItem
 import vitapmate.ui.ListGroup
@@ -32,9 +38,13 @@ import vitapmate.ui.LocalNav
 import vitapmate.ui.MORE
 import vitapmate.ui.Page
 import vitapmate.ui.Route
+import vitapmate.ui.StatusChip
 import vitapmate.ui.ThemeBadge
+import vitapmate.ui.UPDATES
+import vitapmate.ui.rememberFeedbackUnread
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.showToast
+import vitapmate.ui.tappable
 import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.system.SurfaceRole
 
@@ -64,6 +74,7 @@ fun MoreScreen() {
     val nav = LocalNav.current
     val tabs = rememberNavTabs()
     val demo = AppStore.view.account.demo
+    val feedbackUnread = rememberFeedbackUnread()
     val haptics = rememberHaptics()
     val tileShape = AppTheme.design.surface.containerShape(SurfaceRole.Tile, ListItemDefaults.segmentedShapes(1, 3).shape)
     val sectionShapes = listOf(
@@ -155,6 +166,90 @@ fun MoreScreen() {
                     CommunityMoreCard { nav.push(Route.Screen(COMMUNITY)) }
                 }
             }
+            // The demo account reaches no server; uninvited users see the invite-only screen on open.
+            if (!demo && AppStore.view.features.serverConfigured) {
+                item("app_extras") {
+                    ListGroup(null) {
+                        GroupItem(
+                            "Connected apps",
+                            "more.connected_apps",
+                            Lucide.Unplug,
+                            "Browser extension and AI apps",
+                            onClick = { nav.push(Route.Screen(CONNECTED_APPS)) },
+                            trailing = { Chevron() },
+                        )
+                        GroupItem(
+                            "Feedback",
+                            "more.feedback",
+                            Lucide.MessageSquare,
+                            if (feedbackUnread > 0) "You have a new reply" else "Report a bug or suggest an idea",
+                            onClick = { nav.push(Route.Screen(FEEDBACK)) },
+                            trailing = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (feedbackUnread > 0) StatusChip("$feedbackUnread new", AppTheme.tones.accentTone)
+                                    Chevron()
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            item("about") {
+                AboutFooter { nav.push(Route.Screen(UPDATES)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AboutFooter(onClick: () -> Unit) {
+    val host = LocalHostAppActions.current
+    val version = host.appVersionName.takeIf { it.isNotBlank() && it != "unspecified" }
+    val scheme = MaterialTheme.colorScheme
+    val tones = AppTheme.tones
+    val muted = scheme.onSurfaceVariant
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 12.dp)
+            .clip(MaterialTheme.shapes.large)
+            .tappable(onClick, "About Vitap Mate", Role.Button)
+            .padding(vertical = 12.dp, horizontal = 16.dp)
+            .testTag("more.about"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier.size(22.dp).background(tones.accentTone.subtle, AppTheme.shapes.small),
+                Alignment.Center,
+            ) {
+                host.AppBrandIcon(Modifier.size(13.dp), tint = tones.accentTone.base)
+            }
+            Text(
+                version?.let { "Vitap Mate · v$it" } ?: "Vitap Mate",
+                style = MaterialTheme.typography.labelLarge,
+                color = muted,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                "About, what's new & credits",
+                style = MaterialTheme.typography.bodySmall,
+                color = muted.copy(alpha = 0.78f),
+            )
+            Icon(
+                Lucide.ChevronRight,
+                null,
+                Modifier.size(14.dp),
+                tint = muted.copy(alpha = 0.78f),
+            )
         }
     }
 }

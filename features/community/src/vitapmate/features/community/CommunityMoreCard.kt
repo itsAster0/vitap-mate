@@ -40,7 +40,6 @@ import vitapmate.observability.flow
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
-import vitapmate.ui.safeDiscordUrl
 import vitapmate.ui.system.BadgeRole
 import vitapmate.ui.tappable
 
@@ -78,8 +77,7 @@ fun CommunityMoreCard(onSeeAll: () -> Unit) {
 
     val current = page ?: return
     if (!current.showOnMore) return
-    val discordUrl = safeDiscordUrl(AppStore.view.discordUrl)
-    val canInvite = current.apply != null && discordUrl != null
+    val canInvite = current.apply != null
     if (current.more.isEmpty() && !canInvite) return
 
     val votes = rememberCommunityVotes(page = current, enabled = true)

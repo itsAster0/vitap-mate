@@ -68,7 +68,6 @@ import vitapmate.ui.StatusBarIcons
 import vitapmate.ui.readableOn
 import vitapmate.ui.rememberGuide
 import vitapmate.ui.rememberOpenLink
-import vitapmate.ui.safeDiscordUrl
 import vitapmate.ui.system.BadgeRole
 
 private class CommunityState(
@@ -141,13 +140,15 @@ private fun rememberCommunityPage(draftCode: String?): CommunityState {
     return CommunityState(page, problem, loading) { round++ }
 }
 
+internal const val COMMUNITY_DISCORD_URL = "https://discord.gg/rK95QpGSDw"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CommunityScreen(draftCode: String? = null, asTab: Boolean = false) {
     val state = rememberCommunityPage(draftCode)
     val page = state.page
     val openLink = rememberOpenLink()
-    val discordUrl = safeDiscordUrl(AppStore.view.discordUrl)
+    val discordUrl = COMMUNITY_DISCORD_URL
     val votes = rememberCommunityVotes(page = page, enabled = draftCode == null)
     val opener = rememberProjectOpener(page = page, remember = draftCode == null, votes = votes)
     var pulling by remember { mutableStateOf(false) }
