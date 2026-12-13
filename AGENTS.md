@@ -9,7 +9,7 @@ Read `rust/ARCHITECTURE.md` (full 13-crate details, routes, account proof, deplo
 ## Ways to break things
 
 - The connected real phone holds the user's real cache and accounts: never clear its data, uninstall, sign out or roll pages back on it. Use the emulator.
-- Deploying prod (`bun run deploy`, hawk, the Workers, `convex deploy`) without an explicit OK for that step.
+- Deploying prod (Railway, Cloudflare Workers, `convex deploy`) without an explicit OK for that step.
 - Renaming/removing a `PageSpec` name, args or cache file (`rust/vtop-proto/tests/spec_contract.txt` only grows at its end) or renaming/removing a field in `rust/vtop-proto/src/types.rs`.
 - Sending the VTOP session to our servers without `consent::allowed`.
 - Release lanes: pushing a `v*` tag or running `fastlane android upload_internal`, `upload_testing`, `upload_all`, `promote_testing`, `promote_production`, or `widen_rollout` (`status` only reads).
@@ -36,7 +36,7 @@ rust/                 13-crate workspace (full details in rust/ARCHITECTURE.md):
 packages/edge-kit/    @vmate/edge-kit: zero-dep Web-Standard TS shared by backend, mail, proxy, extension
 backend/              Self-hosted Convex (bun): all server state; phone's one WebSocket
 mail/, proxy/         Cloudflare Email Worker (forwards mail) and Proxy Worker (VTOP Proxy route)
-deploy/               alchemy.run.ts: hawk compose (Convex, engine, verifier), Workers, then Convex
+deploy/railway/       Railway service Dockerfiles/Caddyfile (caddy, convex); engine & verifier use rust/railpack.*.json
 extension/            Chrome & Firefox extension (Svelte, bun; see extension/AGENTS.md)
 fastlane/, keystore/  Play Store lanes/changelogs; gitignored release keystore
 ```
@@ -95,7 +95,7 @@ mise run check-changed       # run only checks for changed files (default before
 
 # Release / 32-bit / full CI checks (only when needed)
 mise run rust-android        # full arm64 + armv7 with LTO + -Zbuild-std (releases & 32-bit)
-mise run check               # full 7-target CI matrix (or check-rust, check-kotlin, check-backend, ...)
+mise run check               # full 6-target CI matrix (or check-rust, check-kotlin, check-backend, ...)
 mise run distribute          # signed arm64 test APK -> Firebase App Distribution
 mise run release             # signed release APK (--both for 32-bit)
 mise run setup               # fresh checkout bootstrap (boltffi_cli, dev libs, local configs)
@@ -105,7 +105,7 @@ mise run logs                # also logs-pull, state, ui-dump, trace (uses ANDRO
 
 - **Default verification:** Run `mise run check-changed` before saying you're done. Reserve full `mise run check` for workspace-wide changes or releases.
 - **VCS:** `jj`, colocated with git. Use `jj` for history changes (no mutating `git` commands) and **always pass `--no-pager`** (e.g. `jj --no-pager status`, `jj --no-pager diff`) so non-interactive shells never hang. Conventional Commits (≤72-char subject). Commit only when asked; never push unless asked.
-- **Setup & deploys:** `main` is this app (`flutter` bookmark is legacy). `.env.json` → `mise run firebase` → `app/res/values/firebase.xml`. Default server is `DEFAULT_SERVER` in `vmate-core/src/remote/edge.rs` (prod: `vmate.aster0.dev`; point debug builds at local Convex via Settings → Developer → Server). Deploy only when asked, from a laptop (`bun run deploy` in `deploy/`). For Play Store releases, read `.agents/skills/release/SKILL.md`.
+- **Setup & deploys:** `main` is this app (`flutter` bookmark is legacy). `.env.json` → `mise run firebase` → `app/res/values/firebase.xml`. Default server is `DEFAULT_SERVER` in `vmate-core/src/remote/edge.rs` (prod: `vmate.aster0.dev`; point debug builds at local Convex via Settings → Developer → Server). Railway (`caddy`, `convex`, `engine`, `verifier`) and Cloudflare Workers Builds (`mail/`, `proxy/`) auto-deploy on push to `main` via scoped watch paths; Convex functions deploy via `.github/workflows/convex-deploy.yml` or `cd backend && bunx convex deploy`. Deploy only when asked. For Play Store releases, read `.agents/skills/release/SKILL.md`.
 
 ## Testing
 

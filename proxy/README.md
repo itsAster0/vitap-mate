@@ -19,7 +19,7 @@ Phones learn its URL from Convex (`proxy:info`, the `PROXY_URL` env), so it can 
 ```sh
 bun install
 bun run check && bun run test
-bunx wrangler deploy      # vmate-proxy on vmate-proxy.aster0.dev
+bunx wrangler deploy      # manual deploy; main auto-deploys via Cloudflare Workers Builds
 ```
 
 The phone swaps VTOP's origin for this Worker's on each request (`vmate-core` `route.rs`),

@@ -1,0 +1,379 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 42e3c59..948c1ca 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -83,6 +83,7 @@ event-listener = "5.3.1"
+ events = { path = "crates/events" }
+ exports = { path = "crates/exports" }
+ fastrace = { version = "0.7", features = [ "enable" ] }
++fastrace-opentelemetry = "0.19.0"
+ fastrand = "2.3.0"
+ file_storage = { path = "crates/file_storage" }
+ fivetran_common = { path = "crates/fivetran_common" }
+@@ -147,6 +148,9 @@ oauth2 = { version = "5", default-features = false }
+ once_cell = "1.19"
+ openidconnect = { git = "https://github.com/convex/openidconnect-rs", rev = "15a9c551eafcf3b60d307feb94332352ac56c099", default-features = false, features = [ "accept-rfc3339-timestamps", "timing-resistant-secret-traits" ] }
+ openssl-aws-lc = { package = "openssl", git = "https://github.com/convex/rust-openssl", rev = "03caf5bc9775242f4b02daa978f86fafbd0e7659" }
++opentelemetry = { version = "0.33.1", default-features = false, features = [ "trace" ] }
++opentelemetry-otlp = { version = "0.33.1", default-features = false, features = [ "trace", "http-proto", "gzip-http", "reqwest-client", "internal-logs" ] }
++opentelemetry_sdk = { version = "0.33.1", default-features = false, features = [ "trace", "rt-tokio" ] }
+ packed_value = { path = "crates/packed_value" }
+ parking_lot = { version = "0.12", features = [ "hardware-lock-elision" ] }
+ paste = "1.0.12"
+diff --git a/crates/common/src/http/fetch.rs b/crates/common/src/http/fetch.rs
+index 8e7c944..01f40a9 100644
+--- a/crates/common/src/http/fetch.rs
++++ b/crates/common/src/http/fetch.rs
+@@ -123,6 +123,16 @@ impl ProxiedFetchClient {
+ #[async_trait]
+ impl FetchClient for ProxiedFetchClient {
+     async fn fetch(&self, mut request: HttpRequestStream) -> anyhow::Result<HttpResponseStream> {
++        let req_method = request.method.as_str().to_owned();
++        let req_host = request.url.host_str().unwrap_or("unknown").to_owned();
++        let req_scheme = request.url.scheme().to_owned();
++        let req_path = request.url.path().to_owned();
++        let span = fastrace::Span::enter_with_local_parent(format!("{req_method} {req_host}"))
++            .with_property(|| ("span.kind", "client"))
++            .with_property(|| ("http.request.method", req_method.clone()))
++            .with_property(|| ("server.address", req_host.clone()))
++            .with_property(|| ("url.scheme", req_scheme))
++            .with_property(|| ("url.path", req_path));
+         let mut request_builder = self
+             .http_client
+             .request(request.method, request.url.as_str());
+@@ -145,20 +155,36 @@ impl FetchClient for ProxiedFetchClient {
+             }
+             request_builder = request_builder.header(name.as_str(), value.as_bytes());
+         }
+-        let raw_request = request_builder.build()?;
++        let mut raw_request = request_builder.build()?;
++        if req_host.ends_with(".railway.internal")
++            && !raw_request.headers().contains_key("traceparent")
++            && let Some(ctx) = fastrace::collector::SpanContext::from_span(&span)
++            && let Ok(val) = http::HeaderValue::from_str(&ctx.encode_w3c_traceparent())
++        {
++            raw_request
++                .headers_mut()
++                .insert(http::header::HeaderName::from_static("traceparent"), val);
++        }
+         let raw_response = select! {
+             response = self.http_client.execute(raw_request) => {
+                 // Through our egress proxy, the chain below reqwest's message
+                 // names the proxy ("tunnel error"), so keep only that message.
+-                response.map_err(|e| {
+-                    if self.uses_proxy {
+-                        anyhow::anyhow!("{e}")
+-                    } else {
+-                        e.into()
+-                    }
+-                })?
++                match response {
++                    Ok(resp) => resp,
++                    Err(e) => {
++                        let e = e.without_url();
++                        span.add_property(|| ("span.status_code", "error"));
++                        span.add_property(|| ("span.status_description", e.to_string()));
++                        if self.uses_proxy {
++                            return Err(anyhow::anyhow!("{e}"));
++                        }
++                        return Err(e.into());
++                    },
++                }
+             },
+             _ = &mut request.signal => {
++                span.add_property(|| ("error.type", "aborted"));
++                span.add_property(|| ("span.status_code", "error"));
+                 anyhow::bail!(FetchAborted);
+             },
+         };
+@@ -166,9 +192,16 @@ impl FetchClient for ProxiedFetchClient {
+             // SSRF mitigated -- our proxy blocked this request because it was
+             // directed at a non-public IP range. Don't send back the raw HTTP response as
+             // it leaks internal implementation details in the response headers.
++            span.add_property(|| ("http.response.status_code", "407"));
++            span.add_property(|| ("span.status_code", "error"));
+             anyhow::bail!("Request to {} forbidden", request.url);
+         }
+         let status = raw_response.status();
++        span.add_property(|| ("http.response.status_code", status.as_u16().to_string()));
++        if status.is_client_error() || status.is_server_error() {
++            span.add_property(|| ("error.type", status.as_str().to_owned()));
++            span.add_property(|| ("span.status_code", "error"));
++        }
+         let headers = raw_response.headers().to_owned();
+         let response = HttpResponseStream {
+             status,
+diff --git a/crates/common/src/http/mod.rs b/crates/common/src/http/mod.rs
+index d0e757e..7949091 100644
+--- a/crates/common/src/http/mod.rs
++++ b/crates/common/src/http/mod.rs
+@@ -57,7 +57,6 @@ use errors::{
+     ErrorMetadataAnyhowExt,
+ };
+ use fastrace::{
+-    future::FutureExt as _,
+     prelude::SpanContext,
+     Span,
+ };
+@@ -796,9 +795,30 @@ pub async fn stats_middleware<RM: RouteMapper>(
+     // Sampling isn't done here, and should be done upstream
+     // Use the raw route (not mapped) for the tracing span so specific
+     // endpoint paths are preserved in distributed traces.
++    let req_path = req.uri().path().to_owned();
++    let safe_path = if req_path.starts_with("/mcp/") && req_path.len() > "/mcp/".len() {
++        "/mcp/{key}".to_owned()
++    } else if req_path.starts_with("/http/mcp/") && req_path.len() > "/http/mcp/".len() {
++        "/http/mcp/{key}".to_owned()
++    } else if req_path.starts_with("/v1/session/requests/") && req_path.len() > "/v1/session/requests/".len() {
++        "/v1/session/requests/{id}".to_owned()
++    } else if req_path.starts_with("/http/v1/session/requests/") && req_path.len() > "/http/v1/session/requests/".len() {
++        "/http/v1/session/requests/{id}".to_owned()
++    } else {
++        req_path.clone()
++    };
++    let span_route = if route == "unknown" { safe_path.clone() } else { route.clone() };
++    let span_name = format!("{method} {span_route}");
+     let root = match traceparent {
+-        Some(span_ctx) if *PROPAGATE_UPSTREAM_TRACES => {
+-            Span::root(route.to_owned(), span_ctx).with_property(|| ("span.kind", "server"))
++        Some(span_ctx)
++            if *PROPAGATE_UPSTREAM_TRACES && !matches!(req_path.as_str(), "/version" | "/healthz" | "/http/healthz") =>
++        {
++            Span::root(span_name, span_ctx)
++                .with_property(|| ("span.kind", "server"))
++                .with_property(|| ("span.parent_span_is_remote", "true"))
++                .with_property(|| ("http.request.method", method.to_string()))
++                .with_property(|| ("http.route", span_route))
++                .with_property(|| ("url.path", safe_path))
+         },
+         _ => Span::noop(),
+     };
+@@ -806,7 +826,19 @@ pub async fn stats_middleware<RM: RouteMapper>(
+     // Add the request_id to sentry
+     sentry::configure_scope(|scope| scope.set_tag("request_id", &request_id));
+ 
+-    let resp = next.run(req).in_span(root).await;
++    let mut run = std::pin::pin!(next.run(req));
++    let resp = std::future::poll_fn(|cx| {
++        let _guard = root.set_local_parent();
++        std::future::Future::poll(run.as_mut(), cx)
++    })
++    .await;
++    let resp_status = resp.status();
++    root.add_property(|| ("http.response.status_code", resp_status.as_u16().to_string()));
++    if resp_status.is_server_error() {
++        root.add_property(|| ("error.type", resp_status.as_str().to_owned()));
++        root.add_property(|| ("span.status_code", "error"));
++    }
++    drop(root);
+ 
+     if mapped_route == "unknown" {
+         tracing::info!("stats_middleware: matched_path is None, uri: {}", uri);
+diff --git a/crates/local_backend/Cargo.toml b/crates/local_backend/Cargo.toml
+index dcd71ff..68396d8 100644
+--- a/crates/local_backend/Cargo.toml
++++ b/crates/local_backend/Cargo.toml
+@@ -63,6 +63,7 @@ errors = { workspace = true }
+ events = { workspace = true }
+ exports = { workspace = true }
+ fastrace = { workspace = true }
++fastrace-opentelemetry = { workspace = true }
+ file_storage = { workspace = true }
+ function_runner = { workspace = true }
+ futures = { workspace = true }
+@@ -79,6 +80,9 @@ metrics = { workspace = true }
+ model = { workspace = true }
+ moka = { workspace = true }
+ node_executor = { workspace = true }
++opentelemetry = { workspace = true }
++opentelemetry-otlp = { workspace = true }
++opentelemetry_sdk = { workspace = true }
+ parking_lot = { workspace = true }
+ reqwest = { workspace = true }
+ roles = { workspace = true }
+diff --git a/crates/local_backend/src/lib.rs b/crates/local_backend/src/lib.rs
+index 270dfb2..13c3a7f 100644
+--- a/crates/local_backend/src/lib.rs
++++ b/crates/local_backend/src/lib.rs
+@@ -105,6 +105,7 @@ pub mod http_actions;
+ pub mod integrations;
+ pub mod logs;
+ pub mod node_action_callbacks;
++pub mod otel;
+ pub mod parse;
+ pub mod proxy;
+ pub mod public_api;
+diff --git a/crates/local_backend/src/main.rs b/crates/local_backend/src/main.rs
+index 5236cfe..5da47e4 100644
+--- a/crates/local_backend/src/main.rs
++++ b/crates/local_backend/src/main.rs
+@@ -152,6 +152,7 @@ async fn run_server(runtime: ProdRuntime, config: LocalConfig) -> anyhow::Result
+ }
+ 
+ async fn run_server_inner(runtime: ProdRuntime, config: LocalConfig) -> anyhow::Result<()> {
++    local_backend::otel::init_fastrace_otlp(tokio::runtime::Handle::current());
+     // Used to receive fatal errors from the database or /preempt endpoint.
+     let (preempt_tx, preempt_rx) = oneshot::channel();
+     let preempt_signal = ShutdownSignal::new(preempt_tx);
+@@ -218,8 +219,8 @@ async fn run_server_inner(runtime: ProdRuntime, config: LocalConfig) -> anyhow::
+             force_exit_duration = Some(Duration::from_secs(0));
+             let _: Result<_, _> = shutdown_tx.broadcast(()).await;
+         }
+-        r = signal::ctrl_c().fuse() => {
+-            tracing::info!("Received Ctrl-C signal!");
++        r = shutdown_signal().fuse() => {
++            tracing::info!("Received shutdown signal!");
+             r?;
+             let _: Result<_, _> = shutdown_tx.broadcast(()).await;
+         },
+@@ -270,5 +271,21 @@ async fn run_server_inner(runtime: ProdRuntime, config: LocalConfig) -> anyhow::
+         }
+     }
+ 
++    let _ = tokio::time::timeout(Duration::from_secs(5), tokio::task::spawn_blocking(fastrace::flush)).await;
+     Ok(())
+ }
++
++async fn shutdown_signal() -> std::io::Result<()> {
++    #[cfg(unix)]
++    {
++        let mut term = signal::unix::signal(signal::unix::SignalKind::terminate())?;
++        tokio::select! {
++            res = signal::ctrl_c() => res,
++            _ = term.recv() => Ok(()),
++        }
++    }
++    #[cfg(not(unix))]
++    {
++        signal::ctrl_c().await
++    }
++}
+diff --git a/crates/local_backend/src/otel.rs b/crates/local_backend/src/otel.rs
+new file mode 100644
+index 0000000..f05e0d4
+--- /dev/null
++++ b/crates/local_backend/src/otel.rs
+@@ -0,0 +1,104 @@
++use std::{
++    borrow::Cow,
++    time::Duration,
++};
++
++use common::{
++    http::fetch::build_proxied_reqwest_client,
++    version::SERVER_VERSION_STR,
++};
++use fastrace::collector::Config;
++use fastrace_opentelemetry::OpenTelemetryReporter;
++use opentelemetry::{
++    InstrumentationScope,
++    KeyValue,
++};
++use opentelemetry_otlp::WithHttpConfig as _;
++use opentelemetry_sdk::Resource;
++
++fn non_empty_env(name: &str) -> Option<String> {
++    std::env::var(name)
++        .ok()
++        .map(|value| value.trim().to_string())
++        .filter(|value| !value.is_empty())
++}
++
++fn has_resource_attr(raw: Option<&str>, key: &str) -> bool {
++    raw.is_some_and(|attrs| {
++        attrs.split(',').any(|pair| {
++            pair.split_once('=')
++                .is_some_and(|(k, v)| k.trim() == key && !v.trim().is_empty())
++        })
++    })
++}
++
++fn build_resource() -> Resource {
++    let raw_attrs = non_empty_env("OTEL_RESOURCE_ATTRIBUTES");
++    let mut builder = Resource::builder();
++    if non_empty_env("OTEL_SERVICE_NAME").is_none()
++        && !has_resource_attr(raw_attrs.as_deref(), "service.name")
++    {
++        builder = builder.with_service_name("convex-backend");
++    }
++    if !has_resource_attr(raw_attrs.as_deref(), "service.version") {
++        let version = non_empty_env("OTEL_SERVICE_VERSION")
++            .unwrap_or_else(|| SERVER_VERSION_STR.to_string());
++        builder = builder.with_attribute(KeyValue::new("service.version", version));
++    }
++    if let Some(env_name) = non_empty_env("RAILWAY_ENVIRONMENT_NAME")
++        && !has_resource_attr(raw_attrs.as_deref(), "deployment.environment.name")
++    {
++        builder = builder.with_attribute(KeyValue::new("deployment.environment.name", env_name));
++    }
++    if let Some(replica_id) = non_empty_env("RAILWAY_REPLICA_ID")
++        && !has_resource_attr(raw_attrs.as_deref(), "service.instance.id")
++    {
++        builder = builder.with_attribute(KeyValue::new("service.instance.id", replica_id));
++    }
++    builder.build()
++}
++
++/// Attaches an OTLP HTTP/protobuf reporter to `fastrace` when `OTEL_EXPORTER_OTLP_ENDPOINT` or
++/// `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is configured (unless `OTEL_TRACES_EXPORTER=none`).
++pub fn init_fastrace_otlp(handle: tokio::runtime::Handle) {
++    if non_empty_env("OTEL_TRACES_EXPORTER")
++        .as_deref()
++        .is_some_and(|v| v.eq_ignore_ascii_case("none"))
++    {
++        return;
++    }
++    let has_endpoint = non_empty_env("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT").is_some()
++        || non_empty_env("OTEL_EXPORTER_OTLP_ENDPOINT").is_some();
++    if !has_endpoint {
++        return;
++    }
++
++    let http_client = build_proxied_reqwest_client(
++        None,
++        "convex-otel".to_string(),
++        reqwest::redirect::Policy::none(),
++    );
++    let exporter = match opentelemetry_otlp::SpanExporter::builder()
++        .with_http()
++        .with_http_client(http_client)
++        .build()
++    {
++        Ok(exporter) => exporter,
++        Err(err) => {
++            tracing::warn!("OpenTelemetry OTLP exporter disabled: {err}");
++            return;
++        },
++    };
++
++    let resource = build_resource();
++    let scope = InstrumentationScope::builder("convex-local-backend")
++        .with_version(SERVER_VERSION_STR.to_string())
++        .build();
++    let reporter = OpenTelemetryReporter::new(exporter, Cow::Owned(resource), scope)
++        .with_block_on(move |future| handle.block_on(future));
++    fastrace::set_reporter(
++        reporter,
++        Config::default().report_interval(Duration::from_secs(1)),
++    );
++    tracing::info!("OpenTelemetry OTLP tracing enabled for fastrace");
++}
+diff --git a/crates/local_backend/src/proxy.rs b/crates/local_backend/src/proxy.rs
+index 0ea3363..396b172 100644
+--- a/crates/local_backend/src/proxy.rs
++++ b/crates/local_backend/src/proxy.rs
+@@ -36,6 +36,14 @@ pub async fn dev_site_proxy(
+         mut request: Request,
+     ) -> Result<impl IntoResponse, HttpResponseError> {
+         let new_uri = format!("{}{}", site_forward_prefix, request.uri());
++        if let Some(ctx) = fastrace::collector::SpanContext::current_local_parent()
++            && let Ok(val) = http::HeaderValue::from_str(&ctx.encode_w3c_traceparent())
++        {
++            request.headers_mut().insert(
++                http::header::HeaderName::from_static("traceparent"),
++                val,
++            );
++        }
+         *request.uri_mut() = new_uri.parse().map_err(anyhow::Error::new)?;
+         let resp = hyper_util::client::legacy::Client::builder(TokioExecutor::new())
+             .build_http()

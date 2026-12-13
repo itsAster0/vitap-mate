@@ -1,10 +1,9 @@
 # vtop-engine (the engine)
 
 The VTOP work behind the Convex backend (`backend/`) for **MCP (`/mcp`) and
-Connected Apps / Server vault only**, run on `hawk` in
-`deploy/hawk/compose.yaml` (built on `nest` from `rust/Dockerfile.engine` and
-pushed to GHCR). Convex reaches it on `hawk`'s NetBird address (`ENGINE_URL`,
-`http://100.126.178.2:8090`). Phone VTOP fetches never go through the engine
+Connected Apps / Server vault only**, running on Railway (`rust/railpack.engine.json`).
+Convex reaches it over Railway's private network (`ENGINE_URL`,
+`http://engine.railway.internal:8080`). Phone VTOP fetches never go through the engine
 (phones fetch VTOP directly or through the `proxy/` Worker).
 
 It stores nothing: accounts, keys, devices, mailboxes and pending requests live
@@ -28,10 +27,9 @@ never logged.
 Saved credentials and cached sessions are sealed with AES-256-GCM under
 `VAULT_KEY` (see `src/vault.rs`); the associated data names the account
 (`accounts/<id>`), so a sealed value copied into another account does not open.
-Convex stores only the sealed values, while `VAULT_KEY` lives on `hawk` in
-`/opt/vmate/engine.env` (written from `deploy/.env` by `deploy/hawk/up.sh`), so
-whoever controls `hawk` can open them. Sealing protects against a leak of stored
-data, not against the operator.
+Convex stores only the sealed values, while `VAULT_KEY` lives in the Railway
+`engine` service environment, so whoever controls the deployment can open them.
+Sealing protects against a leak of stored data, not against the operator.
 
 Credentials are only sent by the phone when the student turns on server sign-in
 and the server can read the OTP: OTP forwarding is set up, or (without
@@ -48,9 +46,8 @@ app.
 
 ## Configuration
 
-Every variable is required, with no defaults in code (`src/config.rs`): the
-deploy's env files (`deploy/hawk/compose.yaml` and the files `deploy/hawk/up.sh`
-writes) hold each value.
+Every variable is required, with no defaults in code (`src/config.rs`), and is
+configured on the Railway `engine` service.
 
 | Variable | Notes |
 | --- | --- |
@@ -73,6 +70,5 @@ VAULT_KEY="$(openssl rand -base64 32)" CONVEX_URL=http://localhost:3211 \
   cargo run -p vtop-engine
 ```
 
-Deployed by `bun run deploy` in `deploy/` (`alchemy.run.ts`), which builds
-`rust/Dockerfile.engine` on `nest`, pushes it to GHCR and updates
-`deploy/hawk/compose.yaml` on `hawk` via `deploy/hawk/up.sh`.
+Auto-deployed to Railway from `main` via `rust/railpack.engine.json` /
+`rust/railway.engine.json`.

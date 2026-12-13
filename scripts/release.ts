@@ -179,7 +179,7 @@ function printServerDrift(since: string): void {
     { label: "Discord slash commands (`cd backend && bun run discord:register`)", match: (f) => f === "backend/dev/discord-register.ts" },
     { label: "Cloudflare Proxy Worker (`proxy/`)", match: (f) => f.startsWith("proxy/") },
     { label: "Cloudflare Mail Worker (`mail/`)", match: (f) => f.startsWith("mail/") },
-    { label: "Alchemy deploy stack (`deploy/`)", match: (f) => f.startsWith("deploy/") },
+    { label: "Railway deploy config (`deploy/railway/`)", match: (f) => f.startsWith("deploy/") },
   ];
   const touched = checks.filter((c) => files.some(c.match));
   console.log(`\nServer / worker changes since ${since}:`);

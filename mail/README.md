@@ -48,7 +48,7 @@ bun run test
 bun run check
 ```
 
-Deploy only when asked: `bun run deploy` in `deploy/` (`alchemy.run.ts`) deploys
-`vmate-mail` and its `vmate-mail-retry` queue, reading `MAIL_TOKEN` from the
-Convex deployment env. Cloudflare Email Routing routes `otp@vmate.aster0.dev`
-to `vmate-mail`.
+`vmate-mail` auto-deploys from `main` via Cloudflare Workers Builds (watching
+`mail/*` and `packages/edge-kit/*`, running `bun run check && bun run test` and
+`bunx wrangler deploy`; `MAIL_TOKEN` is stored as a Cloudflare Worker secret).
+Cloudflare Email Routing routes `otp@vmate.aster0.dev` to `vmate-mail`.

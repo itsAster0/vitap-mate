@@ -7,8 +7,8 @@ rust/                    13-crate Cargo workspace
 ├── vtop-client/         #![forbid(unsafe_code)], VTOP HTTP/session/auth/OTP client (including logout + confirm_logged_out), injectable VtopClock (clock.rs), unified transport-agnostic gmail::GmailClient over Transport, async_lock::RwLock in sync.rs, optional reqwest feature
 ├── vtop-proof/          #![forbid(unsafe_code)], Burn-After-Proving TLS 1.2 (P-256 + TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256 + mandatory RFC 7627 Extended Master Secret) account proof of /vtop/content?n=<binding> (using vtop_proto::http::cookie_pairs and VITAP_INTERMEDIATE_CA_PEM): prover for the app, <1ms verifier with Statement::check_plain for vtop-verifier (optional mozilla-roots feature for webpki-roots)
 ├── vtop-mcp/            #![forbid(unsafe_code)], MCP tools served by vtop-engine behind the backend's /mcp, enriched with vtop-analytics (precomputed attendance buffers, GPA, merged timetable slots, outings, etc.)
-├── vtop-engine/         #![forbid(unsafe_code)], the Engine binary for MCP /mcp & Connected Apps / Server vault only: axum service over vmate-server, vtop-client, vtop-mcp and vmate-shared, on hawk
-├── vtop-verifier/       #![forbid(unsafe_code)], stateless <1ms Burn-After-Proving verifier binary on hawk (DEFAULT_MAX_CONCURRENT = 64; uses vmate-server and vtop-proof with mozilla-roots)
+├── vtop-engine/         #![forbid(unsafe_code)], the Engine binary for MCP /mcp & Connected Apps / Server vault only: axum service over vmate-server, vtop-client, vtop-mcp and vmate-shared, on Railway
+├── vtop-verifier/       #![forbid(unsafe_code)], stateless <1ms Burn-After-Proving verifier binary on Railway (DEFAULT_MAX_CONCURRENT = 64; uses vmate-server and vtop-proof with mozilla-roots)
 ├── vmate-server/        server-only shared boilerplate: init_tracing/TelemetryGuard (OTLP HTTP/protobuf + W3C propagation), EnvConfig, bind_dual_stack, shutdown_signal, optional http (healthz, bearer_token, otel_middleware, send_traced); #![forbid(unsafe_code)]; never compiled for Android
 ├── vmate-shared/        #![forbid(unsafe_code)], formats shared by app, engine and backend (device_sig, mail_seal, tokens, account, engine, mailbox) + golden vectors (device_sig, mail_seal, tokens, engine, server_codes, otp_mail)
 ├── convex-client/       standalone typed Convex WebSocket/JSON sync client (0 workspace deps, #![forbid(unsafe_code)], pruned of unused optimistic-update machinery)
@@ -18,7 +18,7 @@ rust/                    13-crate Cargo workspace
 packages/edge-kit/       @vmate/edge-kit: zero-dep Web-Standard TypeScript shared by backend/, mail/, proxy/, extension/ (errors.ts, http.ts, mailbox.ts, vtop.ts)
 backend/                 self-hosted Convex in front of the Engine (TypeScript, at the repo root; backend/README.md)
 mail/ proxy/             the Cloudflare Email Worker and the Proxy route's Worker
-deploy/                  alchemy.run.ts: deploys the Engine, the verifier and the Workers
+deploy/railway/          Railway configs (caddy, convex); engine & verifier build via rust/railpack.*.json
 ```
 
 ## vtop-analytics
@@ -365,21 +365,21 @@ and `/token` hands the client that key.
   `Authorization: Bearer $INTERNAL_TOKEN`. Phone VTOP fetches never go through the
   engine.
 - **`vtop-verifier`** (`rust/vtop-verifier`) — stateless `<1ms` Burn-After-Proving
-  verifier (`GET /proof/v2?ticket=`) running on `hawk` (`127.0.0.1:8091`) with
-  `DEFAULT_MAX_CONCURRENT = 64` (~264 KiB max buffered per proof, so `hawk` handles
-  high concurrency directly). Its one secret is `VERIFIER_TOKEN`, which opens only
-  Convex's `/internal/proof-ticket` and `/internal/proof-done`.
+  verifier (`GET /proof/v2?ticket=`) running on Railway with
+  `DEFAULT_MAX_CONCURRENT = 64` (~264 KiB max buffered per proof). Its one secret
+  is `VERIFIER_TOKEN`, which opens only Convex's `/internal/proof-ticket` and
+  `/internal/proof-done`.
 
-Deploy: `bun run deploy` in `deploy/` (`alchemy.run.ts`), from a laptop; CI deploys
-nothing. Convex, `vtop-engine` and `vtop-verifier` run on `hawk`, the Linode
-`fedora-in-maa` (`172.232.115.40`, 2 GB), from one compose, `deploy/hawk/compose.yaml`
-in `/opt/vmate`; Convex is served at `vmate.aster0.dev`. The engine listens on `hawk`'s
-NetBird address (`ENGINE_URL` `http://100.126.178.2:8090`) for Convex. Caddy sends
-`/proof/v2` to `vtop-verifier` on `hawk` (`127.0.0.1:8091`); `VERIFIER_TOKEN` lives in
-Convex's env (`bunx convex env set VERIFIER_TOKEN`) and the deploy reads it from there.
-The engine and verifier images (`rust/Dockerfile.engine`, `rust/Dockerfile.verifier`)
-are built for `linux/amd64` on `nest` and pushed to GHCR. The same deploy updates the
-`mail/` and `proxy/` Workers and then the Convex functions (`backend/`).
+Deploy: Railway (`caddy`, `convex`, `engine`, `verifier`) auto-deploys from `main`
+using scoped watch patterns (`deploy/railway/` and `rust/railpack.*.json`). Caddy
+terminates public traffic at `vmate.aster0.dev` and routes `/api/sync` + `/version`
+to `convex:3210`, `/proof/v2` to `verifier:8080`, and all other paths to
+`convex:3211`; Convex reaches the engine over Railway's private network
+(`ENGINE_URL=http://engine.railway.internal:8080`). Cloudflare Workers Builds
+auto-deploys `mail/` (`vmate-mail`) and `proxy/` (`vmate-proxy`) from `main`
+(`bun run check && bun run test` → `bunx wrangler deploy`). Convex functions
+(`backend/`) deploy via `.github/workflows/convex-deploy.yml` or
+`cd backend && bunx convex deploy`.
 
 ## Invariants ("What Must Never Happen")
 

@@ -103,11 +103,11 @@ run = [
 ]
 
 [tasks.check]
-description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers, check-deploy and check-ext"
-depends = ["check-rust", "check-kotlin", "check-edge-kit", "check-backend", "check-workers", "check-deploy", "check-ext"]
+description = "Run what CI runs: check-rust, check-kotlin, check-edge-kit, check-backend, check-workers and check-ext"
+depends = ["check-rust", "check-kotlin", "check-edge-kit", "check-backend", "check-workers", "check-ext"]
 
 [tasks.check-changed]
-description = "Only the checks for what the working copy changes (jj diff, else git diff): per-crate fmt, clippy and test, cargo deny, Kotlin tests and detekt, backend, Workers, deploy, extension (-n: list them)"
+description = "Only the checks for what the working copy changes (jj diff, else git diff): per-crate fmt, clippy and test, cargo deny, Kotlin tests and detekt, backend, Workers, extension (-n: list them)"
 usage = 'flag "-n" help="Print the checks without running them"'
 run = 'scripts/check-changed.sh ${usage_n:+-n}'
 
@@ -156,11 +156,6 @@ run = [
   "cd mail && { [ -d node_modules ] || bun install --frozen-lockfile; } && bun run check && bun run test",
   "cd proxy && { [ -d node_modules ] || bun install --frozen-lockfile; } && bun run check && bun run test",
 ]
-
-[tasks.check-deploy]
-description = "The Alchemy stack (deploy/alchemy.run.ts): type checks"
-dir = "deploy"
-run = ["[ -d node_modules ] || bun install --frozen-lockfile", "bun run check"]
 
 [tasks.check-ext]
 description = "The browser extension as Extension Build runs it: checks, tests and the Chrome build"

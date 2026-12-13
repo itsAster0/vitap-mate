@@ -1,5 +1,4 @@
-# The engine (vtop-engine), built on nest, pushed to GHCR and run on hawk
-# (deploy/hawk/compose.yaml) by deploy/alchemy.run.ts (`bun run deploy`).
+# Standalone Docker build for the engine (vtop-engine); Railway uses rust/railpack.engine.json.
 FROM rust:1.100-slim-bookworm AS build
 WORKDIR /src
 # The pinned nightly from rust-toolchain.toml, in its own layer so a code change reuses it.

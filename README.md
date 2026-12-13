@@ -101,7 +101,7 @@ The app follows a clear split: **Rust is the app; Kotlin is the shell.**
 
 - **Android UI (`app/`, `core/`, `design/`, `widgets/`, `features/*`)**: Kotlin + Compose Multiplatform, built with the Kotlin Toolchain (`./kotlin`, no Gradle). Every screen is an isolated module under `features/<name>/`.
 - **Rust core (`rust/`, 13 crates)**: VTOP HTML parsers and `PageSpec` (`vtop-proto`), pure academic analytics shared with MCP (`vtop-analytics`), VTOP/Gmail HTTP client (`vtop-client`), Burn-After-Proving TLS 1.2 prover & verifier (`vtop-proof`, `vtop-verifier`), pure domain state machines (`vmate-domain`), OS-neutral runtime/cache/sync/OTP/consent orchestration (`vmate-core`), and a thin BoltFFI 0.32.1 JNI bridge (`vmate-ffi`).
-- **Server & companion pieces**: self-hosted Convex backend (`backend/`), server engine & MCP (`rust/vtop-engine`, `rust/vtop-mcp`), Cloudflare Email & Proxy Workers (`mail/`, `proxy/`), shared TypeScript helpers (`packages/edge-kit/`), Alchemy deploy stack (`deploy/`), and the Svelte browser extension (`extension/`).
+- **Server & companion pieces**: self-hosted Convex backend (`backend/`), server engine & MCP (`rust/vtop-engine`, `rust/vtop-mcp`), Cloudflare Email & Proxy Workers (`mail/`, `proxy/`), shared TypeScript helpers (`packages/edge-kit/`), Railway deploy configs (`deploy/railway/`), and the Svelte browser extension (`extension/`).
 
 Read [rust/ARCHITECTURE.md](rust/ARCHITECTURE.md), [backend/README.md](backend/README.md) and [backend/API.md](backend/API.md) for the full design.
 
@@ -124,7 +124,7 @@ mise run setup          # installs boltffi_cli 0.32.1 if missing, builds arm64 l
 Debug builds are signed with the default debug key and work without Firebase secrets or a release keystore.
 
 - After changing Rust app crates (`vtop-analytics`, `vmate-domain`, `vmate-core`, `vmate-ffi`), run `mise run rust-android-dev` for fast arm64 iteration, or `mise run rust-android` for both `arm64-v8a` and `armeabi-v7a` with full LTO.
-- Run `mise run check-changed` to run checks only for files you modified, or `mise run check` for the full CI suite (`check-rust`, `check-kotlin`, `check-edge-kit`, `check-backend`, `check-workers`, `check-deploy`, `check-ext`). Run `mise tasks` to list everything else.
+- Run `mise run check-changed` to run checks only for files you modified, or `mise run check` for the full CI suite (`check-rust`, `check-kotlin`, `check-edge-kit`, `check-backend`, `check-workers`, `check-ext`). Run `mise tasks` to list everything else.
 
 ### CI workflows
 
@@ -132,7 +132,7 @@ Debug builds are signed with the default debug key and work without Firebase sec
 |---|---|---|
 | **App Build** | push to `main`, PRs (app paths) | runs `detekt`, builds Rust + Android app and tests on Linux, builds Rust + unsigned iOS IPA on `macos-26`; publishes signed 64-bit & 32-bit APKs and unsigned iOS IPA to `nightly` on `main` |
 | **Rust Check** | push to `main`, PRs touching `rust/` | `cargo fmt --check`, `--no-default-features` isolation checks, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (unit, property, snapshot, corruption matrix, `vopr` deterministic simulation, architecture guardrails), `cargo deny check`, and parser fuzzer build |
-| **Server Check** | push to `main`, PRs touching `packages/edge-kit/`, `backend/`, `mail/`, `proxy/`, `deploy/`, or shared vectors | type checks and tests `edge-kit`, Convex backend, mail/proxy Workers and deploy stack |
+| **Server Check** | push to `main`, PRs touching `packages/edge-kit/`, `backend/`, `mail/`, `proxy/`, or shared vectors | type checks and tests `edge-kit`, Convex backend, and mail/proxy Workers |
 | **Extension Build** | push to `main`, PRs touching `extension/` or `packages/edge-kit/` | checks, tests and packages Chrome `.zip` and Firefox `.xpi`; signs and updates `extension-latest` on `main` |
 | **Actions Check** | push to `main`, PRs touching `.github/workflows/` | audits GitHub Actions workflows with `zizmor` |
 | **App Release** | `v*` tag or manual dispatch | clean (no-cache) build of signed 64-bit + 32-bit AAB and upload to Google Play's internal track |

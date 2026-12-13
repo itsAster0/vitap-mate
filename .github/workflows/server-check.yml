@@ -8,7 +8,6 @@ on:
       - "backend/**"
       - "mail/**"
       - "proxy/**"
-      - "deploy/**"
       - "rust/vmate-shared/vectors/**"
       - "rust/vtop-proto/tests/fixtures/**"
       - "!**/*.md"
@@ -19,7 +18,6 @@ on:
       - "backend/**"
       - "mail/**"
       - "proxy/**"
-      - "deploy/**"
       - "rust/vmate-shared/vectors/**"
       - "rust/vtop-proto/tests/fixtures/**"
       - "!**/*.md"
@@ -139,28 +137,3 @@ jobs:
 
       - name: Test
         run: bun run test
-
-  deploy:
-    name: Check deploy
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: deploy
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Set up bun
-        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
-        with:
-          install_args: bun
-          cache: true
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Type check
-        run: bun run check
