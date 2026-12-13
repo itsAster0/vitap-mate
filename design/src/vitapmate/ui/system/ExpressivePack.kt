@@ -257,6 +257,7 @@ fun DefaultProgressTrack(
     val clamped = progress.coerceIn(0f, 1f)
     val extra = if (threshold != null || marker != null) 8.dp else 0.dp
     Canvas(modifier.fillMaxWidth().height(height + extra)) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         val h = height.toPx()
         val top = (size.height - h) / 2f
         val r = (h / 2f) * cornerScale.coerceIn(0f, 1f)
@@ -274,7 +275,8 @@ fun DefaultProgressTrack(
         }
         marker?.let { m ->
             val rad = 4.dp.toPx()
-            val cx = (size.width * m.coerceIn(0f, 1f)).coerceIn(h / 2f, size.width - h / 2f)
+            val half = (h / 2f).coerceAtMost(size.width * 0.5f)
+            val cx = (size.width * m.coerceIn(0f, 1f)).coerceIn(half, (size.width - half).coerceAtLeast(half))
             drawCircle(haloColor, rad + 2.dp.toPx(), Offset(cx, size.height / 2f))
             drawCircle(ink, rad, Offset(cx, size.height / 2f))
         }
@@ -820,6 +822,7 @@ object AuroraGlowAtmosphere : AtmosphereRenderer {
             t
         }
         Canvas(modifier) {
+            if (size.width <= 1f || size.height <= 1f) return@Canvas
             val a = (0.18f * intensity).coerceIn(0f, 0.28f)
             val rad = phase * (2f * PI.toFloat())
             val c1 = Offset(size.width * (0.25f + 0.18f * cos(rad)), size.height * 0.08f)

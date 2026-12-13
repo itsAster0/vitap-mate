@@ -84,9 +84,9 @@ object AppMotionScheme : MotionScheme {
     override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects as FiniteAnimationSpec<T>
 }
 
-private val LocalColors = staticCompositionLocalOf { AppColors.of(appColorScheme(false), false) }
-private val LocalPalette = staticCompositionLocalOf { AppPalette.of(appColorScheme(false), false) }
-private val LocalType = staticCompositionLocalOf { AppType() }
+private val LocalColors = compositionLocalOf { AppColors.of(appColorScheme(false), false) }
+private val LocalPalette = compositionLocalOf { AppPalette.of(appColorScheme(false), false) }
+private val LocalType = compositionLocalOf { AppType() }
 
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
 

@@ -400,6 +400,7 @@ fun Shell(nav: Nav) {
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp)
                     .onGloballyPositioned {
+                        if (!it.isAttached) return@onGloballyPositioned
                         val h = (it.findRootCoordinates().size.height - it.positionInRoot().y).roundToInt()
                         barTop.intValue = h
                         barScroll.limit = h.toFloat()

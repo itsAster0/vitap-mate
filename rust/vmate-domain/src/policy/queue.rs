@@ -50,6 +50,8 @@ pub enum RunKey {
     Proof,
     /// Foreground "Fetch all" sync (one at a time; inner pages use their own [`RunKey::Page`]).
     FetchAll,
+    /// Periodic background sync (one at a time; inner pages use their own [`RunKey::Page`]).
+    BackgroundSync,
 }
 
 #[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -76,6 +78,7 @@ enum CanonicalRunKey<'a> {
     Sweep,
     Proof,
     FetchAll,
+    BackgroundSync,
 }
 
 impl RunKey {
@@ -114,6 +117,7 @@ impl RunKey {
             Self::Sweep => CanonicalRunKey::Sweep,
             Self::Proof => CanonicalRunKey::Proof,
             Self::FetchAll => CanonicalRunKey::FetchAll,
+            Self::BackgroundSync => CanonicalRunKey::BackgroundSync,
         }
     }
 
@@ -128,6 +132,7 @@ impl RunKey {
             Self::Sweep => "sweep",
             Self::Proof => "proof",
             Self::FetchAll => "fetch_all",
+            Self::BackgroundSync => "background_sync",
         }
     }
 
@@ -213,6 +218,7 @@ impl fmt::Display for RunKey {
             Self::Sweep => f.write_str("sweep"),
             Self::Proof => f.write_str("proof"),
             Self::FetchAll => f.write_str("fetch_all"),
+            Self::BackgroundSync => f.write_str("background_sync"),
         }
     }
 }

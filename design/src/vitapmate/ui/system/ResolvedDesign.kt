@@ -13,11 +13,11 @@ import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -161,7 +161,7 @@ data class ResolvedDesign(
     fun dp(base: Dp): Dp = (base.value * config.densityScale).dp
 }
 
-val LocalDesign = staticCompositionLocalOf {
+val LocalDesign = compositionLocalOf {
     resolveDesign(DesignConfig.Default, ThemeRegistry.Default, FontFamily.Default)
 }
 

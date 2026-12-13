@@ -144,6 +144,7 @@ fn run_key_display_lanes_and_course_page_identity() {
         (RunKey::Sweep, "sweep", false),
         (RunKey::Proof, "proof", false),
         (RunKey::FetchAll, "fetch_all", false),
+        (RunKey::BackgroundSync, "background_sync", false),
     ] {
         assert_eq!((key.to_string().as_str(), key.uses_lane()), (shown, lane));
     }

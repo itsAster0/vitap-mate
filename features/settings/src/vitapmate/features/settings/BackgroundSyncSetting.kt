@@ -57,9 +57,11 @@ fun BackgroundSyncSetting(details: @Composable ColumnScope.(on: Boolean) -> Unit
         scope.logAction("settings.notifications", "ui.settings", "notification permission", mapOf("granted" to "$granted"))
     }
     val set = { value: Boolean ->
-        Settings.set(SettingChange.BackgroundSync(value))
-        if (value) scope.launch { offMain("ui.settings", "sync health") { coreFlow("sync.health") { c, f -> c.setSyncHealth(f, SyncHealth.Active(0u)) } } }
-        scope.launch { offMain("ui.settings", "background sync schedule") { env.applySync() } }
+        scope.launch {
+            Settings.apply(SettingChange.BackgroundSync(value))
+            if (value) offMain("ui.settings", "sync health") { coreFlow("sync.health") { c, f -> c.setSyncHealth(f, SyncHealth.Active(0u)) } }
+            offMain("ui.settings", "background sync schedule") { env.applySync() }
+        }
         if (value) ask()
         scope.logAction("settings.background_sync", "ui.settings", "background sync ${if (value) "on" else "off"}", mapOf("hours" to "${Settings.current.syncHours}"))
     }
@@ -109,8 +111,10 @@ fun SyncOptions() {
                     s.syncHours,
                     { h ->
                         if (!on) return@ConnectedChoice
-                        Settings.set(SettingChange.SyncHours(h))
-                        scope.launch { offMain("ui.settings", "background sync schedule") { env.applySync() } }
+                        scope.launch {
+                            Settings.apply(SettingChange.SyncHours(h))
+                            offMain("ui.settings", "background sync schedule") { env.applySync() }
+                        }
                         scope.logAction("settings.sync_hours", "ui.settings", "sync every $h h", mapOf("hours" to "$h"))
                     },
                     tag = "settings.sync_hours",

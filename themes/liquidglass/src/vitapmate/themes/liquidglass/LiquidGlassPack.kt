@@ -1915,6 +1915,7 @@ object LiquidGlassNavBarRenderer : NavBarRenderer {
                     clip = false
                 }
                 .onGloballyPositioned { coords ->
+                    if (!coords.isAttached) return@onGloballyPositioned
                     val nextPos = coords.positionInRoot()
                     if (nextPos != barRootPos) barRootPos = nextPos
                     if (coords.size != barSize) barSize = coords.size

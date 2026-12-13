@@ -710,6 +710,7 @@ impl Run {
                 }
                 Ok(Fetched::TimedOut) => {
                     self.counts.failed.fetch_add(1, Ordering::SeqCst);
+                    self.record_biometric_retry(&page);
                     sync_log(
                         "warn",
                         "sync",
@@ -742,6 +743,7 @@ impl Run {
                 Err(FlightError::Cancelled) => return Err(Stop::Cancelled),
                 Err(error) => {
                     self.counts.failed.fetch_add(1, Ordering::SeqCst);
+                    self.record_biometric_retry(&page);
                     let kind = match &error {
                         FlightError::Failed(error) => error.kind(),
                         FlightError::Dropped => "Dropped",
@@ -925,7 +927,13 @@ impl Run {
         for day in days {
             let bio_page = SyncPage::Page(PageId::Biometric, day.to_string());
             let max_age_s = if day == today { 6 * HOUR } else { 12 * HOUR };
-            if self.bg_due(&bio_page, now_s, max_age_s) {
+            let in_cooldown = !everything
+                && self
+                    .core
+                    .schedule
+                    .tries
+                    .is_recent(&bio_page.key(&self.core), BIOMETRIC_RETRY_MS);
+            if !in_cooldown && self.bg_due(&bio_page, now_s, max_age_s) {
                 pages.push(bio_page);
             }
         }
@@ -954,7 +962,10 @@ impl Run {
             ];
             for (due, page_id, item) in kinds {
                 if due {
-                    pages.push(SyncPage::Page(page_id, item.into()));
+                    let outing = SyncPage::Page(page_id, item.into());
+                    if self.bg_due(&outing, now_s, att_min_age_s) {
+                        pages.push(outing);
+                    }
                 }
             }
         }
@@ -973,6 +984,21 @@ impl Run {
         });
         Some(next)
     }
+
+    /// Cools down a failing biometric day in background sync so consecutive retries don't hammer
+    /// VTOP's biometric endpoint when it is slow or unreachable.
+    fn record_biometric_retry(&self, page: &SyncPage) {
+        if self.kind == SyncKind::Background
+            && matches!(page, SyncPage::Page(PageId::Biometric, _))
+            && let Some(guard) = self
+                .core
+                .schedule
+                .tries
+                .begin(page.key(&self.core), BIOMETRIC_RETRY_MS)
+        {
+            guard.keep();
+        }
+    }
 }
 
 /// Shows the shell a `FetchAll` run ended or was cancelled.
@@ -988,8 +1014,9 @@ impl Drop for FetchAllEvent<'_> {
 }
 
 impl Core {
-    /// [`Core::sync`] over `source`. `SyncKind::FetchAll` runs through [`Flight`]
-    /// under [`RunKey::FetchAll`] so a second caller joins the running one.
+    /// [`Core::sync`] over `source`. Both [`SyncKind::FetchAll`] and [`SyncKind::Background`] run
+    /// through [`Flight`] (`RunKey::FetchAll` / `RunKey::BackgroundSync`) so a second caller joins
+    /// the running one instead of stacking duplicate VTOP fetches.
     pub(crate) async fn sync_with(
         self: Arc<Self>,
         flow: String,
@@ -1056,14 +1083,41 @@ impl Core {
                 },
             };
         }
-        self.run_sync_now(
-            flow,
-            kind,
-            page_timeout_ms,
-            source,
-            Arc::new(SyncCounts::default()),
-        )
-        .await
+        let core = self.clone();
+        let flow_run = flow.clone();
+        let opts = RunOpts {
+            source: RunSource::Sync,
+            user: false,
+            has_cache: false,
+            priority: None,
+        };
+        let run = self
+            .schedule
+            .flight
+            .start(RunKey::BackgroundSync, &flow, opts, async move {
+                Ok(core
+                    .run_sync_now(
+                        flow_run,
+                        kind,
+                        page_timeout_ms,
+                        source,
+                        Arc::new(SyncCounts::default()),
+                    )
+                    .await)
+            });
+        match run.result.await {
+            Ok(result) => result,
+            Err(FlightError::Cancelled | FlightError::Dropped) => SyncResult {
+                outcome: SyncOutcome::Cancelled,
+                fetched: 0,
+                failed: 0,
+            },
+            Err(FlightError::Failed(_)) => SyncResult {
+                outcome: SyncOutcome::Failed,
+                fetched: 0,
+                failed: 0,
+            },
+        }
     }
 
     async fn run_sync_now(
@@ -1141,6 +1195,9 @@ impl Core {
 
 /// A course is tried at most once in this long per semester.
 const HISTORY_RETRY_MS: i64 = 15 * 60_000;
+
+/// A failing biometric day in background sync is retried at most once in this long.
+const BIOMETRIC_RETRY_MS: i64 = 15 * 60_000;
 
 /// Sync state on the core: the semester choice, the health lock and active `FetchAll` counters.
 #[derive(Default)]

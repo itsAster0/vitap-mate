@@ -120,6 +120,7 @@ fun ThemeEffectsOverlay(modifier: Modifier = Modifier) {
     val tertiary = scheme.tertiary
 
     Canvas(modifier.fillMaxSize()) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
         when (burst.kind) {
             ThemeEffectKind.PrismSweep -> drawPrismSweep(p, primary, tertiary)
             ThemeEffectKind.PixelOneUp -> drawPixelOneUp(p, primary, tertiary)

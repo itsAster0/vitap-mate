@@ -71,11 +71,12 @@ class MainActivity : ComponentActivity() {
         val freshLaunch = savedInstanceState == null
         // Defer non-critical startup work until after the first frame so cold start stays lean.
         window.decorView.post {
-            // Keeps the background job in step with the settings (an update can drop it).
+            // Keeps the background job in step with the settings (an update can drop it), without
+            // disturbing an existing periodic schedule on every launch.
             AppScope.launch {
                 offMain("app", "background sync schedule") {
                     Settings.ensureLoaded(applicationContext)
-                    BackgroundSync.apply(applicationContext)
+                    BackgroundSync.apply(applicationContext, keepExisting = true)
                 }
             }
             if (freshLaunch) {

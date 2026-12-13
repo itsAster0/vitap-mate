@@ -35,7 +35,7 @@ fn defaults_match_kotlin() {
     assert!(s.wrapped_hide_grades.is_empty());
     assert!(!s.wrapped_hide_name);
     assert!(!s.wrapped_hide_hostel);
-    assert_eq!(s.sync_hours, 3);
+    assert_eq!(s.sync_hours, 12);
     assert_eq!(s.sync_health, SyncHealth::OK);
     assert_eq!(s.sync_course, None);
     assert!(s.notify_off.is_empty());

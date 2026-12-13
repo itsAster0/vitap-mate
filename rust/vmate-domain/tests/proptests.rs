@@ -52,6 +52,7 @@ fn run_key_strategy() -> impl Strategy<Value = RunKey> {
         Just(RunKey::Sweep),
         Just(RunKey::Proof),
         Just(RunKey::FetchAll),
+        Just(RunKey::BackgroundSync),
     ]
 }
 

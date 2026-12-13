@@ -6,12 +6,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -32,18 +31,17 @@ class BackdropState(val layer: GraphicsLayer) {
         internal set
     var size by mutableStateOf(IntSize.Zero)
         internal set
-    var frame by mutableLongStateOf(0L)
-        internal set
-    var ready by mutableStateOf(false)
+    var recorded: Boolean = false
         internal set
 }
 
-val LocalBackdrop = staticCompositionLocalOf<BackdropState?> { null }
+val LocalBackdrop = compositionLocalOf<BackdropState?> { null }
 
 /**
  * Records [content] into a [GraphicsLayer] when [enabled] is true and exposes it via
  * [LocalBackdrop] to sibling [overlay] chrome (nav bar, toasts, floating controls).
- * When [enabled] is false, renders plain [Box] with zero offscreen allocation or extra pass.
+ * Keeps [content] and [overlay] in the exact same composition slots regardless of [enabled] so
+ * toggling a backdrop-using theme never unmounts or remounts the navigation tree.
  */
 @Composable
 fun BackdropHost(
@@ -52,37 +50,35 @@ fun BackdropHost(
     content: @Composable BoxScope.() -> Unit,
     overlay: @Composable BoxScope.() -> Unit,
 ) {
-    if (!enabled) {
-        CompositionLocalProvider(LocalBackdrop provides null) {
-            Box(modifier) {
-                content()
-                overlay()
-            }
-        }
-        return
+    val state: BackdropState? = if (enabled) {
+        val layer = rememberGraphicsLayer()
+        remember(layer) { BackdropState(layer) }
+    } else {
+        null
     }
-    val layer = rememberGraphicsLayer()
-    val state = remember(layer) { BackdropState(layer) }
     Box(modifier) {
-        Box(
+        val contentModifier = if (state != null) {
             Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coords ->
-                    state.rootPosition = coords.positionInRoot()
-                    state.size = coords.size
+                    if (!coords.isAttached) return@onGloballyPositioned
+                    val pos = coords.positionInRoot()
+                    if (state.rootPosition != pos) state.rootPosition = pos
+                    if (state.size != coords.size) state.size = coords.size
                 }
                 .drawWithContent {
-                    if (size.width > 0f && size.height > 0f) {
-                        layer.record { this@drawWithContent.drawContent() }
-                        state.ready = true
-                        state.frame = state.frame + 1L
-                        drawLayer(layer)
+                    if (size.width > 0f && size.height > 0f && !state.layer.isReleased) {
+                        state.layer.record { this@drawWithContent.drawContent() }
+                        state.recorded = true
+                        drawLayer(state.layer)
                     } else {
                         drawContent()
                     }
-                },
-            content = content,
-        )
+                }
+        } else {
+            Modifier.fillMaxSize()
+        }
+        Box(contentModifier, content = content)
         CompositionLocalProvider(LocalBackdrop provides state) {
             overlay()
         }

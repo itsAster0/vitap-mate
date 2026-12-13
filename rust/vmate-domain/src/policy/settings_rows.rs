@@ -25,7 +25,7 @@ pub struct MealWindow {
 const DISPLAY_SIZES: [i32; 4] = [0, 90, 100, 110];
 const DISPLAY_SIZE_DEFAULT: i32 = 100;
 const SYNC_HOURS: [i32; 4] = [3, 6, 12, 24];
-const SYNC_HOURS_DEFAULT: i32 = 3;
+const SYNC_HOURS_DEFAULT: i32 = 12;
 pub const NAV_TABS_MAX: usize = 5;
 pub const NAV_TABS_MORE: &str = "more";
 

@@ -13,12 +13,12 @@ use futures::future::BoxFuture;
 use futures_lite::future::block_on;
 
 use super::{
-    HISTORY_RETRY_MS, PageFetcher, Schedule, SyncPage, SyncSource, biometric_days,
-    histories_refresh_on, next_after,
+    BIOMETRIC_RETRY_MS, HISTORY_RETRY_MS, PageFetcher, Schedule, SyncPage, SyncSource,
+    biometric_days, histories_refresh_on, next_after,
 };
 use crate::Core;
 use crate::events::Events;
-use crate::runtime::{ManualClock, Runtime};
+use crate::runtime::{Clock, ManualClock, Runtime};
 use vmate_domain::activity::SyncKind;
 use vmate_domain::activity::SyncOutcome;
 use vmate_domain::activity::SyncResult;
@@ -180,6 +180,8 @@ struct FakeState {
     /// Whether each fetch's flow was unattended when it ran.
     unattended: Vec<bool>,
     cancelled_otp: u32,
+    pending_outings: [bool; 3],
+    cached_at: HashMap<String, i64>,
 }
 
 #[derive(Clone)]
@@ -250,7 +252,25 @@ impl SyncSource for Fake {
     }
 
     fn pending_outing(&self, _flow: &str) -> bool {
-        false
+        self.state
+            .lock()
+            .unwrap()
+            .pending_outings
+            .into_iter()
+            .any(|p| p)
+    }
+
+    fn pending_outings(&self, _flow: &str) -> [bool; 3] {
+        self.state.lock().unwrap().pending_outings
+    }
+
+    fn cached_at(&self, _flow: &str, page: &SyncPage) -> Option<i64> {
+        self.state
+            .lock()
+            .unwrap()
+            .cached_at
+            .get(&page.id())
+            .copied()
     }
 
     fn cancel_otp(&self, _flow: String) -> BoxFuture<'static, ()> {
@@ -683,4 +703,100 @@ fn fetch_all_over_the_core_runs_on_one_lane() {
     assert!(asked.iter().any(|a| a.starts_with("full_attendance:")));
     // Pages without a snapshot fail alone; the rest arrived.
     assert!(result.fetched >= 6 && result.failed > 0, "{result:?}");
+}
+
+#[test]
+fn background_second_caller_joins_running_one() {
+    let lab = lab("bg-join");
+    lab.core.settings.set(SettingChange::Tunable {
+        key: TunableKey::FetchLanesMax,
+        value: Some(1),
+    });
+    let (entered_tx, entered_rx) = async_channel::bounded(1);
+    let (release_tx, release_rx) = async_channel::bounded(1);
+    lab.fake
+        .answer("attendance", Answer::Gate(entered_tx, release_rx));
+    let joined = lab
+        .core
+        .schedule
+        .flight
+        .watch_joined(&RunKey::BackgroundSync);
+    let first = lab.spawn(SyncKind::Background, None, lab.otp(true));
+    block_on(entered_rx.recv()).unwrap();
+    let second = lab.spawn(SyncKind::Background, None, lab.otp(true));
+    block_on(joined.recv()).unwrap();
+    release_tx.close();
+
+    let r1 = first.join().unwrap();
+    let r2 = second.join().unwrap();
+    assert_eq!(r1, r2);
+    assert_eq!(r1.outcome, SyncOutcome::Done);
+    assert_eq!(
+        lab.fake
+            .fetched()
+            .iter()
+            .filter(|p| p.as_str() == "attendance")
+            .count(),
+        1
+    );
+    // Single course rotation even though two callers entered.
+    assert_eq!(Some("c1".into()), lab.core.settings().sync_course);
+}
+
+#[test]
+fn background_pending_outing_respects_cadence_and_failed_biometric_cools_down() {
+    let lab = lab("bg-cadence-bio");
+    lab.clock.advance(10 * 3_600_000);
+    let now_s = lab.clock.now_ms() / 1000;
+    let today = vtop_analytics::records::ist_day(lab.clock.now_ms());
+    let bio_id = format!("biometric.{today}");
+    {
+        let mut state = lab.fake.state.lock().unwrap();
+        state.pending_outings = [false, false, true];
+        // Vacation outing was fetched 30s ago -> must be skipped by bg_due (1h cadence).
+        state.cached_at.insert("vacation_outing".into(), now_s - 30);
+    }
+    lab.fake.answer(
+        &bio_id,
+        Answer::Fail(CoreError::VtopUnavailable {
+            reason: "aborted".into(),
+        }),
+    );
+
+    let first = lab.sync(SyncKind::Background, None, lab.otp(true));
+    assert_eq!(first.outcome, SyncOutcome::Done);
+    let fetched1 = lab.fake.fetched();
+    assert!(
+        !fetched1.contains(&"vacation_outing".to_owned()),
+        "fresh pending outing should not be refetched immediately: {fetched1:?}"
+    );
+    assert_eq!(
+        fetched1.iter().filter(|p| p.as_str() == bio_id).count(),
+        1,
+        "biometric should be attempted once: {fetched1:?}"
+    );
+
+    // Within 15 min: failing biometric day is skipped by Tries cooldown.
+    lab.clock.advance((BIOMETRIC_RETRY_MS - 1_000) as u64);
+    lab.fake.state.lock().unwrap().fetched.clear();
+    lab.sync(SyncKind::Background, None, lab.otp(true));
+    let fetched2 = lab.fake.fetched();
+    assert!(
+        !fetched2.contains(&bio_id),
+        "failing biometric should cool down for 15 min: {fetched2:?}"
+    );
+
+    // Past 1 hour: both biometric cooldown and pending outing cadence have expired.
+    lab.clock.advance(3_600_000);
+    lab.fake.state.lock().unwrap().fetched.clear();
+    lab.sync(SyncKind::Background, None, lab.otp(true));
+    let fetched3 = lab.fake.fetched();
+    assert!(
+        fetched3.contains(&bio_id),
+        "biometric should retry after cooldown: {fetched3:?}"
+    );
+    assert!(
+        fetched3.contains(&"vacation_outing".to_owned()),
+        "pending outing should fetch once past cadence: {fetched3:?}"
+    );
 }

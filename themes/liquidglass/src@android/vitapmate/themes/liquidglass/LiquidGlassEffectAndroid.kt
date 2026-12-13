@@ -132,7 +132,7 @@ internal actual fun rememberPlatformGlassEffect(
     dark: Boolean,
 ): PlatformGlassEffect {
     val agslShader = if (Build.VERSION.SDK_INT >= 33) {
-        remember { RuntimeShader(LIQUID_GLASS_AGSL) }
+        remember { runCatching { RuntimeShader(LIQUID_GLASS_AGSL) }.getOrNull() }
     } else {
         null
     }
@@ -194,36 +194,40 @@ private fun createAgslGlassEffect(
     tintAlpha: Float,
     dark: Boolean,
 ): RenderEffect? {
-    if (width <= 2f || height <= 2f) return null
-    val maxCorner = min(width, height) * 0.5f
-    shader.setFloatUniform("resolution", width, height)
-    shader.setFloatUniform("cornerRadius", cornerRadiusPx.coerceIn(0f, maxCorner))
-    shader.setFloatUniform("refraction", refraction.coerceIn(0f, 1.5f))
-    shader.setFloatUniform("dispersion", dispersion.coerceIn(0f, 1.5f))
-    shader.setFloatUniform("lensBoost", lensBoost.coerceIn(0f, 0.25f))
-    shader.setFloatUniform("rimStrength", rimStrength.coerceIn(0f, 1.5f))
-    shader.setFloatUniform(
-        "tintColor",
-        tintColor.red,
-        tintColor.green,
-        tintColor.blue,
-        tintAlpha.coerceIn(0f, 0.94f),
-    )
-    shader.setFloatUniform("darkMode", if (dark) 1f else 0f)
+    if (!width.isFinite() || !height.isFinite() || width <= 2f || height <= 2f) return null
+    return runCatching {
+        val maxCorner = min(width, height) * 0.5f
+        shader.setFloatUniform("resolution", width, height)
+        shader.setFloatUniform("cornerRadius", cornerRadiusPx.coerceIn(0f, maxCorner))
+        shader.setFloatUniform("refraction", refraction.coerceIn(0f, 1.5f))
+        shader.setFloatUniform("dispersion", dispersion.coerceIn(0f, 1.5f))
+        shader.setFloatUniform("lensBoost", lensBoost.coerceIn(0f, 0.25f))
+        shader.setFloatUniform("rimStrength", rimStrength.coerceIn(0f, 1.5f))
+        shader.setFloatUniform(
+            "tintColor",
+            tintColor.red,
+            tintColor.green,
+            tintColor.blue,
+            tintAlpha.coerceIn(0f, 0.94f),
+        )
+        shader.setFloatUniform("darkMode", if (dark) 1f else 0f)
 
-    val refractEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
-    val chained = if (blurRadiusPx >= 0.5f) {
-        val blurEffect = AndroidRenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.CLAMP)
-        AndroidRenderEffect.createChainEffect(refractEffect, blurEffect)
-    } else {
-        refractEffect
-    }
-    return chained.asComposeRenderEffect()
+        val refractEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "content")
+        val chained = if (blurRadiusPx.isFinite() && blurRadiusPx >= 0.5f) {
+            val blurEffect = AndroidRenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.CLAMP)
+            AndroidRenderEffect.createChainEffect(refractEffect, blurEffect)
+        } else {
+            refractEffect
+        }
+        chained.asComposeRenderEffect()
+    }.getOrNull()
 }
 
 @RequiresApi(31)
 private fun createBlurGlassEffect(blurRadiusPx: Float): RenderEffect? {
-    if (blurRadiusPx < 0.5f) return null
-    return AndroidRenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.CLAMP)
-        .asComposeRenderEffect()
+    if (!blurRadiusPx.isFinite() || blurRadiusPx < 0.5f) return null
+    return runCatching {
+        AndroidRenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.CLAMP)
+            .asComposeRenderEffect()
+    }.getOrNull()
 }

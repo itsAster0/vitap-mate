@@ -242,7 +242,12 @@ fun GlassLensBackdrop(
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
     val hasValidSize = boxSize.width > 2 && boxSize.height > 2
-    val useLiveBackdrop = backdrop != null && backdrop.ready && hasValidSize && supportsLiveGlassBackdrop()
+    val useLiveBackdrop = backdrop != null &&
+        backdrop.size.width > 0 &&
+        backdrop.size.height > 0 &&
+        !backdrop.layer.isReleased &&
+        hasValidSize &&
+        supportsLiveGlassBackdrop()
     val blurRadiusPx = (params.blur * blurScale * 18f * density.density * 0.5f).coerceIn(0f, 28f)
     val effectiveRim = (params.rim * rimScale).coerceIn(0f, 1.4f)
     val w = boxSize.width.toFloat()
@@ -270,6 +275,7 @@ fun GlassLensBackdrop(
         modifier = modifier
             .clip(shape)
             .onGloballyPositioned { coords ->
+                if (!coords.isAttached) return@onGloballyPositioned
                 val nextPos = coords.positionInRoot()
                 if (nextPos != myRootPos) myRootPos = nextPos
                 if (coords.size != boxSize) boxSize = coords.size
@@ -288,7 +294,7 @@ fun GlassLensBackdrop(
                         this.renderEffect = renderEffect
                     }
                     .drawBehind {
-                        if (activeBackdrop.frame >= 0L) {
+                        if (activeBackdrop.recorded && !activeBackdrop.layer.isReleased) {
                             val pos = rootPositionOverride?.invoke() ?: myRootPos
                             val dx = -(pos.x - activeBackdrop.rootPosition.x)
                             val dy = -(pos.y - activeBackdrop.rootPosition.y)
