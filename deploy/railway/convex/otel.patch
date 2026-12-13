@@ -253,9 +253,13 @@ new file mode 100644
 index 0000000..f05e0d4
 --- /dev/null
 +++ b/crates/local_backend/src/otel.rs
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,218 @@
 +use std::{
 +    borrow::Cow,
++    collections::{
++        HashMap,
++        HashSet,
++    },
 +    time::Duration,
 +};
 +
@@ -263,7 +267,14 @@ index 0000000..f05e0d4
 +    http::fetch::build_proxied_reqwest_client,
 +    version::SERVER_VERSION_STR,
 +};
-+use fastrace::collector::Config;
++use fastrace::{
++    collector::{
++        Config,
++        Reporter,
++        SpanId,
++        SpanRecord,
++    },
++};
 +use fastrace_opentelemetry::OpenTelemetryReporter;
 +use opentelemetry::{
 +    InstrumentationScope,
@@ -271,6 +282,9 @@ index 0000000..f05e0d4
 +};
 +use opentelemetry_otlp::WithHttpConfig as _;
 +use opentelemetry_sdk::Resource;
++
++const DEFAULT_MIN_INTERNAL_SPAN_US: u64 = 1_000;
++const HOT_CACHE_SPAN_MIN_NS: u64 = 5_000_000;
 +
 +fn non_empty_env(name: &str) -> Option<String> {
 +    std::env::var(name)
@@ -314,6 +328,96 @@ index 0000000..f05e0d4
 +    builder.build()
 +}
 +
++/// Drops noisy sub-millisecond internal Rust closure spans while preserving every SERVER, CLIENT,
++/// ERROR, UDF entrypoint, and meaningful internal span, and re-parenting kept children so traces
++/// stay connected.
++struct FilteringReporter {
++    inner: OpenTelemetryReporter,
++    min_internal_ns: u64,
++}
++
++impl FilteringReporter {
++    fn should_keep(&self, span: &SpanRecord) -> bool {
++        if self.min_internal_ns == 0 {
++            return true;
++        }
++        let mut is_boundary = false;
++        let mut is_error = false;
++        let mut is_udf_entry = false;
++        for (k, v) in &span.properties {
++            match k.as_ref() {
++                "span.kind" if !v.eq_ignore_ascii_case("internal") => is_boundary = true,
++                "span.status_code" if v.eq_ignore_ascii_case("error") => is_error = true,
++                "udf_type" => is_udf_entry = true,
++                _ => {},
++            }
++        }
++        if is_boundary || is_error || is_udf_entry {
++            return true;
++        }
++        let name = span.name.as_ref();
++        if matches!(
++            name,
++            "fetch_cache_misses" | "v8_collect_garbage" | "Commit::write_to_persistence"
++        ) {
++            return true;
++        }
++        let is_hot_cache_noise = name.contains("get_module_with_metadata")
++            || name.contains("UdfPhase<_>::get_module")
++            || name.contains("FunctionRunnerInMemoryIndexes")
++            || name.contains("ComponentsModel")
++            || name.contains("ModuleModel")
++            || name.contains("validate_run_function_result")
++            || name.contains("write_mutation_status")
++            || name.contains("PendingWrites::is_stale")
++            || name.contains("ReadSet::writes_overlap_by_index");
++        if is_hot_cache_noise {
++            return span.duration_ns >= HOT_CACHE_SPAN_MIN_NS;
++        }
++        span.duration_ns >= self.min_internal_ns
++    }
++}
++
++impl Reporter for FilteringReporter {
++    fn report(&mut self, spans: Vec<SpanRecord>) {
++        if spans.is_empty() {
++            return;
++        }
++        let parent_by_id: HashMap<SpanId, SpanId> = spans
++            .iter()
++            .map(|s| (s.span_id, s.parent_id))
++            .collect();
++        let mut kept: Vec<SpanRecord> = Vec::with_capacity(spans.len());
++        let mut kept_ids: HashSet<SpanId> = HashSet::with_capacity(spans.len());
++        for mut span in spans {
++            if self.should_keep(&span) {
++                if let Some(stripped) = span.name.strip_suffix("::{{closure}}") {
++                    span.name = Cow::Owned(stripped.to_owned());
++                }
++                kept_ids.insert(span.span_id);
++                kept.push(span);
++            }
++        }
++        if kept.is_empty() {
++            return;
++        }
++        for span in &mut kept {
++            let mut parent = span.parent_id;
++            for _ in 0..64 {
++                if kept_ids.contains(&parent) {
++                    break;
++                }
++                match parent_by_id.get(&parent) {
++                    Some(&next) if next != parent => parent = next,
++                    _ => break,
++                }
++            }
++            span.parent_id = parent;
++        }
++        self.inner.report(kept);
++    }
++}
++
 +/// Attaches an OTLP HTTP/protobuf reporter to `fastrace` when `OTEL_EXPORTER_OTLP_ENDPOINT` or
 +/// `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is configured (unless `OTEL_TRACES_EXPORTER=none`).
 +pub fn init_fastrace_otlp(handle: tokio::runtime::Handle) {
@@ -346,17 +450,27 @@ index 0000000..f05e0d4
 +        },
 +    };
 +
++    let min_us = non_empty_env("OTEL_MIN_INTERNAL_SPAN_US")
++        .and_then(|v| v.parse::<u64>().ok())
++        .unwrap_or(DEFAULT_MIN_INTERNAL_SPAN_US);
 +    let resource = build_resource();
 +    let scope = InstrumentationScope::builder("convex-local-backend")
 +        .with_version(SERVER_VERSION_STR.to_string())
 +        .build();
-+    let reporter = OpenTelemetryReporter::new(exporter, Cow::Owned(resource), scope)
++    let inner = OpenTelemetryReporter::new(exporter, Cow::Owned(resource), scope)
 +        .with_block_on(move |future| handle.block_on(future));
++    let reporter = FilteringReporter {
++        inner,
++        min_internal_ns: min_us.saturating_mul(1_000),
++    };
 +    fastrace::set_reporter(
 +        reporter,
 +        Config::default().report_interval(Duration::from_secs(1)),
 +    );
-+    tracing::info!("OpenTelemetry OTLP tracing enabled for fastrace");
++    tracing::info!(
++        min_internal_span_us = min_us,
++        "OpenTelemetry OTLP tracing enabled for fastrace"
++    );
 +}
 diff --git a/crates/local_backend/src/proxy.rs b/crates/local_backend/src/proxy.rs
 index 0ea3363..396b172 100644
