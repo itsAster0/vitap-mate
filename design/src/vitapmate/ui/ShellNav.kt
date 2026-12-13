@@ -32,6 +32,7 @@ fun VtopRoute.title(): String = when (this) {
 
 sealed interface Route {
     val key: String
+    val logKey: String get() = key
 
     data class Screen(val id: String) : Route {
         override val key get() = id
@@ -59,6 +60,8 @@ sealed interface Route {
 
     data class CommunityDraft(val code: String) : Route {
         override val key get() = "community.draft:$code"
+        override val logKey get() = "community.draft"
+        override fun toString() = "CommunityDraft(REDACTED)"
     }
 
     companion object {

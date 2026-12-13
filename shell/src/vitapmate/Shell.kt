@@ -117,12 +117,13 @@ fun Shell(nav: Nav) {
     val tabStates = rememberSaveableStateHolder()
     val reselect = remember { MutableSharedFlow<Unit>(extraBufferCapacity = 1) }
     val keys by remember(nav) { derivedStateOf { nav.stack.map { it.key } } }
+    val logKeys by remember(nav) { derivedStateOf { nav.stack.map { it.logKey } } }
     val host = LocalHostAppActions.current
     LaunchedEffect(host) { host.followPush() }
     LaunchedEffect(keys, tabs) {
         barScroll.show()
-        Log.info("ui.shell", "route ${nav.top.key}", fields = mapOf("tab" to nav.tab.orEmpty(), "stack" to keys.joinToString(">")))
-        StateRegistry.report("route", mapOf("route" to nav.top.key, "tab" to nav.tab, "stack" to keys, "tabs" to tabs))
+        Log.info("ui.shell", "route ${nav.top.logKey}", fields = mapOf("tab" to nav.tab.orEmpty(), "stack" to logKeys.joinToString(">")))
+        StateRegistry.report("route", mapOf("route" to nav.top.logKey, "tab" to nav.tab, "stack" to logKeys, "tabs" to tabs))
     }
     val messOrExams = MessOrExams.ID in tabs
     LaunchedEffect(messOrExams, Foreground.resumes) {

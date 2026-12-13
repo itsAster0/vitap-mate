@@ -13,8 +13,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -91,29 +96,30 @@ internal fun ProjectPicture(
     val bitmap = rememberProjectPicture(project.icon)
     val pictureAlpha by animateFloatAsState(if (bitmap != null) 1f else 0f, label = "projectPicture")
     val badgeShape = AppTheme.design.surface.badgeShape(BadgeRole.Hero, project.variant)
-    val clipped = if (shape != null) modifier.clip(shape) else modifier
+    val clipped = if (shape != null) modifier.clip(shape) else modifier.clipToBounds()
 
     Box(
         clipped
             .background(colors.container)
+            .drawWithCache {
+                val side = minOf(size.width, size.height) * 0.76f
+                val outline = badgeShape.createOutline(Size(side, side), layoutDirection, this)
+                val left = (size.width - side) / 2f
+                val top = (size.height - side) / 2f
+                onDrawBehind {
+                    translate(left, top) { drawOutline(outline, colors.shapeTone) }
+                }
+            }
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .fillMaxSize(0.76f)
-                .aspectRatio(1f)
-                .background(colors.shapeTone, badgeShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                project.initial,
-                style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
-                color = colors.onContainer,
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        Text(
+            project.initial,
+            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.ExtraBold),
+            color = colors.onContainer,
+            maxLines = 1,
+            softWrap = false,
+        )
         if (bitmap != null) {
             Image(
                 bitmap = bitmap,
@@ -158,7 +164,7 @@ internal fun PictureCard(
                 Modifier
                     .fillMaxWidth()
                     .tappable(onDetails, "See details", Role.Button)
-                    .semantics(mergeDescendants = true) { contentDescription = summary },
+                    .clearAndSetSemantics { contentDescription = summary },
             ) {
                 ProjectPicture(
                     project = project,
@@ -218,7 +224,7 @@ internal fun WideCard(
                     Modifier
                         .fillMaxWidth()
                         .tappable(onDetails, "See details", Role.Button)
-                        .semantics(mergeDescendants = true) { contentDescription = summary },
+                        .clearAndSetSemantics { contentDescription = summary },
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(end = 16.dp),
@@ -260,26 +266,20 @@ internal fun WideCard(
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val pictureWidth = if (maxWidth < 340.dp) 104.dp else 132.dp
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 132.dp)) {
-                    Box(
-                        Modifier
-                            .width(pictureWidth)
-                            .fillMaxHeight()
-                            .tappable(onDetails, "See details", Role.Button)
-                            .semantics(mergeDescendants = true) { contentDescription = summary },
-                    ) {
-                        ProjectPicture(project = project, modifier = Modifier.fillMaxSize())
-                    }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .heightIn(min = 132.dp)
+                        .tappable(onDetails, "See details", Role.Button)
+                        .semantics { contentDescription = summary },
+                ) {
+                    ProjectPicture(project = project, modifier = Modifier.width(pictureWidth).fillMaxHeight())
                     Column(
                         Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .tappable(onDetails, "See details", Role.Button)
-                                .semantics(mergeDescendants = true) { contentDescription = summary },
-                        ) {
+                        Column(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
                             Text(
                                 project.name,
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),

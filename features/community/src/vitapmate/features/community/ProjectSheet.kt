@@ -185,14 +185,15 @@ private fun SheetProjectHeader(
     val watermarkShape = AppTheme.design.surface.badgeShape(BadgeRole.Watermark)
     val rowModifier = Modifier
         .fillMaxWidth()
-        .heightIn(min = 132.dp)
+        .heightIn(min = 136.dp)
         .then(if (silent) Modifier.clearAndSetSemantics {} else Modifier)
 
     Box(rowModifier) {
         Box(
             Modifier
-                .offset(x = (-42).dp, y = (-36).dp)
-                .size(220.dp)
+                .align(Alignment.CenterStart)
+                .offset(x = (-24).dp)
+                .size(176.dp)
                 .background(scheme.surfaceContainerHigh, watermarkShape)
                 .clearAndSetSemantics {},
         )
