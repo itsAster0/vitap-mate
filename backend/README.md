@@ -20,6 +20,7 @@ convex/proxy.ts         proxy:info, the Proxy route's Worker (PROXY_URL)
 convex/pair.ts          pair:info and pairing a browser or AI app
 convex/devices.ts       the install itself
 convex/discord.ts       serverless Discord bot (`POST /discord/interactions`): `/request`, `/invite`, modal panel & Approve/Deny cards, admin-only `/control` Control Panel (kill-switches, notices, version policy, access/invite flags), admin-only `/feedback`
+convex/community.ts     Community projects page: public live `community:page {}` and `community:preview { code }`, draft/live documents, applications, icons (`GET /community/icons/<icon>`), publish
 convex/feedback.ts      student feedback threads: live feedback:list, create, reply, markRead; one card per thread in a private Discord channel, answered there (`/feedback`, card buttons)
 convex/sessions.ts      key holders' session requests, sessions:pending, sessions:answer, sessions:scrubRequest (30 s cookie scrub when storage off), sessions:evictMcpCache
 convex/keys.ts          access keys for the extension and MCP: named when made, renamed, revoked (revoking evicts MCP RAM cache); setOutings and setSession (an AI app may take the live VTOP session; off by default)
@@ -33,6 +34,9 @@ convex/push.ts          FCM (off without FIREBASE_CREDENTIALS_JSON)
 convex/releases.ts      Google Play release watcher (`pollPlay` cron) & idempotent multi-channel fan-out (`announce`: Discord, GitHub draft publish, versionPolicy)
 convex/sweeps.ts        periodic cleanup backstops for expired rows, run by crons.ts
 convex/crons.ts         cron schedules (5 min, 10 min Play watcher, and 15 min sweeps)
+convex/lib/community.ts pure page rules: limits, text cleaning, moves, public view, unpublished changes (no I/O)
+convex/lib/discordCommunity.ts  every `/project` and `/community` message, form and `cp:*` button id
+convex/lib/image.ts     tells PNG, JPEG or WebP from bytes, reads its size, average colour from a thumbhash
 convex/lib/             pure rules (accountState.ts), clientConfig (config wire shape & validation), crypto, discordVerify/discordApi/discordControl/discordFeedback, mailSeal, vm1 (device_sig), engine/engineApi, httpKit (over @vmate/edge-kit), rateLimits, helpers
 guides/                 help JSON and WebP images (bundled into convex/lib/guideFiles.ts by dev/gen-guides.ts)
 test/kit.ts             convex-test setup, fake phones, a stub engine
@@ -47,9 +51,17 @@ bun run check        # tsc
 bun run test         # vitest + convex-test
 bunx convex deploy   # to CONVEX_SELF_HOSTED_URL in .env.local
 bun run smoke        # against https://vmate.aster0.dev (SMOKE_URL to change)
-bun run discord:register  # register /request, /invite, /control & /feedback slash commands with Discord
+bun run discord:register  # register /request, /invite, /control, /feedback, /project & /community slash commands with Discord
 bun dev/setup-feedback-channel.ts  # find or create the private #feedback channel and save its id (after a deploy)
 ```
+
+Community projects, first-time setup (each step needs the owner's OK, in order):
+deploy the backend; `bun run discord:register` (replaces the whole command list);
+run `/community panel` in a private channel (bot needs View Channel, Send
+Messages, Embed Links, Read Message History); run `/community post` in the public
+channel and open applications in Page settings (closed at first); check
+`/invite link` is set; arrange, preview and Publish once the app version showing
+the page is out.
 
 `mise run check-backend` runs the check and the tests (unit tests stub their
 env in `test/kit.ts`). Shared Web-Standard HTTP/error/mailbox helpers live in

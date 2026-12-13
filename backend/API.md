@@ -33,6 +33,7 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 |---|---|---|---|
 | `GET` | `/healthz` | none | `{ service: "vmate-convex", version }`. |
 | `GET` | `/v1/config` | none | Public client config (version policy, kill-switches, notices) with `ETag` and `304`. |
+| `GET` | `/community/icons/{icon}` | none | Community project icon (`icon`: 32 hex characters). `public, max-age=31536000, immutable`, `ETag`, `304`; `404` for any other name. |
 | `GET` | `/v1/whoami` | key | Access key's account, phone link and cache status. |
 | `POST` | `/v1/session` | key | VTOP session from cache (`200`), or a pending request (`202`). |
 | `GET` | `/v1/session/requests/{id}` | key | Polls a pending session request (`no-store`). |
@@ -50,7 +51,7 @@ Client IP for per-IP rate limits and `/mcp` forwarding is taken from
 | `POST` | `/internal/proof-done` | `VERIFIER_TOKEN` | Verifier reports a proof verdict (`204`). |
 | `POST` | `/internal/mail` | `MAIL_TOKEN` | Mail Worker delivers a forwarded OTP or Gmail confirmation. |
 | `GET` | `/guides/{path}` | none | Bundled help JSON and WebP images, with `ETag` and `304`. |
-| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, `/control`, `/feedback`, modals & buttons). |
+| `POST` | `/discord/interactions` | discord | Serverless Discord Interactions webhook (`/request`, `/invite`, `/control`, `/feedback`, `/project`, `/community`, modals & buttons). |
 
 Every other `GET`, `POST`, `DELETE`, `PUT` or `PATCH` answers `404 not_found`.
 
@@ -217,6 +218,35 @@ title, message) or resume in one tap `vtop_login`, `vtop_all`, `vtop_writes`,
 and refresh. Every `ctl:*` button, menu and form checks `DISCORD_ADMIN_USER_ID`
 and the guild. Any config change re-renders posted panels
 (`discord:refreshControlPanels`; a no-op without `DISCORD_BOT_TOKEN`).
+
+## Community projects
+
+`/project` (any student) opens the apply form (name, maker, description,
+link, optional icon file) or lists their own applications and asks for changes.
+Limits: 2 waiting applications per student; name, maker, section title and page
+title 40 characters, description 300, apply line 120, links 300, decline reason
+300. Links must be `https:`, with no user name or password, and are stored
+normalised (a missing scheme is added, spaces trimmed, `http://` refused).
+Icons: PNG, JPEG or WebP by content, at most 512 KB, sides 128 to 1024 px, long
+side at most 1.25 times the short side; a bad icon drops only the icon.
+
+`/community panel [channel]` and `/community post [channel]` are owner only
+(`DISCORD_ADMIN_USER_ID`; every `cp:*` button, menu and form checks it too).
+`panel` posts the arrange-and-publish panel in a private channel; `post` posts
+the public Add your project button. At most 60 projects and 10 sections.
+
+Public queries, no auth, shared by every phone:
+
+- `community:page {}` (live) returns the published page: `schema: 1`,
+  `revision`, `title`, `showOnMore`, `apply` (`open`, `title`, `body`), `top`
+  (one project or null, never repeated in `sections`) and `sections`
+  (`id`, `title` or null, `projects`; empty sections are left out). Hidden and
+  expired projects are not sent. Icons load from `/community/icons/{icon}`.
+  The Discord link is `discordUrl` from `access:check`. Shape guarded by
+  `rust/vmate-shared/vectors/community_page.json`.
+- `community:preview { code }` returns the unpublished draft in the same shape
+  while the owner's preview code is live and matches, else `null`. Apps must not
+  keep it as the saved page.
 
 ## Convex functions (phones & extension)
 
