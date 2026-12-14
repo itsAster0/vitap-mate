@@ -1,12 +1,21 @@
 <script lang="ts">
+  import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
+  import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
+  import { onMount } from "svelte";
+  import { allNoticesOf, fromLocalInput, toLocalInput } from "../lib/clientConfig";
   import { callAdmin, toasts } from "../lib/convex.svelte";
-  import { dialog } from "../lib/dialog.svelte";
+  import { confirmAction } from "../lib/confirm.svelte";
   import { formatDateTime, formatRelative, parseDurationToUnix } from "../lib/format";
-  import type { AdminOverview, ClientNotice, KillSwitch, NoticeChannel, NoticeSeverity } from "../lib/types";
+  import { router } from "../lib/route.svelte";
+  import type { AdminClientNotice, AdminOverview, KillSwitch, NoticeChannel, NoticeSeverity } from "../lib/types";
+  import ConfigSimulator from "./ConfigSimulator.svelte";
   import DurationPicker from "./DurationPicker.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
   import PageHeader from "./PageHeader.svelte";
+  import NoticePreview from "./NoticePreview.svelte";
+  import Picker, { type PickerGroup, type PickerOption } from "./Picker.svelte";
+  import PlaybookStrip from "./PlaybookStrip.svelte";
   import Switch from "./Switch.svelte";
 
   let { data }: { data: AdminOverview } = $props();
@@ -72,7 +81,7 @@
 
   async function toggleFlag(key: string, enabled: boolean) {
     if (key === "server_features" && !enabled) {
-      const ok = await dialog.confirm({
+      const ok = await confirmAction({
         title: "Turn off server features?",
         body: "Every phone loses OTP auto-fill, sync and other server-backed features until this is back on.",
         confirmLabel: "Turn off",
@@ -166,6 +175,7 @@
     ksTitle = existing?.title ?? "";
     ksMessage = existing?.message ?? "";
     ksNoticeId = existing?.noticeId ?? "";
+    prefillSource = null;
     ksOpen = true;
   }
 
@@ -208,8 +218,11 @@
   }
 
   // ---------- Notices ----------
+  const notices = $derived(allNoticesOf(data));
+  const scheduledCount = $derived(notices.filter((n) => n.scheduled).length);
+
   let noticeOpen = $state(false);
-  let editingNotice = $state<ClientNotice | null>(null);
+  let editingNotice = $state<AdminClientNotice | null>(null);
   let noticeId = $state("");
   let noticeSeverity = $state<NoticeSeverity>("warning");
   let noticeTitle = $state("");
@@ -219,6 +232,7 @@
   let noticeBelowBuild = $state("");
   let noticeKeepExpiry = $state(false);
   let noticeDuration = $state("");
+  let noticeStartsAt = $state("");
   let noticeDismissible = $state(true);
   let noticeChannels = $state<NoticeChannel[]>([...CHANNELS]);
   let noticeActionLabel = $state("");
@@ -229,7 +243,7 @@
     Array.from(new Set([...data.knownScopes.global, ...data.knownScopes.pages, ...noticeScopes])),
   );
 
-  function openNotice(n?: ClientNotice) {
+  function openNotice(n?: AdminClientNotice) {
     editingNotice = n ?? null;
     noticeId = n?.id ?? "";
     noticeSeverity = n?.severity ?? "warning";
@@ -240,17 +254,29 @@
     noticeBelowBuild = n?.belowBuild?.toString() ?? "";
     noticeKeepExpiry = !!n?.expiresAt;
     noticeDuration = "";
+    noticeStartsAt = toLocalInput(n?.startsAt ?? null);
     noticeDismissible = n?.dismissible ?? true;
     noticeChannels = n?.channels ? [...n.channels] : [...CHANNELS];
     noticeActionLabel = n?.actionLabel ?? "";
     noticeActionUrl = n?.actionUrl ?? "";
     noticeScopes = n ? [...n.affectedScopes] : [];
+    prefillSource = null;
     noticeOpen = true;
   }
 
-  function toggleIn<T>(list: T[], item: T): T[] {
-    return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
+  function noticeItems(current: string): PickerOption[] {
+    const items = [{ value: "", label: "None" }, ...notices.map((n) => ({ value: n.id, label: `${n.id} — ${n.title}` }))];
+    if (current && !notices.some((n) => n.id === current)) items.push({ value: current, label: `${current} (not active)` });
+    return items;
   }
+
+  const scopeItems = $derived<PickerGroup[]>(
+    (["global", "pages"] as const).map((k) => ({
+      type: "group",
+      label: k === "global" ? "Global" : "Pages",
+      items: data.knownScopes[k].map((sc) => ({ value: sc, label: `${sc}${activeSwitches.has(sc) ? "  · paused" : ""}` })),
+    })),
+  );
 
   async function saveNotice() {
     if (!noticeTitle.trim() || !noticeShort.trim()) {
@@ -270,6 +296,15 @@
         toasts.err("Expiry must look like 30m, 6h, or 2d.");
         return;
       }
+    }
+    const startsAt = fromLocalInput(noticeStartsAt);
+    if (noticeStartsAt.trim() && startsAt === null) {
+      toasts.err("Start time is not a valid date.");
+      return;
+    }
+    if (startsAt !== null && expiresAt !== null && startsAt >= expiresAt) {
+      toasts.err("Start time must be before the expiry.");
+      return;
     }
     const minBuild = parseIntOrNull(noticeMinBuild);
     const belowBuild = parseIntOrNull(noticeBelowBuild);
@@ -294,16 +329,17 @@
         actionLabel: noticeActionLabel.trim() || null,
         actionUrl: noticeActionUrl.trim() || null,
         affectedScopes: noticeScopes,
+        startsAt,
         expiresAt,
       },
-      editingNotice ? `Updated notice ${id}` : "Notice published",
+      editingNotice ? `Updated notice ${id}` : startsAt !== null && startsAt > Date.now() / 1000 ? "Notice scheduled" : "Notice published",
     );
     busy = null;
     if (res) noticeOpen = false;
   }
 
-  async function deleteNotice(n: ClientNotice) {
-    const ok = await dialog.confirm({
+  async function deleteNotice(n: AdminClientNotice) {
+    const ok = await confirmAction({
       title: `Take down "${n.title}"?`,
       body: `Notice ${n.id} disappears from every phone on its next sync.`,
       confirmLabel: "Take down",
@@ -314,6 +350,29 @@
     await callAdmin("removeNotice", { noticeId: n.id }, `Removed notice ${n.id}`);
     busy = null;
   }
+
+  // ---------- Handoff from other panels (feedback escalation) ----------
+  let prefillSource = $state<string | null>(null);
+
+  onMount(() => {
+    const p = router.takePrefill();
+    if (!p) return;
+    if (p.kind === "notice") {
+      openNotice();
+      noticeSeverity = p.severity;
+      noticeTitle = p.title.slice(0, 80);
+      noticeShort = p.shortMessage.slice(0, 160);
+      noticeBody = p.body ?? "";
+      noticeBelowBuild = p.belowBuild?.toString() ?? "";
+      noticeScopes = [...p.scopes];
+    } else {
+      openKillSwitch(p.scope || undefined);
+      ksBelowBuild = p.belowBuild?.toString() ?? ksBelowBuild;
+      ksTitle = p.title;
+      ksMessage = p.message;
+    }
+    prefillSource = p.source;
+  });
 
   const sevTone = (s: NoticeSeverity) => (s === "danger" ? "danger" : s === "warning" ? "warn" : "info");
   const sevIcon = (s: NoticeSeverity): IconName => (s === "danger" ? "alert" : s === "warning" ? "alert-circle" : "info");
@@ -343,6 +402,8 @@
       </div>
     {/each}
   </section>
+
+  <PlaybookStrip {data} />
 
   <div class="split">
     <!-- Flags -->
@@ -535,7 +596,8 @@
         <div class="sub">Banners shown in the app, filtered by build and channel.</div>
       </div>
       <div class="row nowrap">
-        <span class="pill neutral num">{data.config.notices.length} active</span>
+        <span class="pill neutral num">{notices.length - scheduledCount} live</span>
+        {#if scheduledCount > 0}<span class="pill info num"><Icon name="clock" size={11} />{scheduledCount} scheduled</span>{/if}
         <button type="button" class="sm" onclick={() => openNotice()}>
           <Icon name="plus" size={12} />
           New
@@ -543,7 +605,7 @@
       </div>
     </div>
 
-    {#if data.config.notices.length === 0}
+    {#if notices.length === 0}
       <div class="empty">
         <span class="empty-icon"><Icon name="megaphone" size={18} /></span>
         <strong>No notices live</strong>
@@ -552,14 +614,17 @@
       </div>
     {:else}
       <ul class="notices">
-        {#each data.config.notices as n (n.id)}
-          <li class="notice sev-{sevTone(n.severity)}">
+        {#each notices as n (n.id)}
+          <li class="notice sev-{sevTone(n.severity)}" class:scheduled={n.scheduled}>
             <span class="n-icon"><Icon name={sevIcon(n.severity)} size={15} /></span>
             <div class="grow n-main">
               <div class="row nowrap n-top">
                 <strong class="truncate">{n.title}</strong>
                 <span class="pill square {sevTone(n.severity)}">{n.severity}</span>
                 {#if !n.dismissible}<span class="pill square neutral">sticky</span>{/if}
+                {#if n.scheduled && n.startsAt}
+                  <span class="pill info" title={formatDateTime(n.startsAt)}><Icon name="clock" size={11} />Scheduled · starts {formatRelative(n.startsAt)}</span>
+                {/if}
               </div>
               <div class="n-msg">{n.shortMessage}</div>
               <div class="n-meta">
@@ -597,6 +662,8 @@
       </ul>
     {/if}
   </section>
+
+  <ConfigSimulator {data} />
 </div>
 
 <!-- Version policy drawer -->
@@ -645,18 +712,10 @@
   </div>
   <div class="form-section">
     <span class="section-label">Context</span>
-    <div class="field">
-      <label for="vp-notice">Linked notice <span class="opt">Optional</span></label>
-      <select id="vp-notice" bind:value={vpNoticeId}>
-        <option value="">None</option>
-        {#each data.config.notices as n (n.id)}
-          <option value={n.id}>{n.id} — {n.title}</option>
-        {/each}
-        {#if vpNoticeId && !data.config.notices.some((n) => n.id === vpNoticeId)}
-          <option value={vpNoticeId}>{vpNoticeId} (not active)</option>
-        {/if}
-      </select>
-    </div>
+    <Field class="field">
+      <FieldLabel>Linked notice <span class="opt">Optional</span></FieldLabel>
+      <Picker bind:value={vpNoticeId} items={noticeItems(vpNoticeId)} />
+    </Field>
     <div class="field">
       <label for="vp-note">Internal note <span class="opt">Optional</span></label>
       <textarea id="vp-note" rows="2" bind:value={vpNote}></textarea>
@@ -679,25 +738,17 @@
   onclose={() => (ksOpen = false)}
   onsubmit={enableKillSwitch}
 >
+  {#if prefillSource}
+    <div class="banner info"><Icon name="inbox" size={14} /><span>Prefilled from {prefillSource}. Check the scope and build before pausing.</span></div>
+  {/if}
   <div class="form-section">
-    <div class="field">
-      <label for="ks-scope">Scope</label>
-      <select id="ks-scope" class="mono" bind:value={ksScope}>
-        <optgroup label="Global">
-          {#each data.knownScopes.global as s (s)}
-            <option value={s}>{s}{activeSwitches.has(s) ? "  · paused" : ""}</option>
-          {/each}
-        </optgroup>
-        <optgroup label="Pages">
-          {#each data.knownScopes.pages as s (s)}
-            <option value={s}>{s}{activeSwitches.has(s) ? "  · paused" : ""}</option>
-          {/each}
-        </optgroup>
-      </select>
+    <Field class="field">
+      <FieldLabel>Scope</FieldLabel>
+      <Picker bind:value={ksScope} mono items={scopeItems} />
       {#if activeSwitches.has(ksScope)}
-        <span class="hint">Already paused. Saving replaces its settings.</span>
+        <FieldDescription class="hint">Already paused. Saving replaces its settings.</FieldDescription>
       {/if}
-    </div>
+    </Field>
     <div class="field">
       <label for="ks-below">Only builds below <span class="opt">Blank = all builds</span></label>
       <input id="ks-below" class="mono" inputmode="numeric" placeholder="All builds" bind:value={ksBelowBuild} />
@@ -717,18 +768,10 @@
       <label for="ks-msg">Message <span class="opt">Optional</span></label>
       <textarea id="ks-msg" rows="2" placeholder="VTOP changed this page; a fix is on the way." bind:value={ksMessage}></textarea>
     </div>
-    <div class="field">
-      <label for="ks-nid">Linked notice <span class="opt">Optional</span></label>
-      <select id="ks-nid" bind:value={ksNoticeId}>
-        <option value="">None</option>
-        {#each data.config.notices as n (n.id)}
-          <option value={n.id}>{n.id} — {n.title}</option>
-        {/each}
-        {#if ksNoticeId && !data.config.notices.some((n) => n.id === ksNoticeId)}
-          <option value={ksNoticeId}>{ksNoticeId} (not active)</option>
-        {/if}
-      </select>
-    </div>
+    <Field class="field">
+      <FieldLabel>Linked notice <span class="opt">Optional</span></FieldLabel>
+      <Picker bind:value={ksNoticeId} items={noticeItems(ksNoticeId)} />
+    </Field>
   </div>
   {#snippet footer()}
     {#if activeSwitches.has(ksScope)}
@@ -764,18 +807,26 @@
   onclose={() => (noticeOpen = false)}
   onsubmit={saveNotice}
 >
+  {#if prefillSource}
+    <div class="banner info"><Icon name="inbox" size={14} /><span>Prefilled from {prefillSource}. Edit the wording before publishing.</span></div>
+  {/if}
   <div class="form-section">
     <span class="section-label">Content</span>
     <div class="field">
       <span class="label">Severity</span>
-      <div class="seg full" role="group" aria-label="Severity">
+      <ToggleGroup
+        class="seg full"
+        aria-label="Severity"
+        deselectable={false}
+        bind:value={() => [noticeSeverity], (next) => (noticeSeverity = SEVERITIES.find((s) => s.id === next[0])?.id ?? noticeSeverity)}
+      >
         {#each SEVERITIES as s (s.id)}
-          <button type="button" class="sev-btn sev-{sevTone(s.id)}" aria-pressed={noticeSeverity === s.id} onclick={() => (noticeSeverity = s.id)}>
+          <Toggle type="button" class="sev-btn sev-{sevTone(s.id)}" value={s.id}>
             <Icon name={s.icon} size={13} />
             {s.label}
-          </button>
+          </Toggle>
         {/each}
-      </div>
+      </ToggleGroup>
     </div>
     <div class="field">
       <label for="n-title">Title</label>
@@ -789,29 +840,38 @@
       <label for="n-body">Full body <span class="opt">Defaults to the banner message</span></label>
       <textarea id="n-body" rows="3" bind:value={noticeBody}></textarea>
     </div>
-    <div class="preview sev-{sevTone(noticeSeverity)}" aria-label="Preview">
-      <span class="n-icon"><Icon name={sevIcon(noticeSeverity)} size={15} /></span>
-      <div class="grow">
-        <strong>{noticeTitle || "Notice title"}</strong>
-        <div class="n-msg">{noticeShort || "Banner message shown to students."}</div>
-      </div>
-      {#if noticeActionLabel}<span class="pv-action">{noticeActionLabel}</span>{/if}
-      {#if noticeDismissible}<Icon name="x" size={13} class="faint" />{/if}
-    </div>
+  </div>
+
+  <div class="form-section">
+    <span class="section-label">Live preview</span>
+    <NoticePreview
+      severity={noticeSeverity}
+      title={noticeTitle}
+      shortMessage={noticeShort}
+      body={noticeBody}
+      dismissible={noticeDismissible}
+      actionLabel={noticeActionLabel}
+      belowBuild={noticeBelowBuild.trim() !== ""}
+    />
   </div>
 
   <div class="form-section">
     <span class="section-label">Targeting</span>
     <div class="field">
       <span class="label">Channels</span>
-      <div class="chips">
+      <ToggleGroup
+        class="chips"
+        aria-label="Channels"
+        multiple
+        bind:value={() => noticeChannels, (next) => (noticeChannels = CHANNELS.filter((c) => next.includes(c)))}
+      >
         {#each CHANNELS as c (c)}
-          <button type="button" class="chip" aria-pressed={noticeChannels.includes(c)} onclick={() => (noticeChannels = toggleIn(noticeChannels, c))}>
+          <Toggle type="button" class="chip" value={c}>
             {#if noticeChannels.includes(c)}<Icon name="check" size={12} />{/if}
             {c}
-          </button>
+          </Toggle>
         {/each}
-      </div>
+      </ToggleGroup>
     </div>
     <div class="form-grid">
       <div class="field">
@@ -825,13 +885,11 @@
     </div>
     <div class="field">
       <span class="label">Affected scopes <span class="opt num">{noticeScopes.length} selected</span></span>
-      <div class="chips scope-chips">
+      <ToggleGroup class="chips scope-chips" aria-label="Affected scopes" multiple bind:value={noticeScopes}>
         {#each scopeChoices as s (s)}
-          <button type="button" class="chip mono" aria-pressed={noticeScopes.includes(s)} onclick={() => (noticeScopes = toggleIn(noticeScopes, s))}>
-            {s}
-          </button>
+          <Toggle type="button" class="chip mono" value={s}>{s}</Toggle>
         {/each}
-      </div>
+      </ToggleGroup>
     </div>
   </div>
 
@@ -843,6 +901,17 @@
         <div class="hint">Students can close the banner until the next revision.</div>
       </div>
       <Switch checked={noticeDismissible} label="Dismissible" onchange={(v) => (noticeDismissible = v)} />
+    </div>
+    <div class="field">
+      <label for="n-start">Start time <span class="opt">Blank = immediately</span></label>
+      <div class="row nowrap">
+        <input id="n-start" type="datetime-local" class="start-input" bind:value={noticeStartsAt} />
+        {#if noticeStartsAt}
+          {@const at = fromLocalInput(noticeStartsAt)}
+          <span class="hint grow">{at ? (at > Date.now() / 1000 ? `Starts ${formatRelative(at)}` : "Already started") : "Invalid date"}</span>
+          <button type="button" class="sm ghost" onclick={() => (noticeStartsAt = "")}>Clear</button>
+        {/if}
+      </div>
     </div>
     <div class="field">
       <span class="label">Expires</span>
@@ -1121,17 +1190,17 @@
     border-radius: 0 3px 3px 0;
     background: var(--sev);
   }
-  .sev-info {
+  :global(.sev-info) {
     --sev: var(--info);
     --sev-soft: var(--info-soft);
     --sev-line: var(--info-line);
   }
-  .sev-warn {
+  :global(.sev-warn) {
     --sev: var(--warn);
     --sev-soft: var(--warn-soft);
     --sev-line: var(--warn-line);
   }
-  .sev-danger {
+  :global(.sev-danger) {
     --sev: var(--danger);
     --sev-soft: var(--danger-soft);
     --sev-line: var(--danger-line);
@@ -1197,31 +1266,25 @@
     font-weight: 500;
     font-size: 13px;
   }
-  .sev-btn {
+  :global(.sev-btn) {
     gap: 6px;
   }
-  .sev-btn[aria-pressed="true"] {
+  :global(.sev-btn[aria-pressed="true"]) {
     color: var(--sev) !important;
     background: var(--sev-soft) !important;
     border-color: var(--sev-line) !important;
   }
-  .preview {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 11px 12px;
-    border-radius: 10px;
-    background: var(--sev-soft);
-    border: 1px solid var(--sev-line);
-    font-size: 12.5px;
+  .notice.scheduled {
+    background: repeating-linear-gradient(135deg, transparent 0 8px, rgba(90, 169, 247, 0.03) 8px 16px);
   }
-  .pv-action {
-    align-self: center;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--sev);
+  .notice.scheduled::before {
+    opacity: 0.45;
   }
-  .scope-chips {
+  .start-input {
+    max-width: 240px;
+    height: 30px;
+  }
+  :global(.scope-chips) {
     max-height: 132px;
     overflow-y: auto;
     padding: 2px;

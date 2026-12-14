@@ -10,5 +10,15 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "convex", test: /node_modules[\\/]convex[\\/]/ },
+            { name: "ui-sdk", test: /node_modules[\\/]@ui-sdk[\\/]/ },
+          ],
+        },
+      },
+    },
   },
 });

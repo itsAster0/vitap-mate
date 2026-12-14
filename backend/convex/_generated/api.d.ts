@@ -42,6 +42,7 @@ import type * as lib_discordVerify from "../lib/discordVerify.js";
 import type * as lib_engine from "../lib/engine.js";
 import type * as lib_engineApi from "../lib/engineApi.js";
 import type * as lib_errors from "../lib/errors.js";
+import type * as lib_githubApi from "../lib/githubApi.js";
 import type * as lib_googleAuth from "../lib/googleAuth.js";
 import type * as lib_guideFiles from "../lib/guideFiles.js";
 import type * as lib_httpKit from "../lib/httpKit.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   "lib/engine": typeof lib_engine;
   "lib/engineApi": typeof lib_engineApi;
   "lib/errors": typeof lib_errors;
+  "lib/githubApi": typeof lib_githubApi;
   "lib/googleAuth": typeof lib_googleAuth;
   "lib/guideFiles": typeof lib_guideFiles;
   "lib/httpKit": typeof lib_httpKit;

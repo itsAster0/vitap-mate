@@ -63,17 +63,26 @@
 </script>
 
 <script lang="ts">
+  import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/svelte/collapsible";
+  import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
+  import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
-  import { dialog } from "../lib/dialog.svelte";
+  import { confirmAction } from "../lib/confirm.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
+  import type { AdminPlayTracks } from "../lib/types";
+  import CiPanel from "./CiPanel.svelte";
   import CopyChip from "./CopyChip.svelte";
+  import GuidesViewer from "./GuidesViewer.svelte";
   import Icon from "./Icon.svelte";
   import PageHeader from "./PageHeader.svelte";
+  import PlayTrackMatrix from "./PlayTrackMatrix.svelte";
 
   type PromoteAction = "testing" | "production" | "widen";
 
   const q = useQuery<AdminRelease[]>("releases");
+  const playQ = useQuery<AdminPlayTracks>("playTracks");
   let busy = $state<string | null>(null);
+  let tab = $state<"play" | "guides">("play");
   let rolloutInputs = $state<Record<number, string>>({});
   let expanded = $state<Record<number, boolean>>({});
 
@@ -116,7 +125,7 @@
     }
     const pctLabel = `${Math.round((rollout ?? 0) * 100)}%`;
     const name = `v${rel.versionName} (${rel.versionCode})`;
-    const ok = await dialog.confirm(
+    const ok = await confirmAction(
       action === "testing"
         ? {
             title: `Promote ${name} to testing?`,
@@ -159,7 +168,7 @@
   }
 
   async function announce(rel: AdminRelease) {
-    const ok = await dialog.confirm({
+    const ok = await confirmAction({
       title: `Announce v${rel.versionName} now?`,
       body: "Posts the changelog without waiting for the Play watcher.",
       details: ["Discord release card", "GitHub release", "versionPolicy update prompt"],
@@ -182,7 +191,7 @@
   }
 
   async function skip(rel: AdminRelease) {
-    const ok = await dialog.confirm({
+    const ok = await confirmAction({
       title: `Skip v${rel.versionName}?`,
       body: "The Play watcher stops tracking this build and it will never be announced automatically.",
       confirmLabel: "Skip release",
@@ -201,7 +210,7 @@
   <Icon name={busy === key ? "refresh" : icon} size={12} class={busy === key ? "spin" : ""} />
 {/snippet}
 
-<PageHeader icon="rocket" title="Releases" subtitle="Registered by CI and checked on Google Play every 10 minutes.">
+<PageHeader icon="rocket" title="Releases" subtitle="Google Play tracks, CI runs and the builds the Play watcher tracks.">
   {#if q.data && q.data.length > 0}
     <span class="pill {counts.pending > 0 ? 'warn' : 'neutral'}"><span class="num">{counts.pending}</span> pending</span>
   {/if}
@@ -211,184 +220,216 @@
   </button>
 </PageHeader>
 
-{#if q.loading && !q.data}
-  <div class="stack">
-    <div class="skeleton" style="height: 260px;"></div>
-    <div class="skeleton" style="height: 200px;"></div>
-  </div>
-{:else if q.error && !q.data}
-  <div class="banner danger"><Icon name="alert-circle" size={15} /><span>{q.error}</span></div>
-{:else if !q.data || q.data.length === 0}
-  <div class="card">
-    <div class="empty">
-      <span class="empty-icon"><Icon name="rocket" size={18} /></span>
-      <strong>No releases yet</strong>
-      <p>CI registers each build through <span class="mono">/internal/releases/register</span>; it shows up here right away.</p>
+<Tabs class="rel-tabs" bind:value={() => tab, (v) => (tab = v === "guides" ? "guides" : "play")}>
+  <TabsList class="ui-tabs-list" aria-label="Releases view">
+    <TabsTab class="ui-tabs-tab" value="play"><Icon name="rocket" size={13} />Play &amp; Releases</TabsTab>
+    <TabsTab class="ui-tabs-tab" value="guides"><Icon name="file" size={13} />Deployed Guides</TabsTab>
+    <TabsIndicator class="ui-tabs-indicator" />
+  </TabsList>
+
+  <TabsPanel value="play">
+    <div class="stack top">
+      <PlayTrackMatrix data={playQ.data} error={playQ.error} />
+      <CiPanel highestVersionCode={playQ.data?.snapshot?.highestVersionCode ?? null} />
     </div>
-  </div>
-{:else}
-  <div class="stack">
-    {#each q.data as rel, idx (rel.versionCode)}
-      {@const steps = lifecycle(rel)}
-      {@const isOpen = expanded[rel.versionCode] ?? idx === 0}
-      {@const itemCount = rel.sections.reduce((n, s) => n + s.items.length, 0)}
-      <article class="card rel" class:muted-card={rel.status === "skipped"}>
-        <header class="rel-head">
-          <div class="rel-id">
-            <h2 class="rel-ver">v{rel.versionName}</h2>
-            <CopyChip value={String(rel.versionCode)} label="code" title="Copy versionCode" />
-            <span class="pill square neutral"><Icon name="layers" size={11} />{rel.track}</span>
-            <span class="pill {statusTone(rel.status)}">
-              <span class="dot {statusTone(rel.status) === 'neutral' ? '' : statusTone(rel.status)}" class:pulse={rel.status === "pending"}></span>
-              {rel.status === "pending" ? "Pending" : rel.status === "announced" ? "Announced" : "Skipped"}
-            </span>
-          </div>
-          <div class="rel-links">
-            {#if rel.lastCheckedAt}
-              <span class="faint small num" title="Last Play check · {formatDateTime(rel.lastCheckedAt)}">
-                <Icon name="clock" size={12} class="inline-icon" /> {formatRelative(rel.lastCheckedAt)}
-              </span>
-            {/if}
-            {#if rel.githubReleaseUrl}
-              <a class="gh" href={rel.githubReleaseUrl} target="_blank" rel="noreferrer">
-                <Icon name="github" size={13} />GitHub<Icon name="external" size={11} />
-              </a>
-            {/if}
-          </div>
-        </header>
 
-        <!-- Lifecycle -->
-        <ol class="steps">
-          {#each steps as s, i (i)}
-            <li class="step {s.state}">
-              <span class="step-track">
-                <span class="step-mark">
-                  {#if s.state === "current"}<span class="step-pulse"></span>{/if}
-                  <Icon name={s.state === "done" ? "check" : s.icon} size={12} stroke={2.2} />
+    <div class="tracked-head">
+      <h2 class="section-label">Tracked releases</h2>
+      <span class="faint small">Registered by CI and checked on Google Play every 10 minutes.</span>
+    </div>
+
+    {#if q.loading && !q.data}
+      <div class="stack">
+        <div class="skeleton" style="height: 260px;"></div>
+        <div class="skeleton" style="height: 200px;"></div>
+      </div>
+    {:else if q.error && !q.data}
+      <div class="banner danger"><Icon name="alert-circle" size={15} /><span>{q.error}</span></div>
+    {:else if !q.data || q.data.length === 0}
+      <div class="card">
+        <div class="empty">
+          <span class="empty-icon"><Icon name="rocket" size={18} /></span>
+          <strong>No releases yet</strong>
+          <p>CI registers each build through <span class="mono">/internal/releases/register</span>; it shows up here right away.</p>
+        </div>
+      </div>
+    {:else}
+      <div class="stack">
+        {#each q.data as rel, idx (rel.versionCode)}
+          {@const steps = lifecycle(rel)}
+          {@const isOpen = expanded[rel.versionCode] ?? idx === 0}
+          {@const itemCount = rel.sections.reduce((n, s) => n + s.items.length, 0)}
+          <article class="card rel" class:muted-card={rel.status === "skipped"}>
+            <header class="rel-head">
+              <div class="rel-id">
+                <h2 class="rel-ver">v{rel.versionName}</h2>
+                <CopyChip value={String(rel.versionCode)} label="code" title="Copy versionCode" />
+                <span class="pill square neutral"><Icon name="layers" size={11} />{rel.track}</span>
+                <span class="pill {statusTone(rel.status)}">
+                  <span class="dot {statusTone(rel.status) === 'neutral' ? '' : statusTone(rel.status)}" class:pulse={rel.status === "pending"}></span>
+                  {rel.status === "pending" ? "Pending" : rel.status === "announced" ? "Announced" : "Skipped"}
                 </span>
-                <span class="step-line"></span>
-              </span>
-              <span class="step-text">
-                <span class="step-label">{s.label}</span>
-                <span class="step-sub truncate">{s.sub}</span>
-                {#if s.progress !== undefined}
-                  <span class="meter warn step-meter"><span style:width="{Math.round(s.progress * 100)}%"></span></span>
+              </div>
+              <div class="rel-links">
+                {#if rel.lastCheckedAt}
+                  <span class="faint small num" title="Last Play check · {formatDateTime(rel.lastCheckedAt)}">
+                    <Icon name="clock" size={12} class="inline-icon" /> {formatRelative(rel.lastCheckedAt)}
+                  </span>
                 {/if}
-              </span>
-            </li>
-          {/each}
-        </ol>
+                {#if rel.githubReleaseUrl}
+                  <a class="gh" href={rel.githubReleaseUrl} target="_blank" rel="noreferrer">
+                    <Icon name="github" size={13} />GitHub<Icon name="external" size={11} />
+                  </a>
+                {/if}
+              </div>
+            </header>
 
-        <div class="rel-body">
-          <div class="row play-row">
-            <span class="faint small">Google Play</span>
-            <span class="mono small">{rel.playState ?? "—"}</span>
-            {#if rel.rolloutFraction !== null}
-              <span class="faint small num">· {Math.round(rel.rolloutFraction * 100)}% rollout</span>
-            {/if}
-            {#if rel.announcedAt}
-              <span class="spacer"></span>
-              <span class="faint small" title={formatDateTime(rel.announcedAt)}>Announced {formatRelative(rel.announcedAt)}</span>
-            {/if}
-          </div>
+            <!-- Lifecycle -->
+            <ol class="steps">
+              {#each steps as s, i (i)}
+                <li class="step {s.state}">
+                  <span class="step-track">
+                    <span class="step-mark">
+                      {#if s.state === "current"}<span class="step-pulse"></span>{/if}
+                      <Icon name={s.state === "done" ? "check" : s.icon} size={12} stroke={2.2} />
+                    </span>
+                    <span class="step-line"></span>
+                  </span>
+                  <span class="step-text">
+                    <span class="step-label">{s.label}</span>
+                    <span class="step-sub truncate">{s.sub}</span>
+                    {#if s.progress !== undefined}
+                      <span class="meter warn step-meter"><span style:width="{Math.round(s.progress * 100)}%"></span></span>
+                    {/if}
+                  </span>
+                </li>
+              {/each}
+            </ol>
 
-          {#if rel.summary}
-            <p class="summary">{rel.summary}</p>
-          {/if}
+            <div class="rel-body">
+              <div class="row play-row">
+                <span class="faint small">Google Play</span>
+                <span class="mono small">{rel.playState ?? "—"}</span>
+                {#if rel.rolloutFraction !== null}
+                  <span class="faint small num">· {Math.round(rel.rolloutFraction * 100)}% rollout</span>
+                {/if}
+                {#if rel.announcedAt}
+                  <span class="spacer"></span>
+                  <span class="faint small" title={formatDateTime(rel.announcedAt)}>Announced {formatRelative(rel.announcedAt)}</span>
+                {/if}
+              </div>
 
-          {#if rel.lastError}
-            <div class="banner danger"><Icon name="alert-circle" size={14} /><span class="mono small err">{rel.lastError}</span></div>
-          {/if}
+              {#if rel.summary}
+                <p class="summary">{rel.summary}</p>
+              {/if}
 
-          {#if rel.sections.length > 0}
-            <div class="log" class:open={isOpen}>
-              <button
-                type="button"
-                class="log-toggle"
-                aria-expanded={isOpen}
-                onclick={() => (expanded[rel.versionCode] = !isOpen)}
-              >
-                <Icon name="chevron-right" size={13} class="log-chev" />
-                <Icon name="file" size={13} />
-                Changelog
-                <span class="count">{itemCount}</span>
-              </button>
-              {#if isOpen}
-                <div class="sections">
-                  {#each rel.sections as sec, si (si)}
-                    <section class="sec">
-                      <h3 class="section-label">{sec.title}</h3>
-                      <ul>
-                        {#each sec.items as item, ii (ii)}
-                          <li>{item}</li>
-                        {/each}
-                      </ul>
-                    </section>
-                  {/each}
-                </div>
+              {#if rel.lastError}
+                <div class="banner danger"><Icon name="alert-circle" size={14} /><span class="mono small err">{rel.lastError}</span></div>
+              {/if}
+
+              {#if rel.sections.length > 0}
+                <Collapsible class="rel-log" bind:open={() => isOpen, (open) => (expanded[rel.versionCode] = open)}>
+                  <CollapsibleTrigger type="button" class="rel-log-toggle">
+                    <Icon name="chevron-right" size={13} class="rel-log-chev" />
+                    <Icon name="file" size={13} />
+                    Changelog
+                    <span class="count">{itemCount}</span>
+                  </CollapsibleTrigger>
+                  <CollapsiblePanel class="rel-log-panel">
+                    <div class="sections">
+                      {#each rel.sections as sec, si (si)}
+                        <section class="sec">
+                          <h3 class="section-label">{sec.title}</h3>
+                          <ul>
+                            {#each sec.items as item, ii (ii)}
+                              <li>{item}</li>
+                            {/each}
+                          </ul>
+                        </section>
+                      {/each}
+                    </div>
+                  </CollapsiblePanel>
+                </Collapsible>
               {/if}
             </div>
-          {/if}
-        </div>
 
-        <!-- Controls -->
-        <footer class="rel-foot">
-          <div class="ctl">
-            <span class="section-label">Rollout</span>
-            <div class="chips">
-              {#each PRESETS as p (p)}
-                <button
-                  type="button"
-                  class="chip mono"
-                  aria-pressed={rolloutInputs[rel.versionCode]?.trim() === String(p)}
-                  onclick={() => (rolloutInputs[rel.versionCode] = String(p))}
+            <!-- Controls -->
+            <footer class="rel-foot">
+              <div class="ctl">
+                <span class="section-label">Rollout</span>
+                <ToggleGroup
+                  class="chips"
+                  aria-label="Rollout preset"
+                  deselectable={false}
+                  bind:value={() => [rolloutInputs[rel.versionCode]?.trim() ?? ""], (next) => next[0] !== undefined && (rolloutInputs[rel.versionCode] = next[0])}
                 >
-                  {p}%
+                  {#each PRESETS as p (p)}
+                    <Toggle type="button" class="chip mono" value={String(p)}>{p}%</Toggle>
+                  {/each}
+                </ToggleGroup>
+                <label class="pct">
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    placeholder="—"
+                    aria-label="Custom rollout percentage"
+                    value={rolloutInputs[rel.versionCode] ?? ""}
+                    oninput={(e) => (rolloutInputs[rel.versionCode] = e.currentTarget.value)}
+                  />
+                  <span class="pct-suffix">%</span>
+                </label>
+              </div>
+              <div class="ctl actions">
+                <button type="button" class="sm" disabled={busy !== null} onclick={() => promote(rel, "testing")}>
+                  {@render spinOr(`promote:${rel.versionCode}:testing`, "arrow-right")}Testing
                 </button>
-              {/each}
-            </div>
-            <label class="pct">
-              <input
-                type="number"
-                min="1"
-                max="100"
-                placeholder="—"
-                aria-label="Custom rollout percentage"
-                value={rolloutInputs[rel.versionCode] ?? ""}
-                oninput={(e) => (rolloutInputs[rel.versionCode] = e.currentTarget.value)}
-              />
-              <span class="pct-suffix">%</span>
-            </label>
-          </div>
-          <div class="ctl actions">
-            <button type="button" class="sm" disabled={busy !== null} onclick={() => promote(rel, "testing")}>
-              {@render spinOr(`promote:${rel.versionCode}:testing`, "arrow-right")}Testing
-            </button>
-            <button type="button" class="sm ok" disabled={busy !== null} onclick={() => promote(rel, "production")}>
-              {@render spinOr(`promote:${rel.versionCode}:production`, "arrow-right")}Production
-              <span class="num btn-pct">{pctFor(rel, "production")}%</span>
-            </button>
-            <button type="button" class="sm" disabled={busy !== null} onclick={() => promote(rel, "widen")}>
-              {@render spinOr(`promote:${rel.versionCode}:widen`, "maximize")}Widen
-              <span class="num btn-pct">{pctFor(rel, "widen")}%</span>
-            </button>
-            {#if rel.status === "pending"}
-              <span class="vsep"></span>
-              <button type="button" class="sm ghost danger-ghost" disabled={busy !== null} onclick={() => skip(rel)}>
-                {#if busy === `skip:${rel.versionCode}`}<Icon name="refresh" size={12} class="spin" />{/if}Skip
-              </button>
-              <button type="button" class="sm primary" disabled={busy !== null} onclick={() => announce(rel)}>
-                {@render spinOr(`announce:${rel.versionCode}`, "megaphone")}Announce now
-              </button>
-            {/if}
-          </div>
-        </footer>
-      </article>
-    {/each}
-  </div>
-{/if}
+                <button type="button" class="sm ok" disabled={busy !== null} onclick={() => promote(rel, "production")}>
+                  {@render spinOr(`promote:${rel.versionCode}:production`, "arrow-right")}Production
+                  <span class="num btn-pct">{pctFor(rel, "production")}%</span>
+                </button>
+                <button type="button" class="sm" disabled={busy !== null} onclick={() => promote(rel, "widen")}>
+                  {@render spinOr(`promote:${rel.versionCode}:widen`, "maximize")}Widen
+                  <span class="num btn-pct">{pctFor(rel, "widen")}%</span>
+                </button>
+                {#if rel.status === "pending"}
+                  <span class="vsep"></span>
+                  <button type="button" class="sm ghost danger-ghost" disabled={busy !== null} onclick={() => skip(rel)}>
+                    {#if busy === `skip:${rel.versionCode}`}<Icon name="refresh" size={12} class="spin" />{/if}Skip
+                  </button>
+                  <button type="button" class="sm primary" disabled={busy !== null} onclick={() => announce(rel)}>
+                    {@render spinOr(`announce:${rel.versionCode}`, "megaphone")}Announce now
+                  </button>
+                {/if}
+              </div>
+            </footer>
+          </article>
+        {/each}
+      </div>
+    {/if}
+  </TabsPanel>
+
+  <TabsPanel value="guides">
+    {#if tab === "guides"}<GuidesViewer latestPlayBuild={playQ.data?.snapshot?.highestVersionCode ?? null} />{/if}
+  </TabsPanel>
+</Tabs>
 
 <style>
+  :global(.rel-tabs) {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .top {
+    margin-bottom: 28px;
+  }
+  .tracked-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
   .rel {
     overflow: hidden;
   }
@@ -576,12 +617,12 @@
   .err {
     word-break: break-word;
   }
-  .log {
+  :global(.rel-log) {
     border: 1px solid var(--hairline);
     border-radius: var(--radius-sm);
     overflow: hidden;
   }
-  .log-toggle {
+  :global(.rel-log-toggle) {
     width: 100%;
     justify-content: flex-start;
     gap: 7px;
@@ -594,19 +635,27 @@
     color: var(--text-2);
     font-size: 12.5px;
   }
-  .log-toggle:hover:not(:disabled) {
+  :global(.rel-log-toggle:hover:not(:disabled)) {
     background: var(--surface-hover);
     color: var(--text);
   }
-  .log-toggle:active:not(:disabled) {
+  :global(.rel-log-toggle:active:not(:disabled)) {
     transform: none;
   }
-  .log-toggle :global(.log-chev) {
+  :global(.rel-log-toggle .rel-log-chev) {
     color: var(--text-3);
     transition: transform 0.15s var(--ease-out);
   }
-  .log.open .log-toggle :global(.log-chev) {
+  :global(.rel-log-toggle[data-open] .rel-log-chev) {
     transform: rotate(90deg);
+  }
+  :global(.rel-log-panel) {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: height 0.2s var(--ease-out);
+  }
+  :global(.rel-log-panel:is([data-starting-style], [data-ending-style])) {
+    height: 0;
   }
   .sections {
     display: grid;
@@ -649,10 +698,10 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-  .ctl .chips {
+  .ctl :global(.chips) {
     gap: 4px;
   }
-  .ctl .chip {
+  .ctl :global(.chip) {
     height: 24px;
     padding: 0 8px;
   }

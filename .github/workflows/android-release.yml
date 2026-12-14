@@ -25,6 +25,14 @@ on:
         description: Production rollout fraction (used only when track is production)
         type: string
         default: "0.2"
+      test_build:
+        description: Ephemeral zero-commit test build (auto-bumps versionCode in runner; internal/testing only)
+        type: boolean
+        default: false
+      tester_note:
+        description: Optional Play changelog note for zero-commit test builds
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -51,7 +59,12 @@ jobs:
         env:
           INPUT_UPLOAD: ${{ inputs.upload }}
           INPUT_TRACK: ${{ inputs.track }}
+          INPUT_TEST_BUILD: ${{ inputs.test_build }}
         run: |
+          if [ "$INPUT_TEST_BUILD" = "true" ] && [ "$INPUT_TRACK" = "production" ]; then
+            echo "test_build cannot target production" >&2
+            exit 1
+          fi
           name=$(sed -n 's/^ *versionName: *"\(.*\)".*/\1/p' app/module.yaml)
           code=$(sed -n 's/^ *versionCode: *\([0-9]*\).*/\1/p' app/module.yaml)
           [ -n "$name" ] && [ -n "$code" ] || { echo "missing versionName or versionCode in app/module.yaml" >&2; exit 1; }
@@ -60,10 +73,12 @@ jobs:
             [ "$tag" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, versionName $name" >&2; exit 1; }
           fi
           publish_release="false"
-          if [[ "$GITHUB_REF" == refs/tags/* ]] || { [ "$INPUT_UPLOAD" = "true" ] && [ "$INPUT_TRACK" = "production" ]; }; then
-            publish_release="true"
+          if [ "$INPUT_TEST_BUILD" != "true" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/* ]] || { [ "$INPUT_UPLOAD" = "true" ] && [ "$INPUT_TRACK" = "production" ]; }; then
+              publish_release="true"
+            fi
           fi
-          echo "versionName $name, versionCode $code (tag $tag, publish_release=$publish_release)"
+          echo "versionName $name, versionCode $code (tag $tag, publish_release=$publish_release, test_build=$INPUT_TEST_BUILD)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "publish_release=$publish_release" >> "$GITHUB_OUTPUT"
       # Java, the Kotlin Toolchain, Ruby (fastlane) and Bun at the versions in mise.toml.
@@ -75,6 +90,7 @@ jobs:
           install_args: java kotlin-toolchain ruby bun
           cache: false
       - name: Verify CHANGELOG.md sync
+        if: inputs.test_build != true
         run: bun scripts/release.ts check
       # The pinned nightly from rust/rust-toolchain.toml (-Zbuild-std needs rust-src).
       - name: Set up Rust
@@ -118,6 +134,16 @@ jobs:
           printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > keystore/play-service-account.json
       - name: Write Firebase resources
         run: mise run firebase
+      - name: Prepare ephemeral test build version
+        if: inputs.test_build == true
+        env:
+          INPUT_TESTER_NOTE: ${{ inputs.tester_note }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          bun scripts/ci-test-version.ts \
+            --key keystore/play-service-account.json \
+            --sha "$GITHUB_SHA" \
+            --note "$INPUT_TESTER_NOTE"
       - name: Build signed AAB
         env:
           SKIP_RUST: "1"

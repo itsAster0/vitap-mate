@@ -418,6 +418,8 @@ export default defineSchema({
     actionLabel: v.optional(v.string()),
     actionUrl: v.optional(v.string()),
     affectedScopes: v.array(v.string()),
+    /** Optional unix seconds when a scheduled notice becomes visible to phones. */
+    startsAt: v.optional(v.number()),
     expiresAt: v.optional(v.number()),
     updatedAt: v.number(),
   }).index("by_noticeId", ["noticeId"]),
@@ -625,4 +627,43 @@ export default defineSchema({
   })
     .index("by_codeHash", ["codeHash"])
     .index("by_expiresAt", ["expiresAt"]),
+
+  /** Chronological audit trail of admin dashboard actions (swept after 180 days). */
+  adminAuditLog: defineTable({
+    at: v.number(),
+    actor: v.string(),
+    actorName: v.optional(v.string()),
+    source: v.union(v.literal("web"), v.literal("discord")),
+    action: v.string(),
+    target: v.optional(v.string()),
+    summary: v.string(),
+    details: v.optional(v.string()),
+  }).index("by_at", ["at"]),
+
+  /** Cached snapshot of Google Play tracks (`internal`, `friends`, `alpha`, `beta`, `production`). */
+  playTrackCache: defineTable({
+    key: v.string(),
+    fetchedAt: v.number(),
+    configured: v.boolean(),
+    highestVersionCode: v.union(v.number(), v.null()),
+    productionInReview: v.union(
+      v.object({ versionCode: v.union(v.number(), v.null()), releaseName: v.union(v.string(), v.null()) }),
+      v.null(),
+    ),
+    tracks: v.array(
+      v.object({
+        track: v.string(),
+        error: v.union(v.string(), v.null()),
+        releases: v.array(
+          v.object({
+            versionCodes: v.array(v.number()),
+            releaseName: v.union(v.string(), v.null()),
+            state: v.string(),
+            rolloutFraction: v.union(v.number(), v.null()),
+            status: v.union(v.string(), v.null()),
+          }),
+        ),
+      }),
+    ),
+  }).index("by_key", ["key"]),
 });

@@ -1,35 +1,14 @@
+import { createToaster } from "@ui-sdk/svelte/toast";
 import { anyApi } from "convex/server";
 import { auth } from "./auth.svelte";
 import { errorMessage } from "./format";
 
-export interface ToastItem {
-  id: number;
-  kind: "ok" | "error";
-  text: string;
-}
+export const toaster = createToaster({ duration: 4500 });
 
-class ToastStore {
-  items = $state<ToastItem[]>([]);
-  private nextId = 1;
-
-  push(kind: "ok" | "error", text: string) {
-    const id = this.nextId++;
-    this.items = [...this.items, { id, kind, text }];
-    window.setTimeout(() => {
-      this.items = this.items.filter((t) => t.id !== id);
-    }, 4500);
-  }
-
-  ok(text: string) {
-    this.push("ok", text);
-  }
-
-  err(text: string) {
-    this.push("error", text);
-  }
-}
-
-export const toasts = new ToastStore();
+export const toasts = {
+  ok: (text: string) => toaster.success(text),
+  err: (text: string) => toaster.error(text),
+};
 
 /** Reactive Convex live query subscription backed by Svelte 5 runes. */
 export function useQuery<T>(fnName: string, argsFn: () => Record<string, unknown> | null = () => ({})) {

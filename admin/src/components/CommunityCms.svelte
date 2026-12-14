@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/svelte/collapsible";
+  import { Field, FieldLabel } from "@ui-sdk/svelte/field";
+  import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
+  import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import { slide } from "svelte/transition";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
-  import { dialog } from "../lib/dialog.svelte";
+  import { confirmAction, promptText } from "../lib/confirm.svelte";
   import { fileToBase64, formatRelative } from "../lib/format";
   import type {
     AdminCommunityData,
@@ -16,11 +20,19 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
   import PageHeader from "./PageHeader.svelte";
+  import Picker from "./Picker.svelte";
   import Switch from "./Switch.svelte";
 
   const q = useQuery<AdminCommunityData>("community");
   let busy = $state<string | null>(null);
-  let tab = $state<"projects" | "applications" | "settings">("projects");
+  const TABS = ["projects", "applications", "settings"] as const;
+  const SORTS: SectionSort[] = ["manual", "popular", "upvotes"];
+  const SIZES = [
+    { id: "card", label: "Card" },
+    { id: "wide", label: "Wide" },
+    { id: "big", label: "Featured" },
+  ] as const;
+  let tab = $state<(typeof TABS)[number]>("projects");
   let showDiff = $state(false);
 
   const KINDS: Array<{ id: CommunityKind; label: string; icon: IconName }> = [
@@ -49,7 +61,7 @@
   async function publishDraft() {
     const d = q.data;
     if (!d) return;
-    const ok = await dialog.confirm({
+    const ok = await confirmAction({
       title: `Publish ${d.unpublishedChanges.length} change${d.unpublishedChanges.length === 1 ? "" : "s"}?`,
       body: "The draft replaces the live Community page on every phone.",
       details: d.unpublishedChanges,
@@ -130,7 +142,7 @@
 
   // ---------- Sections ----------
   async function addSection() {
-    const title = await dialog.prompt({
+    const title = await promptText({
       title: "New section",
       body: "Sections group projects on the Community page.",
       input: { label: "Section title", placeholder: "Untitled", optional: true, maxlength: 40 },
@@ -141,7 +153,7 @@
   }
 
   async function renameSection(sectionId: string, currentTitle: string | null) {
-    const next = await dialog.prompt({
+    const next = await promptText({
       title: "Rename section",
       input: { label: "Section title", value: currentTitle ?? "", placeholder: "Untitled", optional: true, maxlength: 40 },
       confirmLabel: "Rename",
@@ -151,7 +163,7 @@
   }
 
   async function removeSection(sectionId: string, title: string | null) {
-    const ok = await dialog.confirm({
+    const ok = await confirmAction({
       title: `Delete "${title ?? "Untitled"}"?`,
       body: "The section is empty. This only changes the draft.",
       confirmLabel: "Delete section",
@@ -266,7 +278,7 @@
   }
 
   async function removeProject(p: CommunityProject) {
-    const ok = await dialog.confirm({
+    const ok = await confirmAction({
       title: `Remove ${p.name}?`,
       body: "Deletes the project and its upvotes from the draft. This can't be undone.",
       confirmLabel: "Remove project",
@@ -331,7 +343,7 @@
   }
 
   async function declineApp(app: CommunityApplication) {
-    const reason = await dialog.prompt({
+    const reason = await promptText({
       title: `Decline ${app.fields.name ?? "this application"}?`,
       body: `${app.discordUsername} gets a Discord DM with the reason, if you give one.`,
       input: { label: "Reason", placeholder: "e.g. Link is broken", optional: true, multiline: true, maxlength: 300 },
@@ -409,435 +421,448 @@
   {@const totalProjects = data.draft.sections.reduce((n, s) => n + s.projects.length, 0)}
 
   <!-- Draft / live status bar -->
-  <section class="status-bar card" class:dirty={pending > 0}>
-    <div class="sb-main">
-      <span class="sb-icon">
-        <Icon name={pending > 0 ? "git-branch" : "check-circle"} size={16} />
-      </span>
-      <div class="grow" style="min-width: 0;">
-        <div class="sb-title">
-          {#if pending > 0}
-            {pending} unpublished change{pending === 1 ? "" : "s"} in draft
-          {:else}
-            Live matches draft
-          {/if}
-        </div>
-        <div class="sb-revs">
-          <span>Live <span class="mono">r{data.liveRevision}</span></span>
-          <Icon name="arrow-left" size={11} />
-          <span>Draft <span class="mono">r{data.draftRevision}</span></span>
-          {#if pending > 0}
-            <button type="button" class="diff-toggle" aria-expanded={showDiff} onclick={() => (showDiff = !showDiff)}>
-              {showDiff ? "Hide" : "Show"} changes
-              <Icon name={showDiff ? "chevron-up" : "chevron-down"} size={12} />
+  <Collapsible bind:open={showDiff}>
+    {#snippet render({ props })}
+      <section {...props} class="status-bar card" class:dirty={pending > 0}>
+        <div class="sb-main">
+          <span class="sb-icon">
+            <Icon name={pending > 0 ? "git-branch" : "check-circle"} size={16} />
+          </span>
+          <div class="grow" style="min-width: 0;">
+            <div class="sb-title">
+              {#if pending > 0}
+                {pending} unpublished change{pending === 1 ? "" : "s"} in draft
+              {:else}
+                Live matches draft
+              {/if}
+            </div>
+            <div class="sb-revs">
+              <span>Live <span class="mono">r{data.liveRevision}</span></span>
+              <Icon name="arrow-left" size={11} />
+              <span>Draft <span class="mono">r{data.draftRevision}</span></span>
+              {#if pending > 0}
+                <CollapsibleTrigger type="button" class="cms-diff-toggle">
+                  {showDiff ? "Hide" : "Show"} changes
+                  <Icon name={showDiff ? "chevron-up" : "chevron-down"} size={12} />
+                </CollapsibleTrigger>
+              {/if}
+            </div>
+          </div>
+          <div class="row nowrap sb-actions">
+            {#if data.live.sections.some((s) => s.sort === "popular")}
+              <button type="button" class="sm" disabled={busy !== null} onclick={refreshRanks} title="Re-rank click-ordered sections from the latest clicks now instead of waiting for the 15-minute refresh">
+                <Icon name="refresh" size={13} class={busy === "ranks" ? "spin" : ""} />
+                Refresh rankings
+              </button>
+            {/if}
+            {#if data.preview}
+              <CopyChip label="Preview" value={data.preview.code} title="Copy preview code (expires {formatRelative(data.preview.expiresAt)})" />
+            {/if}
+            <button type="button" class="sm" disabled={busy !== null} onclick={startPreview} title="Generate a 1-hour preview code for the app">
+              <Icon name="eye" size={13} />
+              {data.preview ? "New code" : "Preview code"}
             </button>
-          {/if}
+            <button type="button" class="sm primary" disabled={busy !== null || pending === 0} onclick={publishDraft}>
+              <Icon name="upload" size={13} />
+              Publish
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="row nowrap sb-actions">
-        {#if data.live.sections.some((s) => s.sort === "popular")}
-          <button type="button" class="sm" disabled={busy !== null} onclick={refreshRanks} title="Re-rank click-ordered sections from the latest clicks now instead of waiting for the 15-minute refresh">
-            <Icon name="refresh" size={13} class={busy === "ranks" ? "spin" : ""} />
-            Refresh rankings
-          </button>
+        {#if pending > 0}
+          <CollapsiblePanel class="cms-diff-panel">
+            <ul class="diff">
+              {#each data.unpublishedChanges as c, i (i)}
+                <li><span class="diff-mark">~</span>{c}</li>
+              {/each}
+            </ul>
+          </CollapsiblePanel>
         {/if}
-        {#if data.preview}
-          <CopyChip label="Preview" value={data.preview.code} title="Copy preview code (expires {formatRelative(data.preview.expiresAt)})" />
-        {/if}
-        <button type="button" class="sm" disabled={busy !== null} onclick={startPreview} title="Generate a 1-hour preview code for the app">
-          <Icon name="eye" size={13} />
-          {data.preview ? "New code" : "Preview code"}
-        </button>
-        <button type="button" class="sm primary" disabled={busy !== null || pending === 0} onclick={publishDraft}>
-          <Icon name="upload" size={13} />
-          Publish
-        </button>
-      </div>
-    </div>
-    {#if showDiff && pending > 0}
-      <ul class="diff" transition:slide={{ duration: 180 }}>
-        {#each data.unpublishedChanges as c, i (i)}
-          <li><span class="diff-mark">~</span>{c}</li>
-        {/each}
-      </ul>
-    {/if}
-  </section>
+      </section>
+    {/snippet}
+  </Collapsible>
 
   <!-- Tabs -->
-  <div class="tabs" role="tablist">
-    <button type="button" role="tab" aria-selected={tab === "projects"} class:active={tab === "projects"} onclick={() => (tab = "projects")}>
-      Projects <span class="count">{totalProjects}</span>
-    </button>
-    <button type="button" role="tab" aria-selected={tab === "applications"} class:active={tab === "applications"} onclick={() => (tab = "applications")}>
-      Applications
-      {#if data.pendingApplications.length > 0}
-        <span class="count warn">{data.pendingApplications.length}</span>
-      {/if}
-    </button>
-    <button type="button" role="tab" aria-selected={tab === "settings"} class:active={tab === "settings"} onclick={() => (tab = "settings")}>
-      Page settings
-    </button>
-  </div>
+  <Tabs bind:value={() => tab, (v) => (tab = TABS.find((t) => t === v) ?? tab)}>
+    <TabsList class="cms-tabs" aria-label="Community page">
+      <TabsTab value="projects">
+        Projects <span class="count">{totalProjects}</span>
+      </TabsTab>
+      <TabsTab value="applications">
+        Applications
+        {#if data.pendingApplications.length > 0}
+          <span class="count warn">{data.pendingApplications.length}</span>
+        {/if}
+      </TabsTab>
+      <TabsTab value="settings">Page settings</TabsTab>
+    </TabsList>
 
-  {#if tab === "projects"}
-    {#if data.draft.sections.length === 0}
-      <div class="card empty">
-        <span class="empty-icon"><Icon name="grid" size={18} /></span>
-        <strong>No sections yet</strong>
-        <p>Add a section, then fill it with student projects.</p>
-        <button type="button" class="sm primary" onclick={addSection}><Icon name="folder-plus" size={12} />Add section</button>
-      </div>
-    {:else}
-      <div class="stack">
-        {#each data.draft.sections as sec, secIdx (sec.id)}
-          {@const sort = sec.sort ?? "manual"}
-          {@const dir = sec.sortDir ?? "desc"}
-          {@const auto = sort !== "manual"}
-          {@const liveSec = data.live.sections.find((s) => s.id === sec.id)}
-          {@const liveSort = liveSec?.sort ?? "manual"}
-          {@const liveDir = liveSec?.sortDir ?? "desc"}
-          {@const liveMatches = auto && liveSort === sort && liveDir === dir}
-          {@const ranks = liveSec && liveSort !== "manual" && liveSort === sort ? sectionRanks(data, liveSec) : new Map<string, number>()}
-          {@const tieTip = sort === "upvotes" ? "Tie-breaker order for projects with equal upvotes" : "Tie-breaker order for projects without clicks"}
-          <section class="section">
-            <header class="sec-head">
-              <div class="row nowrap grow" style="min-width: 0;">
-                <h3 class="truncate">{sec.title ?? "Untitled section"}</h3>
-                <span class="count">{sec.projects.length}</span>
-                <span class="mono faint sec-id">{sec.id}</span>
-              </div>
-              <div class="row nowrap sort-ctl">
-                <div class="seg xs" role="group" aria-label="Order of {sec.title ?? 'Untitled section'}">
-                  <button type="button" aria-pressed={sort === "manual"} disabled={busy !== null} title="Order exactly as arranged here" onclick={() => setSort(sec, "manual")}>
-                    Manual
-                  </button>
-                  <button type="button" aria-pressed={sort === "popular"} disabled={busy !== null} title="Order the live section by tracked clicks" onclick={() => setSort(sec, "popular")}>
-                    <Icon name="trending-up" size={12} />Clicks
-                  </button>
-                  <button type="button" aria-pressed={sort === "upvotes"} disabled={busy !== null} title="Order the live section by student upvotes" onclick={() => setSort(sec, "upvotes")}>
-                    <Icon name="thumbs-up" size={12} />Upvotes
-                  </button>
-                </div>
-                {#if auto}
-                  {@const nextDir = dir === "desc" ? "asc" : "desc"}
-                  <button
-                    type="button"
-                    class="sm dir-btn"
-                    disabled={busy !== null}
-                    title={dir === "desc"
-                      ? `Highest ${SORT_LABEL[sort]} first. Click for lowest first`
-                      : `Lowest ${SORT_LABEL[sort]} first. Click for highest first`}
-                    aria-label="Sort direction: {dir === 'desc' ? 'descending' : 'ascending'}. Switch to {nextDir === 'desc' ? 'descending' : 'ascending'}"
-                    onclick={() => setSort(sec, sort, nextDir)}
-                    transition:slide={{ axis: "x", duration: 140 }}
-                  >
-                    <Icon name={dir === "desc" ? "arrow-down" : "arrow-up"} size={12} />{dir === "desc" ? "Desc" : "Asc"}
-                  </button>
-                {/if}
-              </div>
-              <div class="row nowrap sec-actions">
-                <button type="button" class="ghost icon sm" title="Move up" aria-label="Move section up" disabled={secIdx === 0 || busy !== null} onclick={() => editChange({ op: "moveSection", sectionId: sec.id, by: -1 })}>
-                  <Icon name="arrow-up" size={14} />
-                </button>
-                <button type="button" class="ghost icon sm" title="Move down" aria-label="Move section down" disabled={secIdx === data.draft.sections.length - 1 || busy !== null} onclick={() => editChange({ op: "moveSection", sectionId: sec.id, by: 1 })}>
-                  <Icon name="arrow-down" size={14} />
-                </button>
-                <button type="button" class="ghost icon sm" title="Rename" aria-label="Rename section" disabled={busy !== null} onclick={() => renameSection(sec.id, sec.title)}>
-                  <Icon name="pencil" size={13} />
-                </button>
-                {#if sec.projects.length === 0}
-                  <button type="button" class="ghost icon sm del" title="Delete empty section" aria-label="Delete section" disabled={busy !== null} onclick={() => removeSection(sec.id, sec.title)}>
-                    <Icon name="trash" size={13} />
-                  </button>
-                {/if}
-              </div>
-            </header>
-
-            {#if auto}
-              {@const which = dir === "desc" ? "highest" : "lowest"}
-              <div class="sort-note" transition:slide={{ duration: 160 }}>
-                <Icon name={sort === "upvotes" ? "thumbs-up" : "trending-up"} size={13} />
-                <span>
-                  {#if sort === "popular"}
-                    {#if liveMatches}
-                      Live order follows clicks, {which} first, refreshed every 15 min and on publish.
-                    {:else}
-                      Ordering by clicks, {which} first, starts once you publish; it then refreshes every 15 min.
-                    {/if}
-                    {dir === "asc" ? "Projects without clicks come first." : "Projects without clicks come last."}
-                    Featured stays pinned; the order below breaks ties.
-                  {:else}
-                    {#if liveMatches}
-                      Live order follows student upvotes, {which} first, and updates the moment votes change.
-                    {:else}
-                      Ordering by upvotes, {which} first, starts once you publish; it then follows votes live.
-                    {/if}
-                    Featured stays pinned; the order below breaks ties between equal counts.
-                  {/if}
-                </span>
-              </div>
-            {/if}
-
-            {#if sec.projects.length === 0}
-              <div class="sec-empty">Empty section. Add a project or move one here.</div>
-            {:else}
-              <div class="proj-grid">
-                {#each sec.projects as p, pIdx (p.id)}
-                  {@const isTop = data.draft.topId === p.id}
-                  {@const tint = tintStyle(p.tint)}
-                  {@const preview = previews[p.id]}
-                  {@const cs = data.clickStats[p.id]}
-                  {@const rank = ranks.get(p.id)}
-                  <article class="proj" class:wide={p.size === "wide" || isTop} class:top={isTop} class:hidden-proj={p.hidden} style:--tint={tint}>
-                    <div class="proj-head">
-                      <label
-                        class="icon-drop"
-                        class:over={dragOver === p.id}
-                        class:uploading={busy === `icon:${p.id}`}
-                        title="Click or drop an image to replace the icon"
-                        ondragover={(e) => {
-                          e.preventDefault();
-                          dragOver = p.id;
-                        }}
-                        ondragleave={() => (dragOver = null)}
-                        ondrop={(e) => onDrop(p.id, e)}
-                      >
-                        {#if preview}
-                          <img src={preview} alt="" />
-                        {:else if p.icon}
-                          <img src="{data.iconBase}{p.icon}" alt="" />
-                        {:else}
-                          <span class="icon-ph">{p.name.slice(0, 1).toUpperCase()}</span>
-                        {/if}
-                        <span class="icon-over"><Icon name={busy === `icon:${p.id}` ? "refresh" : "upload"} size={14} class={busy === `icon:${p.id}` ? "spin" : ""} /></span>
-                        <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload icon for {p.name}" onchange={(e) => onFilePick(p.id, e)} />
-                      </label>
-                      <div class="grow" style="min-width: 0;">
-                        <div class="row nowrap proj-title">
-                          {#if rank}<span class="rank num" title="Live {liveSort === 'upvotes' ? 'upvote' : 'click'} rank in this section ({liveDir === 'asc' ? 'lowest' : 'highest'} first)">#{rank}</span>{/if}
-                          <strong class="truncate">{p.name}</strong>
-                          {#if isTop}<span class="pill accent square"><Icon name="star" size={10} />Featured</span>{/if}
-                        </div>
-                        <div class="proj-by truncate">by {p.maker}</div>
-                      </div>
-                      <div class="proj-metrics">
-                        <div class="votes clicks" class:quiet={totalOf(cs) === 0} title={clickTip(cs)}>
-                          <Icon name="external" size={11} />
-                          <span class="num">{totalOf(cs)}</span>
-                        </div>
-                        <div class="votes" title="Upvotes">
-                          <Icon name="arrow-up" size={12} />
-                          <span class="num">{data.voteCounts[p.id] ?? 0}</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <p class="proj-desc">{p.description}</p>
-
-                    <div class="proj-tags">
-                      <span class="pill square neutral"><Icon name={kindIcon(p.kind)} size={11} />{p.kind}</span>
-                      {#if !isTop}<span class="pill square neutral">{p.size}</span>{/if}
-                      {#if p.color === "icon"}<span class="pill square neutral"><span class="swatch"></span>tint</span>{/if}
-                      {#if cs && cs.last7d > 0}
-                        <span class="pill square info" title="{cs.last7d} clicks in the last 7 days">
-                          <Icon name="trending-up" size={11} />+{cs.last7d} 7d
-                        </span>
-                      {/if}
-                      {#if p.hidden}<span class="pill square danger"><Icon name="eye-off" size={11} />Hidden</span>{/if}
-                      {#if p.until}<span class="pill square warn"><Icon name="clock" size={11} />until {formatRelative(p.until)}</span>{/if}
-                    </div>
-
-                    <footer class="proj-foot">
-                      <a class="proj-link truncate" href={p.url} target="_blank" rel="noreferrer">
-                        <Icon name="link" size={12} />{hostOf(p.url)}
-                      </a>
-                      {#if p.sourceUrl}
-                        <a class="proj-link" href={p.sourceUrl} target="_blank" rel="noreferrer" title="Source code"><Icon name="github" size={12} /></a>
-                      {/if}
-                      <span class="spacer"></span>
-                      <div class="row nowrap proj-actions">
-                        <div class="reorder" class:tiebreak={auto} title={auto ? tieTip : undefined}>
-                          {#if auto}<span class="tb-label">Tie-breaker</span>{/if}
-                          <button type="button" class="ghost icon sm" title={auto ? "Move up in tie-breaker order" : "Move up"} aria-label="Move {p.name} up" disabled={pIdx === 0 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: -1 })}>
-                            <Icon name="arrow-up" size={13} />
-                          </button>
-                          <button type="button" class="ghost icon sm" title={auto ? "Move down in tie-breaker order" : "Move down"} aria-label="Move {p.name} down" disabled={pIdx === sec.projects.length - 1 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: 1 })}>
-                            <Icon name="arrow-down" size={13} />
-                          </button>
-                        </div>
-                        <button type="button" class="ghost icon sm" title={p.hidden ? "Show" : "Hide"} aria-label={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} disabled={busy !== null} onclick={() => editChange({ op: "hide", id: p.id, hidden: !p.hidden }, p.hidden ? `${p.name} shown` : `${p.name} hidden`)}>
-                          <Icon name={p.hidden ? "eye" : "eye-off"} size={13} />
-                        </button>
-                        {#if p.hidden}
-                          <button type="button" class="ghost icon sm del" title="Remove" aria-label="Remove {p.name}" disabled={busy !== null} onclick={() => removeProject(p)}>
-                            <Icon name="trash" size={13} />
-                          </button>
-                        {/if}
-                        <button type="button" class="sm" onclick={() => openEditProject(p)}>
-                          <Icon name="pencil" size={12} />Edit
-                        </button>
-                      </div>
-                    </footer>
-                  </article>
-                {/each}
-              </div>
-            {/if}
-          </section>
-        {/each}
-      </div>
-    {/if}
-  {:else if tab === "applications"}
-    <div class="stack">
-      {#if data.pendingApplications.length === 0}
+    <TabsPanel value="projects">
+      {#if data.draft.sections.length === 0}
         <div class="card empty">
-          <span class="empty-icon"><Icon name="inbox" size={18} /></span>
-          <strong>Queue is clear</strong>
-          <p>
-            {data.draft.apply.open ? "New student submissions will appear here." : "Applications are closed. Open them in Page settings."}
-          </p>
+          <span class="empty-icon"><Icon name="grid" size={18} /></span>
+          <strong>No sections yet</strong>
+          <p>Add a section, then fill it with student projects.</p>
+          <button type="button" class="sm primary" onclick={addSection}><Icon name="folder-plus" size={12} />Add section</button>
         </div>
       {:else}
-        <div class="apps">
-          {#each data.pendingApplications as app (app.id)}
-            <article class="card app">
-              <div class="app-head">
-                {#if app.icon}
-                  <img class="app-icon" src="{data.iconBase}{app.icon}" alt="" />
-                {:else}
-                  <span class="app-icon ph"><Icon name={kindIcon(app.fields.kind)} size={18} /></span>
-                {/if}
-                <div class="grow" style="min-width: 0;">
-                  <div class="row nowrap">
-                    <strong class="truncate">{app.fields.name ?? `Update to ${app.projectId}`}</strong>
-                    <span class="pill square {app.projectId ? 'info' : 'ok'}">{app.projectId ? "Edit" : "New"}</span>
-                    {#if app.fields.kind}<span class="pill square neutral">{app.fields.kind}</span>{/if}
-                  </div>
-                  <div class="app-meta">
-                    {#if app.fields.maker}<span>by {app.fields.maker}</span>{/if}
-                    <span><Icon name="discord" size={11} />{app.discordUsername}</span>
-                    <span>{formatRelative(app.createdAt)}</span>
-                  </div>
+        <div class="stack">
+          {#each data.draft.sections as sec, secIdx (sec.id)}
+            {@const sort = sec.sort ?? "manual"}
+            {@const dir = sec.sortDir ?? "desc"}
+            {@const auto = sort !== "manual"}
+            {@const liveSec = data.live.sections.find((s) => s.id === sec.id)}
+            {@const liveSort = liveSec?.sort ?? "manual"}
+            {@const liveDir = liveSec?.sortDir ?? "desc"}
+            {@const liveMatches = auto && liveSort === sort && liveDir === dir}
+            {@const ranks = liveSec && liveSort !== "manual" && liveSort === sort ? sectionRanks(data, liveSec) : new Map<string, number>()}
+            {@const tieTip = sort === "upvotes" ? "Tie-breaker order for projects with equal upvotes" : "Tie-breaker order for projects without clicks"}
+            <section class="section">
+              <header class="sec-head">
+                <div class="row nowrap grow" style="min-width: 0;">
+                  <h3 class="truncate">{sec.title ?? "Untitled section"}</h3>
+                  <span class="count">{sec.projects.length}</span>
+                  <span class="mono faint sec-id">{sec.id}</span>
                 </div>
-              </div>
-              {#if app.fields.description}<p class="app-desc">{app.fields.description}</p>{/if}
-              <div class="app-links">
-                {#if app.fields.url}<a href={app.fields.url} target="_blank" rel="noreferrer"><Icon name="link" size={12} />{hostOf(app.fields.url)}</a>{/if}
-                {#if app.fields.sourceUrl}<a href={app.fields.sourceUrl} target="_blank" rel="noreferrer"><Icon name="github" size={12} />Source</a>{/if}
-                {#if app.projectId}<span class="mono faint">→ {app.projectId}</span>{/if}
-              </div>
-              {#if app.iconNote}
-                <div class="banner warn"><Icon name="image" size={14} /><span>{app.iconNote}</span></div>
+                <div class="row nowrap sort-ctl">
+                  <ToggleGroup
+                    class="seg xs"
+                    aria-label="Order of {sec.title ?? 'Untitled section'}"
+                    deselectable={false}
+                    disabled={busy !== null}
+                    value={[sort]}
+                    onValueChange={(next, details) => {
+                      details.cancel();
+                      const picked = SORTS.find((x) => x === next[0]);
+                      if (picked) setSort(sec, picked);
+                    }}
+                  >
+                    <Toggle type="button" value="manual" title="Order exactly as arranged here">Manual</Toggle>
+                    <Toggle type="button" value="popular" title="Order the live section by tracked clicks"><Icon name="trending-up" size={12} />Clicks</Toggle>
+                    <Toggle type="button" value="upvotes" title="Order the live section by student upvotes"><Icon name="thumbs-up" size={12} />Upvotes</Toggle>
+                  </ToggleGroup>
+                  {#if auto}
+                    {@const nextDir = dir === "desc" ? "asc" : "desc"}
+                    <button
+                      type="button"
+                      class="sm dir-btn"
+                      disabled={busy !== null}
+                      title={dir === "desc"
+                        ? `Highest ${SORT_LABEL[sort]} first. Click for lowest first`
+                        : `Lowest ${SORT_LABEL[sort]} first. Click for highest first`}
+                      aria-label="Sort direction: {dir === 'desc' ? 'descending' : 'ascending'}. Switch to {nextDir === 'desc' ? 'descending' : 'ascending'}"
+                      onclick={() => setSort(sec, sort, nextDir)}
+                      transition:slide={{ axis: "x", duration: 140 }}
+                    >
+                      <Icon name={dir === "desc" ? "arrow-down" : "arrow-up"} size={12} />{dir === "desc" ? "Desc" : "Asc"}
+                    </button>
+                  {/if}
+                </div>
+                <div class="row nowrap sec-actions">
+                  <button type="button" class="ghost icon sm" title="Move up" aria-label="Move section up" disabled={secIdx === 0 || busy !== null} onclick={() => editChange({ op: "moveSection", sectionId: sec.id, by: -1 })}>
+                    <Icon name="arrow-up" size={14} />
+                  </button>
+                  <button type="button" class="ghost icon sm" title="Move down" aria-label="Move section down" disabled={secIdx === data.draft.sections.length - 1 || busy !== null} onclick={() => editChange({ op: "moveSection", sectionId: sec.id, by: 1 })}>
+                    <Icon name="arrow-down" size={14} />
+                  </button>
+                  <button type="button" class="ghost icon sm" title="Rename" aria-label="Rename section" disabled={busy !== null} onclick={() => renameSection(sec.id, sec.title)}>
+                    <Icon name="pencil" size={13} />
+                  </button>
+                  {#if sec.projects.length === 0}
+                    <button type="button" class="ghost icon sm del" title="Delete empty section" aria-label="Delete section" disabled={busy !== null} onclick={() => removeSection(sec.id, sec.title)}>
+                      <Icon name="trash" size={13} />
+                    </button>
+                  {/if}
+                </div>
+              </header>
+
+              {#if auto}
+                {@const which = dir === "desc" ? "highest" : "lowest"}
+                <div class="sort-note" transition:slide={{ duration: 160 }}>
+                  <Icon name={sort === "upvotes" ? "thumbs-up" : "trending-up"} size={13} />
+                  <span>
+                    {#if sort === "popular"}
+                      {#if liveMatches}
+                        Live order follows clicks, {which} first, refreshed every 15 min and on publish.
+                      {:else}
+                        Ordering by clicks, {which} first, starts once you publish; it then refreshes every 15 min.
+                      {/if}
+                      {dir === "asc" ? "Projects without clicks come first." : "Projects without clicks come last."}
+                      Featured stays pinned; the order below breaks ties.
+                    {:else}
+                      {#if liveMatches}
+                        Live order follows student upvotes, {which} first, and updates the moment votes change.
+                      {:else}
+                        Ordering by upvotes, {which} first, starts once you publish; it then follows votes live.
+                      {/if}
+                      Featured stays pinned; the order below breaks ties between equal counts.
+                    {/if}
+                  </span>
+                </div>
               {/if}
-              <div class="app-foot">
-                <span class="mono faint small truncate">{app.discordUserId}</span>
-                <span class="spacer"></span>
-                <button type="button" class="sm danger" disabled={busy !== null} onclick={() => declineApp(app)}>
-                  <Icon name="x" size={12} />Decline
-                </button>
-                <button type="button" class="sm ok" disabled={busy !== null} onclick={() => approveApp(app)}>
-                  <Icon name="check" size={12} />Approve to draft
-                </button>
-              </div>
-            </article>
+
+              {#if sec.projects.length === 0}
+                <div class="sec-empty">Empty section. Add a project or move one here.</div>
+              {:else}
+                <div class="proj-grid">
+                  {#each sec.projects as p, pIdx (p.id)}
+                    {@const isTop = data.draft.topId === p.id}
+                    {@const tint = tintStyle(p.tint)}
+                    {@const preview = previews[p.id]}
+                    {@const cs = data.clickStats[p.id]}
+                    {@const rank = ranks.get(p.id)}
+                    <article class="proj" class:wide={p.size === "wide" || isTop} class:top={isTop} class:hidden-proj={p.hidden} style:--tint={tint}>
+                      <div class="proj-head">
+                        <label
+                          class="icon-drop"
+                          class:over={dragOver === p.id}
+                          class:uploading={busy === `icon:${p.id}`}
+                          title="Click or drop an image to replace the icon"
+                          ondragover={(e) => {
+                            e.preventDefault();
+                            dragOver = p.id;
+                          }}
+                          ondragleave={() => (dragOver = null)}
+                          ondrop={(e) => onDrop(p.id, e)}
+                        >
+                          {#if preview}
+                            <img src={preview} alt="" />
+                          {:else if p.icon}
+                            <img src="{data.iconBase}{p.icon}" alt="" />
+                          {:else}
+                            <span class="icon-ph">{p.name.slice(0, 1).toUpperCase()}</span>
+                          {/if}
+                          <span class="icon-over"><Icon name={busy === `icon:${p.id}` ? "refresh" : "upload"} size={14} class={busy === `icon:${p.id}` ? "spin" : ""} /></span>
+                          <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload icon for {p.name}" onchange={(e) => onFilePick(p.id, e)} />
+                        </label>
+                        <div class="grow" style="min-width: 0;">
+                          <div class="row nowrap proj-title">
+                            {#if rank}<span class="rank num" title="Live {liveSort === 'upvotes' ? 'upvote' : 'click'} rank in this section ({liveDir === 'asc' ? 'lowest' : 'highest'} first)">#{rank}</span>{/if}
+                            <strong class="truncate">{p.name}</strong>
+                            {#if isTop}<span class="pill accent square"><Icon name="star" size={10} />Featured</span>{/if}
+                          </div>
+                          <div class="proj-by truncate">by {p.maker}</div>
+                        </div>
+                        <div class="proj-metrics">
+                          <div class="votes clicks" class:quiet={totalOf(cs) === 0} title={clickTip(cs)}>
+                            <Icon name="external" size={11} />
+                            <span class="num">{totalOf(cs)}</span>
+                          </div>
+                          <div class="votes" title="Upvotes">
+                            <Icon name="arrow-up" size={12} />
+                            <span class="num">{data.voteCounts[p.id] ?? 0}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <p class="proj-desc">{p.description}</p>
+
+                      <div class="proj-tags">
+                        <span class="pill square neutral"><Icon name={kindIcon(p.kind)} size={11} />{p.kind}</span>
+                        {#if !isTop}<span class="pill square neutral">{p.size}</span>{/if}
+                        {#if p.color === "icon"}<span class="pill square neutral"><span class="swatch"></span>tint</span>{/if}
+                        {#if cs && cs.last7d > 0}
+                          <span class="pill square info" title="{cs.last7d} clicks in the last 7 days">
+                            <Icon name="trending-up" size={11} />+{cs.last7d} 7d
+                          </span>
+                        {/if}
+                        {#if p.hidden}<span class="pill square danger"><Icon name="eye-off" size={11} />Hidden</span>{/if}
+                        {#if p.until}<span class="pill square warn"><Icon name="clock" size={11} />until {formatRelative(p.until)}</span>{/if}
+                      </div>
+
+                      <footer class="proj-foot">
+                        <a class="proj-link truncate" href={p.url} target="_blank" rel="noreferrer">
+                          <Icon name="link" size={12} />{hostOf(p.url)}
+                        </a>
+                        {#if p.sourceUrl}
+                          <a class="proj-link" href={p.sourceUrl} target="_blank" rel="noreferrer" title="Source code"><Icon name="github" size={12} /></a>
+                        {/if}
+                        <span class="spacer"></span>
+                        <div class="row nowrap proj-actions">
+                          <div class="reorder" class:tiebreak={auto} title={auto ? tieTip : undefined}>
+                            {#if auto}<span class="tb-label">Tie-breaker</span>{/if}
+                            <button type="button" class="ghost icon sm" title={auto ? "Move up in tie-breaker order" : "Move up"} aria-label="Move {p.name} up" disabled={pIdx === 0 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: -1 })}>
+                              <Icon name="arrow-up" size={13} />
+                            </button>
+                            <button type="button" class="ghost icon sm" title={auto ? "Move down in tie-breaker order" : "Move down"} aria-label="Move {p.name} down" disabled={pIdx === sec.projects.length - 1 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: 1 })}>
+                              <Icon name="arrow-down" size={13} />
+                            </button>
+                          </div>
+                          <button type="button" class="ghost icon sm" title={p.hidden ? "Show" : "Hide"} aria-label={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} disabled={busy !== null} onclick={() => editChange({ op: "hide", id: p.id, hidden: !p.hidden }, p.hidden ? `${p.name} shown` : `${p.name} hidden`)}>
+                            <Icon name={p.hidden ? "eye" : "eye-off"} size={13} />
+                          </button>
+                          {#if p.hidden}
+                            <button type="button" class="ghost icon sm del" title="Remove" aria-label="Remove {p.name}" disabled={busy !== null} onclick={() => removeProject(p)}>
+                              <Icon name="trash" size={13} />
+                            </button>
+                          {/if}
+                          <button type="button" class="sm" onclick={() => openEditProject(p)}>
+                            <Icon name="pencil" size={12} />Edit
+                          </button>
+                        </div>
+                      </footer>
+                    </article>
+                  {/each}
+                </div>
+              {/if}
+            </section>
           {/each}
         </div>
       {/if}
+    </TabsPanel>
+    <TabsPanel value="applications">
+      <div class="stack">
+        {#if data.pendingApplications.length === 0}
+          <div class="card empty">
+            <span class="empty-icon"><Icon name="inbox" size={18} /></span>
+            <strong>Queue is clear</strong>
+            <p>
+              {data.draft.apply.open ? "New student submissions will appear here." : "Applications are closed. Open them in Page settings."}
+            </p>
+          </div>
+        {:else}
+          <div class="apps">
+            {#each data.pendingApplications as app (app.id)}
+              <article class="card app">
+                <div class="app-head">
+                  {#if app.icon}
+                    <img class="app-icon" src="{data.iconBase}{app.icon}" alt="" />
+                  {:else}
+                    <span class="app-icon ph"><Icon name={kindIcon(app.fields.kind)} size={18} /></span>
+                  {/if}
+                  <div class="grow" style="min-width: 0;">
+                    <div class="row nowrap">
+                      <strong class="truncate">{app.fields.name ?? `Update to ${app.projectId}`}</strong>
+                      <span class="pill square {app.projectId ? 'info' : 'ok'}">{app.projectId ? "Edit" : "New"}</span>
+                      {#if app.fields.kind}<span class="pill square neutral">{app.fields.kind}</span>{/if}
+                    </div>
+                    <div class="app-meta">
+                      {#if app.fields.maker}<span>by {app.fields.maker}</span>{/if}
+                      <span><Icon name="discord" size={11} />{app.discordUsername}</span>
+                      <span>{formatRelative(app.createdAt)}</span>
+                    </div>
+                  </div>
+                </div>
+                {#if app.fields.description}<p class="app-desc">{app.fields.description}</p>{/if}
+                <div class="app-links">
+                  {#if app.fields.url}<a href={app.fields.url} target="_blank" rel="noreferrer"><Icon name="link" size={12} />{hostOf(app.fields.url)}</a>{/if}
+                  {#if app.fields.sourceUrl}<a href={app.fields.sourceUrl} target="_blank" rel="noreferrer"><Icon name="github" size={12} />Source</a>{/if}
+                  {#if app.projectId}<span class="mono faint">→ {app.projectId}</span>{/if}
+                </div>
+                {#if app.iconNote}
+                  <div class="banner warn"><Icon name="image" size={14} /><span>{app.iconNote}</span></div>
+                {/if}
+                <div class="app-foot">
+                  <span class="mono faint small truncate">{app.discordUserId}</span>
+                  <span class="spacer"></span>
+                  <button type="button" class="sm danger" disabled={busy !== null} onclick={() => declineApp(app)}>
+                    <Icon name="x" size={12} />Decline
+                  </button>
+                  <button type="button" class="sm ok" disabled={busy !== null} onclick={() => approveApp(app)}>
+                    <Icon name="check" size={12} />Approve to draft
+                  </button>
+                </div>
+              </article>
+            {/each}
+          </div>
+        {/if}
 
-      {#if data.recentApplications.length > 0}
+        {#if data.recentApplications.length > 0}
+          <section class="card">
+            <div class="card-head">
+              <h3><span class="card-title-icon"><Icon name="history" size={15} /></span>Recent decisions</h3>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Project</th><th>Student</th><th>Decision</th><th style="text-align: right;">When</th></tr>
+                </thead>
+                <tbody>
+                  {#each data.recentApplications as a (a.id)}
+                    <tr>
+                      <td><strong>{a.fields.name ?? a.projectId ?? "—"}</strong></td>
+                      <td class="muted">{a.discordUsername}</td>
+                      <td>
+                        <span class="pill {a.status === 'approved' ? 'ok' : 'danger'}">{a.status}</span>
+                        {#if a.reason}<span class="faint small"> {a.reason}</span>{/if}
+                      </td>
+                      <td class="faint num" style="text-align: right;">{formatRelative(a.decidedAt)}</td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        {/if}
+      </div>
+    </TabsPanel>
+    <TabsPanel value="settings">
+      <div class="settings">
         <section class="card">
           <div class="card-head">
-            <h3><span class="card-title-icon"><Icon name="history" size={15} /></span>Recent decisions</h3>
+            <h3><span class="card-title-icon"><Icon name="eye" size={15} /></span>Visibility</h3>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Project</th><th>Student</th><th>Decision</th><th style="text-align: right;">When</th></tr>
-              </thead>
-              <tbody>
-                {#each data.recentApplications as a (a.id)}
-                  <tr>
-                    <td><strong>{a.fields.name ?? a.projectId ?? "—"}</strong></td>
-                    <td class="muted">{a.discordUsername}</td>
-                    <td>
-                      <span class="pill {a.status === 'approved' ? 'ok' : 'danger'}">{a.status}</span>
-                      {#if a.reason}<span class="faint small"> {a.reason}</span>{/if}
-                    </td>
-                    <td class="faint num" style="text-align: right;">{formatRelative(a.decidedAt)}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      {/if}
-    </div>
-  {:else}
-    <div class="settings">
-      <section class="card">
-        <div class="card-head">
-          <h3><span class="card-title-icon"><Icon name="eye" size={15} /></span>Visibility</h3>
-        </div>
-        <ul class="set-list">
-          <li>
-            <div class="grow">
-              <div class="set-title">Show on More screen <span class="pill square neutral">draft</span></div>
-              <div class="hint">Adds a Community entry to the app's More tab once published.</div>
-            </div>
-            <Switch checked={data.draft.showOnMore} label="Show on More screen" disabled={busy !== null} onchange={(on) => editChange({ op: "showOnMore", on }, "Show on More updated in draft")} />
-          </li>
-          <li>
-            <div class="grow">
-              <div class="set-title">Student applications <span class="pill square warn">live</span></div>
-              <div class="hint">Takes effect immediately. Students can submit projects from the app.</div>
-            </div>
-            <Switch checked={data.draft.apply.open} label="Student applications open" tone="ok" disabled={busy !== null} onchange={(open) => editChange({ op: "applyOpen", open }, open ? "Applications opened" : "Applications closed")} />
-          </li>
-          <li>
-            <div class="grow">
-              <div class="set-title">Featured project</div>
-              <div class="hint">
-                {#if data.draft.topId}
-                  <span class="mono">{data.draft.topId}</span> is pinned at the top.
-                {:else}
-                  None. Set one from a project's Edit drawer.
-                {/if}
+          <ul class="set-list">
+            <li>
+              <div class="grow">
+                <div class="set-title">Show on More screen <span class="pill square neutral">draft</span></div>
+                <div class="hint">Adds a Community entry to the app's More tab once published.</div>
               </div>
-            </div>
-            {#if data.draft.topId}
-              <button type="button" class="sm" disabled={busy !== null} onclick={() => editChange({ op: "noTop" }, "Cleared featured project")}>Clear</button>
-            {/if}
-          </li>
-        </ul>
-      </section>
+              <Switch checked={data.draft.showOnMore} label="Show on More screen" disabled={busy !== null} onchange={(on) => editChange({ op: "showOnMore", on }, "Show on More updated in draft")} />
+            </li>
+            <li>
+              <div class="grow">
+                <div class="set-title">Student applications <span class="pill square warn">live</span></div>
+                <div class="hint">Takes effect immediately. Students can submit projects from the app.</div>
+              </div>
+              <Switch checked={data.draft.apply.open} label="Student applications open" tone="ok" disabled={busy !== null} onchange={(open) => editChange({ op: "applyOpen", open }, open ? "Applications opened" : "Applications closed")} />
+            </li>
+            <li>
+              <div class="grow">
+                <div class="set-title">Featured project</div>
+                <div class="hint">
+                  {#if data.draft.topId}
+                    <span class="mono">{data.draft.topId}</span> is pinned at the top.
+                  {:else}
+                    None. Set one from a project's Edit drawer.
+                  {/if}
+                </div>
+              </div>
+              {#if data.draft.topId}
+                <button type="button" class="sm" disabled={busy !== null} onclick={() => editChange({ op: "noTop" }, "Cleared featured project")}>Clear</button>
+              {/if}
+            </li>
+          </ul>
+        </section>
 
-      <form class="card" onsubmit={savePageWords}>
-        <div class="card-head">
-          <h3><span class="card-title-icon"><Icon name="file" size={15} /></span>Page copy</h3>
-          <span class="pill square neutral">draft</span>
-        </div>
-        <div class="card-pad stack">
-          <div class="field">
-            <label for="pw-t">Page title</label>
-            <input id="pw-t" required bind:value={pageTitle} />
+        <form class="card" onsubmit={savePageWords}>
+          <div class="card-head">
+            <h3><span class="card-title-icon"><Icon name="file" size={15} /></span>Page copy</h3>
+            <span class="pill square neutral">draft</span>
           </div>
-          <div class="field">
-            <label for="pw-at">Apply card title</label>
-            <input id="pw-at" required bind:value={applyTitle} />
+          <div class="card-pad stack">
+            <div class="field">
+              <label for="pw-t">Page title</label>
+              <input id="pw-t" required bind:value={pageTitle} />
+            </div>
+            <div class="field">
+              <label for="pw-at">Apply card title</label>
+              <input id="pw-at" required bind:value={applyTitle} />
+            </div>
+            <div class="field">
+              <label for="pw-ab">Apply card line</label>
+              <textarea id="pw-ab" rows="2" required bind:value={applyBody}></textarea>
+            </div>
+            <div class="row end">
+              {#if copyDirty}
+                <button type="button" class="ghost sm" onclick={() => (settingsSynced = false)}>Discard</button>
+              {/if}
+              <button type="submit" class="primary" disabled={busy === "words" || !copyDirty}>Save copy</button>
+            </div>
           </div>
-          <div class="field">
-            <label for="pw-ab">Apply card line</label>
-            <textarea id="pw-ab" rows="2" required bind:value={applyBody}></textarea>
-          </div>
-          <div class="row end">
-            {#if copyDirty}
-              <button type="button" class="ghost sm" onclick={() => (settingsSynced = false)}>Discard</button>
-            {/if}
-            <button type="submit" class="primary" disabled={busy === "words" || !copyDirty}>Save copy</button>
-          </div>
-        </div>
-      </form>
-    </div>
-  {/if}
+        </form>
+      </div>
+    </TabsPanel>
+  </Tabs>
 
   <!-- Project drawer -->
   <Overlay
@@ -878,29 +903,36 @@
           </label>
           <div class="stack-sm grow">
             <div class="hint">Drop or click to upload. Square PNG, JPG or WebP, 128–1024 px, up to 512 KB.</div>
-            <div class="seg" role="group" aria-label="Card size">
-              {#each [{ id: "card", label: "Card" }, { id: "wide", label: "Wide" }, { id: "big", label: "Featured" }] as s (s.id)}
-                <button
-                  type="button"
-                  aria-pressed={s.id === "big" ? isTop : !isTop && live.size === s.id}
-                  disabled={busy !== null}
-                  onclick={() => editChange({ op: "size", id: live.id, size: s.id })}
-                >
+            <ToggleGroup
+              class="seg"
+              aria-label="Card size"
+              deselectable={false}
+              disabled={busy !== null}
+              value={[isTop ? "big" : live.size]}
+              onValueChange={(next, details) => {
+                details.cancel();
+                const size = SIZES.find((x) => x.id === next[0])?.id;
+                if (size) editChange({ op: "size", id: live.id, size });
+              }}
+            >
+              {#each SIZES as s (s.id)}
+                <Toggle type="button" value={s.id}>
                   {#if s.id === "big"}<Icon name="star" size={11} />{/if}{s.label}
-                </button>
+                </Toggle>
               {/each}
-            </div>
+            </ToggleGroup>
           </div>
         </div>
         {#if data.draft.sections.length > 1}
-          <div class="field">
-            <label for="pf-sec">Section</label>
-            <select id="pf-sec" value={editingLive.sectionId} disabled={busy !== null} onchange={(e) => editChange({ op: "section", id: live.id, sectionId: (e.currentTarget as HTMLSelectElement).value }, "Moved project")}>
-              {#each data.draft.sections as s (s.id)}
-                <option value={s.id}>{s.title ?? "Untitled section"}</option>
-              {/each}
-            </select>
-          </div>
+          <Field class="field">
+            <FieldLabel>Section</FieldLabel>
+            <Picker
+              value={editingLive.sectionId}
+              items={data.draft.sections.map((s) => ({ value: s.id, label: s.title ?? "Untitled section" }))}
+              disabled={busy !== null}
+              onchange={(sectionId) => editChange({ op: "section", id: live.id, sectionId }, "Moved project")}
+            />
+          </Field>
         {/if}
       </div>
     {/if}
@@ -919,13 +951,16 @@
       </div>
       <div class="field">
         <span class="label">Kind</span>
-        <div class="seg full" role="group" aria-label="Kind">
+        <ToggleGroup
+          class="seg full"
+          aria-label="Kind"
+          deselectable={false}
+          bind:value={() => [fKind], (next) => (fKind = KINDS.find((k) => k.id === next[0])?.id ?? fKind)}
+        >
           {#each KINDS as k (k.id)}
-            <button type="button" aria-pressed={fKind === k.id} onclick={() => (fKind = k.id)}>
-              <Icon name={k.icon} size={13} />{k.label}
-            </button>
+            <Toggle type="button" value={k.id}><Icon name={k.icon} size={13} />{k.label}</Toggle>
           {/each}
-        </div>
+        </ToggleGroup>
       </div>
       <div class="field">
         <label for="pf-desc">Description <span class="opt num">{fDesc.length}/300</span></label>
@@ -1018,22 +1053,25 @@
     {#if editing}
       <div class="form-section">
         <span class="section-label">Card colour</span>
-        <div class="seg" role="group" aria-label="Card colour">
-          <button type="button" aria-pressed={fColor === "theme"} onclick={() => (fColor = "theme")}>App theme</button>
-          <button type="button" aria-pressed={fColor === "icon"} onclick={() => (fColor = "icon")}>Icon tint</button>
-        </div>
+        <ToggleGroup
+          class="seg"
+          aria-label="Card colour"
+          deselectable={false}
+          bind:value={() => [fColor], (next) => (fColor = next[0] === "icon" ? "icon" : next[0] === "theme" ? "theme" : fColor)}
+        >
+          <Toggle type="button" value="theme">App theme</Toggle>
+          <Toggle type="button" value="icon">Icon tint</Toggle>
+        </ToggleGroup>
       </div>
     {:else if data.draft.sections.length > 0}
       <div class="form-section">
-        <div class="field">
-          <label for="pf-addsec">Section</label>
-          <select id="pf-addsec" bind:value={fSectionId}>
-            <option value="">Last section</option>
-            {#each data.draft.sections as s (s.id)}
-              <option value={s.id}>{s.title ?? "Untitled section"}</option>
-            {/each}
-          </select>
-        </div>
+        <Field class="field">
+          <FieldLabel>Section</FieldLabel>
+          <Picker
+            bind:value={fSectionId}
+            items={[{ value: "", label: "Last section" }, ...data.draft.sections.map((s) => ({ value: s.id, label: s.title ?? "Untitled section" }))]}
+          />
+        </Field>
       </div>
     {/if}
 
@@ -1104,7 +1142,7 @@
     font-size: 11px;
     color: var(--text-2);
   }
-  .diff-toggle {
+  :global(.cms-diff-toggle) {
     height: 20px;
     padding: 0 6px;
     margin-left: 6px;
@@ -1115,7 +1153,7 @@
     box-shadow: none;
     color: var(--warn-fg);
   }
-  .diff-toggle:hover:not(:disabled) {
+  :global(.cms-diff-toggle:hover:not(:disabled)) {
     background: var(--warn-soft);
   }
   .diff {
@@ -1131,6 +1169,14 @@
     max-height: 220px;
     overflow-y: auto;
   }
+  :global(.cms-diff-panel) {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: height 0.18s var(--ease-out);
+  }
+  :global(.cms-diff-panel:is([data-starting-style], [data-ending-style])) {
+    height: 0;
+  }
   .diff-mark {
     display: inline-block;
     width: 14px;
@@ -1139,13 +1185,13 @@
   }
 
   /* Tabs */
-  .tabs {
+  :global(.cms-tabs) {
     display: flex;
     gap: 4px;
     margin-bottom: 16px;
     border-bottom: 1px solid var(--hairline);
   }
-  .tabs button {
+  :global(.cms-tabs > button) {
     position: relative;
     height: 36px;
     padding: 0 10px;
@@ -1156,14 +1202,14 @@
     color: var(--text-3);
     font-weight: 500;
   }
-  .tabs button:hover:not(:disabled) {
+  :global(.cms-tabs > button:hover:not(:disabled)) {
     background: transparent;
     color: var(--text);
   }
-  .tabs button.active {
+  :global(.cms-tabs > button[data-selected]) {
     color: var(--text);
   }
-  .tabs button.active::after {
+  :global(.cms-tabs > button[data-selected]::after) {
     content: "";
     position: absolute;
     left: 8px;
@@ -1362,7 +1408,7 @@
     white-space: nowrap;
     overflow: hidden;
   }
-  .seg.xs > button {
+  :global(.seg.xs > button) {
     height: 22px;
     padding: 0 8px;
     gap: 4px;

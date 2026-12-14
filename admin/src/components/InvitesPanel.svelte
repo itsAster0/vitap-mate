@@ -2,8 +2,10 @@
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
-  import { dialog } from "../lib/dialog.svelte";
+  import { nearEnd, PAGE_STEP } from "../lib/infinite";
+  import { confirmAction } from "../lib/confirm.svelte";
   import { formatDateTime, formatRelative, parseDurationToUnix } from "../lib/format";
+  import { hrefFor } from "../lib/route.svelte";
   import type { AdminInvitesData } from "../lib/types";
   import DurationPicker from "./DurationPicker.svelte";
   import Icon from "./Icon.svelte";
@@ -16,10 +18,31 @@
   let lookupTarget = $state("");
   let busy = $state<string | null>(null);
 
+  let limit = $state(PAGE_STEP);
+  // Row count a page was last requested at, so one intersection can't bump twice.
+  let requestedAt = -1;
+  let tableEl = $state<HTMLElement>();
+
+  function setSearch(v: string) {
+    if (v.trim() !== search.trim()) {
+      limit = PAGE_STEP;
+      requestedAt = -1;
+    }
+    search = v;
+  }
+
   const q = useQuery<AdminInvitesData>("invites", () => ({
+    limit,
     ...(search.trim() ? { search: search.trim() } : {}),
     ...(lookupTarget ? { lookupRegno: lookupTarget } : {}),
   }));
+
+  function loadMore() {
+    const d = q.data;
+    if (q.loading || !d?.hasMore || requestedAt === d.invites.length) return;
+    requestedAt = d.invites.length;
+    limit += PAGE_STEP;
+  }
 
   // ---------- Invite gate ----------
   let gateMsg = $state("");
@@ -155,7 +178,7 @@
   }
 
   async function revoke(regno: string) {
-    const ok = await dialog.confirm({
+    const ok = await confirmAction({
       title: `Revoke ${regno}?`,
       body: "Removes the invite and unlinks every phone signed in with this regno right away.",
       confirmLabel: "Revoke & unlink",
@@ -324,7 +347,7 @@
               <span class="avatar">{req.discordUsername.slice(0, 1).toUpperCase()}</span>
               <div class="grow req-main">
                 <div class="row nowrap">
-                  <strong class="mono req-regno">{req.regno}</strong>
+                  <a class="regno-link req-regno" href={hrefFor("accounts", req.regno)} title="Open {req.regno} in Accounts">{req.regno}</a>
                   <span class="muted truncate">{req.discordUsername}</span>
                   <span class="mono faint small truncate req-uid">{req.discordUserId}</span>
                 </div>
@@ -364,7 +387,7 @@
             {@const l = data.lookup}
             <div class="lk" in:fade={{ duration: 150 }}>
               <div class="row between nowrap">
-                <strong class="mono lk-regno">{l.regno}</strong>
+                <a class="regno-link lk-regno" href={hrefFor("accounts", l.regno)} title="Open {l.regno} in Accounts">{l.regno}</a>
                 <button type="button" class="ghost icon sm" aria-label="Clear lookup" onclick={clearLookup}><Icon name="x" size={13} /></button>
               </div>
               <div class="lk-chips">
@@ -417,7 +440,7 @@
           </h2>
           <div class="input-icon allow-search">
             <Icon name="search" size={13} />
-            <input type="search" placeholder="Filter regno or note" aria-label="Filter allowlist" bind:value={search} />
+            <input type="search" placeholder="Filter regno or note" aria-label="Filter allowlist" bind:value={() => search, setSearch} />
           </div>
         </div>
         {#if data.invites.length === 0}
@@ -427,7 +450,7 @@
             <p>{search.trim() ? "Try a different regno or note." : "Allow regnos to let students past the invite gate."}</p>
           </div>
         {:else}
-          <div class="table-wrap">
+          <div class="table-wrap" bind:this={tableEl}>
             <table>
               <thead>
                 <tr><th>Regno</th><th>Note</th><th>Added</th><th></th></tr>
@@ -435,7 +458,7 @@
               <tbody>
                 {#each data.invites as inv (inv.regno)}
                   <tr>
-                    <td class="mono">{inv.regno}</td>
+                    <td><a class="regno-link" href={hrefFor("accounts", inv.regno)} title="Open {inv.regno} in Accounts">{inv.regno}</a></td>
                     <td class="muted note-cell truncate" title={inv.note ?? undefined}>{inv.note ?? "—"}</td>
                     <td class="faint num" title={formatDateTime(inv.createdAt)}>{formatRelative(inv.createdAt)}</td>
                     <td style="text-align: right;">
@@ -447,10 +470,18 @@
                 {/each}
               </tbody>
             </table>
+            {#if data.hasMore}
+              <div class="table-foot faint small" {@attach nearEnd(tableEl, !q.loading, loadMore)}>
+                {#if q.loading}
+                  Loading more…
+                {:else}
+                  <button type="button" class="link-btn small" onclick={loadMore}>Load more</button>
+                {/if}
+              </div>
+            {:else}
+              <div class="table-foot faint small">Showing all {(data.matchedInvites ?? data.invites.length).toLocaleString()}</div>
+            {/if}
           </div>
-          {#if data.invites.length < data.totalInvites}
-            <div class="table-foot faint small">Showing {data.invites.length} of {data.totalInvites.toLocaleString()}. Filter to narrow down.</div>
-          {/if}
         {/if}
       </section>
     </div>
@@ -617,6 +648,7 @@
   }
   .req-regno {
     font-size: 12.5px;
+    font-weight: 600;
   }
   .req-uid {
     font-size: 11px;
@@ -651,6 +683,7 @@
   }
   .lk-regno {
     font-size: 14px;
+    font-weight: 600;
   }
   .lk-chips {
     display: flex;
@@ -697,6 +730,20 @@
   .table-foot {
     padding: 10px 16px;
     border-top: 1px solid var(--hairline);
+    text-align: center;
+  }
+  .link-btn {
+    height: auto;
+    padding: 2px 6px;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-3);
+  }
+  .link-btn:hover:not(:disabled) {
+    background: transparent;
+    color: var(--text);
+    text-decoration: underline;
   }
 
   .bulk-preview {

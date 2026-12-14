@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import { parseDurationToUnix } from "../lib/format";
 
   let {
@@ -17,15 +18,21 @@
 
   const isPreset = $derived(value === "" || presets.includes(value));
   const invalid = $derived(value.trim() !== "" && parseDurationToUnix(value) === null);
+  const NONE = "none";
 </script>
 
-<div class="dp" role="group" aria-label={label}>
-  <div class="chips">
-    <button type="button" class="chip" aria-pressed={value === ""} onclick={() => (value = "")}>{noneLabel}</button>
+<div class="dp">
+  <ToggleGroup
+    class="chips"
+    aria-label={label}
+    deselectable={false}
+    bind:value={() => [value === "" ? NONE : value], (next) => next[0] !== undefined && (value = next[0] === NONE ? "" : next[0])}
+  >
+    <Toggle type="button" class="chip" value={NONE}>{noneLabel}</Toggle>
     {#each presets as p (p)}
-      <button type="button" class="chip mono" aria-pressed={value === p} onclick={() => (value = p)}>{p}</button>
+      <Toggle type="button" class="chip mono" value={p}>{p}</Toggle>
     {/each}
-  </div>
+  </ToggleGroup>
   <input
     {id}
     type="text"

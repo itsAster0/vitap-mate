@@ -128,6 +128,7 @@ export const upsertNotice = internalMutation({
     actionLabel: nullableString,
     actionUrl: nullableString,
     affectedScopes: v.optional(v.array(v.string())),
+    startsAt: nullableNumber,
     expiresAt: nullableNumber,
   },
   handler: async (ctx, args): Promise<ClientNotice> => {
@@ -149,7 +150,13 @@ export const upsertNotice = internalMutation({
     if ((actionUrl === null) !== (actionLabel === null)) badRequest("actionLabel and actionUrl go together.");
     const affectedScopes = [...new Set((args.affectedScopes ?? []).map((s) => cleanScope(s)))].sort();
     if (affectedScopes.length > LIMITS.affectedScopes) badRequest(`affectedScopes holds at most ${LIMITS.affectedScopes} scopes.`);
+    let startsAt: number | null = null;
+    if (args.startsAt != null) {
+      if (!Number.isSafeInteger(args.startsAt) || args.startsAt < 1) badRequest("startsAt must be a positive unix time in seconds.");
+      startsAt = args.startsAt;
+    }
     const expiresAt = args.expiresAt == null ? null : cleanExpiresAt(args.expiresAt, at);
+    if (startsAt !== null && expiresAt !== null && startsAt >= expiresAt) badRequest("startsAt must be earlier than expiresAt.");
 
     const existing = await ctx.db
       .query("clientNotices")
@@ -188,6 +195,7 @@ export const upsertNotice = internalMutation({
       actionLabel: orUndefined(actionLabel),
       actionUrl: orUndefined(actionUrl),
       affectedScopes,
+      startsAt: orUndefined(startsAt),
       expiresAt: orUndefined(expiresAt),
       updatedAt: at,
     };

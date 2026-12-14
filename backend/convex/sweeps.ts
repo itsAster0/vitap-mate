@@ -14,6 +14,7 @@ import { now } from "./lib/util";
 
 const BATCH = 500;
 const INVITE_REQUEST_KEEP_SECS = 30 * 24 * 3600;
+const AUDIT_LOG_KEEP_SECS = 180 * 24 * 3600;
 
 /** Every 5 minutes: expired tickets, pairings, OAuth requests and codes, server sign-ins whose OTP
  * mail never came, and finished session requests (kept 10 minutes for late polls and answers). */
@@ -100,6 +101,11 @@ export const quarter = internalMutation({
     await sweepApplications(ctx, at, BATCH);
     await sweepDailyClicks(ctx, at, BATCH);
     await refreshClickRanks(ctx, at);
+    const staleAudit = await ctx.db
+      .query("adminAuditLog")
+      .withIndex("by_at", (q) => q.lte("at", at - AUDIT_LOG_KEEP_SECS))
+      .take(BATCH);
+    for (const row of staleAudit) await ctx.db.delete(row._id);
     // Its own transaction: icon rows are large, and a failure there must not undo the sweeps above.
     await ctx.scheduler.runAfter(0, internal.community.sweepIcons, {});
   },

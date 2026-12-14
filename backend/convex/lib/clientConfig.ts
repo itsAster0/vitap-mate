@@ -158,6 +158,12 @@ export function requireText(raw: string, max: number, what: string): string {
 }
 
 const live = (expiresAt: number | null | undefined, nowSecs: number) => expiresAt == null || expiresAt > nowSecs;
+const started = (startsAt: number | null | undefined, nowSecs: number) => startsAt == null || startsAt <= nowSecs;
+
+export type AdminClientNotice = ClientNotice & {
+  startsAt: number | null;
+  scheduled: boolean;
+};
 
 function killSwitchView(row: Doc<"killSwitches">): KillSwitch {
   return {
@@ -226,8 +232,24 @@ export async function readPublicClientConfig(ctx: Pick<QueryCtx, "db">, nowSecs 
     .map(killSwitchView)
     .sort((a, b) => (a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0));
   const notices = noticeRows
-    .filter((row) => row.active && live(row.expiresAt, nowSecs))
+    .filter((row) => row.active && started(row.startsAt, nowSecs) && live(row.expiresAt, nowSecs))
     .map(noticeView)
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return { schema: 1, updatedAt, versionPolicy: versionPolicyView(policyRow?.versionPolicy), killSwitches, notices };
+}
+
+/** All active non-expired notices for the Admin Console, including future scheduled ones (`startsAt > now`). */
+export async function readAdminNotices(
+  ctx: Pick<QueryCtx, "db">,
+  nowSecs = Math.floor(Date.now() / 1000),
+): Promise<AdminClientNotice[]> {
+  const noticeRows = await ctx.db.query("clientNotices").collect();
+  return noticeRows
+    .filter((row) => row.active && live(row.expiresAt, nowSecs))
+    .map((row) => ({
+      ...noticeView(row),
+      startsAt: row.startsAt ?? null,
+      scheduled: !started(row.startsAt, nowSecs),
+    }))
+    .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

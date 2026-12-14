@@ -37,6 +37,7 @@ packages/edge-kit/    @vmate/edge-kit: zero-dep Web-Standard TS shared by backen
 backend/              Self-hosted Convex (bun): all server state; phone's one WebSocket
 mail/, proxy/         Cloudflare Email Worker (forwards mail) and Proxy Worker (VTOP Proxy route)
 deploy/railway/       Railway service Dockerfiles/Caddyfile (caddy, convex); engine & verifier use rust/railpack.*.json
+admin/                Admin Web Dashboard (Svelte 5, ui-sdk, bun; see admin/AGENTS.md)
 extension/            Chrome & Firefox extension (Svelte, bun; see extension/AGENTS.md)
 fastlane/, keystore/  Play Store lanes/changelogs; gitignored release keystore
 ```

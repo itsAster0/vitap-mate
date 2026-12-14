@@ -6,31 +6,79 @@
 // review cards, student DMs, and push notifications remain in sync.
 
 import { v } from "convex/values";
+import forwardingJson from "../guides/forwarding.json";
+import updatesJson from "../guides/updates.json";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { type QueryCtx, action, internalMutation, query } from "./_generated/server";
+import { type ActionCtx, type QueryCtx, action, internalMutation, internalQuery, query } from "./_generated/server";
 import { change as communityChange, pageOf, voteCounts } from "./community";
 import { INVITE_ONLY_FLAG, readAccessFlagsSnapshot } from "./lib/access";
+import { keyOf, unlinkPhone } from "./lib/accounts";
 import { ADMIN_CODE_TTL_SECS, requireAdmin } from "./lib/adminAuth";
 import { fromBase64 } from "./lib/base64";
-import { KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES, readPublicClientConfig } from "./lib/clientConfig";
+import { KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES, readAdminNotices, readPublicClientConfig } from "./lib/clientConfig";
 import { istDay, unpublished } from "./lib/community";
 import { sha256Hex } from "./lib/crypto";
+import { postChannelMessage } from "./lib/discordApi";
+import { addPost } from "./lib/discordCommunity";
 import { resolveAutoAccept } from "./lib/discordControl";
+import { isDiscordSnowflake, panelMessage } from "./lib/discordVerify";
 import { badRequest } from "./lib/errors";
+import { fetchCiStatus, triggerReleaseWorkflow } from "./lib/githubApi";
+import { deviceFcmToken } from "./lib/identity";
 import { MAX_ICON_BYTES, iconProblem, readPicture } from "./lib/image";
+import { fetchAllPlayTracks, haltOrResumePlayRollout, promotePlayRelease } from "./lib/playApi";
 import { accountId, now } from "./lib/util";
+import { proxyOrigin } from "./proxy";
+import { sendFcm } from "./push";
 import { communityKind, feedbackStatus } from "./schema";
 
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
 const nullableString = v.optional(v.union(v.string(), v.null()));
 const severity = v.union(v.literal("info"), v.literal("warning"), v.literal("danger"));
 const channel = v.union(v.literal("play"), v.literal("sideload"), v.literal("debug"));
+const accountFilter = v.union(
+  v.literal("all"),
+  v.literal("vault"),
+  v.literal("mailbox"),
+  v.literal("keys"),
+  v.literal("rejected"),
+  v.literal("active7d"),
+);
 
 const FEEDBACK_STATUSES = ["open", "replied", "planned", "resolved"] as const;
-const MAX_ADMIN_INVITES = 200;
+const MAX_ADMIN_INVITES = 5000;
+const DEFAULT_ADMIN_INVITES = 80;
 const MAX_ADMIN_FEEDBACK = 100;
 const MAX_ADMIN_RELEASES = 30;
+const MAX_ADMIN_ACCOUNTS = 5000;
+const DEFAULT_ADMIN_ACCOUNTS = 80;
+const MAX_AUDIT_ROWS = 200;
+const PROBE_TIMEOUT_MS = 6_000;
+const DAY_SECS = 86_400;
+
+function updatesGuideCodes(): number[] {
+  const releases = (updatesJson as { releases?: Array<{ code?: unknown }> }).releases ?? [];
+  return releases
+    .map((r) => (typeof r.code === "number" && Number.isInteger(r.code) ? r.code : null))
+    .filter((c): c is number => c !== null);
+}
+
+async function audit(
+  ctx: ActionCtx,
+  admin: { userId: string; username: string },
+  entry: { action: string; target?: string; summary: string; details?: string },
+): Promise<void> {
+  await ctx.runMutation(internal.admin.recordAudit, {
+    actor: admin.userId,
+    actorName: admin.username,
+    source: "web",
+    action: entry.action,
+    ...(entry.target ? { target: entry.target } : {}),
+    summary: entry.summary,
+    ...(entry.details ? { details: entry.details } : {}),
+  });
+}
 
 async function resolveGuild(ctx: QueryCtx): Promise<{ guildId: string | null; config: Awaited<ReturnType<typeof getGuildRow>> }> {
   const configured = (process.env.DISCORD_GUILD_ID ?? "").trim();
@@ -81,6 +129,145 @@ export const consumeAuthCode = internalMutation({
   },
 });
 
+export const recordAudit = internalMutation({
+  args: {
+    actor: v.string(),
+    actorName: v.optional(v.string()),
+    source: v.union(v.literal("web"), v.literal("discord")),
+    action: v.string(),
+    target: v.optional(v.string()),
+    summary: v.string(),
+    details: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.insert("adminAuditLog", {
+      at: now(),
+      actor: args.actor,
+      ...(args.actorName ? { actorName: args.actorName } : {}),
+      source: args.source,
+      action: args.action,
+      ...(args.target ? { target: args.target } : {}),
+      summary: args.summary.slice(0, 240),
+      ...(args.details ? { details: args.details.slice(0, 1000) } : {}),
+    });
+  },
+});
+
+export const savePlayTrackCache = internalMutation({
+  args: {
+    configured: v.boolean(),
+    highestVersionCode: v.union(v.number(), v.null()),
+    productionInReview: v.union(
+      v.object({ versionCode: v.union(v.number(), v.null()), releaseName: v.union(v.string(), v.null()) }),
+      v.null(),
+    ),
+    tracks: v.array(
+      v.object({
+        track: v.string(),
+        error: v.union(v.string(), v.null()),
+        releases: v.array(
+          v.object({
+            versionCodes: v.array(v.number()),
+            releaseName: v.union(v.string(), v.null()),
+            state: v.string(),
+            rolloutFraction: v.union(v.number(), v.null()),
+            status: v.union(v.string(), v.null()),
+          }),
+        ),
+      }),
+    ),
+  },
+  handler: async (ctx, args) => {
+    const existing = await ctx.db
+      .query("playTrackCache")
+      .withIndex("by_key", (q) => q.eq("key", "default"))
+      .unique();
+    const doc = { key: "default", fetchedAt: now(), ...args };
+    if (existing) await ctx.db.patch(existing._id, doc);
+    else await ctx.db.insert("playTrackCache", doc);
+  },
+});
+
+export const accountClearSessionMut = internalMutation({
+  args: { regno: v.string() },
+  handler: async (ctx, { regno }): Promise<{ ok: boolean; regno: string; keyHashes: string[] }> => {
+    const normalized = accountId(regno);
+    if (!normalized) return badRequest("Invalid registration number.");
+    const account = await ctx.db
+      .query("accounts")
+      .withIndex("by_regno", (q) => q.eq("regno", normalized))
+      .unique();
+    if (!account) return { ok: false, regno: normalized, keyHashes: [] };
+    const keys = await ctx.db
+      .query("accessKeys")
+      .withIndex("by_account", (q) => q.eq("accountId", account._id))
+      .collect();
+    await ctx.db.patch(account._id, {
+      sealedSession: null,
+      sessionSavedAt: null,
+      sessionSource: null,
+      updatedAt: now(),
+    });
+    return { ok: true, regno: normalized, keyHashes: keys.map((k) => k.keyHash) };
+  },
+});
+
+export const accountUnlinkDeviceMut = internalMutation({
+  args: { regno: v.string(), deviceId: v.string() },
+  handler: async (ctx, { regno, deviceId }): Promise<{ ok: boolean; regno: string; label: string | null }> => {
+    const normalized = accountId(regno);
+    if (!normalized) return badRequest("Invalid registration number.");
+    const account = await ctx.db
+      .query("accounts")
+      .withIndex("by_regno", (q) => q.eq("regno", normalized))
+      .unique();
+    if (!account) return { ok: false, regno: normalized, label: null };
+    const device = await ctx.db
+      .query("devices")
+      .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
+      .unique();
+    if (!device || device.accountId !== account._id) return { ok: false, regno: normalized, label: null };
+    await unlinkPhone(ctx, device);
+    return { ok: true, regno: normalized, label: device.label };
+  },
+});
+
+export const accountRevokeKeyMut = internalMutation({
+  args: { regno: v.string(), keyId: v.id("accessKeys") },
+  handler: async (ctx, { regno, keyId }): Promise<{ ok: boolean; regno: string; label: string | null; keyHash: string | null }> => {
+    const normalized = accountId(regno);
+    if (!normalized) return badRequest("Invalid registration number.");
+    const account = await ctx.db
+      .query("accounts")
+      .withIndex("by_regno", (q) => q.eq("regno", normalized))
+      .unique();
+    if (!account) return { ok: false, regno: normalized, label: null, keyHash: null };
+    const row = await ctx.db.get(keyId);
+    if (!row || row.accountId !== account._id) return { ok: false, regno: normalized, label: null, keyHash: null };
+    await ctx.db.delete(row._id);
+    return { ok: true, regno: normalized, label: row.label, keyHash: row.keyHash };
+  },
+});
+
+export const accountPushTarget = internalQuery({
+  args: { regno: v.string(), deviceId: v.string() },
+  handler: async (ctx, { regno, deviceId }): Promise<{ regno: string; label: string | null; token: string | null } | null> => {
+    const normalized = accountId(regno);
+    if (!normalized) return null;
+    const account = await ctx.db
+      .query("accounts")
+      .withIndex("by_regno", (q) => q.eq("regno", normalized))
+      .unique();
+    if (!account) return null;
+    const device = await ctx.db
+      .query("devices")
+      .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
+      .unique();
+    if (!device || device.accountId !== account._id) return null;
+    return { regno: normalized, label: device.label, token: deviceFcmToken(device) };
+  },
+});
+
 // ---- live admin queries ---------------------------------------------------------------------
 
 /** Verifies the admin session and returns identity + deployment metadata. */
@@ -103,9 +290,10 @@ export const overview = query({
   args: {},
   handler: async (ctx) => {
     await requireAdmin(ctx);
-    const [config, flags, inviteFlagRow, accounts, devices, invites, pendingInvites, openFeedback, pendingApps, pendingReleases, latestRelease] =
+    const [config, allNotices, flags, inviteFlagRow, accounts, devices, invites, pendingInvites, openFeedback, pendingApps, pendingReleases, latestRelease] =
       await Promise.all([
         readPublicClientConfig(ctx),
+        readAdminNotices(ctx),
         readAccessFlagsSnapshot(ctx),
         ctx.db
           .query("featureFlags")
@@ -136,6 +324,7 @@ export const overview = query({
     const linkedDevices = devices.filter((d) => d.accountId !== undefined).length;
     return {
       config,
+      allNotices,
       flags: {
         ...flags,
         inviteMessage: inviteFlagRow?.message?.trim() || null,
@@ -171,8 +360,8 @@ export const overview = query({
 
 /** Live Invites & Access view: flags, auto-accept, pending Discord requests, allowlist, regno lookup. */
 export const invites = query({
-  args: { search: v.optional(v.string()), lookupRegno: v.optional(v.string()) },
-  handler: async (ctx, { search, lookupRegno }) => {
+  args: { search: v.optional(v.string()), lookupRegno: v.optional(v.string()), limit: v.optional(v.number()) },
+  handler: async (ctx, { search, lookupRegno, limit }) => {
     await requireAdmin(ctx);
     const at = now();
     const [flags, inviteFlagRow, { guildId, config }, pendingRows, allInvites] = await Promise.all([
@@ -274,11 +463,15 @@ export const invites = query({
         createdAt: row.createdAt,
       })),
       totalInvites: allInvites.length,
-      invites: filtered.slice(0, MAX_ADMIN_INVITES).map((row) => ({
-        regno: row.regno,
-        note: row.note ?? null,
-        createdAt: row.createdAt,
-      })),
+      matchedInvites: filtered.length,
+      hasMore: filtered.length > Math.max(1, Math.min(MAX_ADMIN_INVITES, Math.trunc(limit ?? DEFAULT_ADMIN_INVITES))),
+      invites: filtered
+        .slice(0, Math.max(1, Math.min(MAX_ADMIN_INVITES, Math.trunc(limit ?? DEFAULT_ADMIN_INVITES))))
+        .map((row) => ({
+          regno: row.regno,
+          note: row.note ?? null,
+          createdAt: row.createdAt,
+        })),
       lookup,
     };
   },
@@ -439,6 +632,7 @@ export const feedbackList = query({
           lastMessagePreview: row.lastMessagePreview,
           messageCount: row.messageCount,
           hasLogs: row.hasLogs === true,
+          diagnostics: row.diagnostics ?? null,
           unreadForStudent: row.unreadForStudent,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
@@ -538,6 +732,659 @@ export const releases = query({
   },
 });
 
+/** Cached Google Play tracks matrix + list of versionCodes present in deployed `updates.json`. */
+export const playTracks = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const cached = await ctx.db
+      .query("playTrackCache")
+      .withIndex("by_key", (q) => q.eq("key", "default"))
+      .unique();
+    return {
+      playConfigured: Boolean((process.env.PLAY_SERVICE_ACCOUNT_JSON ?? "").trim()),
+      githubConfigured: Boolean((process.env.GITHUB_TOKEN ?? "").trim() && (process.env.GITHUB_REPO ?? "").trim()),
+      updatesGuideCodes: updatesGuideCodes(),
+      snapshot: cached
+        ? {
+            fetchedAt: cached.fetchedAt,
+            configured: cached.configured,
+            highestVersionCode: cached.highestVersionCode,
+            productionInReview: cached.productionInReview,
+            tracks: cached.tracks,
+          }
+        : null,
+    };
+  },
+});
+
+/** Searchable, filterable accounts directory (zero plaintext secrets). */
+export const accounts = query({
+  args: {
+    search: v.optional(v.string()),
+    filter: v.optional(accountFilter),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { search, filter, limit }) => {
+    await requireAdmin(ctx);
+    const at = now();
+    const cutoff7d = at - 7 * DAY_SECS;
+    const [allAccounts, allDevices, allKeys, allMailboxes, openFeedback, allInvites] = await Promise.all([
+      ctx.db.query("accounts").collect(),
+      ctx.db.query("devices").collect(),
+      ctx.db.query("accessKeys").collect(),
+      ctx.db.query("mailboxes").collect(),
+      ctx.db
+        .query("feedbackThreads")
+        .withIndex("by_status_updatedAt", (q) => q.eq("status", "open"))
+        .collect(),
+      ctx.db.query("invites").collect(),
+    ]);
+
+    const devicesByAcc = new Map<string, { count: number; fcm: number; latestSeenAt: number | null }>();
+    for (const d of allDevices) {
+      if (!d.accountId) continue;
+      const k = String(d.accountId);
+      const cur = devicesByAcc.get(k) ?? { count: 0, fcm: 0, latestSeenAt: null };
+      cur.count++;
+      if (deviceFcmToken(d) !== null) cur.fcm++;
+      const seen = d.seenAt ?? d.linkedAt ?? null;
+      if (seen !== null && (cur.latestSeenAt === null || seen > cur.latestSeenAt)) cur.latestSeenAt = seen;
+      devicesByAcc.set(k, cur);
+    }
+
+    const keysByAcc = new Map<string, { total: number; browser: number; mcp: number }>();
+    for (const row of allKeys) {
+      const k = String(row.accountId);
+      const cur = keysByAcc.get(k) ?? { total: 0, browser: 0, mcp: 0 };
+      const parsed = keyOf(row);
+      cur.total++;
+      if (parsed.kind === "browser") cur.browser++;
+      else cur.mcp++;
+      keysByAcc.set(k, cur);
+    }
+
+    const mailboxByAcc = new Map<string, { confirmed: boolean; lastOtpAt: number | null }>();
+    for (const m of allMailboxes) {
+      mailboxByAcc.set(String(m.accountId), {
+        confirmed: (m.confirmedAt !== undefined && m.confirmedAt !== null) || m.lastOtpAt !== null,
+        lastOtpAt: m.lastOtpAt,
+      });
+    }
+
+    const openFbByAcc = new Map<string, number>();
+    for (const f of openFeedback) {
+      const k = String(f.accountId);
+      openFbByAcc.set(k, (openFbByAcc.get(k) ?? 0) + 1);
+    }
+
+    const invitedSet = new Set(allInvites.map((i) => i.regno));
+
+    const summary = {
+      all: allAccounts.length,
+      vault: 0,
+      mailbox: 0,
+      keys: 0,
+      rejected: 0,
+      active7d: 0,
+    };
+
+    const hydrated = allAccounts.map((acc) => {
+      const k = String(acc._id);
+      const dev = devicesByAcc.get(k) ?? { count: 0, fcm: 0, latestSeenAt: null };
+      const keys = keysByAcc.get(k) ?? { total: 0, browser: 0, mcp: 0 };
+      const mb = mailboxByAcc.get(k) ?? null;
+      const hasVault = acc.sealedVault !== null;
+      const hasSession = acc.sealedSession !== null;
+      const hasMailbox = mb !== null;
+      const mailboxConfirmed = mb?.confirmed ?? false;
+      const active7d = dev.latestSeenAt !== null && dev.latestSeenAt >= cutoff7d;
+
+      if (hasVault) summary.vault++;
+      if (hasMailbox) summary.mailbox++;
+      if (keys.total > 0) summary.keys++;
+      if (acc.credentialsRejectedAt !== null) summary.rejected++;
+      if (active7d) summary.active7d++;
+
+      return {
+        regno: acc.regno,
+        createdAt: acc.createdAt,
+        updatedAt: acc.updatedAt,
+        semesterId: acc.semesterId,
+        deviceCount: dev.count,
+        fcmCount: dev.fcm,
+        keyCount: keys.total,
+        browserKeys: keys.browser,
+        mcpKeys: keys.mcp,
+        hasVault,
+        hasSession,
+        cacheSession: acc.settings.cacheSession ?? acc.sealedVault !== null,
+        hasMailbox,
+        mailboxConfirmed,
+        lastOtpAt: mb?.lastOtpAt ?? null,
+        credentialsRejectedAt: acc.credentialsRejectedAt,
+        latestSeenAt: dev.latestSeenAt,
+        openFeedbackCount: openFbByAcc.get(k) ?? 0,
+        invited: invitedSet.has(acc.regno),
+        active7d,
+      };
+    });
+
+    const activeFilter = filter ?? "all";
+    const q = search?.trim().toLowerCase() ?? "";
+    const filtered = hydrated
+      .filter((row) => {
+        if (activeFilter === "vault" && !row.hasVault) return false;
+        if (activeFilter === "mailbox" && !row.hasMailbox) return false;
+        if (activeFilter === "keys" && row.keyCount === 0) return false;
+        if (activeFilter === "rejected" && row.credentialsRejectedAt === null) return false;
+        if (activeFilter === "active7d" && !row.active7d) return false;
+        if (q && !row.regno.toLowerCase().includes(q) && !(row.semesterId ?? "").toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.latestSeenAt ?? b.createdAt) - (a.latestSeenAt ?? a.createdAt));
+
+    const take = Math.max(1, Math.min(MAX_ADMIN_ACCOUNTS, Math.trunc(limit ?? DEFAULT_ADMIN_ACCOUNTS)));
+    return {
+      summary,
+      matched: filtered.length,
+      hasMore: filtered.length > take,
+      accounts: filtered.slice(0, take),
+    };
+  },
+});
+
+/** Full read-only account footprint for one student (zero plaintext secrets). */
+export const accountDetail = query({
+  args: { regno: v.string() },
+  handler: async (ctx, { regno }) => {
+    await requireAdmin(ctx);
+    const normalized = accountId(regno);
+    if (!normalized) return null;
+    const account = await ctx.db
+      .query("accounts")
+      .withIndex("by_regno", (q) => q.eq("regno", normalized))
+      .unique();
+    if (!account) return null;
+
+    const [invite, devices, keys, mailbox, mailboxDevices, signIns, feedbackThreads] = await Promise.all([
+      ctx.db
+        .query("invites")
+        .withIndex("by_regno", (q) => q.eq("regno", normalized))
+        .unique(),
+      ctx.db
+        .query("devices")
+        .withIndex("by_account", (q) => q.eq("accountId", account._id))
+        .collect(),
+      ctx.db
+        .query("accessKeys")
+        .withIndex("by_account", (q) => q.eq("accountId", account._id))
+        .collect(),
+      ctx.db
+        .query("mailboxes")
+        .withIndex("by_account", (q) => q.eq("accountId", account._id))
+        .first(),
+      ctx.db
+        .query("mailboxDevices")
+        .withIndex("by_account", (q) => q.eq("accountId", account._id))
+        .collect(),
+      ctx.db
+        .query("signIns")
+        .withIndex("by_account", (q) => q.eq("accountId", account._id))
+        .order("desc")
+        .take(10),
+      ctx.db
+        .query("feedbackThreads")
+        .withIndex("by_account", (q) => q.eq("accountId", account._id))
+        .order("desc")
+        .take(20),
+    ]);
+
+    return {
+      regno: account.regno,
+      createdAt: account.createdAt,
+      updatedAt: account.updatedAt,
+      semesterId: account.semesterId,
+      settings: {
+        alwaysUseVault: account.settings.alwaysUseVault,
+        phoneWaitSecs: account.settings.phoneWaitSecs,
+        vaultTtlSecs: account.settings.vaultTtlSecs,
+        cacheSession: account.settings.cacheSession ?? account.sealedVault !== null,
+      },
+      hasVault: account.sealedVault !== null,
+      vaultSavedAt: account.vaultSavedAt,
+      vaultGmail: account.vaultGmail,
+      hasSession: account.sealedSession !== null,
+      sessionSavedAt: account.sessionSavedAt,
+      sessionSource: account.sessionSource,
+      credentialsRejectedAt: account.credentialsRejectedAt,
+      invite: invite ? { note: invite.note ?? null, createdAt: invite.createdAt } : null,
+      devices: devices
+        .sort((a, b) => (b.seenAt ?? b.linkedAt ?? b.createdAt) - (a.seenAt ?? a.linkedAt ?? a.createdAt))
+        .map((d) => ({
+          deviceId: d.deviceId,
+          platform: d.platform,
+          label: d.label,
+          createdAt: d.createdAt,
+          linkedAt: d.linkedAt ?? null,
+          seenAt: d.seenAt ?? null,
+          hasFcmToken: deviceFcmToken(d) !== null,
+        })),
+      keys: keys
+        .sort((a, b) => (b.lastUsedAt ?? b.createdAt) - (a.lastUsedAt ?? a.createdAt))
+        .map((row) => {
+          const parsed = keyOf(row);
+          return {
+            id: String(row._id),
+            label: row.label,
+            kind: parsed.kind,
+            deviceId: row.deviceId,
+            createdAt: row.createdAt,
+            lastUsedAt: row.lastUsedAt,
+            outings: row.outings,
+            session: row.session === true,
+            ipCount: row.ips?.length ?? 0,
+            recentUses: row.uses.slice(0, 5),
+          };
+        }),
+      mailbox: mailbox
+        ? {
+            confirmed: (mailbox.confirmedAt !== undefined && mailbox.confirmedAt !== null) || mailbox.lastOtpAt !== null,
+            confirmedAt: mailbox.confirmedAt ?? null,
+            lastOtpAt: mailbox.lastOtpAt,
+            hasPendingConfirmation: mailbox.confirmation !== null,
+            confirmationAt: mailbox.confirmationAt,
+            subscriberCount: mailboxDevices.length,
+            createdAt: mailbox.createdAt,
+          }
+        : null,
+      signIns: signIns.map((s) => ({
+        at: s.at,
+        by: s.by,
+        ok: s.ok,
+        reason: s.reason,
+      })),
+      feedbackThreads: feedbackThreads.map((t) => ({
+        shortId: t.shortId,
+        category: t.category,
+        title: t.title,
+        status: t.status,
+        messageCount: t.messageCount,
+        updatedAt: t.updatedAt,
+      })),
+    };
+  },
+});
+
+/** Live System Health & pipeline queues (env readiness, in-flight requests, error spikes, OAuth clients). */
+export const systemHealth = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const at = now();
+    const cutoff24h = at - DAY_SECS;
+
+    const [
+      sessionRequests,
+      logins,
+      proofTickets,
+      signIns,
+      pairings,
+      oauthRequests,
+      oauthClients,
+      otpInbox,
+      devices,
+      accountsCount,
+      keysCount,
+      mailboxesCount,
+      feedbackCount,
+      releasesCount,
+      invitesCount,
+      auditCount,
+    ] = await Promise.all([
+      ctx.db.query("sessionRequests").collect(),
+      ctx.db.query("logins").collect(),
+      ctx.db.query("proofTickets").collect(),
+      ctx.db.query("signIns").collect(),
+      ctx.db.query("pairings").collect(),
+      ctx.db.query("oauthRequests").collect(),
+      ctx.db.query("oauthClients").withIndex("by_usedAt").order("desc").take(30),
+      ctx.db.query("otpInbox").collect(),
+      ctx.db.query("devices").collect(),
+      ctx.db.query("accounts").collect(),
+      ctx.db.query("accessKeys").collect(),
+      ctx.db.query("mailboxes").collect(),
+      ctx.db.query("feedbackThreads").collect(),
+      ctx.db.query("releases").collect(),
+      ctx.db.query("invites").collect(),
+      ctx.db.query("adminAuditLog").collect(),
+    ]);
+
+    const reqSummary = {
+      pending: 0,
+      success: 0,
+      error: 0,
+      expired: 0,
+      viaExtension: 0,
+      viaMcp: 0,
+      recentErrors: [] as Array<{ requestId: string; code: string; message: string; at: number; via: string | null }>,
+    };
+    for (const r of sessionRequests) {
+      if (r.asker?.via === "extension") reqSummary.viaExtension++;
+      else if (r.asker?.via === "mcp") reqSummary.viaMcp++;
+      if (r.status === "pending") reqSummary.pending++;
+      else if (r.phase.kind === "success" || r.phase.kind === "scrubbed") reqSummary.success++;
+      else if (r.phase.kind === "expired") reqSummary.expired++;
+      else if (r.phase.kind === "error") {
+        reqSummary.error++;
+        reqSummary.recentErrors.push({
+          requestId: r.requestId.slice(0, 8),
+          code: r.phase.error.code,
+          message: r.phase.error.message,
+          at: r.createdAt,
+          via: r.asker?.via ?? null,
+        });
+      }
+    }
+    reqSummary.recentErrors.sort((a, b) => b.at - a.at);
+    reqSummary.recentErrors = reqSummary.recentErrors.slice(0, 10);
+
+    const loginSummary = { total: logins.length, starting: 0, waitingOtp: 0, checkingOtp: 0 };
+    for (const l of logins) {
+      if (l.phase.kind === "starting") loginSummary.starting++;
+      else if (l.phase.kind === "waiting_otp") loginSummary.waitingOtp++;
+      else if (l.phase.kind === "checking_otp") loginSummary.checkingOtp++;
+    }
+
+    const proofSummary = { open: 0, taken: 0, proved: 0, failed: 0, failureCodes: {} as Record<string, number> };
+    for (const p of proofTickets) {
+      proofSummary[p.status]++;
+      if (p.status === "failed") {
+        const code = p.code ?? "unknown";
+        proofSummary.failureCodes[code] = (proofSummary.failureCodes[code] ?? 0) + 1;
+      }
+    }
+
+    const signIn24h = {
+      total: 0,
+      ok: 0,
+      failed: 0,
+      serverTotal: 0,
+      serverFailed: 0,
+      phoneTotal: 0,
+      phoneFailed: 0,
+    };
+    const reasonCounts = new Map<string, number>();
+    for (const s of signIns) {
+      if (s.at < cutoff24h) continue;
+      signIn24h.total++;
+      if (s.ok) signIn24h.ok++;
+      else {
+        signIn24h.failed++;
+        const reason = s.reason?.trim() || "unknown";
+        reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+      }
+      if (s.by === "server") {
+        signIn24h.serverTotal++;
+        if (!s.ok) signIn24h.serverFailed++;
+      } else {
+        signIn24h.phoneTotal++;
+        if (!s.ok) signIn24h.phoneFailed++;
+      }
+    }
+    const topReasons = Array.from(reasonCounts.entries())
+      .map(([reason, count]) => ({ reason, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8);
+
+    let unlinkedDevices = 0;
+    let demoDevices = 0;
+    for (const d of devices) {
+      if (d.accountId === undefined) {
+        unlinkedDevices++;
+        if (d.demoExpiresAt !== undefined) demoDevices++;
+      }
+    }
+
+    return {
+      env: {
+        engine: Boolean((process.env.ENGINE_URL ?? "").trim()),
+        verifier: Boolean((process.env.VERIFIER_URL ?? "").trim()),
+        proxy: proxyOrigin(process.env.PROXY_URL) !== null,
+        proxyUrl: proxyOrigin(process.env.PROXY_URL),
+        firebase: Boolean((process.env.FIREBASE_CREDENTIALS_JSON ?? "").trim()),
+        play: Boolean((process.env.PLAY_SERVICE_ACCOUNT_JSON ?? "").trim()),
+        github: Boolean((process.env.GITHUB_TOKEN ?? "").trim() && (process.env.GITHUB_REPO ?? "").trim()),
+        discordBot: Boolean((process.env.DISCORD_BOT_TOKEN ?? "").trim()),
+        discordGuild: Boolean((process.env.DISCORD_GUILD_ID ?? "").trim()),
+      },
+      queues: {
+        sessionRequests: reqSummary,
+        activeLogins: loginSummary,
+        proofTickets: proofSummary,
+        signIns24h: { ...signIn24h, topReasons },
+        pairings: pairings.length,
+        oauthRequests: oauthRequests.length,
+        otpInbox: otpInbox.length,
+        unlinkedDevices,
+        demoDevices,
+      },
+      oauthClients: oauthClients.map((c) => ({
+        clientId: c.clientId,
+        name: c.name,
+        redirectCount: c.redirectUris.length,
+        createdAt: c.createdAt,
+        usedAt: c.usedAt,
+      })),
+      counts: {
+        accounts: accountsCount.length,
+        devices: devices.length,
+        accessKeys: keysCount.length,
+        mailboxes: mailboxesCount.length,
+        feedbackThreads: feedbackCount.length,
+        releases: releasesCount.length,
+        invites: invitesCount.length,
+        auditLog: auditCount.length,
+      },
+    };
+  },
+});
+
+/** Layer 1 analytics from existing Convex tables (growth, linked activity, adoption, community clicks, feedback builds). */
+export const analytics = query({
+  args: { days: v.optional(v.number()) },
+  handler: async (ctx, { days }) => {
+    await requireAdmin(ctx);
+    const windowDays = days === 90 ? 90 : 30;
+    const at = now();
+    const cutoff7d = at - 7 * DAY_SECS;
+    const cutoff30d = at - 30 * DAY_SECS;
+    const firstDay = istDay(at - (windowDays - 1) * DAY_SECS);
+    const day7Cutoff = istDay(at - 6 * DAY_SECS);
+    const day30Cutoff = istDay(at - 29 * DAY_SECS);
+
+    const [allAccounts, allDevices, allKeys, allMailboxes, clickTotals, clickDaily, feedbackRows] = await Promise.all([
+      ctx.db.query("accounts").collect(),
+      ctx.db.query("devices").collect(),
+      ctx.db.query("accessKeys").collect(),
+      ctx.db.query("mailboxes").collect(),
+      ctx.db.query("communityClickTotals").collect(),
+      ctx.db
+        .query("communityClickDaily")
+        .withIndex("by_day", (q) => q.gte("day", firstDay))
+        .collect(),
+      ctx.db.query("feedbackThreads").collect(),
+    ]);
+
+    // Build contiguous IST day slots for the chosen window.
+    const daySlots: string[] = [];
+    for (let i = windowDays - 1; i >= 0; i--) {
+      daySlots.push(istDay(at - i * DAY_SECS));
+    }
+    const signupByDay = new Map<string, number>(daySlots.map((d) => [d, 0]));
+    const clicksByDay = new Map<string, { clicks: number; sourceClicks: number }>(
+      daySlots.map((d) => [d, { clicks: 0, sourceClicks: 0 }]),
+    );
+
+    let newAccounts7d = 0;
+    let newAccounts30d = 0;
+    let hasVault = 0;
+    let cacheSession = 0;
+    for (const acc of allAccounts) {
+      if (acc.createdAt >= cutoff7d) newAccounts7d++;
+      if (acc.createdAt >= cutoff30d) newAccounts30d++;
+      if (acc.sealedVault !== null) hasVault++;
+      if (acc.settings.cacheSession ?? acc.sealedVault !== null) cacheSession++;
+      const d = istDay(acc.createdAt);
+      if (signupByDay.has(d)) signupByDay.set(d, (signupByDay.get(d) ?? 0) + 1);
+    }
+
+    let linkedDevices = 0;
+    let activeLinked7d = 0;
+    let activeLinked30d = 0;
+    let unlinkedDevices = 0;
+    let demoDevices = 0;
+    let fcmDevices = 0;
+    const activeAccounts7d = new Set<string>();
+    const activeAccounts30d = new Set<string>();
+    for (const d of allDevices) {
+      if (d.accountId !== undefined) {
+        linkedDevices++;
+        if (deviceFcmToken(d) !== null) fcmDevices++;
+        const seen = d.seenAt ?? d.linkedAt ?? d.createdAt;
+        if (seen >= cutoff7d) {
+          activeLinked7d++;
+          activeAccounts7d.add(String(d.accountId));
+        }
+        if (seen >= cutoff30d) {
+          activeLinked30d++;
+          activeAccounts30d.add(String(d.accountId));
+        }
+      } else {
+        unlinkedDevices++;
+        if (d.demoExpiresAt !== undefined) demoDevices++;
+      }
+    }
+
+    const extAccounts = new Set<string>();
+    const mcpAccounts = new Set<string>();
+    let activeKeys30d = 0;
+    for (const row of allKeys) {
+      const parsed = keyOf(row);
+      if (parsed.kind === "browser") extAccounts.add(String(row.accountId));
+      else mcpAccounts.add(String(row.accountId));
+      if (row.lastUsedAt !== null && row.lastUsedAt >= cutoff30d) activeKeys30d++;
+    }
+
+    let mailboxConfirmed = 0;
+    for (const m of allMailboxes) {
+      if ((m.confirmedAt !== undefined && m.confirmedAt !== null) || m.lastOtpAt !== null) mailboxConfirmed++;
+    }
+
+    let totalClicks = 0;
+    let totalSourceClicks = 0;
+    for (const row of clickTotals) {
+      totalClicks += row.clicks;
+      totalSourceClicks += row.sourceClicks;
+    }
+    let clicks7d = 0;
+    let clicks30d = 0;
+    for (const row of clickDaily) {
+      const slot = clicksByDay.get(row.day);
+      if (slot) {
+        slot.clicks += row.clicks;
+        slot.sourceClicks += row.sourceClicks;
+      }
+      const total = row.clicks + row.sourceClicks;
+      if (row.day >= day7Cutoff) clicks7d += total;
+      if (row.day >= day30Cutoff) clicks30d += total;
+    }
+
+    const feedbackByCategory = { bug: 0, feature: 0, vtop: 0, other: 0 };
+    const buildMap = new Map<string, { buildCode: number | null; appVersion: string | null; open: number; total: number; bugs: number }>();
+    for (const fb of feedbackRows) {
+      feedbackByCategory[fb.category]++;
+      const code = fb.diagnostics?.buildCode ?? null;
+      const ver = fb.diagnostics?.appVersion ?? null;
+      const key = code !== null ? String(code) : "unknown";
+      const cur = buildMap.get(key) ?? { buildCode: code, appVersion: ver, open: 0, total: 0, bugs: 0 };
+      cur.total++;
+      if (fb.status === "open") cur.open++;
+      if (fb.category === "bug" || fb.category === "vtop") cur.bugs++;
+      if (!cur.appVersion && ver) cur.appVersion = ver;
+      buildMap.set(key, cur);
+    }
+    const feedbackByBuild = Array.from(buildMap.values())
+      .sort((a, b) => (b.buildCode ?? -1) - (a.buildCode ?? -1))
+      .slice(0, 12);
+
+    return {
+      windowDays,
+      summary: {
+        totalAccounts: allAccounts.length,
+        newAccounts7d,
+        newAccounts30d,
+        linkedDevices,
+        activeLinked7d,
+        activeLinked30d,
+        activeAccounts7d: activeAccounts7d.size,
+        activeAccounts30d: activeAccounts30d.size,
+        unlinkedDevices,
+        demoDevices,
+        fcmDevices,
+        fcmRate: linkedDevices > 0 ? Math.round((fcmDevices / linkedDevices) * 100) : 0,
+      },
+      adoption: {
+        totalAccounts: allAccounts.length,
+        mailboxSetup: allMailboxes.length,
+        mailboxConfirmed,
+        hasVault,
+        cacheSession,
+        hasExtensionKey: extAccounts.size,
+        hasMcpKey: mcpAccounts.size,
+        totalKeys: allKeys.length,
+        activeKeys30d,
+      },
+      dailySignups: daySlots.map((day) => ({ day, count: signupByDay.get(day) ?? 0 })),
+      communityClicks: {
+        totalClicks,
+        totalSourceClicks,
+        last7d: clicks7d,
+        last30d: clicks30d,
+        daily: daySlots.map((day) => {
+          const s = clicksByDay.get(day) ?? { clicks: 0, sourceClicks: 0 };
+          return { day, clicks: s.clicks, sourceClicks: s.sourceClicks };
+        }),
+      },
+      feedbackByCategory,
+      feedbackByBuild,
+    };
+  },
+});
+
+/** Recent admin audit trail entries, newest first. */
+export const auditLog = query({
+  args: { limit: v.optional(v.number()) },
+  handler: async (ctx, { limit }) => {
+    await requireAdmin(ctx);
+    const take = Math.max(1, Math.min(MAX_AUDIT_ROWS, Math.trunc(limit ?? 80)));
+    const rows = await ctx.db.query("adminAuditLog").withIndex("by_at").order("desc").take(take);
+    return rows.map((r) => ({
+      id: String(r._id),
+      at: r.at,
+      actor: r.actor,
+      actorName: r.actorName ?? null,
+      source: r.source,
+      action: r.action,
+      target: r.target ?? null,
+      summary: r.summary,
+      details: r.details ?? null,
+    }));
+  },
+});
+
 // ---- admin actions: Control Panel -----------------------------------------------------------
 
 export const setVersionPolicy = action({
@@ -552,8 +1399,13 @@ export const setVersionPolicy = action({
     note: nullableString,
   },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.config.setVersionPolicy, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.config.setVersionPolicy, args);
+    await audit(ctx, admin, {
+      action: "config.version_policy",
+      summary: `Updated version policy (min=${args.minBuild ?? "—"}, latest=${args.latestBuild ?? "—"})`,
+    });
+    return res;
   },
 });
 
@@ -567,16 +1419,28 @@ export const setKillSwitch = action({
     expiresAt: nullableNumber,
   },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.config.setKillSwitch, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.config.setKillSwitch, args);
+    await audit(ctx, admin, {
+      action: "config.kill_switch.set",
+      target: args.scope,
+      summary: `Paused scope ${args.scope}${args.belowBuild ? ` (<${args.belowBuild})` : ""}`,
+    });
+    return res;
   },
 });
 
 export const clearKillSwitch = action({
   args: { scope: v.string() },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.config.clearKillSwitch, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.config.clearKillSwitch, args);
+    await audit(ctx, admin, {
+      action: "config.kill_switch.clear",
+      target: args.scope,
+      summary: `Resumed scope ${args.scope}`,
+    });
+    return res;
   },
 });
 
@@ -594,27 +1458,46 @@ export const upsertNotice = action({
     actionLabel: nullableString,
     actionUrl: nullableString,
     affectedScopes: v.optional(v.array(v.string())),
+    startsAt: nullableNumber,
     expiresAt: nullableNumber,
   },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.config.upsertNotice, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.config.upsertNotice, args);
+    await audit(ctx, admin, {
+      action: "config.notice.upsert",
+      ...(args.noticeId ? { target: args.noticeId } : {}),
+      summary: `Saved ${args.severity} notice "${args.title}"${args.startsAt ? " (scheduled)" : ""}`,
+    });
+    return res;
   },
 });
 
 export const removeNotice = action({
   args: { noticeId: v.string() },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.config.removeNotice, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.config.removeNotice, args);
+    await audit(ctx, admin, {
+      action: "config.notice.remove",
+      target: args.noticeId,
+      summary: `Removed notice ${args.noticeId}`,
+    });
+    return res;
   },
 });
 
 export const setFlag = action({
   args: { key: v.string(), enabled: v.boolean() },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.access.setFlag, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.access.setFlag, args);
+    await audit(ctx, admin, {
+      action: "access.flag",
+      target: args.key,
+      summary: `${args.enabled ? "Enabled" : "Disabled"} flag ${args.key}`,
+    });
+    return res;
   },
 });
 
@@ -625,16 +1508,26 @@ export const setInviteOnly = action({
     discordUrl: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.access.setInviteOnly, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.access.setInviteOnly, args);
+    await audit(ctx, admin, {
+      action: "access.invite_only",
+      summary: `Updated invite-only gate (enabled=${args.enabled})`,
+    });
+    return res;
   },
 });
 
 export const setDiscordUrl = action({
   args: { url: v.optional(v.string()) },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.access.setDiscordUrl, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.access.setDiscordUrl, args);
+    await audit(ctx, admin, {
+      action: "access.discord_url",
+      summary: args.url ? "Updated Discord invite URL" : "Cleared Discord invite URL",
+    });
+    return res;
   },
 });
 
@@ -644,11 +1537,17 @@ export const allowRegnos = action({
   args: { regnos: v.array(v.string()), note: v.optional(v.string()) },
   handler: async (ctx, { regnos, note }): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
-    return ctx.runMutation(internal.discord.adminAllow, {
+    const res = await ctx.runMutation(internal.discord.adminAllow, {
       regnos,
       ...(note !== undefined ? { note } : {}),
       decidedBy: admin.userId,
     });
+    await audit(ctx, admin, {
+      action: "invites.allow",
+      target: regnos.slice(0, 3).join(", "),
+      summary: `Allowed ${regnos.length} regno${regnos.length === 1 ? "" : "s"}`,
+    });
+    return res;
   },
 });
 
@@ -656,7 +1555,13 @@ export const revokeRegno = action({
   args: { regno: v.string() },
   handler: async (ctx, { regno }): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
-    return ctx.runMutation(internal.discord.adminRevoke, { regno, decidedBy: admin.userId });
+    const res = await ctx.runMutation(internal.discord.adminRevoke, { regno, decidedBy: admin.userId });
+    await audit(ctx, admin, {
+      action: "invites.revoke",
+      target: regno.toUpperCase(),
+      summary: `Revoked invite for ${regno.toUpperCase()}`,
+    });
+    return res;
   },
 });
 
@@ -664,12 +1569,18 @@ export const decideInviteRequest = action({
   args: { requestId: v.string(), decision: v.union(v.literal("approved"), v.literal("denied")) },
   handler: async (ctx, { requestId, decision }): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
-    return ctx.runMutation(internal.discord.decideRequest, {
+    const res = await ctx.runMutation(internal.discord.decideRequest, {
       requestId,
       decision,
       decidedBy: admin.userId,
       syncCard: true,
     });
+    await audit(ctx, admin, {
+      action: `invites.request.${decision}`,
+      target: requestId,
+      summary: `${decision === "approved" ? "Approved" : "Denied"} invite request`,
+    });
+    return res;
   },
 });
 
@@ -684,13 +1595,18 @@ export const setAutoAccept = action({
     const admin = await requireAdmin(ctx);
     const guildId = args.guildId?.trim() || (process.env.DISCORD_GUILD_ID ?? "").trim();
     if (!guildId) return badRequest("No Discord guild is configured (set DISCORD_GUILD_ID or pass guildId).");
-    return ctx.runMutation(internal.discord.setAutoAccept, {
+    const res = await ctx.runMutation(internal.discord.setAutoAccept, {
       guildId,
       enabled: args.enabled,
       expiresAt: args.expiresAt,
       count: args.count,
       enabledBy: admin.userId,
     });
+    await audit(ctx, admin, {
+      action: "invites.auto_accept",
+      summary: args.enabled ? "Enabled invite auto-accept" : "Disabled invite auto-accept",
+    });
+    return res;
   },
 });
 
@@ -765,8 +1681,13 @@ export const communityStartPreview = action({
 export const communityPublish = action({
   args: { revision: v.number() },
   handler: async (ctx, { revision }): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.community.publish, { revision });
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.community.publish, { revision });
+    await audit(ctx, admin, {
+      action: "community.publish",
+      summary: `Published Community page (draft rev ${revision})`,
+    });
+    return res;
   },
 });
 
@@ -785,8 +1706,14 @@ export const communityDecideApp = action({
     reason: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<unknown> => {
-    await requireAdmin(ctx);
-    return ctx.runMutation(internal.community.decide, args);
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.community.decide, args);
+    await audit(ctx, admin, {
+      action: `community.app.${args.decision}`,
+      target: args.id,
+      summary: `${args.decision === "approved" ? "Approved" : "Declined"} community application`,
+    });
+    return res;
   },
 });
 
@@ -857,12 +1784,18 @@ export const releasePromote = action({
   },
   handler: async (ctx, { versionCode, action: promoteAction, rollout }): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
-    return ctx.runAction(internal.releases.promote, {
+    const res = await ctx.runAction(internal.releases.promote, {
       versionCode,
       action: promoteAction,
       ...(rollout !== undefined ? { rollout } : {}),
       actorUserId: admin.userId,
     });
+    await audit(ctx, admin, {
+      action: `releases.${promoteAction}`,
+      target: String(versionCode),
+      summary: `Play ${promoteAction} for build ${versionCode}${rollout !== undefined ? ` (${Math.round(rollout * 100)}%)` : ""}`,
+    });
+    return res;
   },
 });
 
@@ -874,19 +1807,593 @@ export const releaseAnnounce = action({
   },
   handler: async (ctx, { versionCode, rolloutFraction, updateOnly }): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
-    return ctx.runAction(internal.releases.announce, {
+    const res = await ctx.runAction(internal.releases.announce, {
       versionCode,
       announcedBy: admin.userId,
       ...(rolloutFraction !== undefined ? { rolloutFraction } : {}),
       ...(updateOnly !== undefined ? { updateOnly } : {}),
     });
+    await audit(ctx, admin, {
+      action: updateOnly ? "releases.update_announcement" : "releases.announce",
+      target: String(versionCode),
+      summary: `${updateOnly ? "Updated announcement" : "Announced"} build ${versionCode}`,
+    });
+    return res;
   },
 });
 
 export const releaseSkip = action({
   args: { versionCode: v.number() },
   handler: async (ctx, { versionCode }): Promise<unknown> => {
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.releases.skip, { versionCode });
+    await audit(ctx, admin, {
+      action: "releases.skip",
+      target: String(versionCode),
+      summary: `Skipped release watcher for build ${versionCode}`,
+    });
+    return res;
+  },
+});
+
+// ---- admin actions: Play Track Matrix & CI --------------------------------------------------
+
+/** Fetches live Google Play release status across all 5 tracks and caches the snapshot. */
+export const refreshPlayTracks = action({
+  args: {},
+  handler: async (ctx): Promise<unknown> => {
     await requireAdmin(ctx);
-    return ctx.runMutation(internal.releases.skip, { versionCode });
+    const res = await fetchAllPlayTracks();
+    if (!res.ok) return res;
+    if (!res.configured) {
+      await ctx.runMutation(internal.admin.savePlayTrackCache, {
+        configured: false,
+        highestVersionCode: null,
+        productionInReview: null,
+        tracks: [],
+      });
+      return res;
+    }
+    await ctx.runMutation(internal.admin.savePlayTrackCache, {
+      configured: true,
+      highestVersionCode: res.highestVersionCode,
+      productionInReview: res.productionInReview,
+      tracks: res.tracks,
+    });
+    return res;
+  },
+});
+
+/** Promotes or widens any Google Play build (even if not registered in Convex's `releases` table). */
+export const playPromoteAny = action({
+  args: {
+    versionCode: v.number(),
+    action: v.union(v.literal("testing"), v.literal("production"), v.literal("widen")),
+    rollout: v.optional(v.number()),
+  },
+  handler: async (ctx, { versionCode, action: promoteAction, rollout }): Promise<unknown> => {
+    const admin = await requireAdmin(ctx);
+    const res = await promotePlayRelease({ versionCode, action: promoteAction, rollout });
+    if (!res.ok) return { ok: false, inReview: res.inReview, message: res.error };
+    if (!res.configured) return { ok: false, message: "PLAY_SERVICE_ACCOUNT_JSON is not configured on Convex." };
+
+    const pct = `${Math.round(res.rollout * 100)}%`;
+    const message =
+      promoteAction === "testing"
+        ? `Promoted build ${versionCode} to ${res.tracks.join(", ")}.`
+        : promoteAction === "widen"
+          ? `Widened build ${versionCode} on production to ${pct}.`
+          : `Promoted build ${versionCode} to ${res.tracks.join(", ")} (${pct} rollout).`;
+
+    await audit(ctx, admin, {
+      action: `play.${promoteAction}`,
+      target: String(versionCode),
+      summary: message,
+    });
+    const fresh = await fetchAllPlayTracks();
+    if (fresh.ok && fresh.configured) {
+      await ctx.runMutation(internal.admin.savePlayTrackCache, {
+        configured: true,
+        highestVersionCode: fresh.highestVersionCode,
+        productionInReview: fresh.productionInReview,
+        tracks: fresh.tracks,
+      });
+    }
+    await ctx.scheduler.runAfter(0, internal.releases.pollPlay, {});
+    return { ok: true, tracks: res.tracks, rollout: res.rollout, message };
+  },
+});
+
+/** Halts or resumes an active staged production rollout on Google Play. */
+export const playRolloutControl = action({
+  args: {
+    versionCode: v.number(),
+    action: v.union(v.literal("halt"), v.literal("resume")),
+  },
+  handler: async (ctx, { versionCode, action: ctrlAction }): Promise<unknown> => {
+    const admin = await requireAdmin(ctx);
+    const res = await haltOrResumePlayRollout({ versionCode, action: ctrlAction });
+    if (!res.ok) return { ok: false, inReview: res.inReview, message: res.error };
+    if (!res.configured) return { ok: false, message: "PLAY_SERVICE_ACCOUNT_JSON is not configured on Convex." };
+
+    const pct = `${Math.round(res.rollout * 100)}%`;
+    const message =
+      ctrlAction === "halt"
+        ? `Halted production rollout of build ${versionCode} at ${pct}.`
+        : `Resumed production rollout of build ${versionCode} at ${pct}.`;
+
+    await audit(ctx, admin, {
+      action: `play.${ctrlAction}`,
+      target: String(versionCode),
+      summary: message,
+    });
+    const fresh = await fetchAllPlayTracks();
+    if (fresh.ok && fresh.configured) {
+      await ctx.runMutation(internal.admin.savePlayTrackCache, {
+        configured: true,
+        highestVersionCode: fresh.highestVersionCode,
+        productionInReview: fresh.productionInReview,
+        tracks: fresh.tracks,
+      });
+    }
+    return { ok: true, status: res.status, rollout: res.rollout, message };
+  },
+});
+
+/** Reads recent `android-release.yml` CI runs and `app/module.yaml` version on `main`. */
+export const ciStatus = action({
+  args: {},
+  handler: async (ctx): Promise<unknown> => {
+    await requireAdmin(ctx);
+    return fetchCiStatus();
+  },
+});
+
+/** Triggers `android-release.yml` via GitHub Actions `workflow_dispatch`. */
+export const ciTriggerRelease = action({
+  args: {
+    ref: v.optional(v.string()),
+    upload: v.boolean(),
+    track: v.union(v.literal("internal"), v.literal("testing"), v.literal("production")),
+    rollout: v.optional(v.string()),
+    testBuild: v.optional(v.boolean()),
+    testerNote: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<unknown> => {
+    const admin = await requireAdmin(ctx);
+    const res = await triggerReleaseWorkflow(args);
+    if (!res.ok) return res;
+    if (!res.configured) return res;
+    const mode = args.testBuild ? `zero-commit test build -> ${args.track}` : args.upload ? `release -> ${args.track}` : "build-only";
+    await audit(ctx, admin, {
+      action: "ci.trigger_release",
+      target: res.ref,
+      summary: `Triggered android-release.yml (${mode}) on ${res.ref}`,
+      ...(args.testerNote?.trim() ? { details: args.testerNote.trim() } : {}),
+    });
+    return res;
+  },
+});
+
+// ---- admin actions: Accounts Inspector ------------------------------------------------------
+
+export const accountClearSession = action({
+  args: { regno: v.string() },
+  handler: async (ctx, { regno }): Promise<{ ok: boolean; regno: string }> => {
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.admin.accountClearSessionMut, { regno });
+    if (res.ok) {
+      if (res.keyHashes.length > 0) {
+        await ctx.scheduler.runAfter(0, internal.sessions.evictMcpCache, {
+          keyHashes: res.keyHashes,
+          regno: res.regno,
+        });
+      }
+      await audit(ctx, admin, {
+        action: "account.clear_session",
+        target: res.regno,
+        summary: `Cleared cached session & evicted MCP cache for ${res.regno}`,
+      });
+    }
+    return { ok: res.ok, regno: res.regno };
+  },
+});
+
+export const accountUnlinkDevice = action({
+  args: { regno: v.string(), deviceId: v.string() },
+  handler: async (ctx, { regno, deviceId }): Promise<{ ok: boolean; regno: string }> => {
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.admin.accountUnlinkDeviceMut, { regno, deviceId });
+    if (res.ok) {
+      await audit(ctx, admin, {
+        action: "account.unlink_device",
+        target: res.regno,
+        summary: `Unlinked device ${res.label ?? deviceId.slice(0, 8)} from ${res.regno}`,
+      });
+    }
+    return { ok: res.ok, regno: res.regno };
+  },
+});
+
+export const accountRevokeKey = action({
+  args: { regno: v.string(), keyId: v.id("accessKeys") },
+  handler: async (ctx, { regno, keyId }): Promise<{ ok: boolean; regno: string }> => {
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runMutation(internal.admin.accountRevokeKeyMut, { regno, keyId });
+    if (res.ok) {
+      if (res.keyHash) {
+        await ctx.scheduler.runAfter(0, internal.sessions.evictMcpCache, {
+          keyHashes: [res.keyHash],
+          regno: res.regno,
+        });
+      }
+      await audit(ctx, admin, {
+        action: "account.revoke_key",
+        target: res.regno,
+        summary: `Revoked access key "${res.label ?? "key"}" for ${res.regno}`,
+      });
+    }
+    return { ok: res.ok, regno: res.regno };
+  },
+});
+
+export const accountTestPush = action({
+  args: { regno: v.string(), deviceId: v.string() },
+  handler: async (ctx, { regno, deviceId }): Promise<{ ok: boolean; outcome: string }> => {
+    const admin = await requireAdmin(ctx);
+    const target = await ctx.runQuery(internal.admin.accountPushTarget, { regno, deviceId });
+    if (!target) return { ok: false, outcome: "device_not_found" };
+    if (!target.token) return { ok: false, outcome: "no_fcm_token" };
+    const outcome = await sendFcm(target.token, { kind: "admin_ping", at: String(now()) });
+    if (outcome === "token_invalid") {
+      await ctx.runMutation(internal.push.clearToken, { deviceId, token: target.token });
+    }
+    await audit(ctx, admin, {
+      action: "account.test_push",
+      target: target.regno,
+      summary: `Sent test FCM push to ${target.label ?? deviceId.slice(0, 8)} (${outcome})`,
+    });
+    return { ok: outcome === "sent", outcome };
+  },
+});
+
+// ---- admin actions: System Health & Maintenance ---------------------------------------------
+
+async function probeUrl(
+  id: string,
+  label: string,
+  url: string | null,
+  acceptAnyHttpStatus = false,
+): Promise<{
+  id: string;
+  label: string;
+  configured: boolean;
+  ok: boolean;
+  status: number | null;
+  latencyMs: number | null;
+  error: string | null;
+}> {
+  if (!url) {
+    return { id, label, configured: false, ok: false, status: null, latencyMs: null, error: "Not configured" };
+  }
+  const started = Date.now();
+  try {
+    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    const latencyMs = Date.now() - started;
+    const ok = acceptAnyHttpStatus ? res.status < 500 : res.ok;
+    return {
+      id,
+      label,
+      configured: true,
+      ok,
+      status: res.status,
+      latencyMs,
+      error: ok ? null : `HTTP ${res.status}`,
+    };
+  } catch (e) {
+    return {
+      id,
+      label,
+      configured: true,
+      ok: false,
+      status: null,
+      latencyMs: Date.now() - started,
+      error: e instanceof Error ? e.message : "Request failed",
+    };
+  }
+}
+
+export const probeServices = action({
+  args: {},
+  handler: async (ctx): Promise<{
+    probedAt: number;
+    services: Array<{
+      id: string;
+      label: string;
+      configured: boolean;
+      ok: boolean;
+      status: number | null;
+      latencyMs: number | null;
+      error: string | null;
+    }>;
+  }> => {
+    await requireAdmin(ctx);
+    const engineBase = (process.env.ENGINE_URL ?? "").trim().replace(/\/+$/, "");
+    const verifierBase = (process.env.VERIFIER_URL ?? "").trim().replace(/\/+$/, "");
+    const proxy = proxyOrigin(process.env.PROXY_URL);
+    const vtopProbeUrl = (process.env.VTOP_PROBE_URL ?? "https://vtop.vitap.ac.in/vtop/login").trim();
+
+    const services = await Promise.all([
+      probeUrl("engine", "vtop-engine", engineBase ? `${engineBase}/healthz` : null),
+      probeUrl("verifier", "vtop-verifier", verifierBase ? `${verifierBase}/healthz` : null),
+      probeUrl("proxy", "Proxy Worker", proxy, true),
+      probeUrl("vtop", "VIT-AP VTOP", vtopProbeUrl || null, true),
+    ]);
+    return { probedAt: now(), services };
+  },
+});
+
+export const runSweep = action({
+  args: { kind: v.union(v.literal("fiveMinutes"), v.literal("quarter")) },
+  handler: async (ctx, { kind }): Promise<{ ok: true; kind: string }> => {
+    const admin = await requireAdmin(ctx);
+    if (kind === "fiveMinutes") await ctx.runMutation(internal.sweeps.fiveMinutes, {});
+    else await ctx.runMutation(internal.sweeps.quarter, {});
+    await audit(ctx, admin, {
+      action: "system.sweep",
+      target: kind,
+      summary: `Ran manual ${kind} sweep`,
+    });
+    return { ok: true, kind };
+  },
+});
+
+// ---- Wave 2: Incident Playbooks, Discord Bot Wiring & Deployed Guides -----------------------
+
+/** Atomically applies an incident playbook: creates/updates a notice and pauses 1+ scopes linked to it. */
+export const applyPlaybook = action({
+  args: {
+    name: v.string(),
+    scopes: v.array(v.string()),
+    belowBuild: nullableNumber,
+    expiresAt: nullableNumber,
+    notice: v.object({
+      noticeId: v.string(),
+      severity,
+      title: v.string(),
+      shortMessage: v.string(),
+      body: v.optional(v.string()),
+      dismissible: v.optional(v.boolean()),
+    }),
+  },
+  handler: async (ctx, args): Promise<{ noticeId: string; scopes: string[] }> => {
+    const admin = await requireAdmin(ctx);
+    const savedNotice = await ctx.runMutation(internal.config.upsertNotice, {
+      noticeId: args.notice.noticeId,
+      severity: args.notice.severity,
+      title: args.notice.title,
+      shortMessage: args.notice.shortMessage,
+      body: args.notice.body,
+      belowBuild: args.belowBuild,
+      dismissible: args.notice.dismissible ?? false,
+      affectedScopes: args.scopes,
+      expiresAt: args.expiresAt,
+    });
+    const pausedScopes: string[] = [];
+    for (const scope of args.scopes) {
+      const ks = await ctx.runMutation(internal.config.setKillSwitch, {
+        scope,
+        belowBuild: args.belowBuild,
+        title: args.notice.title,
+        message: args.notice.shortMessage,
+        noticeId: savedNotice.id,
+        expiresAt: args.expiresAt,
+      });
+      pausedScopes.push(ks.scope);
+    }
+    await audit(ctx, admin, {
+      action: "playbook.apply",
+      target: savedNotice.id,
+      summary: `Applied playbook "${args.name}" (${pausedScopes.length} scope${pausedScopes.length === 1 ? "" : "s"})`,
+      details: pausedScopes.join(", "),
+    });
+    return { noticeId: savedNotice.id, scopes: pausedScopes };
+  },
+});
+
+/** Clears an incident playbook: resumes its kill-switch scopes and removes the linked notice. */
+export const clearPlaybook = action({
+  args: {
+    scopes: v.array(v.string()),
+    noticeId: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ clearedScopes: string[]; removedNotice: boolean }> => {
+    const admin = await requireAdmin(ctx);
+    const clearedScopes: string[] = [];
+    for (const scope of args.scopes) {
+      const res = await ctx.runMutation(internal.config.clearKillSwitch, { scope });
+      if (res.cleared) clearedScopes.push(scope);
+    }
+    let removedNotice = false;
+    if (args.noticeId?.trim()) {
+      const res = await ctx.runMutation(internal.config.removeNotice, { noticeId: args.noticeId.trim() });
+      removedNotice = res.removed;
+    }
+    await audit(ctx, admin, {
+      action: "playbook.clear",
+      ...(args.noticeId ? { target: args.noticeId } : {}),
+      summary: `Cleared playbook (${clearedScopes.length} scope${clearedScopes.length === 1 ? "" : "s"}${removedNotice ? " + notice" : ""})`,
+    });
+    return { clearedScopes, removedNotice };
+  },
+});
+
+/** Live Discord bot channel & role wiring for the configured guild. */
+export const discordConfig = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const { guildId, config } = await resolveGuild(ctx);
+    const envSnowflake = (key: string) => {
+      const val = (process.env[key] ?? "").trim();
+      return isDiscordSnowflake(val) ? val : null;
+    };
+    return {
+      botConfigured: Boolean((process.env.DISCORD_BOT_TOKEN ?? "").trim()),
+      guildId,
+      envGuildId: (process.env.DISCORD_GUILD_ID ?? "").trim() || null,
+      requestChannelIds: config?.requestChannelIds ?? [],
+      reviewChannelId: config?.reviewChannelId ?? null,
+      updatesChannelId: config?.updatesChannelId ?? null,
+      updatesRoleId: config?.updatesRoleId ?? null,
+      feedbackChannelId: config?.feedbackChannelId ?? null,
+      communityChannelId: config?.communityChannelId ?? null,
+      envFallbacks: {
+        updatesChannelId: envSnowflake("DISCORD_UPDATES_CHANNEL_ID"),
+        updatesRoleId: envSnowflake("DISCORD_UPDATES_ROLE_ID"),
+        feedbackChannelId: envSnowflake("DISCORD_FEEDBACK_CHANNEL_ID"),
+      },
+      updatedAt: config?.updatedAt ?? null,
+    };
+  },
+});
+
+function cleanSnowflakeOrUndefined(raw: string | null | undefined, label: string): string | undefined {
+  if (raw == null) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (!isDiscordSnowflake(trimmed)) badRequest(`${label} must be a valid Discord channel/role ID (17-20 digits).`);
+  return trimmed;
+}
+
+export const setDiscordConfigMut = internalMutation({
+  args: {
+    guildId: v.string(),
+    requestChannelIds: v.optional(v.array(v.string())),
+    reviewChannelId: nullableString,
+    updatesChannelId: nullableString,
+    updatesRoleId: nullableString,
+    feedbackChannelId: nullableString,
+    communityChannelId: nullableString,
+  },
+  handler: async (ctx, args) => {
+    if (!isDiscordSnowflake(args.guildId)) badRequest("guildId must be a valid Discord guild ID.");
+    const at = now();
+    const existing = await ctx.db
+      .query("discordConfig")
+      .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
+      .unique();
+
+    let requestChannelIds = existing?.requestChannelIds ?? [];
+    if (args.requestChannelIds !== undefined) {
+      const deduped: string[] = [];
+      for (const raw of args.requestChannelIds) {
+        const clean = raw.trim();
+        if (!clean) continue;
+        if (!isDiscordSnowflake(clean)) badRequest(`Invalid request channel ID: ${clean}`);
+        if (!deduped.includes(clean)) deduped.push(clean);
+      }
+      if (deduped.length > 20) badRequest("At most 20 request channels are allowed.");
+      requestChannelIds = deduped;
+    }
+
+    const resolveOpt = (val: string | null | undefined, current: string | undefined, label: string): string | undefined =>
+      val === undefined ? current : cleanSnowflakeOrUndefined(val, label);
+
+    const next = {
+      guildId: args.guildId,
+      requestChannelIds,
+      reviewChannelId: resolveOpt(args.reviewChannelId, existing?.reviewChannelId, "reviewChannelId"),
+      updatesChannelId: resolveOpt(args.updatesChannelId, existing?.updatesChannelId, "updatesChannelId"),
+      updatesRoleId: resolveOpt(args.updatesRoleId, existing?.updatesRoleId, "updatesRoleId"),
+      feedbackChannelId: resolveOpt(args.feedbackChannelId, existing?.feedbackChannelId, "feedbackChannelId"),
+      communityChannelId: resolveOpt(args.communityChannelId, existing?.communityChannelId, "communityChannelId"),
+      updatedAt: at,
+    };
+
+    if (existing) {
+      await ctx.db.patch(existing._id, next);
+    } else {
+      await ctx.db.insert("discordConfig", next);
+    }
+    return {
+      guildId: next.guildId,
+      requestChannelIds: next.requestChannelIds,
+      reviewChannelId: next.reviewChannelId ?? null,
+      updatesChannelId: next.updatesChannelId ?? null,
+      updatesRoleId: next.updatesRoleId ?? null,
+      feedbackChannelId: next.feedbackChannelId ?? null,
+      communityChannelId: next.communityChannelId ?? null,
+      updatedAt: at,
+    };
+  },
+});
+
+export const setDiscordConfig = action({
+  args: {
+    guildId: v.optional(v.string()),
+    requestChannelIds: v.optional(v.array(v.string())),
+    reviewChannelId: nullableString,
+    updatesChannelId: nullableString,
+    updatesRoleId: nullableString,
+    feedbackChannelId: nullableString,
+    communityChannelId: nullableString,
+  },
+  handler: async (ctx, args): Promise<unknown> => {
+    const admin = await requireAdmin(ctx);
+    const guildId = args.guildId?.trim() || (process.env.DISCORD_GUILD_ID ?? "").trim();
+    if (!guildId) return badRequest("No Discord guild ID configured (set DISCORD_GUILD_ID or pass guildId).");
+    const res = await ctx.runMutation(internal.admin.setDiscordConfigMut, { ...args, guildId });
+    await audit(ctx, admin, {
+      action: "discord.config",
+      target: guildId,
+      summary: `Updated Discord channel/role wiring for guild ${guildId}`,
+    });
+    return res;
+  },
+});
+
+/** Posts the student Invite Request panel or Community "Add your project" panel directly to a Discord channel. */
+export const postDiscordPanel = action({
+  args: {
+    kind: v.union(v.literal("invite"), v.literal("community")),
+    channelId: v.string(),
+    enableInviteRequests: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { kind, channelId, enableInviteRequests }): Promise<{ ok: boolean; messageId?: string; error?: string }> => {
+    const admin = await requireAdmin(ctx);
+    const target = channelId.trim();
+    if (!isDiscordSnowflake(target)) return badRequest("channelId must be a valid Discord channel ID (17-20 digits).");
+    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) {
+      return { ok: false, error: "DISCORD_BOT_TOKEN is not configured on Convex." };
+    }
+    const payload = kind === "invite" ? panelMessage() : addPost();
+    const posted = await postChannelMessage(target, payload);
+    if (!posted.ok) return { ok: false, error: posted.error };
+
+    if (kind === "invite" && enableInviteRequests !== false) {
+      const guildId = (process.env.DISCORD_GUILD_ID ?? "").trim();
+      if (isDiscordSnowflake(guildId)) {
+        await ctx.runMutation(internal.discord.addRequestChannel, { guildId, channelId: target });
+      }
+    }
+    await audit(ctx, admin, {
+      action: `discord.post_panel.${kind}`,
+      target,
+      summary: `Posted ${kind} panel to channel ${target}`,
+    });
+    return { ok: true, messageId: posted.messageId };
+  },
+});
+
+/** Deployed read-only `guides/updates.json` & `guides/forwarding.json` payloads served to phones. */
+export const guides = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    return {
+      updates: updatesJson,
+      forwarding: forwardingJson,
+    };
   },
 });

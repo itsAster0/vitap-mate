@@ -1,46 +1,28 @@
 <script lang="ts">
+  import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/svelte/collapsible";
+  import { DialogShortcut, DialogTrigger } from "@ui-sdk/svelte/dialog";
   import { fade } from "svelte/transition";
+  import AccountsPanel from "./components/AccountsPanel.svelte";
+  import AnalyticsPanel from "./components/AnalyticsPanel.svelte";
+  import CommandPalette from "./components/CommandPalette.svelte";
   import CommunityCms from "./components/CommunityCms.svelte";
-  import ConfirmDialog from "./components/ConfirmDialog.svelte";
+  import ConfirmHost from "./components/ConfirmHost.svelte";
   import ControlPanel from "./components/ControlPanel.svelte";
   import Emblem from "./components/Emblem.svelte";
   import FeedbackInbox from "./components/FeedbackInbox.svelte";
-  import Icon, { type IconName } from "./components/Icon.svelte";
+  import HealthPanel from "./components/HealthPanel.svelte";
+  import Icon from "./components/Icon.svelte";
   import InvitesPanel from "./components/InvitesPanel.svelte";
   import ReleasesPanel from "./components/ReleasesPanel.svelte";
   import Toast from "./components/Toast.svelte";
   import { auth } from "./lib/auth.svelte";
   import { useQuery } from "./lib/convex.svelte";
+  import { NAV_GROUPS, NAV_ITEMS, paletteDialog } from "./lib/nav";
+  import { router, type SectionId } from "./lib/route.svelte";
   import type { AdminOverview } from "./lib/types";
 
-  type SectionId = "control" | "community" | "invites" | "feedback" | "releases";
-  type NavItem = { id: SectionId; label: string; icon: IconName; key: string };
 
-  const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
-    {
-      label: "Operate",
-      items: [
-        { id: "control", label: "Control Panel", icon: "sliders", key: "1" },
-        { id: "releases", label: "Releases", icon: "rocket", key: "2" },
-      ],
-    },
-    {
-      label: "People",
-      items: [
-        { id: "feedback", label: "Feedback", icon: "inbox", key: "3" },
-        { id: "invites", label: "Invites & Access", icon: "ticket", key: "4" },
-        { id: "community", label: "Community", icon: "grid", key: "5" },
-      ],
-    },
-  ];
-  const ALL_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
-
-  function sectionFromHash(): SectionId {
-    const h = window.location.hash.replace(/^#\/?/, "");
-    return ALL_ITEMS.some((i) => i.id === h) ? (h as SectionId) : "control";
-  }
-
-  let active = $state<SectionId>(sectionFromHash());
+  const active = $derived(router.section);
   let navOpen = $state(false);
   let serverInput = $state(auth.serverUrl);
   let showServer = $state(false);
@@ -48,22 +30,22 @@
   const overviewQ = useQuery<AdminOverview>("overview");
 
   function go(id: SectionId) {
-    active = id;
     navOpen = false;
-    if (window.location.hash !== `#/${id}`) history.replaceState(null, "", `#/${id}`);
+    router.go(id);
   }
 
   function badgeFor(id: SectionId): { n: number; tone: "warn" | "danger" | "accent" } | null {
     const d = overviewQ.data;
     if (!d) return null;
-    const map: Record<SectionId, { n: number; tone: "warn" | "danger" | "accent" }> = {
+    const map: Partial<Record<SectionId, { n: number; tone: "warn" | "danger" | "accent" }>> = {
       control: { n: d.config.killSwitches.length, tone: "danger" },
       community: { n: d.counts.pendingApps, tone: "warn" },
       invites: { n: d.counts.pendingInvites, tone: "warn" },
       feedback: { n: d.counts.openFeedback, tone: "accent" },
       releases: { n: d.counts.pendingReleases, tone: "warn" },
     };
-    return map[id].n > 0 ? map[id] : null;
+    const badge = map[id];
+    return badge && badge.n > 0 ? badge : null;
   }
 
   const connection = $derived.by(() => {
@@ -90,8 +72,8 @@
     if (!auth.session || e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (document.querySelector("[aria-modal='true']")) return;
-    const item = ALL_ITEMS.find((i) => i.key === e.key);
+    if (document.querySelector("[aria-modal='true'], dialog[open]")) return;
+    const item = NAV_ITEMS.find((i) => i.key === e.key);
     if (item) {
       e.preventDefault();
       go(item.id);
@@ -99,7 +81,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onhashchange={() => (active = sectionFromHash())} />
+<svelte:window onkeydown={onKeydown} onhashchange={() => router.sync()} />
 
 {#if !auth.session}
   <main class="login-shell">
@@ -137,27 +119,21 @@
             <span>Continue with Discord</span>
           </button>
 
-          <div class="server-box" class:open={showServer}>
-            <button
-              type="button"
-              class="server-toggle"
-              aria-expanded={showServer}
-              aria-controls="srv-panel"
-              onclick={() => (showServer = !showServer)}
-            >
+          <Collapsible class="server-box" bind:open={showServer}>
+            <CollapsibleTrigger type="button" class="server-toggle">
               <Icon name="server" size={13} />
               <span class="faint">Backend</span>
               <span class="mono truncate grow srv-host">{serverHost}</span>
               <Icon name={showServer ? "chevron-up" : "chevron-down"} size={13} />
-            </button>
-            {#if showServer}
-              <div id="srv-panel" class="field srv-panel">
+            </CollapsibleTrigger>
+            <CollapsiblePanel class="srv-panel">
+              <div class="field srv-field">
                 <label for="srv-url">Convex backend URL</label>
                 <input id="srv-url" class="mono" type="url" required bind:value={serverInput} placeholder="https://vmate.aster0.dev" />
                 <span class="hint">Saved locally. Used for sign-in and all live queries.</span>
               </div>
-            {/if}
-          </div>
+            </CollapsiblePanel>
+          </Collapsible>
         </form>
       {/if}
 
@@ -177,7 +153,12 @@
         <Emblem size={22} />
         <strong>Vitap Mate</strong>
       </div>
-      <span class="dot {connection.tone}" class:pulse={connection.tone === "ok"} title={connection.label}></span>
+      <div class="row nowrap">
+        <DialogTrigger controller={paletteDialog} type="button" class="ghost icon" aria-label="Search and run commands">
+          <Icon name="search" size={17} />
+        </DialogTrigger>
+        <span class="dot {connection.tone}" class:pulse={connection.tone === "ok"} title={connection.label}></span>
+      </div>
     </header>
 
     {#if navOpen}
@@ -205,6 +186,12 @@
         <span class="sb-conn-label">{connection.label}</span>
         <span class="mono truncate grow sb-host">{serverHost}</span>
       </div>
+
+      <DialogTrigger controller={paletteDialog} shortcut="mod+k" type="button" class="sb-search">
+        <Icon name="search" size={14} />
+        <span class="grow sb-search-label">Search or jump to…</span>
+        <DialogShortcut class="kbd" />
+      </DialogTrigger>
 
       <nav class="nav" aria-label="Sections">
         {#each NAV_GROUPS as group (group.label)}
@@ -244,7 +231,7 @@
       </div>
     </aside>
 
-    <main class="content" class:wide={active === "feedback"}>
+    <main class="content" class:wide={active === "feedback" || active === "accounts"}>
       {#if overviewQ.error}
         <div class="banner danger conn-error" role="alert">
           <Icon name="alert-circle" size={15} />
@@ -272,9 +259,15 @@
           {:else if active === "invites"}
             <InvitesPanel />
           {:else if active === "feedback"}
-            <FeedbackInbox />
+            <FeedbackInbox shortId={router.param} />
+          {:else if active === "accounts"}
+            <AccountsPanel regno={router.param} />
           {:else if active === "releases"}
             <ReleasesPanel />
+          {:else if active === "analytics"}
+            <AnalyticsPanel />
+          {:else if active === "system"}
+            <HealthPanel />
           {/if}
         </div>
       {/key}
@@ -282,7 +275,8 @@
   </div>
 {/if}
 
-<ConfirmDialog />
+{#if auth.session}<CommandPalette />{/if}
+<ConfirmHost />
 <Toast />
 
 <style>
@@ -376,16 +370,18 @@
     background: var(--surface-2);
     color: var(--text-2);
   }
-  .server-box {
+  :global(.server-box) {
     border: 1px solid var(--hairline);
     border-radius: var(--radius-sm);
-    transition: border-color 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
   }
-  .server-box.open {
+  :global(.server-box[data-open]) {
     border-color: var(--border);
     background: var(--bg-sunken);
   }
-  .server-toggle {
+  :global(.server-toggle) {
     width: 100%;
     height: 32px;
     justify-content: flex-start;
@@ -397,7 +393,7 @@
     color: var(--text-3);
     font-size: 12px;
   }
-  .server-toggle:hover:not(:disabled) {
+  :global(.server-toggle:hover:not(:disabled)) {
     background: transparent;
     color: var(--text-2);
   }
@@ -406,7 +402,15 @@
     color: var(--text-2);
     font-size: 11.5px;
   }
-  .srv-panel {
+  :global(.srv-panel) {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: height 0.2s var(--ease-out);
+  }
+  :global(.srv-panel:is([data-starting-style], [data-ending-style])) {
+    height: 0;
+  }
+  .srv-field {
     padding: 4px 10px 12px;
   }
   .login-foot {
@@ -475,6 +479,27 @@
     text-align: right;
     color: var(--text-3);
     font-size: 11px;
+  }
+  :global(.sb-search) {
+    height: 32px;
+    margin: 0 2px;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 6px 0 10px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    box-shadow: none;
+    color: var(--text-3);
+    font-weight: 400;
+    font-size: 12.5px;
+  }
+  :global(.sb-search:hover:not(:disabled)) {
+    background: var(--surface-hover);
+    border-color: var(--border);
+    color: var(--text-2);
+  }
+  .sb-search-label {
+    text-align: left;
   }
   .nav {
     flex: 1;

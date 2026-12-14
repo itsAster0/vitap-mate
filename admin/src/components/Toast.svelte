@@ -1,50 +1,45 @@
 <script lang="ts">
-  import { flip } from "svelte/animate";
-  import { cubicOut } from "svelte/easing";
-  import { fly } from "svelte/transition";
-  import { toasts } from "../lib/convex.svelte";
+  import { Toast, ToastClose, ToastProgress, ToastRegion, ToastTitle } from "@ui-sdk/svelte/toast";
+  import { toaster } from "../lib/convex.svelte";
   import Icon from "./Icon.svelte";
-
-  function dismiss(id: number) {
-    toasts.items = toasts.items.filter((t) => t.id !== id);
-  }
 </script>
 
-<div class="toast-stack" aria-live="polite" aria-relevant="additions">
-  {#each toasts.items as item (item.id)}
-    <div
-      class="toast {item.kind}"
-      role={item.kind === "error" ? "alert" : "status"}
-      animate:flip={{ duration: 220, easing: cubicOut }}
-      in:fly={{ x: 24, duration: 240, easing: cubicOut }}
-      out:fly={{ x: 24, duration: 180, easing: cubicOut }}
-    >
+<ToastRegion {toaster} side="bottom" align="end" expanded aria-label="Notifications" class="toast-region">
+  {#snippet children(item)}
+    <Toast class="toast">
       <span class="t-icon">
-        <Icon name={item.kind === "ok" ? "check-circle" : "alert-circle"} size={16} />
+        <Icon name={item.type === "success" ? "check-circle" : "alert-circle"} size={16} />
       </span>
-      <span class="t-text">{item.text}</span>
-      <button type="button" class="ghost icon sm t-close" aria-label="Dismiss" onclick={() => dismiss(item.id)}>
+      <ToastTitle class="t-text" />
+      <ToastClose type="button" class="ghost icon sm t-close" aria-label="Dismiss">
         <Icon name="x" size={13} />
-      </button>
-      <span class="t-timer"></span>
-    </div>
-  {/each}
-</div>
+      </ToastClose>
+      <ToastProgress class="t-timer" />
+    </Toast>
+  {/snippet}
+</ToastRegion>
 
 <style>
-  .toast-stack {
+  :global(.toast-region) {
     position: fixed;
-    right: 20px;
-    bottom: 20px;
     z-index: 1000;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
+    inset: auto 20px 20px auto;
     width: min(380px, calc(100vw - 40px));
-    pointer-events: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: transparent;
   }
-  .toast {
+  :global(.toast-region [data-slot="toast-list"]) {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  :global(.toast) {
     position: relative;
     display: flex;
     align-items: flex-start;
@@ -56,32 +51,42 @@
     backdrop-filter: blur(12px) saturate(1.4);
     border: 1px solid var(--border-strong);
     box-shadow: var(--shadow-lg);
+    color: var(--text);
     font-size: 13px;
     line-height: 1.45;
     overflow: hidden;
-    pointer-events: auto;
+    transition:
+      opacity 0.2s var(--ease-out),
+      translate 0.24s var(--ease-out);
+  }
+  :global(.toast:is([data-starting-style], [data-ending-style])) {
+    opacity: 0;
+    translate: 24px 0;
   }
   .t-icon {
     display: inline-flex;
     margin-top: 1px;
   }
-  .toast.ok .t-icon {
+  :global(.toast[data-type="success"]) .t-icon {
     color: var(--ok);
   }
-  .toast.error .t-icon {
+  :global(.toast[data-type="error"]) .t-icon {
     color: var(--danger);
   }
-  .t-text {
+  :global(.t-text) {
     flex: 1;
     min-width: 0;
+    margin: 0;
+    font-size: inherit;
+    font-weight: 400;
     word-break: break-word;
     padding-top: 0.5px;
   }
-  .t-close {
-    margin: -3px 0 -3px 0;
+  :global(.t-close) {
+    margin: -3px 0;
     color: var(--text-3);
   }
-  .t-timer {
+  :global(.t-timer) {
     position: absolute;
     left: 0;
     bottom: 0;
@@ -89,15 +94,18 @@
     width: 100%;
     transform-origin: left;
     opacity: 0.55;
-    animation: drain 4.5s linear forwards;
+    animation: drain var(--toast-duration) linear forwards;
   }
-  .toast.ok .t-timer {
+  :global(.t-timer[data-paused]) {
+    animation-play-state: paused;
+  }
+  :global(.toast[data-type="success"] .t-timer) {
     background: var(--ok);
   }
-  .toast.error .t-timer {
+  :global(.toast[data-type="error"] .t-timer) {
     background: var(--danger);
   }
-  @keyframes drain {
+  @keyframes -global-drain {
     from {
       transform: scaleX(1);
     }
@@ -106,10 +114,8 @@
     }
   }
   @media (max-width: 560px) {
-    .toast-stack {
-      right: 12px;
-      left: 12px;
-      bottom: 12px;
+    :global(.toast-region) {
+      inset: auto 12px 12px 12px;
       width: auto;
     }
   }

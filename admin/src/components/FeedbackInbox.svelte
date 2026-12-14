@@ -20,8 +20,37 @@
 
   const FILTERS = ["all", "open", "replied", "planned", "resolved"] as const;
   const REPLY_STATUSES = ["replied", "planned", "resolved"] as const;
+  const SET_STATUSES = ["open", "planned", "resolved"] as const;
 
   const LOG_LEVEL = /"level"\s*:\s*"(ERROR|WARN|INFO|DEBUG|TRACE)"/i;
+
+  const TEMPLATES: Array<{ id: string; label: string; text: string }> = [
+    {
+      id: "vtop-down",
+      label: "VTOP is currently down",
+      text: "VTOP itself is down right now, so the app can't load anything new. Pages you've already opened still work, and everything comes back once VIT-AP brings VTOP back up.",
+    },
+    {
+      id: "fixed-next",
+      label: "Fixed in next release",
+      text: "Thanks for reporting this! It's fixed, and the fix ships in the next update.",
+    },
+    {
+      id: "logs",
+      label: "Please attach logs & steps",
+      text: "Could you send this again from the app with logs attached, and list the steps that lead to the problem? That helps us find it quickly.",
+    },
+    {
+      id: "details",
+      label: "Needs more details",
+      text: "Thanks! Could you share a bit more: which screen you were on, what you expected, and what happened instead?",
+    },
+    {
+      id: "planned",
+      label: "Planned for a future update",
+      text: "Good idea, thanks! It's on the list for a future update.",
+    },
+  ];
 
   function dayKey(unixSecs: number): string {
     return new Date(unixSecs * 1000).toDateString();
@@ -43,10 +72,14 @@
 </script>
 
 <script lang="ts">
+  import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/svelte/collapsible";
+  import { Menu, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuItemIcon, MenuTrigger } from "@ui-sdk/svelte/menu";
+  import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import { tick } from "svelte";
-  import { fade } from "svelte/transition";
+  import { routeToScope } from "../lib/clientConfig";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
+  import { hrefFor, router } from "../lib/route.svelte";
   import type { AdminFeedbackList, AdminFeedbackThread } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon from "./Icon.svelte";
@@ -54,6 +87,13 @@
   import PageHeader from "./PageHeader.svelte";
 
   type ReplyStatus = (typeof REPLY_STATUSES)[number];
+
+  interface Props {
+    /** Thread to open, from `#/feedback/<shortId>`. */
+    shortId?: string | null;
+  }
+
+  let { shortId: targetShortId = null }: Props = $props();
 
   let statusFilter = $state<FeedbackStatus | "all">("open");
   let searchInput = $state("");
@@ -87,13 +127,41 @@
     selectedShortId ? { shortId: selectedShortId } : null,
   );
 
-  const threads = $derived(listQ.data?.threads ?? []);
+  type ListThread = AdminFeedbackList["threads"][number];
+  const clusterKey = (t: ListThread) => (t.diagnostics ? `${t.diagnostics.buildCode}|${t.diagnostics.route || "—"}` : null);
+  const clusterable = (t: ListThread) => t.status === "open" && (t.category === "bug" || t.category === "vtop");
+
+  let cluster = $state<string | null>(null);
+
+  const allThreads = $derived(listQ.data?.threads ?? []);
+  // Two or more open bug/VTOP reports from one build and screen usually share a cause.
+  const clusters = $derived.by(() => {
+    const groups = new Map<string, { key: string; build: number; route: string; count: number }>();
+    for (const t of allThreads) {
+      const key = clusterKey(t);
+      if (!key || !t.diagnostics || !clusterable(t)) continue;
+      const g = groups.get(key) ?? { key, build: t.diagnostics.buildCode, route: t.diagnostics.route || "—", count: 0 };
+      g.count++;
+      groups.set(key, g);
+    }
+    return [...groups.values()].filter((g) => g.count > 1).sort((a, b) => b.count - a.count || b.build - a.build).slice(0, 8);
+  });
+  const threads = $derived(cluster ? allThreads.filter((t) => clusterable(t) && clusterKey(t) === cluster) : allThreads);
+
+  $effect(() => {
+    if (cluster && !clusters.some((c) => c.key === cluster)) cluster = null;
+  });
   const counts = $derived(listQ.data?.counts);
   const total = $derived(counts ? counts.open + counts.replied + counts.planned + counts.resolved : 0);
   const needsReply = $derived(threads.filter((t) => t.lastSender === "student" && t.status !== "resolved").length);
 
   $effect(() => {
-    if (threads.length > 0 && !selectedShortId) selectedShortId = threads[0].shortId;
+    const target = targetShortId?.trim().toUpperCase();
+    if (target && target !== selectedShortId) select(target, false);
+  });
+
+  $effect(() => {
+    if (threads.length > 0 && !selectedShortId && !targetShortId) selectedShortId = threads[0].shortId;
   });
 
   // Keep the newest message in view when switching threads or when a message arrives.
@@ -104,9 +172,10 @@
     void tick().then(() => transcriptEl?.scrollTo({ top: transcriptEl.scrollHeight }));
   });
 
-  function select(shortId: string) {
+  function select(shortId: string, updateHash = true) {
     if (shortId === selectedShortId) return;
     selectedShortId = shortId;
+    if (updateHash) router.go("feedback", shortId);
     diagOpen = false;
     logsOpen = false;
     logFilter = "";
@@ -119,6 +188,48 @@
   }
 
   const draft = $derived(selectedShortId ? (drafts[selectedShortId] ?? "") : "");
+
+  function insertTemplate(id: string) {
+    const tpl = TEMPLATES.find((x) => x.id === id);
+    const shortId = selectedShortId;
+    if (!tpl || !shortId) return;
+    const current = (drafts[shortId] ?? "").trimEnd();
+    drafts[shortId] = current ? `${current}\n\n${tpl.text}` : tpl.text;
+    void tick().then(() => {
+      composerEl?.focus();
+      composerEl?.setSelectionRange(composerEl.value.length, composerEl.value.length);
+    });
+  }
+
+  function escalate(kind: string, thread: AdminFeedbackThread) {
+    const d = thread.diagnostics;
+    const scope = routeToScope(d?.route);
+    // `belowBuild` is exclusive, so +1 keeps the reporter's build in range.
+    const belowBuild = d?.buildCode ? d.buildCode + 1 : null;
+    const source = `feedback ${thread.shortId}`;
+    if (kind === "notice") {
+      router.handoff({
+        kind: "notice",
+        source,
+        severity: thread.category === "bug" || thread.category === "vtop" ? "warning" : "info",
+        title: thread.title,
+        shortMessage: scope && d?.route
+          ? `We know about a problem with ${d.route.charAt(0).toUpperCase()}${d.route.slice(1)} and are working on a fix.`
+          : "We know about this problem and are working on a fix.",
+        belowBuild,
+        scopes: scope ? [scope] : [],
+      });
+    } else if (kind === "pause") {
+      router.handoff({
+        kind: "killSwitch",
+        source,
+        scope: scope ?? (thread.category === "vtop" ? "vtop_all" : ""),
+        belowBuild,
+        title: thread.title,
+        message: "",
+      });
+    }
+  }
 
   async function sendReply() {
     const shortId = selectedShortId;
@@ -189,10 +300,9 @@
     const d = threadQ.data?.diagnostics;
     if (!d) return [];
     return [
-      d.appVersion ? `v${d.appVersion}${d.buildNumber ? ` (${d.buildNumber})` : ""}` : null,
-      d.deviceModel ?? null,
-      d.androidSdk ? `SDK ${d.androidSdk}` : null,
-      d.route ?? null,
+      d.appVersion ? `v${d.appVersion} (${d.buildCode})` : String(d.buildCode),
+      [d.platform, d.osVersion].filter(Boolean).join(" ") || null,
+      d.route || null,
     ].filter((x): x is string => !!x);
   });
 
@@ -201,7 +311,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.target as HTMLElement | null;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (document.querySelector("[aria-modal='true']")) return;
+    if (document.querySelector("[aria-modal='true'], dialog[open]")) return;
     if (e.key === "/") {
       e.preventDefault();
       searchEl?.focus();
@@ -246,18 +356,39 @@
           bind:value={searchInput}
         />
       </div>
-      <div class="chips filters" role="group" aria-label="Filter by status">
+      <ToggleGroup
+        class="chips compact fb-filters"
+        aria-label="Filter by status"
+        deselectable={false}
+        bind:value={() => [statusFilter], (next) => setFilter(FILTERS.find((f) => f === next[0]) ?? statusFilter)}
+      >
         {#each FILTERS as st (st)}
-          <button type="button" class="chip" aria-pressed={statusFilter === st} onclick={() => setFilter(st)}>
+          <Toggle type="button" class="chip" value={st}>
             {#if st !== "all"}<span class="dot {STATUS[st].tone}"></span>{/if}
             {st === "all" ? "All" : STATUS[st].label}
             {#if counts}
               <span class="num chip-n">{st === "all" ? total : counts[st]}</span>
             {/if}
-          </button>
+          </Toggle>
         {/each}
-      </div>
+      </ToggleGroup>
     </div>
+
+    {#if clusters.length > 0}
+      <div class="clusters">
+        <span class="section-label cl-label"><Icon name="layers" size={11} />Repeats</span>
+        <ToggleGroup class="chips cl-chips" aria-label="Filter by open bug cluster" bind:value={() => (cluster ? [cluster] : []), (next) => (cluster = next[0] ?? null)}>
+          {#each clusters as c (c.key)}
+            <Toggle type="button" class="chip cl-chip" value={c.key} title="{c.count} open bug/VTOP reports from build {c.build} on {c.route}">
+              <span class="mono">{c.build}</span><span class="faint">·</span><span class="truncate cl-route">{c.route}</span><span class="count danger">{c.count}</span>
+            </Toggle>
+          {/each}
+        </ToggleGroup>
+        {#if cluster}
+          <button type="button" class="ghost sm cl-clear" onclick={() => (cluster = null)}><Icon name="x" size={11} />Clear</button>
+        {/if}
+      </div>
+    {/if}
 
     <div class="threads" bind:this={listEl}>
       {#if listQ.loading && !listQ.data}
@@ -345,35 +476,45 @@
           <div class="row d-ids">
             <CopyChip value={thread.shortId} title="Copy thread ID" />
             <CopyChip value={thread.regno} label="regno" title="Copy registration number" />
+            <a class="acct-link" href={hrefFor("accounts", thread.regno)} title="Open {thread.regno} in Accounts">
+              <Icon name="user" size={12} />Account
+            </a>
             <span class="pill {STATUS[thread.status].tone}"><span class="dot {STATUS[thread.status].tone}"></span>{STATUS[thread.status].label}</span>
             <span class="pill square {cat.tone}"><Icon name={cat.icon} size={11} />{cat.label}</span>
           </div>
-          <div class="seg" role="group" aria-label="Set status">
-            <button
-              type="button"
-              aria-pressed={thread.status === "open"}
-              disabled={busy !== null || thread.status === "open"}
-              onclick={() => setStatus("open")}
-            >
-              <Icon name="refresh" size={12} />Reopen
-            </button>
-            <button
-              type="button"
-              aria-pressed={thread.status === "planned"}
-              disabled={busy !== null || thread.status === "planned"}
-              onclick={() => setStatus("planned")}
-            >
-              <Icon name="flag" size={12} />Planned
-            </button>
-            <button
-              type="button"
-              class="seg-ok"
-              aria-pressed={thread.status === "resolved"}
-              disabled={busy !== null || thread.status === "resolved"}
-              onclick={() => setStatus("resolved")}
-            >
-              <Icon name="check" size={12} />Resolve
-            </button>
+          <div class="row nowrap d-actions">
+          <Menu onAction={(value) => escalate(value, thread)}>
+            <MenuTrigger type="button" class="sm esc-trigger"><Icon name="zap" size={12} />Escalate<Icon name="chevron-down" size={12} /></MenuTrigger>
+            <MenuContent class="ui-select-content esc-menu" sideOffset={4} align="end">
+              <MenuGroup>
+                <MenuGroupLabel class="ui-select-group-label">
+                  Prefill from {thread.diagnostics ? `build ${thread.diagnostics.buildCode}${thread.diagnostics.route ? ` · ${thread.diagnostics.route}` : ""}` : "this thread"}
+                </MenuGroupLabel>
+                <MenuItem class="ui-select-item" value="notice">
+                  <MenuItemIcon><Icon name="megaphone" size={13} /></MenuItemIcon>Create notice
+                </MenuItem>
+                <MenuItem class="ui-select-item" value="pause">
+                  <MenuItemIcon><Icon name="power" size={13} /></MenuItemIcon>Pause scope
+                </MenuItem>
+              </MenuGroup>
+            </MenuContent>
+          </Menu>
+          <ToggleGroup
+            class="seg fb-status"
+            aria-label="Set status"
+            deselectable={false}
+            disabled={busy !== null}
+            value={[thread.status]}
+            onValueChange={(next, details) => {
+              details.cancel();
+              const status = SET_STATUSES.find((st) => st === next[0]);
+              if (status) setStatus(status);
+            }}
+          >
+            <Toggle type="button" value="open"><Icon name="refresh" size={12} />Reopen</Toggle>
+            <Toggle type="button" value="planned"><Icon name="flag" size={12} />Planned</Toggle>
+            <Toggle type="button" class="seg-ok" value="resolved"><Icon name="check" size={12} />Resolve</Toggle>
+          </ToggleGroup>
           </div>
         </div>
         <h2 class="d-title">{thread.title}</h2>
@@ -386,15 +527,15 @@
       </header>
 
       {#if thread.diagnostics || thread.logs}
-        <div class="diag" class:open={diagOpen}>
+        <Collapsible class="diag" bind:open={diagOpen}>
           <div class="diag-bar">
             {#if thread.diagnostics}
-              <button type="button" class="diag-toggle" aria-expanded={diagOpen} onclick={() => (diagOpen = !diagOpen)}>
+              <CollapsibleTrigger type="button" class="diag-toggle">
                 <Icon name="chevron-right" size={13} class="diag-chev" />
                 <Icon name="cpu" size={13} />
                 <span class="diag-label">Diagnostics</span>
                 <span class="mono diag-sum truncate">{diagSummary.join(" · ") || "—"}</span>
-              </button>
+              </CollapsibleTrigger>
             {:else}
               <span class="diag-toggle static faint small"><Icon name="cpu" size={13} />No diagnostics</span>
             {/if}
@@ -407,18 +548,20 @@
               <span class="faint small" title="Logs were attached but have expired">Logs expired</span>
             {/if}
           </div>
-          {#if diagOpen && thread.diagnostics}
+          {#if thread.diagnostics}
             {@const d = thread.diagnostics}
-            <div class="diag-grid" transition:fade={{ duration: 120 }}>
-              {#each [["App version", d.appVersion ? `v${d.appVersion}` : null], ["Build", d.buildNumber], ["Channel", d.channel], ["Device", d.deviceModel], ["Android SDK", d.androidSdk], ["Route", d.route], ["Screen", d.screen]] as [k, v] (k)}
-                <div class="diag-cell">
-                  <span class="section-label">{k}</span>
-                  <span class="mono" class:faint={v == null}>{v ?? "—"}</span>
-                </div>
-              {/each}
-            </div>
+            <CollapsiblePanel class="diag-panel">
+              <div class="diag-grid">
+                {#each [["App version", d.appVersion ? `v${d.appVersion}` : null], ["Build", d.buildCode], ["Platform", d.platform], ["OS version", d.osVersion], ["Route", d.route]] as [k, v] (k)}
+                  <div class="diag-cell">
+                    <span class="section-label">{k}</span>
+                    <span class="mono" class:faint={v == null}>{v ?? "—"}</span>
+                  </div>
+                {/each}
+              </div>
+            </CollapsiblePanel>
           {/if}
-        </div>
+        </Collapsible>
       {/if}
 
       <div class="transcript" bind:this={transcriptEl}>
@@ -436,7 +579,11 @@
             <div class="msg-col">
               {#if !grouped}
                 <div class="msg-meta">
-                  <strong>{msg.sender === "dev" ? "You" : thread.regno}</strong>
+                  {#if msg.sender === "dev"}
+                    <strong>You</strong>
+                  {:else}
+                    <a class="regno-link author" href={hrefFor("accounts", thread.regno)}>{thread.regno}</a>
+                  {/if}
                   <span class="faint num" title={formatDateTime(msg.createdAt)}>{timeOnly(msg.createdAt)}</span>
                 </div>
               {/if}
@@ -463,14 +610,31 @@
           onkeydown={onComposerKeydown}
         ></textarea>
         <div class="composer-foot">
+          <Menu onAction={insertTemplate}>
+            <MenuTrigger type="button" class="sm ghost tpl-trigger"><Icon name="file" size={12} />Templates</MenuTrigger>
+            <MenuContent class="ui-select-content tpl-menu" side="top" align="start" sideOffset={6}>
+              <MenuGroup>
+                <MenuGroupLabel class="ui-select-group-label">Insert a canned reply</MenuGroupLabel>
+                {#each TEMPLATES as t (t.id)}
+                  <MenuItem class="ui-select-item tpl-item" value={t.id} label={t.label}>
+                    <span class="tpl-label">{t.label}</span>
+                    <span class="tpl-text">{t.text}</span>
+                  </MenuItem>
+                {/each}
+              </MenuGroup>
+            </MenuContent>
+          </Menu>
           <span class="faint small">Then mark</span>
-          <div class="seg" role="group" aria-label="Status after reply">
+          <ToggleGroup
+            class="seg fb-reply"
+            aria-label="Status after reply"
+            deselectable={false}
+            bind:value={() => [replyStatus], (next) => (replyStatus = REPLY_STATUSES.find((st) => st === next[0]) ?? replyStatus)}
+          >
             {#each REPLY_STATUSES as s (s)}
-              <button type="button" aria-pressed={replyStatus === s} onclick={() => (replyStatus = s)}>
-                <span class="dot {STATUS[s].tone}"></span>{STATUS[s].label}
-              </button>
+              <Toggle type="button" value={s}><span class="dot {STATUS[s].tone}"></span>{STATUS[s].label}</Toggle>
             {/each}
-          </div>
+          </ToggleGroup>
           <span class="spacer"></span>
           <span class="hint"><kbd>⌘</kbd> <kbd>↵</kbd></span>
           <button type="submit" class="primary" disabled={busy === "reply" || !draft.trim()}>
@@ -564,27 +728,68 @@
     padding: 12px;
     border-bottom: 1px solid var(--hairline);
   }
-  .filters {
-    gap: 4px;
-  }
-  .filters .chip {
-    height: 24px;
-    padding: 0 8px;
-    gap: 5px;
-    font-size: 11.5px;
-  }
-  .filters .dot {
+  :global(.fb-filters) .dot {
     width: 6px;
     height: 6px;
     box-shadow: none;
   }
-  .chip-n {
-    color: var(--text-3);
-    font-size: 11px;
+  .clusters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--hairline);
+    background: var(--bg-sunken);
   }
-  .chip[aria-pressed="true"] .chip-n {
-    color: var(--accent-fg);
-    opacity: 0.8;
+  .cl-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  :global(.cl-chips) {
+    min-width: 0;
+  }
+  :global(.cl-chip) {
+    height: 24px;
+    gap: 5px;
+    padding: 0 4px 0 9px;
+    max-width: 100%;
+    font-size: 11.5px;
+  }
+  .cl-route {
+    max-width: 120px;
+  }
+  .cl-clear {
+    height: 24px;
+    gap: 4px;
+    padding: 0 8px;
+  }
+  :global(.esc-menu),
+  :global(.tpl-menu) {
+    min-width: 200px;
+  }
+  :global(.tpl-menu) {
+    width: min(380px, calc(100vw - 32px));
+  }
+  :global(.tpl-item) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 7px 8px;
+  }
+  .tpl-label {
+    font-weight: 500;
+    color: var(--text);
+  }
+  .tpl-text {
+    font-size: 11.5px;
+    color: var(--text-3);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .threads {
     flex: 1;
@@ -760,6 +965,9 @@
   .d-ids {
     gap: 6px;
   }
+  .d-actions {
+    gap: 8px;
+  }
   .d-title {
     margin-top: 10px;
     font-size: 16px;
@@ -769,28 +977,47 @@
   .d-sub {
     margin-top: 3px;
   }
-  .seg > button {
+  :global(:is(.fb-status, .fb-reply) > button) {
     gap: 5px;
   }
-  .seg > button:disabled {
-    opacity: 1;
+  :global(.fb-status > button[aria-pressed="true"]) {
     cursor: default;
   }
-  .seg > button:disabled:not([aria-pressed="true"]) {
-    opacity: 0.45;
+  :global(.fb-status > button[data-disabled][aria-pressed="true"]) {
+    opacity: 1;
   }
-  .seg > button.seg-ok[aria-pressed="true"] {
+  :global(.fb-status > button.seg-ok[aria-pressed="true"]) {
     background: var(--ok-soft);
     border-color: var(--ok-line);
     color: var(--ok-fg);
   }
-  .seg .dot {
+  :global(.seg) .dot {
     width: 6px;
     height: 6px;
     box-shadow: none;
   }
 
-  .diag {
+  .acct-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--accent-fg);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .acct-link:hover {
+    text-decoration: none;
+    background: rgba(124, 114, 255, 0.2);
+  }
+  .author {
+    font-weight: 600;
+  }
+  :global(.diag) {
     border-bottom: 1px solid var(--hairline);
     background: var(--bg-sunken);
   }
@@ -801,7 +1028,7 @@
     padding: 6px 12px 6px 8px;
     min-height: 40px;
   }
-  .diag-toggle {
+  :global(.diag-toggle) {
     flex: 1;
     min-width: 0;
     justify-content: flex-start;
@@ -814,7 +1041,7 @@
     color: var(--text-2);
     font-size: 12px;
   }
-  .diag-toggle:hover:not(:disabled) {
+  :global(.diag-toggle:hover:not(:disabled)) {
     background: var(--surface-2);
     border-color: transparent;
   }
@@ -822,12 +1049,20 @@
     display: inline-flex;
     align-items: center;
   }
-  .diag-toggle :global(.diag-chev) {
+  :global(.diag-toggle .diag-chev) {
     color: var(--text-3);
     transition: transform 0.15s var(--ease-out);
   }
-  .diag.open .diag-toggle :global(.diag-chev) {
+  :global(.diag-toggle[data-open] .diag-chev) {
     transform: rotate(90deg);
+  }
+  :global(.diag-panel) {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition: height 0.18s var(--ease-out);
+  }
+  :global(.diag-panel:is([data-starting-style], [data-ending-style])) {
+    height: 0;
   }
   .diag-label {
     font-weight: 500;

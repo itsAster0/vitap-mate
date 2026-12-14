@@ -1,3 +1,5 @@
+@import "@ui-sdk/core/layer.css";
+
 /* Vitap Mate Admin — operations console design system.
  * One dark theme, hairline borders, three surface steps, a single iris accent
  * and four muted semantic hues. Components style themselves; this file holds
@@ -530,6 +532,17 @@ kbd,
   min-width: 0;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 .mono {
   font-family: var(--mono);
   font-size: 12px;
@@ -683,6 +696,27 @@ kbd,
 .chip.mono {
   font-family: var(--mono);
   font-size: 11.5px;
+}
+/* Dense filter chips with a trailing count, for narrow list panes */
+.chips.compact {
+  gap: 4px;
+}
+.chips.compact .chip {
+  height: 24px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.chip-n {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.chip-n.danger {
+  color: var(--danger-fg);
+}
+.chip[aria-pressed="true"] .chip-n:not(.danger) {
+  color: var(--accent-fg);
+  opacity: 0.8;
 }
 
 /* ---------- Key/value list ---------- */
@@ -874,6 +908,439 @@ tr:last-child td {
 }
 .meter.warn > span {
   background: var(--warn);
+}
+
+/* ---------- Links between panels ---------- */
+
+a.regno-link {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: -0.01em;
+  color: var(--accent-fg);
+  text-decoration: underline dotted var(--accent-line);
+  text-underline-offset: 3px;
+}
+a.regno-link:hover {
+  text-decoration: underline solid;
+}
+
+/* ---------- ui-sdk parts ---------- */
+
+/* Dialog & Alert Dialog */
+.ui-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 5, 8, 0.66);
+  backdrop-filter: blur(3px);
+  transition: opacity 0.18s var(--ease-out);
+}
+.ui-backdrop:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+}
+/* ui-sdk opens dialog content as a [popover] and injects a reset in its layer
+ * (`inset: auto; margin: 0; width/height: auto`) that drops the UA popover
+ * centering. Each dialog surface must place itself, or it pins top-left. */
+:is(.ui-dialog, .ov-panel, .palette) {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+}
+.ui-dialog {
+  margin: auto;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--overlay);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  transition:
+    opacity 0.18s var(--ease-out),
+    translate 0.22s var(--ease-out),
+    scale 0.22s var(--ease-out);
+}
+.ui-dialog:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 10px;
+  scale: 0.98;
+}
+.ui-dialog.wide {
+  width: min(600px, calc(100vw - 32px));
+}
+.ui-dialog-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.ui-dialog-desc {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.ui-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
+}
+
+/* Tabs */
+.ui-tabs-list {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  isolation: isolate;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+.ui-tabs-tab {
+  height: 28px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.ui-tabs-tab:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+.ui-tabs-tab[data-selected] {
+  color: var(--text);
+}
+.ui-tabs-indicator {
+  position: absolute;
+  z-index: -1;
+  top: var(--active-tab-top);
+  left: var(--active-tab-left);
+  width: var(--active-tab-width);
+  height: var(--active-tab-height);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  box-shadow: var(--shadow-sm);
+  transition-property: top, left, width, height;
+  transition-duration: 0.2s;
+  transition-timing-function: var(--ease-out);
+}
+.ui-tabs-indicator[data-activation-direction="none"] {
+  transition: none;
+}
+.ui-tabs-indicator:not([data-visible]) {
+  visibility: hidden;
+}
+
+/* Segmented control */
+.ui-seg {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  isolation: isolate;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ui-seg::-webkit-scrollbar {
+  display: none;
+}
+.ui-seg.full {
+  display: flex;
+}
+.ui-seg.full > .ui-seg-item {
+  flex: 1;
+}
+.ui-seg-item {
+  height: 26px;
+  padding: 0 10px;
+  gap: 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ui-seg-item:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text);
+}
+.ui-seg-item[data-checked] {
+  color: var(--text);
+}
+.ui-seg-item[data-disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ui-seg-item .count {
+  height: 16px;
+  min-width: 16px;
+  font-size: 10.5px;
+}
+.ui-seg-indicator {
+  position: absolute;
+  z-index: -1;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-3);
+  box-shadow: var(--shadow-sm);
+  transition-property: top, left, width, height;
+  transition-duration: 0.2s;
+  transition-timing-function: var(--ease-out);
+}
+.ui-seg-indicator[data-activation-direction="none"] {
+  transition: none;
+}
+.ui-seg-indicator:not([data-visible]) {
+  visibility: hidden;
+}
+
+/* Switch */
+.ui-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  justify-content: flex-start;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.ui-switch:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+}
+.ui-switch[data-checked],
+.ui-switch[data-checked]:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent-line);
+}
+.ui-switch-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: translate 0.18s var(--ease-out);
+}
+.ui-switch-thumb[data-checked] {
+  translate: 14px 0;
+}
+
+/* Select */
+.ui-select-trigger {
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 9px 0 10px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  font-weight: 400;
+  text-align: left;
+}
+.ui-select-trigger:hover:not(:disabled) {
+  background: var(--bg-sunken);
+  border-color: var(--border-strong);
+}
+.ui-select-trigger:focus-visible,
+.ui-select-trigger[data-open] {
+  outline: none;
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px rgba(124, 114, 255, 0.16);
+}
+.ui-select-trigger[data-placeholder] {
+  color: var(--text-3);
+}
+.ui-select-trigger > svg {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.ui-select-trigger.mono,
+.ui-select-item.mono {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.ui-select-content {
+  min-width: var(--anchor-width);
+  max-height: min(320px, var(--available-height));
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--overlay);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+  outline: none;
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 0.12s,
+    scale 0.12s var(--ease-out);
+}
+.ui-select-content:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.97;
+}
+.ui-select-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  outline: none;
+}
+.ui-select-item[data-highlighted] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.ui-select-item[data-selected] {
+  color: var(--text);
+}
+.ui-select-item[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ui-select-check {
+  display: inline-flex;
+  color: var(--accent-fg);
+}
+.ui-select-group-label {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+/* Toggle groups: grouped toggles stay focusable when disabled, so mirror :disabled */
+:is(.seg > button, .chip)[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Tooltip */
+.ui-tooltip {
+  max-width: 280px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.4;
+  box-shadow: var(--shadow);
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 0.12s,
+    scale 0.12s var(--ease-out);
+}
+.ui-tooltip:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  scale: 0.96;
+}
+
+/* Meter */
+.ui-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ui-meter-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.ui-meter-indicator {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.5s var(--ease-out);
+}
+.ui-meter.ok .ui-meter-indicator {
+  background: var(--ok);
+}
+.ui-meter.warn .ui-meter-indicator {
+  background: var(--warn);
+}
+.ui-meter.danger .ui-meter-indicator {
+  background: var(--danger);
+}
+.ui-meter.info .ui-meter-indicator {
+  background: var(--info);
+}
+
+/* Input */
+.ui-input-group {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.ui-input-group > svg {
+  position: absolute;
+  left: 9px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.ui-input-group > input {
+  padding-left: 30px;
+  padding-right: 30px;
+}
+.ui-input-clear {
+  position: absolute;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-3);
+}
+.ui-input-clear:hover:not(:disabled) {
+  background: var(--surface-3);
+  border-color: transparent;
+  color: var(--text);
 }
 
 @media (prefers-reduced-motion: reduce) {
