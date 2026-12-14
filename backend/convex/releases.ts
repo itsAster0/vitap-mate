@@ -8,7 +8,7 @@
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { type MutationCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { crosspostChannelMessage, editChannelMessage, postChannelMessage, postInteractionFollowup } from "./lib/discordApi";
 import { isDiscordSnowflake } from "./lib/discordVerify";
 import { badRequest } from "./lib/errors";
@@ -27,13 +27,6 @@ const sectionValidator = v.object({
   title: v.string(),
   items: v.array(v.string()),
 });
-
-async function refreshPanelsIfPosted(ctx: MutationCtx): Promise<void> {
-  const rows = await ctx.db.query("discordConfig").collect();
-  if (rows.some((row) => row.controlChannelId && row.controlMessageId)) {
-    await ctx.scheduler.runAfter(0, internal.discord.refreshControlPanels, {});
-  }
-}
 
 function toSummaryView(row: {
   versionCode: number;
@@ -134,7 +127,6 @@ export const register = internalMutation({
         ...(githubReleaseUrl !== undefined ? { githubReleaseUrl } : {}),
         updatedAt: at,
       });
-      await refreshPanelsIfPosted(ctx);
       log({}, `releases: updated pending ${versionName} (${args.versionCode}) on ${track}`);
       return { created: false, status: "pending" as const, versionCode: args.versionCode };
     }
@@ -151,7 +143,6 @@ export const register = internalMutation({
       createdAt: at,
       updatedAt: at,
     });
-    await refreshPanelsIfPosted(ctx);
     log({}, `releases: registered pending ${versionName} (${args.versionCode}) on ${track}`);
     return { created: true, status: "pending" as const, versionCode: args.versionCode };
   },
@@ -231,7 +222,6 @@ export const skip = internalMutation({
       .unique();
     if (!row || row.status !== "pending") return { skipped: false };
     await ctx.db.patch(row._id, { status: "skipped", updatedAt: now() });
-    await refreshPanelsIfPosted(ctx);
     log({}, `releases: skipped ${row.versionName} (${row.versionCode})`);
     return { skipped: true, versionName: row.versionName };
   },
@@ -266,7 +256,6 @@ export const recordPoll = internalMutation({
       lastError: nextError,
       updatedAt: changed ? at : row.updatedAt,
     });
-    if (changed) await refreshPanelsIfPosted(ctx);
   },
 });
 
@@ -301,7 +290,6 @@ export const recordAnnouncement = internalMutation({
       lastError: args.lastError === null ? undefined : (args.lastError ?? row.lastError),
       updatedAt: at,
     });
-    await refreshPanelsIfPosted(ctx);
   },
 });
 

@@ -1,18 +1,17 @@
-// Serverless Discord invite-management bot (HTTP Interactions API).
-// Handles `/request`, `/invite` (strictly single-admin via `DISCORD_ADMIN_USER_ID`),
-// the "Request Invite" modal panel, inline or private-channel Approve/Deny cards, the
-// admin-only `/control` Control Panel for the public client config (`config.ts`), and the
-// admin-only `/feedback` commands and card buttons (`feedback.ts`).
+// Serverless Discord bot (HTTP Interactions API).
+// Handles student-facing `/request` (invites) and `/project` (Community applications), their
+// Approve/Deny review cards, `/feedback` notifications & quick replies, and minimal owner controls
+// (`/invite`, `/control status|switch|updates-channel`, `/community post|channel`). Full CMS and
+// control panel management lives in the Admin Web Dashboard (`admin/`).
 
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { type ActionCtx, type MutationCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import {
   type AccessFlagsSnapshot,
   DEMO_REGNO_ACCESS,
   INVITE_ONLY_FLAG,
-  SERVER_INVITE_ONLY_FLAG,
   allowRegnos,
   revokeRegno,
 } from "./lib/access";
@@ -38,42 +37,22 @@ import {
   type ApplyId,
   CLOSED,
   type CpId,
-  PANEL_TEXT,
-  type ProjectAction,
   REFUSAL,
   REVIEW_TEXT,
-  type ReviewId,
   addPost,
   added,
   applyForm,
   canAddNew,
   declineForm,
-  editApplicationForm,
-  iconForm,
   kindLabel,
-  isReviewId,
-  linksForm,
   moreForm,
-  panelMessage as communityPanel,
   parseApplyId,
   parseCpId,
-  privateReply,
-  projectMessage,
   received,
   reviewCard,
-  sectionForm,
-  sectionsMessage,
-  settingsMessage,
   statusMessage,
-  textForm,
   typedBack,
-  untilForm,
-  waitingMessage,
-  wordsForm,
 } from "./lib/discordCommunity";
-import type { Change } from "./community";
-import { endOfDayIndia, findProject } from "./lib/community";
-import { iconProblem } from "./lib/image";
 import {
   MAX_FEEDBACK_BODY,
   STATUS_LABEL,
@@ -86,29 +65,15 @@ import {
 import type { ReleaseSummaryView } from "./lib/releaseFormat";
 import {
   type AutoAcceptStatus,
-  CTL,
   MAX_AUTO_ACCEPT_COUNT,
   MAX_EXPIRY_SECS,
-  autoAcceptModal,
-  controlPanelMessage,
   controlStatusText,
   formatAutoAcceptDetail,
-  isControlAccessFlag,
   isGlobalScope,
   isPageScope,
-  killSwitchModal,
-  noticeAddModal,
-  noticeRemoveMenu,
   parseExpiry,
-  parseNoticeExpiry,
-  parseOptionalBuild,
   parseOptionalCount,
-  parseReleasePromoteId,
-  parseSeverity,
-  releasePromoteMenu,
   resolveAutoAccept,
-  switchesByScope,
-  versionPolicyModal,
 } from "./lib/discordControl";
 import { badRequest, error, errorData } from "./lib/errors";
 import { MAX_BODY_BYTES, readBodyCapped } from "./lib/httpKit";
@@ -120,14 +85,6 @@ const MAX_PENDING_PER_USER = 2;
 const MAX_NOTE_CHARS = 200;
 /** Short REST timeout for calls made synchronously inside an interaction handler (Discord enforces a 3 s reply deadline). */
 const INTERACTION_REST_TIMEOUT_MS = 2_000;
-
-/** Best effort: re-renders posted Control Panels when one exists. */
-async function refreshPanelsIfPosted(ctx: MutationCtx): Promise<void> {
-  const rows = await ctx.db.query("discordConfig").collect();
-  if (rows.some((row) => row.controlChannelId && row.controlMessageId)) {
-    await ctx.scheduler.runAfter(0, internal.discord.refreshControlPanels, {});
-  }
-}
 
 // ---- internal queries & mutations -----------------------------------------------------------
 
@@ -209,7 +166,6 @@ export const setAutoAccept = internalMutation({
         updatedAt: at,
       });
     }
-    await refreshPanelsIfPosted(ctx);
     const resolved = resolveAutoAccept(next, at);
     log({}, `discord: auto-accept ${formatAutoAcceptDetail(resolved)}`);
     return resolved;
@@ -366,12 +322,11 @@ export const createRequest = internalMutation({
     const at = now();
     const autoAccept = resolveAutoAccept(config?.autoAccept, at);
     if (config && config.autoAccept?.enabled && !autoAccept.active) {
-      // Lazily clear expired auto-accept so stored state and Control Panels stay in sync.
+      // Lazily clear expired auto-accept so stored state stays tidy.
       await ctx.db.patch(config._id, {
         autoAccept: { ...config.autoAccept, enabled: false, updatedAt: at },
         updatedAt: at,
       });
-      await refreshPanelsIfPosted(ctx);
     }
 
     const reviewChannelId = config?.reviewChannelId ?? args.channelId;
@@ -391,7 +346,6 @@ export const createRequest = internalMutation({
           },
           updatedAt: at,
         });
-        await refreshPanelsIfPosted(ctx);
       }
 
       const existingPending = pendingByUser.find((r) => r.regno === regno);
@@ -960,66 +914,6 @@ export const syncInvitedRole = internalAction({
   },
 });
 
-export const setControlPanel = internalMutation({
-  args: { guildId: v.string(), channelId: v.string(), messageId: v.string() },
-  handler: async (ctx, { guildId, channelId, messageId }) => {
-    const at = now();
-    const row = await ctx.db
-      .query("discordConfig")
-      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
-      .unique();
-    if (row) {
-      await ctx.db.patch(row._id, { controlChannelId: channelId, controlMessageId: messageId, updatedAt: at });
-    } else {
-      await ctx.db.insert("discordConfig", { guildId, requestChannelIds: [], controlChannelId: channelId, controlMessageId: messageId, updatedAt: at });
-    }
-  },
-});
-
-export const controlPanels = internalQuery({
-  args: {},
-  handler: async (
-    ctx,
-  ): Promise<Array<{ guildId: string; channelId: string; messageId: string; autoAccept: AutoAcceptStatus }>> => {
-    const at = now();
-    const rows = await ctx.db.query("discordConfig").collect();
-    return rows.flatMap((row) =>
-      row.controlChannelId && row.controlMessageId
-        ? [
-            {
-              guildId: row.guildId,
-              channelId: row.controlChannelId,
-              messageId: row.controlMessageId,
-              autoAccept: resolveAutoAccept(row.autoAccept, at),
-            },
-          ]
-        : [],
-    );
-  },
-});
-
-/** Re-renders every posted Control Panel after a config change. A quiet no-op without
- * `DISCORD_BOT_TOKEN`; never throws. */
-export const refreshControlPanels = internalAction({
-  args: {},
-  handler: async (ctx): Promise<void> => {
-    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
-    const panels = await ctx.runQuery(internal.discord.controlPanels, {});
-    if (panels.length === 0) return;
-    const [config, accessFlags, release]: [ClientConfigPayload, AccessFlagsSnapshot, ReleaseSummaryView | null] =
-      await Promise.all([
-        ctx.runQuery(internal.config.adminSnapshot, {}),
-        ctx.runQuery(internal.access.flagsSnapshot, {}),
-        ctx.runQuery(internal.releases.latestSummary, {}),
-      ]);
-    for (const panel of panels) {
-      const message = controlPanelMessage(config, accessFlags, panel.autoAccept, release);
-      const res = await editChannelMessage(panel.channelId, panel.messageId, message);
-      if (!res.ok) logWarn({}, `discord: could not refresh the control panel in ${panel.channelId}: ${res.error}`);
-    }
-  },
-});
-
 // ---- Discord interaction HTTP handler -------------------------------------------------------
 
 type JsonObj = Record<string, unknown>;
@@ -1411,20 +1305,16 @@ async function handleInviteAdminCommand(
   }
 }
 
-// ---- Control Panel (`/control`, `ctl:*`) ------------------------------------------------------
+// ---- Minimal Control (`/control status | switch | updates-channel`) -------------------------
 
-const CONTROL_ADMIN_ONLY = "Only the bot owner can use the control panel.";
+const CONTROL_ADMIN_ONLY = "Only the bot owner can use `/control`.";
 
-function snapshot(ctx: ActionCtx): Promise<ClientConfigPayload> {
-  return ctx.runQuery(internal.config.adminSnapshot, {});
-}
-
-async function panelState(
+async function controlState(
   ctx: ActionCtx,
   guildId: string,
 ): Promise<[ClientConfigPayload, AccessFlagsSnapshot, AutoAcceptStatus, ReleaseSummaryView | null]> {
   const [config, accessFlags, guildConfig, release] = await Promise.all([
-    snapshot(ctx),
+    ctx.runQuery(internal.config.adminSnapshot, {}),
     ctx.runQuery(internal.access.flagsSnapshot, {}),
     ctx.runQuery(internal.discord.getConfig, { guildId }),
     ctx.runQuery(internal.releases.latestSummary, {}),
@@ -1432,42 +1322,44 @@ async function panelState(
   return [config, accessFlags, guildConfig.autoAccept, release];
 }
 
-/** Runs a config mutation; its `bad_request` becomes an ephemeral reply. */
-async function tryConfig(run: () => Promise<unknown>): Promise<Response | null> {
-  try {
-    await run();
-    return null;
-  } catch (e) {
-    const data = errorData(e);
-    if (data) return ephemeral(data.error);
-    throw e;
-  }
-}
-
-/** The panel, freshly rendered, in place of the message the click came from. */
-async function updatedPanel(ctx: ActionCtx, guildId: string): Promise<Response> {
-  const [config, accessFlags, autoAccept, release] = await panelState(ctx, guildId);
-  return updateMessage(controlPanelMessage(config, accessFlags, autoAccept, release));
-}
-
-/** Paused: resume in one tap and update the panel. Active: open the pause form. */
-async function toggleScope(ctx: ActionCtx, guildId: string, scope: string, actorUserId: string): Promise<Response> {
-  const config = await snapshot(ctx);
-  if (!switchesByScope(config).has(scope)) return killSwitchModal(scope);
-  await ctx.runMutation(internal.config.clearKillSwitch, { scope });
-  log({}, `discord: ${actorUserId} resumed ${scope}`);
-  return await updatedPanel(ctx, guildId);
-}
-
 async function handleControlCommand(
   ctx: ActionCtx,
-  params: { guildId: string; channelId: string; options: unknown },
+  params: { guildId: string; actorUserId: string; options: unknown },
 ): Promise<Response> {
   const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
   const subName = str(top?.name);
   if (subName === "status") {
-    const [config, accessFlags, autoAccept, release] = await panelState(ctx, params.guildId);
+    const [config, accessFlags, autoAccept, release] = await controlState(ctx, params.guildId);
     return ephemeral(controlStatusText(config, accessFlags, autoAccept, release));
+  }
+  if (subName === "switch") {
+    const opts = optionsToMap(top?.options);
+    const scope = (str(opts.scope) ?? "").trim();
+    const paused = opts.paused;
+    if ((!isGlobalScope(scope) && !isPageScope(scope)) || typeof paused !== "boolean") {
+      return ephemeral("Choose a valid scope and whether to pause (`true`) or resume (`false`).");
+    }
+    if (!paused) {
+      await ctx.runMutation(internal.config.clearKillSwitch, { scope });
+      log({}, `discord: ${params.actorUserId} resumed ${scope}`);
+      return ephemeral(`Resumed \`${scope}\`.`);
+    }
+    const expires = parseExpiry(str(opts.duration), now());
+    if (!expires.ok) return ephemeral(expires.error);
+    const message = str(opts.message)?.trim() || null;
+    try {
+      await ctx.runMutation(internal.config.setKillSwitch, {
+        scope,
+        expiresAt: expires.value,
+        message,
+      });
+    } catch (e) {
+      const data = errorData(e);
+      if (data) return ephemeral(data.error);
+      throw e;
+    }
+    log({}, `discord: ${params.actorUserId} paused ${scope}`);
+    return ephemeral(`Paused \`${scope}\`${expires.value ? ` (lifts <t:${expires.value}:R>)` : ""}.`);
   }
   if (subName === "updates-channel") {
     const opts = optionsToMap(top?.options);
@@ -1499,236 +1391,7 @@ async function handleControlCommand(
     const rl = saved.updatesRoleId ? `<@&${saved.updatesRoleId}>` : "*(none)*";
     return ephemeral(`Release updates configured.\nChannel: ${ch}\nPing role: ${rl}`);
   }
-  if (subName !== "panel") return ephemeral("Please choose a `/control` subcommand.");
-  const target = str(optionsToMap(top?.options).channel) || params.channelId;
-  if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
-  const [config, accessFlags, autoAccept, release] = await panelState(ctx, params.guildId);
-  const posted = await postChannelMessage(target, controlPanelMessage(config, accessFlags, autoAccept, release), {
-    timeoutMs: INTERACTION_REST_TIMEOUT_MS,
-  });
-  if (!posted.ok || !isDiscordSnowflake(posted.messageId)) {
-    logError({}, `discord: failed to post the control panel to ${target}: ${posted.ok ? "no message id" : posted.error}`);
-    return ephemeral(`Could not post the control panel to <#${target}>. Check the bot's channel permissions.`);
-  }
-  await ctx.runMutation(internal.discord.setControlPanel, { guildId: params.guildId, channelId: target, messageId: posted.messageId });
-  return ephemeral(`Posted the control panel in <#${target}>. Keep that channel private: anyone who sees it can read the config (only you can change it).`);
-}
-
-async function handleControlComponent(
-  ctx: ActionCtx,
-  guildId: string,
-  customId: string,
-  data: JsonObj | null,
-  actorUserId: string,
-  followup?: { applicationId: string; token: string },
-): Promise<Response> {
-  if (customId.startsWith(CTL.togglePrefix)) {
-    const scope = customId.slice(CTL.togglePrefix.length);
-    if (!isGlobalScope(scope)) return ephemeral("Unknown switch.");
-    return await toggleScope(ctx, guildId, scope, actorUserId);
-  }
-  if (customId.startsWith(CTL.flagPrefix)) {
-    const key = customId.slice(CTL.flagPrefix.length);
-    if (!isControlAccessFlag(key)) return ephemeral("Unknown flag.");
-    const flags = await ctx.runQuery(internal.access.flagsSnapshot, {});
-    const current =
-      key === INVITE_ONLY_FLAG
-        ? flags.inviteOnly
-        : key === SERVER_INVITE_ONLY_FLAG
-          ? flags.serverInviteOnly
-          : flags.serverFeatures;
-    await ctx.runMutation(internal.access.setFlag, { key, enabled: !current });
-    log({}, `discord: ${actorUserId} set flag ${key} = ${!current}`);
-    return await updatedPanel(ctx, guildId);
-  }
-  if (customId.startsWith(CTL.releasePromoteMenuPrefix)) {
-    const rawCode = customId.slice(CTL.releasePromoteMenuPrefix.length);
-    if (!/^\d{1,12}$/.test(rawCode)) return ephemeral("Invalid release build code.");
-    const versionCode = Number(rawCode);
-    const rel = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode });
-    if (!rel) return ephemeral(`Release \`${versionCode}\` not found.`);
-    return channelMessage(
-      releasePromoteMenu({
-        versionCode: rel.versionCode,
-        versionName: rel.versionName,
-        track: rel.track,
-        status: rel.status,
-        playState: rel.playState ?? null,
-        rolloutFraction: rel.rolloutFraction ?? null,
-        lastCheckedAt: rel.lastCheckedAt ?? null,
-        lastError: rel.lastError ?? null,
-        announcedAt: rel.announcedAt ?? null,
-      }),
-    );
-  }
-  if (customId.startsWith(CTL.releasePromoteRunPrefix)) {
-    const parsed = parseReleasePromoteId(customId);
-    if (!parsed) return ephemeral("Invalid release promote action.");
-    const rel = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode: parsed.versionCode });
-    if (!rel) return ephemeral(`Release \`${parsed.versionCode}\` not found.`);
-    await ctx.scheduler.runAfter(0, internal.releases.promote, {
-      versionCode: parsed.versionCode,
-      action: parsed.action,
-      rollout: parsed.rollout,
-      actorUserId,
-      ...(followup ? { followupAppId: followup.applicationId, followupToken: followup.token } : {}),
-    });
-    const pct = `${Math.round(parsed.rollout * 100)}%`;
-    const verb =
-      parsed.action === "testing"
-        ? `Promoting **${rel.versionName}** (\`${parsed.versionCode}\`) to testing tracks (friends, alpha, beta)`
-        : parsed.action === "widen"
-          ? `Widening **${rel.versionName}** (\`${parsed.versionCode}\`) on production to **${pct}**`
-          : `Promoting **${rel.versionName}** (\`${parsed.versionCode}\`) to production (**${pct}**)`;
-    log({}, `discord: ${actorUserId} queued ${parsed.action} (${pct}) for ${rel.versionName} (${parsed.versionCode})`);
-    return ephemeral(`${verb}… I'll post the Google Play result here in a moment.`);
-  }
-  if (customId.startsWith(CTL.releaseAnnouncePrefix)) {
-    const rawCode = customId.slice(CTL.releaseAnnouncePrefix.length);
-    if (!/^\d{1,12}$/.test(rawCode)) return ephemeral("Invalid release build code.");
-    const versionCode = Number(rawCode);
-    const rel = await ctx.runQuery(internal.releases.getByVersionCode, { versionCode });
-    if (!rel) return ephemeral(`Release \`${versionCode}\` not found.`);
-    if (rel.status === "announced") return ephemeral(`Release **${rel.versionName}** (\`${versionCode}\`) was already announced.`);
-    await ctx.scheduler.runAfter(0, internal.releases.announce, { versionCode, announcedBy: actorUserId });
-    log({}, `discord: ${actorUserId} triggered manual announce for ${rel.versionName} (${versionCode})`);
-    return ephemeral(`Announcing **${rel.versionName}** (\`${versionCode}\`) now… The panel will update when done.`);
-  }
-  if (customId.startsWith(CTL.releaseSkipPrefix)) {
-    const rawCode = customId.slice(CTL.releaseSkipPrefix.length);
-    if (!/^\d{1,12}$/.test(rawCode)) return ephemeral("Invalid release build code.");
-    const versionCode = Number(rawCode);
-    const res = await ctx.runMutation(internal.releases.skip, { versionCode });
-    if (!res.skipped) return ephemeral(`Release \`${versionCode}\` is not pending.`);
-    log({}, `discord: ${actorUserId} skipped release ${versionCode}`);
-    return await updatedPanel(ctx, guildId);
-  }
-  const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
-  switch (customId) {
-    case CTL.releaseCheck: {
-      await ctx.scheduler.runAfter(0, internal.releases.pollPlay, {});
-      log({}, `discord: ${actorUserId} triggered manual Play release check`);
-      return ephemeral("Checking Google Play for pending releases… The panel will update if anything changed.");
-    }
-    case CTL.autoAccept: {
-      const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });
-      if (!cfg.autoAccept.active) return autoAcceptModal();
-      await ctx.runMutation(internal.discord.setAutoAccept, { guildId, enabled: false });
-      log({}, `discord: ${actorUserId} disabled auto-accept`);
-      return await updatedPanel(ctx, guildId);
-    }
-    case CTL.pageSelect:
-      if (!picked || !isPageScope(picked)) return ephemeral("Unknown page.");
-      return await toggleScope(ctx, guildId, picked, actorUserId);
-    case CTL.noticeAdd:
-      return noticeAddModal();
-    case CTL.noticeManage: {
-      const config = await snapshot(ctx);
-      if (config.notices.length === 0) return ephemeral("No active notices.");
-      return channelMessage(noticeRemoveMenu(config));
-    }
-    case CTL.noticeRemove: {
-      if (!picked) return ephemeral("Pick a notice.");
-      const failed = await tryConfig(() => ctx.runMutation(internal.config.removeNotice, { noticeId: picked }));
-      if (failed) return failed;
-      log({}, `discord: ${actorUserId} removed notice ${picked}`);
-      return updateMessage({ content: `Removed notice \`${picked.replace(/`/g, "")}\`.`, components: [] });
-    }
-    case CTL.versionPolicy:
-      return versionPolicyModal((await snapshot(ctx)).versionPolicy);
-    case CTL.refresh:
-      return await updatedPanel(ctx, guildId);
-    default:
-      return ephemeral("Unknown control action.");
-  }
-}
-
-async function handleControlModal(
-  ctx: ActionCtx,
-  guildId: string,
-  customId: string,
-  values: Record<string, string>,
-  actorUserId: string,
-): Promise<Response> {
-  const at = now();
-  if (customId.startsWith(CTL.killSwitchModalPrefix)) {
-    const scope = customId.slice(CTL.killSwitchModalPrefix.length);
-    if (!isGlobalScope(scope) && !isPageScope(scope)) return ephemeral("Unknown switch.");
-    const below = parseOptionalBuild(values.below_build, "Below build");
-    if (!below.ok) return ephemeral(below.error);
-    const expires = parseExpiry(values.expires, at);
-    if (!expires.ok) return ephemeral(expires.error);
-    const failed = await tryConfig(() =>
-      ctx.runMutation(internal.config.setKillSwitch, {
-        scope,
-        belowBuild: below.value,
-        expiresAt: expires.value,
-        title: values.title?.trim() || null,
-        message: values.message?.trim() || null,
-      }),
-    );
-    if (failed) return failed;
-    log({}, `discord: ${actorUserId} paused ${scope}`);
-    return await updatedPanel(ctx, guildId);
-  }
-  if (customId === CTL.noticeAddModal) {
-    const severity = parseSeverity(values.severity);
-    if (!severity.ok) return ephemeral(severity.error);
-    const below = parseOptionalBuild(values.below_build, "Below build");
-    if (!below.ok) return ephemeral(below.error);
-    const expiry = parseNoticeExpiry(values.expires, at);
-    if (!expiry.ok) return ephemeral(expiry.error);
-    const failed = await tryConfig(() =>
-      ctx.runMutation(internal.config.upsertNotice, {
-        severity: severity.value,
-        title: values.title ?? "",
-        shortMessage: values.message ?? "",
-        belowBuild: below.value,
-        expiresAt: expiry.value.expiresAt,
-        dismissible: expiry.value.dismissible,
-      }),
-    );
-    if (failed) return failed;
-    log({}, `discord: ${actorUserId} posted a notice`);
-    return await updatedPanel(ctx, guildId);
-  }
-  if (customId === CTL.versionPolicyModal) {
-    const minBuild = parseOptionalBuild(values.min_build, "Min build");
-    if (!minBuild.ok) return ephemeral(minBuild.error);
-    const latestBuild = parseOptionalBuild(values.latest_build, "Latest build");
-    if (!latestBuild.ok) return ephemeral(latestBuild.error);
-    const failed = await tryConfig(() =>
-      ctx.runMutation(internal.config.setVersionPolicy, {
-        minBuild: minBuild.value,
-        latestBuild: latestBuild.value,
-        latestVersion: values.latest_version?.trim() || null,
-        sideloadUrl: values.sideload_url?.trim() || null,
-        note: values.note?.trim() || null,
-      }),
-    );
-    if (failed) return failed;
-    log({}, `discord: ${actorUserId} updated the version policy`);
-    return await updatedPanel(ctx, guildId);
-  }
-  if (customId === CTL.autoAcceptModal) {
-    const expiry = parseExpiry(values.duration, at);
-    if (!expiry.ok) return ephemeral(expiry.error);
-    const count = parseOptionalCount(values.count);
-    if (!count.ok) return ephemeral(count.error);
-    const failed = await tryConfig(() =>
-      ctx.runMutation(internal.discord.setAutoAccept, {
-        guildId,
-        enabled: true,
-        expiresAt: expiry.value,
-        count: count.value,
-        enabledBy: actorUserId,
-      }),
-    );
-    if (failed) return failed;
-    log({}, `discord: ${actorUserId} enabled auto-accept`);
-    return await updatedPanel(ctx, guildId);
-  }
-  return ephemeral("Unknown control form.");
+  return ephemeral("Use `/control status`, `/control switch`, or `/control updates-channel` (full controls live in the Admin Dashboard).");
 }
 
 // ---- Feedback (`/feedback`, `fb:*`) -----------------------------------------------------------
@@ -1881,31 +1544,20 @@ async function handleApply(
 
 /** A click on a review card (`cp:ok|no|edit:<id>`), or the decline or edit form it opened. A
  * decided application answers with its card redrawn, so a second click changes nothing. */
-async function handleReview(ctx: ActionCtx, id: ReviewId, form: FormValues | null): Promise<Response> {
+async function handleReview(ctx: ActionCtx, id: CpId, form: FormValues | null): Promise<Response> {
+  if (id.kind === "cardPublish") {
+    const res = await ctx.runMutation(internal.community.publish, { revision: id.revision, card: id.id });
+    return ephemeral(res.ok ? REVIEW_TEXT.published : res.reason === "changed" ? REVIEW_TEXT.changed : REVIEW_TEXT.nothing);
+  }
   const card = async (): Promise<Response> => {
     const found = await ctx.runQuery(internal.community.review, { id: id.id });
     return found ? updateMessage(reviewCard(found.view)) : ephemeral(REVIEW_TEXT.notFound);
   };
-  if (form === null && id.kind !== "ok") {
+  if (form === null && id.kind === "no") {
     const found = await ctx.runQuery(internal.community.review, { id: id.id });
     if (!found) return ephemeral(REVIEW_TEXT.notFound);
-    const { view } = found;
-    if (view.status !== "pending" || (id.kind === "edit" && view.target.kind === "gone")) return updateMessage(reviewCard(view));
-    return id.kind === "no" ? declineForm(id.id) : editApplicationForm(view);
-  }
-  if (id.kind === "edit" && form !== null) {
-    const { name = "", maker = "", description = "", url = "", sourceUrl = "" } = form.text;
-    const res = await ctx.runMutation(internal.community.editApplication, { id: id.id, name, maker, description, url, sourceUrl });
-    if ("invalid" in res) {
-      return typedBack(res.invalid, [
-        ["Name", name],
-        ["Maker", maker],
-        ["Description", description],
-        ["Link", url],
-        ["Source code", sourceUrl],
-      ]);
-    }
-    return res.ok || res.reason !== "not_found" ? await card() : ephemeral(REVIEW_TEXT.notFound);
+    if (found.view.status !== "pending") return updateMessage(reviewCard(found.view));
+    return declineForm(id.id);
   }
   const res = await ctx.runMutation(internal.community.decide, {
     id: id.id,
@@ -1916,226 +1568,17 @@ async function handleReview(ctx: ActionCtx, id: ReviewId, form: FormValues | nul
   return ephemeral(res.reason === "full" ? REVIEW_TEXT.full : REVIEW_TEXT.notFound);
 }
 
-/** The owner's text for a refused change, as a sentence. */
-function refusalText(e: unknown): string {
-  const data = errorData(e);
-  if (!data) throw e;
-  return data.error.charAt(0).toUpperCase() + data.error.slice(1);
-}
-
-/** Saves one change; the refusal in words, or null when saved. */
-async function saveChange(ctx: ActionCtx, change: Change): Promise<string | null> {
-  try {
-    await ctx.runMutation(internal.community.edit, { change });
-    return null;
-  } catch (e) {
-    return refusalText(e);
-  }
-}
-
-const KINDS = ["app", "website", "tool"] as const;
-const pickOf = <T extends string>(options: readonly T[], value: string | undefined): T | undefined => options.find((o) => o === value);
-
-/** A control on a project's screen (`cp:p:<id>:<action>`), or the form it opened. Changes answer
- * by redrawing the screen in place; the posted panel redraws on its own. */
-async function handleProject(ctx: ActionCtx, id: string, action: ProjectAction, p: { form: FormValues | null; picked: string | undefined }): Promise<Response> {
-  const { view } = await ctx.runQuery(internal.community.panelState, {});
-  const project = findProject(view.draft, id)?.project;
-  if (!project) return ephemeral(PANEL_TEXT.gone);
-  const screen = async (): Promise<Response> => {
-    const message = projectMessage((await ctx.runQuery(internal.community.panelState, {})).view, id);
-    return message ? updateMessage(message) : ephemeral(PANEL_TEXT.gone);
-  };
-  const { form, picked } = p;
-
-  if (form !== null) {
-    const t = form.text;
-    let change: Change;
-    let typed: Array<[string, string]>;
-    if (action === "text") {
-      const { name = "", maker = "", description = "", kind = "" } = t;
-      typed = [
-        ["Name", name],
-        ["Maker", maker],
-        ["What it does", description],
-        ["Type", kindLabel(kind)],
-      ];
-      const k = pickOf(KINDS, kind);
-      if (k === undefined) return typedBack("Choose a type: App, Website or Tool.", typed);
-      change = { op: "patch", id, patch: { name, maker, description, kind: k } };
-    } else if (action === "links") {
-      const { url = "", sourceUrl = "" } = t;
-      typed = [
-        ["Link", url],
-        ["Source code", sourceUrl],
-      ];
-      change = { op: "patch", id, patch: { url, sourceUrl: sourceUrl.trim() === "" ? null : sourceUrl } };
-    } else if (action === "until") {
-      const until = t.until ?? "";
-      typed = [["Show until", until]];
-      try {
-        change = { op: "patch", id, patch: { until: endOfDayIndia(until, now()) } };
-      } catch (e) {
-        return typedBack(refusalText(e), typed);
-      }
-    } else if (action === "icon") {
-      const file = form.files.icon?.[0];
-      if (file === undefined) return ephemeral(PANEL_TEXT.noIcon);
-      const problem = iconProblem(file);
-      if (problem !== null) return ephemeral(problem);
-      await ctx.scheduler.runAfter(0, internal.community.saveIcon, { target: { project: id }, url: file.url, size: file.size, placeholder: file.placeholder, attempt: 0 });
-      log({}, `community: new icon for project ${id} on its way`);
-      return ephemeral(PANEL_TEXT.iconSoon);
-    } else {
-      return ephemeral(REVIEW_TEXT.oldPanel);
-    }
-    const refused = await saveChange(ctx, change);
-    return refused === null ? await screen() : typedBack(refused, typed);
-  }
-
-  let change: Change;
-  switch (action) {
-    case "open":
-      return privateReply(projectMessage(view, id) ?? { content: PANEL_TEXT.gone });
-    case "text":
-      return textForm(project);
-    case "links":
-      return linksForm(project);
-    case "icon":
-      return iconForm(project);
-    case "until":
-      return untilForm(project);
-    case "size": {
-      const size = pickOf(["big", "wide", "card"] as const, picked);
-      if (size === undefined) return ephemeral(REVIEW_TEXT.oldPanel);
-      change = { op: "size", id, size };
-      break;
-    }
-    case "section":
-      if (picked === undefined) return ephemeral(REVIEW_TEXT.oldPanel);
-      change = { op: "section", id, sectionId: picked };
-      break;
-    case "color": {
-      const color = pickOf(["theme", "icon"] as const, picked);
-      if (color === undefined) return ephemeral(REVIEW_TEXT.oldPanel);
-      change = { op: "patch", id, patch: { color } };
-      break;
-    }
-    case "up":
-    case "down":
-      change = { op: "move", id, by: action === "up" ? -1 : 1 };
-      break;
-    case "hide":
-    case "show":
-      change = { op: "hide", id, hidden: action === "hide" };
-      break;
-    case "remove":
-      change = { op: "remove", id };
-      break;
-  }
-  const refused = await saveChange(ctx, change);
-  if (refused !== null) return ephemeral(refused);
-  log({}, `community: project ${id} ${action}`);
-  if (action === "remove") return updateMessage({ content: `Removed ${escapeDiscordMarkdown(project.name)}.`, embeds: [], components: [] });
-  return await screen();
-}
-
-/** One control on the sections screen, or the form it opened. Changes answer by redrawing the
- * screen in place. */
-async function handleSection(ctx: ActionCtx, id: Extract<CpId, { kind: "section" }>, p: { form: FormValues | null; picked: string | undefined }): Promise<Response> {
-  const screen = async (selected?: string): Promise<Response> => updateMessage(sectionsMessage((await ctx.runQuery(internal.community.panelState, {})).view, selected));
-  if (id.action === "pick") return await screen(p.picked);
-  const title = p.form?.text.title ?? "";
-  let change: Change;
-  if (id.id === null) {
-    if (p.form === null) return sectionForm(null);
-    change = { op: "addSection", title };
-  } else {
-    const section = (await ctx.runQuery(internal.community.panelState, {})).view.draft.sections.find((s) => s.id === id.id);
-    if (!section) return ephemeral(PANEL_TEXT.noSection);
-    if (id.action === "rename") {
-      if (p.form === null) return sectionForm(section);
-      change = { op: "renameSection", sectionId: id.id, title };
-    } else {
-      change = id.action === "remove" ? { op: "removeSection", sectionId: id.id } : { op: "moveSection", sectionId: id.id, by: id.action === "up" ? -1 : 1 };
-    }
-  }
-  const refused = await saveChange(ctx, change);
-  if (refused !== null) return p.form === null ? ephemeral(refused) : typedBack(refused, [["Title", title]]);
-  log({}, `community: section ${id.id ?? "new"} ${id.action}`);
-  return await screen(id.id !== null && id.action !== "remove" ? id.id : undefined);
-}
-
-/** One page setting, or the form for the page's words. */
-async function handleSetting(ctx: ActionCtx, action: Extract<CpId, { kind: "setting" }>["action"], form: FormValues | null): Promise<Response> {
-  let change: Change;
-  if (action === "words") {
-    if (form === null) return wordsForm((await ctx.runQuery(internal.community.panelState, {})).view.draft);
-    const { title = "", applyTitle = "", applyBody = "" } = form.text;
-    change = { op: "words", title, applyTitle, applyBody };
-    const refused = await saveChange(ctx, change);
-    if (refused !== null) {
-      return typedBack(refused, [
-        ["Page title", title],
-        ["Apply title", applyTitle],
-        ["Apply line", applyBody],
-      ]);
-    }
-  } else {
-    const refused = await saveChange(
-      ctx,
-      action === "notop" ? { op: "noTop" } : action.startsWith("more:") ? { op: "showOnMore", on: action === "more:on" } : { op: "applyOpen", open: action === "apply:open" },
-    );
-    if (refused !== null) return ephemeral(refused);
-  }
-  log({}, `community: setting ${action}`);
-  return updateMessage(settingsMessage((await ctx.runQuery(internal.community.panelState, {})).view));
-}
-
-/** The posted panel's controls, and the project screens and review cards opened from it. */
-async function handlePanel(ctx: ActionCtx, id: Exclude<CpId, ReviewId>, p: { form: FormValues | null; picked: string | undefined; guildId: string }): Promise<Response> {
-  if (id.kind === "project") return await handleProject(ctx, id.id, id.action, p);
-  if (id.kind === "publish" || id.kind === "cardPublish") {
-    // A review card's Publish also redraws that card, so it carries the draft's revision now.
-    const res = await ctx.runMutation(internal.community.publish, { revision: id.revision, ...(id.kind === "cardPublish" ? { card: id.id } : {}) });
-    return ephemeral(res.ok ? PANEL_TEXT.published : res.reason === "changed" ? PANEL_TEXT.changed : PANEL_TEXT.nothing);
-  }
-  if (id.kind === "section") return await handleSection(ctx, id, p);
-  if (id.kind === "setting") return await handleSetting(ctx, id.action, p.form);
-  if (id.kind === "preview") {
-    const { code } = await ctx.runMutation(internal.community.startPreview, {});
-    return ephemeral(`In the app: Settings, Developer options, Community draft. Code: ${code}. It works for an hour.`);
-  }
-  const { view } = await ctx.runQuery(internal.community.panelState, {});
-  if (id.kind === "sections") return privateReply(sectionsMessage(view));
-  if (id.kind === "settings") return privateReply(settingsMessage(view));
-  if (id.kind === "page") return updateMessage(communityPanel(view, id.page));
-  if (id.kind === "refresh") return updateMessage(communityPanel(view, 1));
-  if (id.kind === "pick") {
-    const message = p.picked === undefined ? null : projectMessage(view, p.picked);
-    return message ? privateReply(message) : ephemeral(PANEL_TEXT.gone);
-  }
-  const items = await ctx.runQuery(internal.community.waiting, {});
-  // A card that couldn't be posted gets another try.
-  for (const item of items) if (item.card === null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: item.id });
-  return waitingMessage(items, view.waiting, p.guildId);
-}
-
 async function handleCommunityCommand(ctx: ActionCtx, params: { guildId: string; channelId: string; options: unknown }): Promise<Response> {
   const top = Array.isArray(params.options) ? asObj(params.options[0]) : null;
   const sub = str(top?.name);
-  if (sub !== "post" && sub !== "panel") return ephemeral("Please choose a `/community` subcommand.");
+  if (sub !== "post" && sub !== "channel") {
+    return ephemeral("Use `/community post` or `/community channel` (full Community CMS lives in the Admin Dashboard).");
+  }
   const target = str(optionsToMap(top?.options).channel) || params.channelId;
   if (!isDiscordSnowflake(target)) return ephemeral("Select a valid channel.");
-  if (sub === "panel") {
-    const { view } = await ctx.runQuery(internal.community.panelState, {});
-    const panel = await postChannelMessage(target, communityPanel(view, 1), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
-    if (!panel.ok || !isDiscordSnowflake(panel.messageId)) {
-      logError({}, `discord: failed to post the community panel to ${target}: ${panel.ok ? "no message id" : panel.error}`);
-      return ephemeral(`Could not post the panel in <#${target}>. Check the bot's channel permissions.`);
-    }
-    await ctx.runMutation(internal.community.setCommunityPanel, { guildId: params.guildId, channelId: target, messageId: panel.messageId });
-    return ephemeral(`Posted the Community projects panel in <#${target}>. Review cards go there too, so keep that channel private.`);
+  if (sub === "channel") {
+    await ctx.runMutation(internal.community.setCommunityChannel, { guildId: params.guildId, channelId: target });
+    return ephemeral(`Community application review cards will be posted in <#${target}>. Keep that channel private.`);
   }
   const posted = await postChannelMessage(target, addPost(), { timeoutMs: INTERACTION_REST_TIMEOUT_MS });
   if (!posted.ok) {
@@ -2200,7 +1643,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     }
     if (commandName === "control") {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      return await handleControlCommand(ctx, { guildId, channelId, options: data?.options });
+      return await handleControlCommand(ctx, { guildId, actorUserId, options: data?.options });
     }
     if (commandName === "feedback") {
       if (!isDiscordAdmin(actorUserId)) return ephemeral(FEEDBACK_ADMIN_ONLY);
@@ -2241,27 +1684,21 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
     return await handleApply(ctx, applyId, { form, picked, actorUserId, actorUsername, displayName });
   }
 
-  // `cp:*`: the owner's review cards and panel; nothing is read before the check.
+  // `cp:*`: the owner's review cards (Approve / Decline / Publish); nothing is read before the check.
   const communityId = body.type === 3 || body.type === 5 ? (str(data?.custom_id) ?? "") : "";
   if (communityId.startsWith("cp:")) {
     if (!isDiscordAdmin(actorUserId)) return ephemeral(COMMUNITY_ADMIN_ONLY);
     const cp = parseCpId(communityId);
-    if (!cp) return ephemeral(REVIEW_TEXT.oldPanel);
+    if (!cp) return ephemeral(REVIEW_TEXT.staleControl);
     const form = body.type === 5 ? modalValues(data?.components, data?.resolved) : null;
-    if (isReviewId(cp)) return await handleReview(ctx, cp, form);
-    const picked = Array.isArray(data?.values) ? str(data.values[0]) : undefined;
-    return await handlePanel(ctx, cp, { form, picked, guildId });
+    return await handleReview(ctx, cp, form);
   }
 
   // Type 3: MESSAGE_COMPONENT (panel button, Approve/Deny buttons).
   if (body.type === 3) {
     const customId = str(data?.custom_id) ?? "";
     if (customId.startsWith("ctl:")) {
-      if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      const appId = str(body.application_id);
-      const token = str(body.token);
-      const followup = appId && token ? { applicationId: appId, token } : undefined;
-      return await handleControlComponent(ctx, guildId, customId, data, actorUserId, followup);
+      return ephemeral("The Discord Control Panel moved to the Admin Web Dashboard (use `/control status` or `/control switch` here).");
     }
     if (customId === "inv:open_modal") {
       const cfg = await ctx.runQuery(internal.discord.getConfig, { guildId });
@@ -2311,8 +1748,7 @@ export async function handleDiscordInteraction(ctx: ActionCtx, req: Request): Pr
   if (body.type === 5) {
     const customId = str(data?.custom_id) ?? "";
     if (customId.startsWith("ctl:")) {
-      if (!isDiscordAdmin(actorUserId)) return ephemeral(CONTROL_ADMIN_ONLY);
-      return await handleControlModal(ctx, guildId, customId, modalValues(data?.components).text, actorUserId);
+      return ephemeral("The Discord Control Panel moved to the Admin Web Dashboard.");
     }
     if (customId === "inv:submit_modal") {
       const values = modalValues(data?.components).text;

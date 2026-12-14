@@ -366,19 +366,13 @@ describe("Play watcher & multi-channel fan-out", () => {
   });
 });
 
-describe("Discord Control Panel release controls", () => {
-  it("configures /control updates-channel, shows Row 5 for pending release, and handles Announce & Skip", async () => {
+describe("Discord /control updates-channel and Play promotion", () => {
+  it("configures /control updates-channel and enforces owner-only access", async () => {
     const t = await setup();
     const { send } = await setupDiscordEnv(t);
-    const calls = mockExternalFetch((url, method) => {
-      if (url.pathname.endsWith(`/channels/${CONTROL_CH}/messages`) && method === "POST") {
-        return Response.json({ id: PANEL_MSG });
-      }
+    mockExternalFetch((url, method) => {
       if (url.pathname.endsWith(`/channels/${UPDATES_CH}/messages`) && method === "POST") {
         return Response.json({ id: RELEASE_MSG });
-      }
-      if (url.pathname.includes("/messages/") && method === "PATCH") {
-        return Response.json({ id: url.pathname.split("/").pop() });
       }
       return Response.json({}, { status: 404 });
     });
@@ -390,14 +384,12 @@ describe("Discord Control Panel release controls", () => {
       member: { user: { id: userId, username: "owner" } },
     });
 
-    // Non-admin rejected on updates-channel and release buttons.
+    // Non-admin rejected on updates-channel.
     const deniedCmd = await send({
       ...base(2, OTHER_ID),
       data: { name: "control", options: [{ type: 1, name: "updates-channel", options: [{ type: 7, name: "channel", value: UPDATES_CH }] }] },
     });
-    expect(deniedCmd.data.content).toBe("Only the bot owner can use the control panel.");
-    const deniedBtn = await send({ ...base(3, OTHER_ID), data: { custom_id: "ctl:release_announce:3002800", component_type: 2 } });
-    expect(deniedBtn.data.content).toBe("Only the bot owner can use the control panel.");
+    expect(deniedCmd.data.content).toBe("Only the bot owner can use `/control`.");
 
     // Configure updates-channel & role via slash command.
     const cfgReply = await send({
@@ -419,44 +411,8 @@ describe("Discord Control Panel release controls", () => {
     expect(cfgReply.data.content).toContain(`<#${UPDATES_CH}>`);
     expect(cfgReply.data.content).toContain(`<@&${UPDATES_ROLE}>`);
 
-    // Register a pending release and post the Control Panel -> Row 5 appears!
-    await t.mutation(internal.releases.register, SAMPLE_RELEASE);
-    await send({ ...base(2), data: { name: "control", options: [{ type: 1, name: "panel" }] } });
-    const panelPost = calls.find((c) => c.url.endsWith(`/channels/${CONTROL_CH}/messages`) && c.method === "POST");
-    const panelBody = panelPost?.body as { components: Array<{ components: Array<{ custom_id: string }> }> };
-    expect(panelBody.components).toHaveLength(5);
-    expect(panelBody.components[4].components.map((c) => c.custom_id)).toEqual([
-      "ctl:release_promote_menu:3002800",
-      "ctl:release_announce:3002800",
-      "ctl:release_check",
-      "ctl:release_skip:3002800",
-    ]);
-
-    // Click Promote… -> returns ephemeral menu with Testing, Prod 20%, Prod 100%, Widen -> 100%.
-    const promoMenu = await send({ ...base(3), data: { custom_id: "ctl:release_promote_menu:3002800", component_type: 2 } });
-    expect(promoMenu.data.flags).toBe(64);
-    expect(promoMenu.data.components[0].components.map((c: { custom_id: string }) => c.custom_id)).toEqual([
-      "ctl:release_promote:3002800:testing:1",
-      "ctl:release_promote:3002800:production:0.2",
-      "ctl:release_promote:3002800:production:1",
-      "ctl:release_promote:3002800:widen:1",
-    ]);
-
-    // Click Announce -> schedules announce, posts to UPDATES_CH with role ping, refreshes panel to 4 rows!
-    calls.length = 0;
-    const annReply = await send({ ...base(3), data: { custom_id: "ctl:release_announce:3002800", component_type: 2 } });
-    expect(annReply.data.content).toContain("Announcing **3.2.8**");
-    await drain(t);
-    expect(calls.some((c) => c.url.endsWith(`/channels/${UPDATES_CH}/messages`) && c.method === "POST")).toBe(true);
-    const panelRefresh = calls.filter((c) => c.url.endsWith(`/messages/${PANEL_MSG}`) && c.method === "PATCH").at(-1);
-    expect((panelRefresh?.body as { components: unknown[] }).components).toHaveLength(4);
-
-    // Register a second release and click Skip -> updates panel in place immediately.
-    await t.mutation(internal.releases.register, { ...SAMPLE_RELEASE, versionCode: 3002900, versionName: "3.2.9" });
-    const skipReply = await send({ ...base(3), data: { custom_id: "ctl:release_skip:3002900", component_type: 2 } });
-    expect(skipReply.type).toBe(7);
-    expect(skipReply.data.components).toHaveLength(4);
-    expect((await t.query(internal.releases.getByVersionCode, { versionCode: 3002900 }))?.status).toBe("skipped");
+    const target = await t.query(internal.releases.discordUpdatesTarget, {});
+    expect(target).toEqual({ channelId: UPDATES_CH, roleId: UPDATES_ROLE });
   });
 
   it("blocks Play promotion when production is IN_REVIEW and promotes to production rollout=1 when clear", async () => {

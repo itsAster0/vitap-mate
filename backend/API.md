@@ -1,6 +1,6 @@
 # vitapmate backend v3 API
 
-Self-hosted Convex at `https://vmate.aster0.dev` (on hawk, behind hawk's Caddy).
+Self-hosted Convex on Railway at `https://vmate.aster0.dev` (behind Railway Edge + Caddy).
 Phones use Convex functions over the WebSocket (`/api/*`); this document covers
 the HTTP actions (`backend/convex/http.ts`) used by the browser extension, MCP
 clients, the mail Worker and the TLSNotary verifier, plus the
@@ -207,17 +207,13 @@ and Approve/Deny buttons strictly to `DISCORD_ADMIN_USER_ID` (fails closed when
 unset). Register guild slash commands with `bun run discord:register` (pass
 `-- --global` explicitly for global commands, `dev/discord-register.ts`).
 
-`/control panel [channel]` (admin only) posts the persistent **Vitap Mate
-Control Panel** in a private channel and remembers it in `discordConfig`
-(`controlChannelId`, `controlMessageId`); `/control status` replies with the
-same summary ephemerally. The panel shows the version policy, kill-switches and
-active notices, with buttons to pause (a form: below build, expiry like 30m, 6h or 2d,
-title, message) or resume in one tap `vtop_login`, `vtop_all`, `vtop_writes`,
-`background_sync` and `vitian_backup`, a menu doing the same for each
-`page:*` scope, and buttons to add or remove notices, edit the version policy
-and refresh. Every `ctl:*` button, menu and form checks `DISCORD_ADMIN_USER_ID`
-and the guild. Any config change re-renders posted panels
-(`discord:refreshControlPanels`; a no-op without `DISCORD_BOT_TOKEN`).
+`/control` (admin only) provides minimal emergency and channel controls in
+Discord: `/control status` prints the current version policy, kill-switches,
+access flags, auto-accept status, active notices and latest release;
+`/control switch <scope> <paused> [duration] [message]` toggles any global or
+`page:*` kill-switch; and `/control updates-channel` configures the release
+announcement channel and role ping. Full Control Panel editing (notices,
+version policy, flags, releases) lives in the Admin Web Dashboard (`admin/`).
 
 ## Community projects
 
@@ -232,10 +228,12 @@ password, and are stored normalised (a missing scheme is added, spaces trimmed,
 Icons: PNG, JPEG or WebP by content, at most 512 KB, sides 128 to 1024 px, long
 side at most 1.25 times the short side; a bad icon drops only the icon.
 
-`/community panel [channel]` and `/community post [channel]` are owner only
-(`DISCORD_ADMIN_USER_ID`; every `cp:*` button, menu and form checks it too).
-`panel` posts the arrange-and-publish panel in a private channel; `post` posts
-the public Add your project button. At most 60 projects and 10 sections.
+`/community post [channel]` and `/community channel [channel]` are owner only
+(`DISCORD_ADMIN_USER_ID`; review card `cp:ok|no|pub:*` buttons check it too).
+`post` posts the public Add your project button; `channel` sets the private
+channel where Approve/Decline/Publish review cards are posted. Full CMS editing
+and arrangement lives in the Admin Web Dashboard (`admin/`). At most 60 projects
+and 10 sections.
 
 Public queries, no auth, shared by every phone:
 
@@ -275,8 +273,8 @@ includes `sessionSavedAt`, `sessionSource`, `vaultExpiresAt` and
 `settings.cacheSession` (`false` by default for new accounts; missing on legacy
 rows reads as `sealedVault !== null`); `sessions:pending` reports `pushSent` per
 request and always sets `wantCredentials: false`. Burn-After-Proving account proofs
-connect to `wss://vmate.aster0.dev/proof/v2?ticket=` (routed by hawk's Caddy
-to `rust/vtop-verifier`; legacy `/proof` stays available for older builds during rollout).
+connect to `wss://vmate.aster0.dev/proof/v2?ticket=` (routed by Caddy
+to `rust/vtop-verifier`).
 
 ## Convex → engine (`rust/vtop-engine`)
 
@@ -306,8 +304,8 @@ Convex deployment env (listed in `backend/.env.example`, set via `bunx convex en
 
 - **Required:** `JWT_PRIVATE_JWK`, `JWT_PUBLIC_JWK`, `INTERNAL_TOKEN`,
   `MAIL_TOKEN`, `VERIFIER_TOKEN`,
-  `ENGINE_URL`, `PUBLIC_URL`, `MAIL_DOMAIN`, `PROXY_HOPS` (`1` behind hawk's
-  Caddy).
+  `ENGINE_URL`, `PUBLIC_URL`, `MAIL_DOMAIN`, `PROXY_HOPS` (`3` behind Railway's
+  edge + origin proxy + Caddy; `4` if Cloudflare orange-cloud is enabled).
 - **Optional (unset or empty turns off / uses default):** `ALLOWED_ORIGINS`
   (empty allows `*`), `PROXY_URL` (unset disables the Proxy route),
   `FIREBASE_CREDENTIALS_JSON` (unset disables FCM pushes), `FCM_URL` (test

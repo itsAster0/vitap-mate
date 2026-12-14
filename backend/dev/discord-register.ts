@@ -28,7 +28,13 @@ export type DiscordCommandDef = {
   options?: DiscordCommandOption[];
 };
 
+import { KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES } from "../convex/lib/clientConfig";
+
 const TEXT_CHANNEL_TYPES = [0, 5]; // GUILD_TEXT, GUILD_ANNOUNCEMENT
+const SWITCH_SCOPE_CHOICES = [...KNOWN_GLOBAL_SCOPES, ...KNOWN_PAGE_SCOPES].map((scope) => ({
+  name: scope,
+  value: scope,
+}));
 
 const CHANNEL_OPTION: DiscordCommandOption = {
   type: 7,
@@ -288,28 +294,48 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
   },
   {
     name: "control",
-    description: "Vitap Mate client config: kill-switches, notices, version policy (bot owner only)",
+    description: "Minimal Vitap Mate controls: status, emergency kill-switch, updates channel (bot owner only)",
     default_member_permissions: "0",
     contexts: [0],
     options: [
       {
         type: 1,
-        name: "panel",
-        description: "Post the persistent Control Panel (use a private channel)",
-        options: [
-          {
-            type: 7,
-            name: "channel",
-            description: "Target channel (defaults to the current channel)",
-            channel_types: TEXT_CHANNEL_TYPES,
-            required: false,
-          },
-        ],
+        name: "status",
+        description: "Show version policy, kill-switches, flags, auto-accept, and latest release",
       },
       {
         type: 1,
-        name: "status",
-        description: "Show the version policy, kill-switches and active notices",
+        name: "switch",
+        description: "Quick emergency toggle for a global or page kill-switch",
+        options: [
+          {
+            type: 3,
+            name: "scope",
+            description: "Global or page:* scope to pause or resume",
+            required: true,
+            choices: SWITCH_SCOPE_CHOICES,
+          },
+          {
+            type: 5,
+            name: "paused",
+            description: "True to pause (enable kill-switch), false to resume",
+            required: true,
+          },
+          {
+            type: 3,
+            name: "duration",
+            description: "Optional auto-expiry when pausing, e.g. 30m, 6h, 2d",
+            required: false,
+            max_length: 16,
+          },
+          {
+            type: 3,
+            name: "message",
+            description: "Optional student-facing message when pausing",
+            required: false,
+            max_length: 300,
+          },
+        ],
       },
       {
         type: 1,
@@ -412,20 +438,20 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
   },
   {
     name: "community",
-    description: "Community projects page (bot owner only)",
+    description: "Community projects Discord hooks (bot owner only; full CMS is in the Admin Dashboard)",
     default_member_permissions: "0",
     contexts: [0],
     options: [
       {
         type: 1,
-        name: "panel",
-        description: "Post the Community projects panel (use a private channel)",
+        name: "post",
+        description: "Post the Add your project button for students",
         options: [CHANNEL_OPTION],
       },
       {
         type: 1,
-        name: "post",
-        description: "Post the Add your project button",
+        name: "channel",
+        description: "Set the private channel where application review cards are posted",
         options: [CHANNEL_OPTION],
       },
     ],

@@ -1,10 +1,8 @@
 // Public client config for phones (`config:status`, also served as `GET /v1/config` with an
-// ETag) and the internal admin mutations behind the Discord Control Panel and `bunx convex run`.
-// Every change refreshes the posted Control Panel messages.
+// ETag) and internal admin mutations behind the Admin Dashboard, minimal `/control`, and CLI.
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { type MutationCtx, internalMutation, internalQuery, query } from "./_generated/server";
+import { internalMutation, internalQuery, query } from "./_generated/server";
 import { badRequest } from "./lib/errors";
 import {
   CLIENT_CONFIG_KEY,
@@ -46,14 +44,6 @@ export const adminSnapshot = internalQuery({
   handler: (ctx): Promise<ClientConfigPayload> => readPublicClientConfig(ctx),
 });
 
-/** Best effort: re-renders posted Control Panels, only when one was posted. */
-async function refreshPanels(ctx: MutationCtx): Promise<void> {
-  const rows = await ctx.db.query("discordConfig").collect();
-  if (rows.some((row) => row.controlChannelId && row.controlMessageId)) {
-    await ctx.scheduler.runAfter(0, internal.discord.refreshControlPanels, {});
-  }
-}
-
 const orUndefined = <T>(value: T | null): T | undefined => value ?? undefined;
 
 /** Turns a kill-switch on for `scope`, replacing whatever it held (omitted fields are cleared).
@@ -94,7 +84,6 @@ export const setKillSwitch = internalMutation({
     if (existing) await ctx.db.replace(existing._id, { scope, ...fields });
     else await ctx.db.insert("killSwitches", { scope, ...fields });
     log({}, `config: kill-switch ${scope} on${view.belowBuild ? ` below ${view.belowBuild}` : ""}`);
-    await refreshPanels(ctx);
     return view;
   },
 });
@@ -111,7 +100,6 @@ export const clearKillSwitch = internalMutation({
     if (!existing?.enabled) return { cleared: false };
     await ctx.db.patch(existing._id, { enabled: false, updatedAt: now() });
     log({}, `config: kill-switch ${scope} off`);
-    await refreshPanels(ctx);
     return { cleared: true };
   },
 });
@@ -206,7 +194,6 @@ export const upsertNotice = internalMutation({
     if (existing) await ctx.db.replace(existing._id, row);
     else await ctx.db.insert("clientNotices", row);
     log({}, `config: notice ${noticeId} rev ${revision}`);
-    await refreshPanels(ctx);
     return view;
   },
 });
@@ -223,7 +210,6 @@ export const removeNotice = internalMutation({
     if (!existing?.active) return { removed: false };
     await ctx.db.patch(existing._id, { active: false, updatedAt: now() });
     log({}, `config: notice ${noticeId} removed`);
-    await refreshPanels(ctx);
     return { removed: true };
   },
 });
@@ -265,7 +251,6 @@ export const setVersionPolicy = internalMutation({
     if (existing) await ctx.db.patch(existing._id, { versionPolicy: next, updatedAt: at });
     else await ctx.db.insert("clientConfig", { key: CLIENT_CONFIG_KEY, versionPolicy: next, updatedAt: at });
     log({}, `config: version policy min=${next.minBuild ?? "-"} latest=${next.latestBuild ?? "-"}`);
-    await refreshPanels(ctx);
     return next;
   },
 });

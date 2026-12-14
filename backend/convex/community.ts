@@ -37,7 +37,7 @@ import {
 } from "./lib/community";
 import { randomBytes, sha256Hex } from "./lib/crypto";
 import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
-import { type Mine, type PanelView, type Refusal, type ReviewView, type WaitingItem, decisionMessage, panelMessage, reviewCard } from "./lib/discordCommunity";
+import { type Mine, type Refusal, type ReviewView, decisionMessage, reviewCard } from "./lib/discordCommunity";
 import { SHORT_ID_ALPHABET, escaped } from "./lib/discordFeedback";
 import { isDiscordSnowflake } from "./lib/discordVerify";
 import { badRequest, errorData, fail } from "./lib/errors";
@@ -306,7 +306,6 @@ export const edit = internalMutation({
       const newId = c.op === "addSection" ? await freshId(ctx) : "";
       await editDraft(ctx, (p) => applyChange(p, c, newId));
     }
-    await panelChanged(ctx);
     return { revision: (await row(ctx, "draft"))?.revision ?? 0 };
   },
 });
@@ -349,7 +348,6 @@ export const addDirectProject = internalMutation({
       const added = addProject(p, project);
       return args.sectionId ? moveToSection(added, projectId, args.sectionId) : added;
     });
-    await panelChanged(ctx);
     return { projectId, revision: (await row(ctx, "draft"))?.revision ?? 0 };
   },
 });
@@ -390,8 +388,6 @@ export const publish = internalMutation({
   args: { revision: v.number(), card: v.optional(v.string()) },
   handler: async (ctx, { revision, card }): Promise<Published> => {
     const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-    // Either way the panel and the card redraw: with Publish off, or with the newer draft to check.
-    await panelChanged(ctx);
     const cardId = card === undefined ? null : ctx.db.normalizeId("communityApplications", card);
     if (cardId !== null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: cardId });
     if ((draft?.revision ?? 0) !== revision) return { ok: false, reason: "changed" };
@@ -526,7 +522,6 @@ export const setIcon = internalMutation({
     // A late retry for a project that is gone must not move the revision, or Publish is refused.
     if (!findProject(before, target.project)) return;
     await write(ctx, "draft", draft, patchProject(before, target.project, { icon, ...(tint === null ? {} : { tint }) }));
-    await panelChanged(ctx);
   },
 });
 
@@ -710,7 +705,6 @@ export const apply = internalMutation({
       id = await ctx.db.insert("communityApplications", { ...next, createdAt: at });
     }
     await afterSent(ctx, id, iconNote === null ? a.icon : null);
-    await panelChanged(ctx);
     log({}, `community: application ${id} from ${a.discordUserId}${project ? ` changes project ${project.id}` : ""}`);
     return { ok: true, applicationId: id, name: fields.name ?? project?.name ?? "", maker: fields.maker ?? project?.maker ?? "", iconNote };
   },
@@ -801,17 +795,17 @@ async function communityChannel(ctx: QueryCtx): Promise<string | null> {
   return found?.communityChannelId ?? null;
 }
 
-/** Remembers the panel, as `setControlPanel` does; its channel also gets the review cards. */
-export const setCommunityPanel = internalMutation({
-  args: { guildId: v.string(), channelId: v.string(), messageId: v.optional(v.string()) },
-  handler: async (ctx, { guildId, channelId, messageId }): Promise<void> => {
+/** Sets the private Discord channel where Community application review cards are posted. */
+export const setCommunityChannel = internalMutation({
+  args: { guildId: v.string(), channelId: v.string() },
+  handler: async (ctx, { guildId, channelId }): Promise<void> => {
     const at = now();
     const found = await ctx.db
       .query("discordConfig")
       .withIndex("by_guild", (q) => q.eq("guildId", guildId))
       .unique();
-    if (found) await ctx.db.patch(found._id, { communityChannelId: channelId, communityMessageId: messageId, updatedAt: at });
-    else await ctx.db.insert("discordConfig", { guildId, requestChannelIds: [], communityChannelId: channelId, communityMessageId: messageId, updatedAt: at });
+    if (found) await ctx.db.patch(found._id, { communityChannelId: channelId, updatedAt: at });
+    else await ctx.db.insert("discordConfig", { guildId, requestChannelIds: [], communityChannelId: channelId, updatedAt: at });
   },
 });
 
@@ -950,7 +944,6 @@ export const decide = internalMutation({
     const added = decision === "approved" && a.projectId === undefined ? projectId : undefined;
     await ctx.db.patch(a._id, { status: decision, reason: cleanReason, decidedAt: at, updatedAt: at, addedProjectId: added });
     await ctx.scheduler.runAfter(0, internal.community.tellStudent, { id: a._id });
-    await panelChanged(ctx);
     log({}, `community: application ${a._id} ${decision}${projectId === undefined ? "" : `, project ${projectId}`}`);
     return { ok: true };
   },
@@ -1021,72 +1014,3 @@ export async function sweepApplications(ctx: MutationCtx, at: number, batch: num
     for (const a of stale) await ctx.db.delete(a._id);
   }
 }
-
-// The owner's panel: posted once with /community panel, then redrawn after every change.
-
-/** The posted panel, preferring the configured server's. */
-async function panelPlace(ctx: QueryCtx): Promise<{ channelId: string; messageId: string } | null> {
-  const guildId = (process.env.DISCORD_GUILD_ID ?? "").trim();
-  const rows = (await ctx.db.query("discordConfig").collect()).filter((r) => r.communityChannelId !== undefined && r.communityMessageId !== undefined);
-  const found = rows.find((r) => r.guildId === guildId) ?? rows[0];
-  return found?.communityChannelId !== undefined && found.communityMessageId !== undefined ? { channelId: found.communityChannelId, messageId: found.communityMessageId } : null;
-}
-
-/** Redraws the posted panel after this change, when there is one. */
-async function panelChanged(ctx: MutationCtx): Promise<void> {
-  if (await panelPlace(ctx)) await ctx.scheduler.runAfter(0, internal.community.refreshPanel, {});
-}
-
-export const panelState = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<{ view: PanelView; place: { channelId: string; messageId: string } | null }> => {
-    const [draft, live, counts] = await Promise.all([row(ctx, "draft"), row(ctx, "live"), voteCounts(ctx)]);
-    const waiting = await ctx.db
-      .query("communityApplications")
-      .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
-      .collect();
-    return {
-      view: { draft: pageOf(draft ?? live), draftRevision: draft?.revision ?? 0, live: pageOf(live), waiting: waiting.length, nowSecs: now(), iconBase: iconBase(), counts },
-      place: await panelPlace(ctx),
-    };
-  },
-});
-
-const PANEL_RETRY_MS = 5000;
-
-/** Redraws the posted panel at its first page. Discord's "too many requests" gets one more try
- * after 5 seconds; anything else is logged, and Refresh redraws it any time. */
-export const refreshPanel = internalAction({
-  args: { retried: v.optional(v.boolean()) },
-  handler: async (ctx, { retried }): Promise<void> => {
-    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
-    const { view, place } = await ctx.runQuery(internal.community.panelState, {});
-    if (place === null) return;
-    const res = await editChannelMessage(place.channelId, place.messageId, panelMessage(view, 1));
-    if (res.ok) return;
-    logWarn({}, `community: could not redraw the panel: ${res.error}`);
-    if (res.status === 429 && retried !== true) await ctx.scheduler.runAfter(PANEL_RETRY_MS, internal.community.refreshPanel, { retried: true });
-  },
-});
-
-const WAITING_SHOWN = 25;
-
-/** The oldest 25 waiting applications, for the panel's Waiting list. */
-export const waiting = internalQuery({
-  args: {},
-  handler: async (ctx): Promise<Array<WaitingItem & { id: Id<"communityApplications"> }>> => {
-    const rows = await ctx.db
-      .query("communityApplications")
-      .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
-      .take(WAITING_SHOWN);
-    const draft = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
-    return rows.map((a) => ({
-      id: a._id,
-      name: a.fields.name ?? (a.projectId === undefined ? undefined : findProject(draft, a.projectId)?.project.name) ?? "A removed project",
-      change: a.projectId !== undefined,
-      username: a.discordUsername,
-      createdAt: a.createdAt,
-      card: a.channelId !== undefined && a.messageId !== undefined ? { channelId: a.channelId, messageId: a.messageId } : null,
-    }));
-  },
-});

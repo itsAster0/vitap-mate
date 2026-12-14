@@ -345,7 +345,7 @@ export default defineSchema({
         updatedAt: v.number(),
       }),
     ),
-    /** The persistent Control Panel message (`/control panel`), refreshed when config changes. */
+    /** Legacy unused Discord Control Panel fields (kept optional for existing prod rows). */
     controlChannelId: v.optional(v.string()),
     controlMessageId: v.optional(v.string()),
     /** Announcement channel for automated release embeds (overrides `DISCORD_UPDATES_CHANNEL_ID`). */
@@ -354,8 +354,9 @@ export default defineSchema({
     updatesRoleId: v.optional(v.string()),
     /** Private channel the student feedback cards go to (overrides `DISCORD_FEEDBACK_CHANNEL_ID`). */
     feedbackChannelId: v.optional(v.string()),
-    /** The Community projects panel (`/community panel`); its channel also holds the review cards. */
+    /** Private channel holding Community application review cards (`/community channel`). */
     communityChannelId: v.optional(v.string()),
+    /** Legacy unused Discord Community panel message id (kept optional for existing prod rows). */
     communityMessageId: v.optional(v.string()),
     updatedAt: v.number(),
   }).index("by_guild", ["guildId"]),

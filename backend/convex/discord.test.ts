@@ -192,13 +192,13 @@ describe("Discord verification, PING, and command registry", () => {
     expect(prjCmd.options).toBeUndefined();
     expect(prjCmd.default_member_permissions).toBeUndefined();
     expect(cpCmd.default_member_permissions).toBe("0");
-    expect(cpCmd.options?.map((o) => o.name)).toEqual(["panel", "post"]);
+    expect(cpCmd.options?.map((o) => o.name)).toEqual(["post", "channel"]);
     expect(cpCmd.options?.every((o) => o.options?.map((c) => c.name).join() === "channel")).toBe(true);
     expect(fbCmd.default_member_permissions).toBe("0");
     expect(fbCmd.options?.map((o) => o.name)).toEqual(["channel", "reply", "status", "list"]);
     expect(ctlCmd.default_member_permissions).toBe("0");
     expect(ctlCmd.contexts).toEqual([0]);
-    expect(ctlCmd.options?.map((o) => o.name)).toEqual(["panel", "status", "updates-channel"]);
+    expect(ctlCmd.options?.map((o) => o.name)).toEqual(["status", "switch", "updates-channel"]);
     expect(reqCmd.contexts).toEqual([0]);
     expect(invCmd.default_member_permissions).toBe("0");
     expect(invCmd.contexts).toEqual([0]);

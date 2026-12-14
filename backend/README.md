@@ -20,7 +20,7 @@ convex/logins.ts        server sign-ins as scheduled engine steps: the OTP mail 
 convex/proxy.ts         proxy:info, the Proxy route's Worker (PROXY_URL)
 convex/pair.ts          pair:info and pairing a browser or AI app
 convex/devices.ts       the install itself
-convex/discord.ts       serverless Discord bot (`POST /discord/interactions`): `/request`, `/invite`, modal panel & Approve/Deny cards, admin-only `/control` Control Panel (kill-switches, notices, version policy, access/invite flags), admin-only `/feedback`
+convex/discord.ts       serverless Discord bot (`POST /discord/interactions`): student `/request` & `/project` apply flows, Approve/Deny review cards, `/feedback` notifications & quick replies, minimal `/invite`, `/control status|switch|updates-channel`, `/community post|channel`
 convex/community.ts     Community projects page: public live `community:page {}` and `community:preview { code }`, authenticated `community:myUpvotes {}` and `community:toggleUpvote { flow, projectId }`, draft/live documents, applications, icons (`GET /community/icons/<icon>`), publish
 convex/feedback.ts      student feedback threads: live feedback:list, create, reply, markRead; one card per thread in a private Discord channel, answered there (`/feedback`, card buttons)
 convex/sessions.ts      key holders' session requests, sessions:pending, sessions:answer, sessions:scrubRequest (30 s cookie scrub when storage off), sessions:evictMcpCache
@@ -58,11 +58,11 @@ bun dev/setup-feedback-channel.ts  # find or create the private #feedback channe
 
 Community projects, first-time setup (each step needs the owner's OK, in order):
 deploy the backend; `bun run discord:register` (replaces the whole command list);
-run `/community panel` in a private channel (bot needs View Channel, Send
+run `/community channel` in a private channel (bot needs View Channel, Send
 Messages, Embed Links, Read Message History); run `/community post` in the public
-channel and open applications in Page settings (closed at first); check
-`/invite link` is set; arrange, preview and Publish once the app version showing
-the page is out.
+channel and open applications in the Admin Dashboard (closed at first); check
+`/invite link` is set; arrange, preview and Publish in the Admin Dashboard once
+the app version showing the page is out.
 
 `mise run check-backend` runs the check and the tests (unit tests stub their
 env in `test/kit.ts`). Shared Web-Standard HTTP/error/mailbox helpers live in

@@ -319,365 +319,83 @@ const base = (type: number, userId: string, guildId = GUILD_ID) => ({
 });
 const control = (sub: string, userId = ADMIN_ID, options?: unknown[]) => ({ ...base(2, userId), data: { name: "control", options: [{ type: 1, name: sub, ...(options ? { options } : {}) }] } });
 const button = (customId: string, userId = ADMIN_ID) => ({ ...base(3, userId), data: { custom_id: customId, component_type: 2 } });
-const select = (customId: string, value: string, userId = ADMIN_ID) => ({ ...base(3, userId), data: { custom_id: customId, component_type: 3, values: [value] } });
-const modalSubmit = (customId: string, values: Record<string, string>, userId = ADMIN_ID) => ({
-  ...base(5, userId),
-  data: { custom_id: customId, components: Object.entries(values).map(([id, value]) => ({ type: 1, components: [{ type: 4, custom_id: id, value }] })) },
-});
 
-type Embed = { title: string; fields: Array<{ name: string; value: string }> };
-const embedOf = (data: Record<string, any>) => (data.embeds as Embed[])[0];
-const field = (data: Record<string, any>, prefix: string) => embedOf(data).fields.find((f) => f.name.startsWith(prefix))!.value;
-const buttonsOf = (data: Record<string, any>, row: number) => (data.components[row].components as Array<{ custom_id: string; label: string }>);
-
-describe("Discord Control Panel", () => {
-  it("posts the panel with /control panel, saves its message id, and answers /control status", async () => {
+describe("Minimal Discord /control", () => {
+  it("answers /control status and toggles kill-switches with /control switch", async () => {
     const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    const reply = await send(control("panel", ADMIN_ID, [{ name: "channel", type: 7, value: CONTROL_CH }]));
-    expect(reply.type).toBe(4);
-    expect(reply.data.flags).toBe(64);
-    expect(reply.data.content).toContain(`<#${CONTROL_CH}>`);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ path: `/api/v10/channels/${CONTROL_CH}/messages`, method: "POST" });
-    const posted = calls[0].body!;
-    expect(embedOf(posted).title).toBe("Vitap Mate Control Panel");
-    expect(buttonsOf(posted, 0).map((b) => b.custom_id)).toEqual([
-      "ctl:toggle:vtop_login",
-      "ctl:toggle:vtop_all",
-      "ctl:toggle:vtop_writes",
-      "ctl:toggle:background_sync",
-      "ctl:toggle:vitian_backup",
-    ]);
-    const menu = (posted.components as any[])[1].components[0];
-    expect(menu.custom_id).toBe("ctl:page_select");
-    expect(menu.options.map((o: { value: string }) => o.value)).toEqual([...KNOWN_PAGE_SCOPES]);
-    expect(buttonsOf(posted, 2).map((b) => b.custom_id)).toEqual(["ctl:notice_add", "ctl:notice_manage", "ctl:version_policy", "ctl:refresh"]);
-    expect(buttonsOf(posted, 3).map((b) => [b.custom_id, b.label])).toEqual([
-      ["ctl:flag:invite_only", "Invite-only: OFF"],
-      ["ctl:flag:server_invite_only", "Server invite: OFF"],
-      ["ctl:flag:server_features", "Server features: ON"],
-      ["ctl:auto_accept", "Auto-accept: OFF"],
-    ]);
-    expect(field(posted, "Access & invite flags")).toContain("🔓 `invite_only` OFF");
-    expect(field(posted, "Access & invite flags")).toContain("🔓 `server_invite_only` OFF");
-    expect(field(posted, "Access & invite flags")).toContain("🟢 `server_features` ON");
-    expect(field(posted, "Access & invite flags")).toContain("⚪ `auto_accept` OFF");
-    expect(posted.allowed_mentions).toEqual({ parse: [] });
 
-    const rows = await t.run((ctx) => ctx.db.query("discordConfig").collect());
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ guildId: GUILD_ID, controlChannelId: CONTROL_CH, controlMessageId: PANEL_MSG });
+    const paused = await send(
+      control("switch", ADMIN_ID, [
+        { name: "scope", type: 3, value: "vtop_login" },
+        { name: "paused", type: 5, value: true },
+        { name: "duration", type: 3, value: "2h" },
+        { name: "message", type: 3, value: "Fix coming." },
+      ]),
+    );
+    expect(paused.type).toBe(4);
+    expect(paused.data.flags).toBe(64);
+    expect(paused.data.content).toContain("Paused `vtop_login`");
+    expect((await status(t)).killSwitches).toEqual([
+      { scope: "vtop_login", belowBuild: null, title: null, message: "Fix coming.", noticeId: null, expiresAt: T0 + 7200 },
+    ]);
 
-    await t.mutation(internal.config.setKillSwitch, { scope: "page:marks", belowBuild: 3002607 });
     const s = await send(control("status"));
     expect(s.data.flags).toBe(64);
-    expect(s.data.content).toContain("`page:marks` paused (< 3002607)");
-    expect(s.data.content).toContain("🟢 `vtop_login` active");
+    expect(s.data.content).toContain("🔴 `vtop_login` paused");
     expect(s.data.content).toContain("**Access & invite flags**");
     expect(s.data.content).toContain("🟢 `server_features` ON");
+
+    const badScope = await send(
+      control("switch", ADMIN_ID, [
+        { name: "scope", type: 3, value: "not_a_scope" },
+        { name: "paused", type: 5, value: true },
+      ]),
+    );
+    expect(badScope.data.content).toContain("valid scope");
+
+    const badDur = await send(
+      control("switch", ADMIN_ID, [
+        { name: "scope", type: 3, value: "page:marks" },
+        { name: "paused", type: 5, value: true },
+        { name: "duration", type: 3, value: "91d" },
+      ]),
+    );
+    expect(badDur.data.content).toContain("Expiry must be");
+
+    const resumed = await send(
+      control("switch", ADMIN_ID, [
+        { name: "scope", type: 3, value: "vtop_login" },
+        { name: "paused", type: 5, value: false },
+      ]),
+    );
+    expect(resumed.data.content).toBe("Resumed `vtop_login`.");
+    expect((await status(t)).killSwitches).toEqual([]);
   });
 
-  it("reports a failed panel post without saving anything", async () => {
+  it("rejects non-admins and foreign guilds on /control and redirects stale ctl:* buttons to the dashboard", async () => {
     const { t, send } = await setupDiscord();
-    mockDiscordApi({ failPost: true });
-    const reply = await send(control("panel"));
-    expect(reply.data.content).toContain("Could not post the control panel");
-    expect(await t.run((ctx) => ctx.db.query("discordConfig").collect())).toEqual([]);
-  });
-
-  it("rejects non-admins on /control and every ctl:* button, select and modal with no writes", async () => {
-    const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    await t.mutation(internal.config.setKillSwitch, { scope: "vtop_login" });
-    await t.mutation(internal.config.upsertNotice, { noticeId: "n1", severity: "info", title: "Hi", shortMessage: "Hi" });
     const before = await status(t);
-    const attempts = [
-      control("panel", OTHER_ID),
+
+    for (const attempt of [
       control("status", OTHER_ID),
-      button("ctl:toggle:vtop_login", OTHER_ID),
-      button("ctl:toggle:vtop_all", OTHER_ID),
-      select("ctl:page_select", "page:attendance", OTHER_ID),
-      button("ctl:notice_add", OTHER_ID),
-      button("ctl:notice_manage", OTHER_ID),
-      select("ctl:notice_remove", "n1", OTHER_ID),
-      button("ctl:version_policy", OTHER_ID),
-      button("ctl:refresh", OTHER_ID),
-      button("ctl:flag:invite_only", OTHER_ID),
-      button("ctl:flag:server_invite_only", OTHER_ID),
-      button("ctl:flag:server_features", OTHER_ID),
-      button("ctl:auto_accept", OTHER_ID),
-      modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires: "", title: "", message: "" }, OTHER_ID),
-      modalSubmit("ctl:modal:notice_add", { title: "X", message: "Y", severity: "info", below_build: "", expires: "" }, OTHER_ID),
-      modalSubmit("ctl:modal:version_policy", { min_build: "5", latest_build: "", latest_version: "", sideload_url: "", note: "" }, OTHER_ID),
-      modalSubmit("ctl:modal:auto_accept", { duration: "1h", count: "5" }, OTHER_ID),
-    ];
-    for (const attempt of attempts) {
+      control("switch", OTHER_ID, [
+        { name: "scope", type: 3, value: "vtop_all" },
+        { name: "paused", type: 5, value: true },
+      ]),
+    ]) {
       const reply = await send(attempt);
       expect(reply.type).toBe(4);
       expect(reply.data.flags).toBe(64);
-      expect(reply.data.content).toBe("Only the bot owner can use the control panel.");
+      expect(reply.data.content).toBe("Only the bot owner can use `/control`.");
     }
-    // Another guild is refused before the admin check, even for the admin.
-    const foreign = await send({ ...button("ctl:refresh"), guild_id: "999999999999999999" });
+
+    const foreign = await send({ ...control("status", ADMIN_ID), guild_id: "999999999999999999" });
     expect(foreign.data.content).toContain("configured Discord server");
+
+    const stale = await send(button("ctl:toggle:vtop_login"));
+    expect(stale.data.flags).toBe(64);
+    expect(stale.data.content).toContain("Admin Web Dashboard");
     expect(await status(t)).toEqual(before);
-    expect(calls).toHaveLength(0);
-    expect(await t.run((ctx) => ctx.db.query("discordConfig").collect())).toEqual([]);
-  });
-
-  it("pauses global and page scopes through the modal, resumes in one tap, and refreshes the posted panel", async () => {
-    const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    await send(control("panel"));
-    calls.length = 0;
-
-    // Active global switch: the click opens the pause form.
-    const form = await send(button("ctl:toggle:vtop_login"));
-    expect(form.type).toBe(9);
-    expect(form.data.custom_id).toBe("ctl:modal:ks:vtop_login");
-    expect(form.data.components.map((r: any) => r.components[0].custom_id)).toEqual(["below_build", "expires", "title", "message"]);
-    expect(await status(t)).toEqual(EMPTY);
-
-    // Submitting saves it and updates the panel in place.
-    const paused = await send(modalSubmit("ctl:modal:ks:vtop_login", { below_build: "3002607", expires: "2", title: "Login down", message: "Fix coming." }));
-    expect(paused.type).toBe(7);
-    expect(field(paused.data, "Kill-switches")).toContain(`🔴 \`vtop_login\` paused (< 3002607 · lifts <t:${T0 + 7200}:R>)`);
-    expect(buttonsOf(paused.data, 0)[0].label).toBe("Resume VTOP login");
-    expect((await status(t)).killSwitches).toEqual([
-      { scope: "vtop_login", belowBuild: 3002607, title: "Login down", message: "Fix coming.", noticeId: null, expiresAt: T0 + 7200 },
-    ]);
-
-    // The posted panel is re-rendered too.
-    await drain(t);
-    const edits = calls.filter((c) => c.method === "PATCH");
-    expect(edits).toHaveLength(1);
-    expect(edits[0].path).toBe(`/api/v10/channels/${CONTROL_CH}/messages/${PANEL_MSG}`);
-    expect(field(edits[0].body!, "Kill-switches")).toContain("🔴 `vtop_login` paused");
-
-    // Bad form input is refused without a write.
-    for (const values of [{ below_build: "abc" }, { expires: "-1" }, { expires: "99999" }, { expires: "91d" }, { expires: "2w" }]) {
-      const bad = await send(modalSubmit("ctl:modal:ks:vtop_all", { below_build: "", expires: "", title: "", message: "", ...values }));
-      expect(bad.data.flags).toBe(64);
-    }
-    expect((await send(modalSubmit("ctl:modal:ks:not_a_scope", {}))).data.content).toBe("Unknown switch.");
-    expect((await send(button("ctl:toggle:page:attendance"))).data.content).toBe("Unknown switch.");
-
-    // Paused: one tap resumes and updates the panel.
-    const resumed = await send(button("ctl:toggle:vtop_login"));
-    expect(resumed.type).toBe(7);
-    expect(field(resumed.data, "Kill-switches")).toContain("🟢 `vtop_login` active");
-    expect((await status(t)).killSwitches).toEqual([]);
-
-    // Page select: active opens the form, the form pauses, picking again resumes.
-    const pageForm = await send(select("ctl:page_select", "page:attendance"));
-    expect(pageForm.type).toBe(9);
-    expect(pageForm.data.custom_id).toBe("ctl:modal:ks:page:attendance");
-    const pagePaused = await send(modalSubmit("ctl:modal:ks:page:attendance", { below_build: "", expires: "", title: "", message: "" }));
-    expect(pagePaused.type).toBe(7);
-    expect(field(pagePaused.data, "Kill-switches")).toContain("⏸️ `page:attendance` paused (all builds)");
-    const option = pagePaused.data.components[1].components[0].options.find((o: { value: string }) => o.value === "page:attendance");
-    expect(option.description).toContain("Paused (all builds)");
-    expect((await status(t)).killSwitches.map((k) => k.scope)).toEqual(["page:attendance"]);
-    const pageResumed = await send(select("ctl:page_select", "page:attendance"));
-    expect(pageResumed.type).toBe(7);
-    expect((await status(t)).killSwitches).toEqual([]);
-    expect((await send(select("ctl:page_select", "page:nope"))).data.content).toBe("Unknown page.");
-
-    // Refresh re-reads config changed elsewhere.
-    await t.mutation(internal.config.setKillSwitch, { scope: "vitian_backup" });
-    const refreshed = await send(button("ctl:refresh"));
-    expect(refreshed.type).toBe(7);
-    expect(field(refreshed.data, "Kill-switches")).toContain("🔴 `vitian_backup` paused (all builds)");
-  });
-
-  it("posts and removes notices from the panel", async () => {
-    const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    await send(control("panel"));
-    calls.length = 0;
-
-    expect((await send(button("ctl:notice_manage"))).data.content).toBe("No active notices.");
-
-    const form = await send(button("ctl:notice_add"));
-    expect(form.type).toBe(9);
-    expect(form.data.custom_id).toBe("ctl:modal:notice_add");
-    expect(form.data.components).toHaveLength(5);
-
-    const bad = await send(modalSubmit("ctl:modal:notice_add", { title: "X", message: "Y", severity: "loud", below_build: "", expires: "" }));
-    expect(bad.data.content).toContain("Severity");
-    expect((await send(modalSubmit("ctl:modal:notice_add", { title: " ", message: "Y", severity: "info", below_build: "", expires: "" }))).data.content).toContain("title");
-
-    const posted = await send(modalSubmit("ctl:modal:notice_add", { title: "Exam week", message: "Expect slow VTOP.", severity: "Warning", below_build: "3002607", expires: "24 sticky" }));
-    expect(posted.type).toBe(7);
-    expect(field(posted.data, "Active notices (1)")).toContain("**[warning]** Exam week");
-    const [notice] = (await status(t)).notices;
-    expect(notice).toMatchObject({ severity: "warning", title: "Exam week", shortMessage: "Expect slow VTOP.", body: "Expect slow VTOP.", belowBuild: 3002607, dismissible: false, expiresAt: T0 + 86400, revision: 1 });
-
-    const menu = await send(button("ctl:notice_manage"));
-    expect(menu.type).toBe(4);
-    expect(menu.data.flags).toBe(64);
-    expect(menu.data.components[0].components[0].custom_id).toBe("ctl:notice_remove");
-    expect(menu.data.components[0].components[0].options.map((o: { value: string }) => o.value)).toEqual([notice.id]);
-
-    await drain(t);
-    calls.length = 0;
-    const removed = await send(select("ctl:notice_remove", notice.id));
-    expect(removed.type).toBe(7);
-    expect(removed.data.content).toContain(`Removed notice \`${notice.id}\``);
-    expect(removed.data.components).toEqual([]);
-    expect((await status(t)).notices).toEqual([]);
-    // The pinned panel follows.
-    await drain(t);
-    const edit = calls.find((c) => c.method === "PATCH")!;
-    expect(field(edit.body!, "Active notices (0)")).toBe("None.");
-  });
-
-  it("edits the version policy through its prefilled modal", async () => {
-    const { t, send } = await setupDiscord();
-    mockDiscordApi();
-    await t.mutation(internal.config.setVersionPolicy, { minBuild: 3002500, latestBuild: 3002607, latestVersion: "3.2.6", note: "Hi" });
-    const form = await send(button("ctl:version_policy"));
-    expect(form.type).toBe(9);
-    expect(form.data.custom_id).toBe("ctl:modal:version_policy");
-    const prefilled = Object.fromEntries(form.data.components.map((r: any) => [r.components[0].custom_id, r.components[0].value]));
-    expect(prefilled).toEqual({ min_build: "3002500", latest_build: "3002607", latest_version: "3.2.6", sideload_url: DEFAULT_SIDELOAD_URL, note: "Hi" });
-
-    const updated = await send(
-      modalSubmit("ctl:modal:version_policy", { min_build: "3002600", latest_build: "3002700", latest_version: "3.2.7", sideload_url: "https://example.com/app.apk", note: "" }),
-    );
-    expect(updated.type).toBe(7);
-    expect(field(updated.data, "Version policy")).toContain("Min build: 3002600");
-    expect(field(updated.data, "Version policy")).toContain("Latest: 3.2.7 (3002700)");
-    expect((await status(t)).versionPolicy).toMatchObject({ minBuild: 3002600, latestBuild: 3002700, latestVersion: "3.2.7", sideloadUrl: "https://example.com/app.apk", note: null });
-
-    // Blank clears, blank sideload URL goes back to the default; bad URLs are refused.
-    const bad = await send(modalSubmit("ctl:modal:version_policy", { min_build: "", latest_build: "", latest_version: "", sideload_url: "javascript:alert(1)", note: "" }));
-    expect(bad.data.flags).toBe(64);
-    expect(bad.data.content).toContain("sideloadUrl");
-    await send(modalSubmit("ctl:modal:version_policy", { min_build: "", latest_build: "", latest_version: "", sideload_url: "", note: "" }));
-    expect((await status(t)).versionPolicy).toMatchObject({ minBuild: null, latestBuild: null, latestVersion: null, sideloadUrl: DEFAULT_SIDELOAD_URL });
-  });
-
-  it("refreshes posted panels after admin mutations, and is a quiet no-op without a bot token", async () => {
-    const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    // No panel posted: nothing is scheduled or sent.
-    await t.mutation(internal.config.setKillSwitch, { scope: "vtop_writes" });
-    await drain(t);
-    expect(calls).toHaveLength(0);
-
-    await send(control("panel"));
-    calls.length = 0;
-    await t.mutation(internal.config.setVersionPolicy, { minBuild: 3002600 });
-    await drain(t);
-    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
-    expect(field(calls[0].body!, "Version policy")).toContain("Min build: 3002600");
-
-    vi.stubEnv("DISCORD_BOT_TOKEN", "");
-    calls.length = 0;
-    await t.mutation(internal.config.clearKillSwitch, { scope: "vtop_writes" });
-    await drain(t);
-    await t.action(internal.discord.refreshControlPanels, {});
-    expect(calls).toHaveLength(0);
-  });
-
-  it("toggles invite_only, server_invite_only and server_features in one tap and syncs /invite mode", async () => {
-    const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    await send(control("panel"));
-    calls.length = 0;
-
-    // Toggle invite_only ON
-    const invOn = await send(button("ctl:flag:invite_only"));
-    expect(invOn.type).toBe(7);
-    expect(field(invOn.data, "Access & invite flags")).toContain("🔒 `invite_only` ON (whole app)");
-    expect(field(invOn.data, "Access & invite flags")).toContain("🔓 `server_invite_only` OFF (covered by invite_only)");
-    expect(buttonsOf(invOn.data, 3)[0].label).toBe("Invite-only: ON");
-    expect(await t.query(api.access.check, {})).toMatchObject({ inviteOnly: true, serverInviteOnly: true, allowed: false });
-
-    // Toggle server_invite_only ON and invite_only OFF
-    const srvOn = await send(button("ctl:flag:server_invite_only"));
-    expect(srvOn.type).toBe(7);
-    expect(buttonsOf(srvOn.data, 3)[1].label).toBe("Server invite: ON");
-    const invOff = await send(button("ctl:flag:invite_only"));
-    expect(invOff.type).toBe(7);
-    expect(buttonsOf(invOff.data, 3)[0].label).toBe("Invite-only: OFF");
-    expect(field(invOff.data, "Access & invite flags")).toContain("🔒 `server_invite_only` ON (server features)");
-    expect(await t.query(api.access.check, {})).toMatchObject({ inviteOnly: false, serverInviteOnly: true, allowed: true, serverAllowed: false });
-
-    // Toggle server_features OFF (from implicit default true) and back ON
-    const sfOff = await send(button("ctl:flag:server_features"));
-    expect(sfOff.type).toBe(7);
-    expect(field(sfOff.data, "Access & invite flags")).toContain("🔴 `server_features` OFF");
-    expect(buttonsOf(sfOff.data, 3)[2].label).toBe("Server features: OFF");
-    expect((await t.query(api.access.check, {})).flags.server_features).toBe(false);
-
-    const sfOn = await send(button("ctl:flag:server_features"));
-    expect(sfOn.type).toBe(7);
-    expect(field(sfOn.data, "Access & invite flags")).toContain("🟢 `server_features` ON");
-    expect(buttonsOf(sfOn.data, 3)[2].label).toBe("Server features: ON");
-    expect((await t.query(api.access.check, {})).flags.server_features).toBe(true);
-
-    // Unknown flag is refused
-    expect((await send(button("ctl:flag:unknown_flag"))).data.content).toBe("Unknown flag.");
-
-    // External access:setInviteOnly refreshes the posted panel
-    await drain(t);
-    calls.length = 0;
-    await t.mutation(internal.access.setInviteOnly, { enabled: true });
-    await drain(t);
-    const edits = calls.filter((c) => c.method === "PATCH");
-    expect(edits).toHaveLength(1);
-    expect(field(edits[0].body!, "Access & invite flags")).toContain("🔒 `invite_only` ON (whole app)");
-  });
-
-  it("enables auto-accept from the control panel modal (optional duration/count), refreshes on decrement, and disables in one tap", async () => {
-    const { t, send } = await setupDiscord();
-    const calls = mockDiscordApi();
-    await send(control("panel"));
-    await t.mutation(internal.discord.addRequestChannel, { guildId: GUILD_ID, channelId: CONTROL_CH });
-    calls.length = 0;
-
-    // OFF -> click opens the modal with duration & count fields.
-    const form = await send(button("ctl:auto_accept"));
-    expect(form.type).toBe(9);
-    expect(form.data.custom_id).toBe("ctl:modal:auto_accept");
-    expect(form.data.components.map((r: any) => r.components[0].custom_id)).toEqual(["duration", "count"]);
-
-    // Bad modal inputs are rejected without enabling.
-    expect((await send(modalSubmit("ctl:modal:auto_accept", { duration: "bad", count: "" }))).data.flags).toBe(64);
-    expect((await send(modalSubmit("ctl:modal:auto_accept", { duration: "", count: "0" }))).data.flags).toBe(64);
-    expect((await send(modalSubmit("ctl:modal:auto_accept", { duration: "", count: "10001" }))).data.flags).toBe(64);
-
-    // Submitting duration + count enables auto-accept and updates the panel in place.
-    const enabled = await send(modalSubmit("ctl:modal:auto_accept", { duration: "2h", count: "2" }));
-    expect(enabled.type).toBe(7);
-    expect(buttonsOf(enabled.data, 3)[3].label).toBe("Auto-accept: ON");
-    expect(field(enabled.data, "Access & invite flags")).toContain(
-      `⚡ \`auto_accept\` ON (2/2 left · ends <t:${T0 + 7200}:R>)`,
-    );
-
-    // An auto-accepted student request decrements remaining and refreshes the posted panel.
-    await drain(t);
-    calls.length = 0;
-    await t.mutation(internal.discord.createRequest, {
-      guildId: GUILD_ID,
-      channelId: CONTROL_CH,
-      regno: "25BCE9001",
-      discordUserId: OTHER_ID,
-      discordUsername: "student",
-    });
-    await drain(t);
-    const edits = calls.filter((c) => c.method === "PATCH");
-    expect(edits).toHaveLength(1);
-    expect(field(edits[0].body!, "Access & invite flags")).toContain("1/2 left");
-
-    // ON -> one tap disables auto-accept.
-    const disabled = await send(button("ctl:auto_accept"));
-    expect(disabled.type).toBe(7);
-    expect(buttonsOf(disabled.data, 3)[3].label).toBe("Auto-accept: OFF");
-    expect(field(disabled.data, "Access & invite flags")).toContain("⚪ `auto_accept` OFF");
   });
 });
 

@@ -3,8 +3,7 @@
 // registration numbers.
 
 import { v } from "convex/values";
-import { internal } from "./_generated/api";
-import { type MutationCtx, internalMutation, internalQuery, query } from "./_generated/server";
+import { internalMutation, internalQuery, query } from "./_generated/server";
 import { badRequest } from "./lib/errors";
 import {
   type AccessFlagsSnapshot,
@@ -17,14 +16,6 @@ import {
   revokeRegno,
 } from "./lib/access";
 import { now } from "./lib/util";
-
-/** Best effort: re-renders posted Discord Control Panels when one exists. */
-async function refreshPanels(ctx: MutationCtx): Promise<void> {
-  const rows = await ctx.db.query("discordConfig").collect();
-  if (rows.some((row) => row.controlChannelId && row.controlMessageId)) {
-    await ctx.scheduler.runAfter(0, internal.discord.refreshControlPanels, {});
-  }
-}
 
 /** Live access check: `{ inviteOnly, allowed, message, discordUrl, flags }`. Takes no `flow` arg so
  * identical subscriptions share Convex's reactive cache. Calling with `{}` checks the flags
@@ -78,7 +69,6 @@ export const setInviteOnly = internalMutation({
         updatedAt: at,
       });
     }
-    await refreshPanels(ctx);
     return { enabled, message: nextMessage, discordUrl: nextDiscordUrl };
   },
 });
@@ -153,7 +143,6 @@ export const setFlag = internalMutation({
         updatedAt: at,
       });
     }
-    await refreshPanels(ctx);
     return { key: cleanedKey, enabled };
   },
 });
