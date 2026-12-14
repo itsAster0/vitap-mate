@@ -1,0 +1,2 @@
+• Community sections can now highlight the most popular and most upvoted student projects automatically.
+• Improved Community project link opening while continuing to display the destination site before leaving the app.

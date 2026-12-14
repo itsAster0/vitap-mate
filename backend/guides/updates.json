@@ -156,6 +156,20 @@
   ],
   "releases": [
     {
+      "version": "26.12.2",
+      "code": 26121401,
+      "summary": "26.12.2 improves how Community project links open and lets Community sections highlight popular and top-upvoted student projects.",
+      "sections": [
+        {
+          "title": "Improved",
+          "items": [
+            "Community sections can now highlight the most popular and most upvoted student projects automatically.",
+            "Improved Community project link opening while continuing to display the destination site before leaving the app."
+          ]
+        }
+      ]
+    },
+    {
       "version": "26.12.1",
       "code": 26121303,
       "summary": "26.12.1 redesigns More into a cleaner launcher with a top-bar Changes bell, adds Community projects with student upvotes and an in-app Feedback channel, and fixes background sync retry loops, theme switching crashes, Data saver issues, and VTOP outage detection.",
