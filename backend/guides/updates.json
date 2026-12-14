@@ -157,7 +157,7 @@
   "releases": [
     {
       "version": "26.12.2",
-      "code": 26121402,
+      "code": 26121403,
       "summary": "26.12.2 improves how Community project links open and lets Community sections highlight popular and top-upvoted student projects.",
       "sections": [
         {
@@ -171,6 +171,12 @@
           "items": [
             "Community sections can now highlight the most popular and most upvoted student projects automatically.",
             "Improved Community project link opening while continuing to display the destination site before leaving the app."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP."
           ]
         }
       ]
@@ -200,6 +206,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "Fixed background sync getting stuck in rapid retry loops on unstable networks.",
             "Fixed crashes when switching between themes (including Liquid Glass, Theme Studio layers, and light/dark modes).",
             "Fixed outing date limits and VTOP's own messages going missing with Data saver on.",
@@ -227,6 +234,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "Preserved cached invite access across app updates and offline/network or Keystore hiccups so already-admitted students are only gated on an explicit server revocation.",
             "Fixed Open Mail opening inside Vitap Mate's window instead of launching the mail app in its own window so you can switch right back to paste the OTP."
           ]
@@ -277,6 +285,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "Fixed VTOP timetable parsing for the new Select column and mixed tbody markup, fixed timetable slot credits for embedded project courses, and made live class countdowns and clocks refresh immediately when returning to the app.",
             "Guarded In class mode and Live updates against missing Android 15 and 16 OEM platform APIs so affected devices no longer crash.",
             "Fixed invite verification rejecting saved VTOP credentials cleanly with a Sign in again path and auto-recovering after offline verification errors."
@@ -315,6 +324,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "Updated OTP entry, submission, Gmail auto-fill, and mail forwarding for VTOP's new alphanumeric and symbol OTP emails (including quoted-printable and HTML entity decoding so codes with =, +, or * stay intact, while keeping 6-digit codes working).",
             "Fixed marks and outing change detection cross-matching scores or statuses when VTOP inserts new rows, reorders items, or shifts row numbers, and fixed pending warden approvals and declined outings showing the right status.",
             "Fixed Fetch all live progress showing which page is currently updating.",
@@ -349,6 +359,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "A new semester starts on its first class day: days before classes begin show no classes.",
             "Exam times stay right on phones set to another time zone.",
             "The outing list no longer shuffles when it opens."
@@ -404,6 +415,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "A phone joining an address more than 24 hours after confirmation no longer gets stuck on step 1 waiting for an OTP.",
             "A phone removed from a forwarding address stays removed instead of rejoining on its next check.",
             "Restoring a saved registration number no longer hangs on start, and sharing stays off until your registration number is known.",
@@ -456,6 +468,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "Moving keys to this phone no longer signs your other phone out.",
             "A resent OTP shows its own time on the open prompt, and the app looks for mail that arrived after it.",
             "Submitting or resending an OTP on a server sign-in could hang.",
@@ -500,6 +513,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "Downloads, links that open the app, the docs viewer and OTP resend."
           ]
         }
@@ -560,6 +574,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.",
             "The app could close by itself right after opening.",
             "The semester sheet and other sheets sometimes ignored every tap.",
             "Signing in with your device lock works on Android 9.",

@@ -1,0 +1,4 @@
+• Added support for general announcement push notifications.
+• Community sections can now highlight the most popular and most upvoted student projects automatically.
+• Improved Community project link opening while continuing to display the destination site before leaving the app.
+• Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
