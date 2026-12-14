@@ -9,21 +9,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 
 class LoadGateTest {
     @Test
-    fun `await suspends until load succeeds and later calls reuse cached value`() = runBlocking {
+    fun `await suspends until load succeeds and later calls reuse cached value`() = runTest {
         val gate = LoadGate<String>()
         val calls = AtomicInt(0)
         assertNull(gate.getOrNull())
 
-        val pending = async(Dispatchers.IO) { gate.await() }
+        val pending = async(start = CoroutineStart.UNDISPATCHED) { gate.await() }
         val loaded = gate.load {
             calls.incrementAndFetch()
             "settings"
@@ -40,12 +39,12 @@ class LoadGateTest {
     }
 
     @Test
-    fun `load failure unblocks await and ensureLoaded exceptionally without retrying`() = runBlocking {
+    fun `load failure unblocks await and ensureLoaded exceptionally without retrying`() = runTest {
         val gate = LoadGate<String>()
         val calls = AtomicInt(0)
 
         supervisorScope {
-            val pending = async(Dispatchers.IO) { gate.await() }
+            val pending = async(start = CoroutineStart.UNDISPATCHED) { gate.await() }
             val thrown = assertFailsWith<IllegalStateException> {
                 gate.load {
                     calls.incrementAndFetch()

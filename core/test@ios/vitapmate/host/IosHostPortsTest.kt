@@ -314,7 +314,7 @@ class IosHostPortsTest {
         val dir = NSTemporaryDirectory() + NSUUID().UUIDString
         for (d in listOf("data", "cache")) NSFileManager.defaultManager.createDirectoryAtPath("$dir/$d", true, null, null)
         val net = IosNetPort()
-        val config = PlatformConfig(DevConfig(0u, 5u, true, 0L), "test", 0uL, "", InstallChannel.DEBUG)
+        val config = PlatformConfig(DevConfig(0u, 5u, true, 0L), "test", 0uL, "", InstallChannel.DEBUG, proxyOnlyOrigin = null)
         val core = Core("t-1", "$dir/data", "$dir/cache", config, net, IosCookiePort, IosSecretPort, IosSystemPort())
         net.attach(core)
         core.devAction("t-2", DevAction.SetForwardingServer("http://127.0.0.1:${server.port}"))

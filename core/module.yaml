@@ -11,6 +11,9 @@ dependencies:
   - $compose.runtime: exported
   - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0: exported
 
+test-dependencies:
+  - org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0
+
 dependencies@android:
   - org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0: exported
   - androidx.annotation:annotation:1.11.0

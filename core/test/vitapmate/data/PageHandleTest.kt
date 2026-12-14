@@ -2,22 +2,22 @@ package vitapmate.data
 
 import kotlin.test.Test
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import vitapmate.platform.IoDispatcher
 
 class PageHandleTest {
     @Test
-    fun `early close unblocks refresh and reloadCache without hanging`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun `early close unblocks refresh and reloadCache without hanging`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + IoDispatcher)
         try {
             val handle = PageHandle<String>("test_close", scope) { null }
-            val pendingRefresh = async(Dispatchers.IO) { handle.refresh("pull") }
-            val pendingReload = async(Dispatchers.IO) { handle.reloadCache() }
+            val pendingRefresh = async(start = CoroutineStart.UNDISPATCHED) { handle.refresh("pull") }
+            val pendingReload = async(start = CoroutineStart.UNDISPATCHED) { handle.reloadCache() }
             handle.close()
             withTimeout(2_000) {
                 pendingRefresh.await()
@@ -32,12 +32,12 @@ class PageHandleTest {
     }
 
     @Test
-    fun `watch open failure unblocks refresh and reloadCache without hanging`() = runBlocking {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    fun `watch open failure unblocks refresh and reloadCache without hanging`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + IoDispatcher)
         try {
             val handle = PageHandle<String>("test_fail_open", scope) { null }
-            val pendingRefresh = async(Dispatchers.IO) { handle.refresh("pull") }
-            val pendingReload = async(Dispatchers.IO) { handle.reloadCache() }
+            val pendingRefresh = async(start = CoroutineStart.UNDISPATCHED) { handle.refresh("pull") }
+            val pendingReload = async(start = CoroutineStart.UNDISPATCHED) { handle.reloadCache() }
             handle.failOpen(IllegalStateException("watch init failed"))
             withTimeout(2_000) {
                 pendingRefresh.await()

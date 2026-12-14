@@ -15,11 +15,13 @@ import vitapmate.platform.isMissingPlatformApi
  * (writes, page fetches, broadcast receivers, exit refreshes). Uses [SupervisorJob] so one
  * failure never cancels siblings, and logs uncaught errors.
  */
-val AppScope: CoroutineScope = CoroutineScope(
-    SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e ->
-        Log.warn("app", "uncaught coroutine error: ${e::class.simpleName}", fields = mapOf("error" to e.toString().take(200)))
-    },
-)
+val AppScope: CoroutineScope by lazy {
+    CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e ->
+            Log.warn("app", "uncaught coroutine error: ${e::class.simpleName}", fields = mapOf("error" to e.toString().take(200)))
+        },
+    )
+}
 
 /**
  * [block] (system-service calls, disk) on [IoDispatcher]: the main thread only draws. A failure
