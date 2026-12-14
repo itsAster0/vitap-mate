@@ -569,9 +569,12 @@ export interface AccountActionResult {
   regno: string;
 }
 
-export interface AccountTestPushResult {
+export interface AccountSendPushResult {
   ok: boolean;
   outcome: string;
+  sent: number;
+  total: number;
+  results: Array<{ deviceId: string; label: string | null; outcome: string }>;
 }
 
 // ---- System health, probes, audit --------------------------------------------------------------

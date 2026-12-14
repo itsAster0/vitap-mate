@@ -392,11 +392,70 @@ describe("admin auth & dashboard API", () => {
 
     expect(await asAdmin.action(api.admin.runSweep, { kind: "fiveMinutes" })).toEqual({ ok: true, kind: "fiveMinutes" });
 
-    // Support actions: clear session, revoke key, unlink device, test push (FCM off)
-    expect(await asAdmin.action(api.admin.accountTestPush, { regno: "23BCE1001", deviceId: p1.deviceId })).toEqual({
+    // Support actions: clear session, revoke key, unlink device, send custom push (FCM off & FCM on)
+    expect(
+      await asAdmin.action(api.admin.accountSendPush, {
+        regno: "23BCE1001",
+        deviceId: p1.deviceId,
+        title: "Hello",
+        body: "Custom body",
+        open: "updates",
+      }),
+    ).toEqual({
       ok: false,
       outcome: "off",
+      sent: 0,
+      total: 1,
+      results: [{ deviceId: p1.deviceId, label: "Pixel 9", outcome: "off" }],
     });
+
+    // Enable FCM with a real test key and verify custom push delivery + payload shape + all-device targeting.
+    const fcmPair = (await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign"],
+    )) as CryptoKeyPair;
+    const fcmPkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", fcmPair.privateKey));
+    const fcmPem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...fcmPkcs8))}\n-----END PRIVATE KEY-----`;
+    vi.stubEnv(
+      "FIREBASE_CREDENTIALS_JSON",
+      JSON.stringify({ client_email: "fcm@test.iam", private_key: fcmPem, project_id: "proj", token_uri: "https://oauth.test/token" }),
+    );
+    vi.stubEnv("FCM_URL", "https://fcm.test");
+    const sentPayloads: Array<Record<string, unknown>> = [];
+    vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" || input instanceof URL ? String(input) : input.url;
+      if (url === "https://oauth.test/token") return Response.json({ access_token: "fcm-tok", expires_in: 3600 });
+      sentPayloads.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      return new Response("{}", { status: 200 });
+    });
+
+    expect(
+      await asAdmin.action(api.admin.accountSendPush, {
+        regno: "23BCE1001",
+        title: "Exam update",
+        body: "Check the new schedule",
+        open: "exams",
+        tag: "exam-notice",
+      }),
+    ).toEqual({
+      ok: true,
+      outcome: "sent",
+      sent: 1,
+      total: 1,
+      results: [{ deviceId: p1.deviceId, label: "Pixel 9", outcome: "sent" }],
+    });
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0]).toMatchObject({
+      message: {
+        token: "fcm-token-secret-123",
+        notification: { title: "Exam update", body: "Check the new schedule" },
+        data: { kind: "notification", title: "Exam update", body: "Check the new schedule", open: "exams", tag: "exam-notice" },
+        android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: "general", tag: "exam-notice" } },
+      },
+    });
+    vi.stubEnv("FIREBASE_CREDENTIALS_JSON", "");
+
     expect(await asAdmin.action(api.admin.accountClearSession, { regno: "23BCE1001" })).toEqual({ ok: true, regno: "23BCE1001" });
     const keyId = detail!.keys[0]!.id as Id<"accessKeys">;
     expect(await asAdmin.action(api.admin.accountRevokeKey, { regno: "23BCE1001", keyId })).toEqual({

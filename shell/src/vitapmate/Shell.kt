@@ -146,7 +146,7 @@ fun Shell(nav: Nav) {
         open.screen = null
         when {
             id in tabs -> nav.goTab(id)
-            id == INBOX || id == FEEDBACK || id == COMMUNITY || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
+            id == INBOX || id == FEEDBACK || id == COMMUNITY || id == UPDATES || featureById(id) != null -> if (nav.top.key != id) nav.push(Route.Screen(id))
         }
     }
     host.HostBackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }

@@ -145,6 +145,12 @@
         <action android:name="com.google.firebase.MESSAGING_EVENT" />
       </intent-filter>
     </service>
+    <meta-data
+        android:name="com.google.firebase.messaging.default_notification_icon"
+        android:resource="@drawable/ic_notification" />
+    <meta-data
+        android:name="com.google.firebase.messaging.default_notification_channel_id"
+        android:value="general" />
     <!-- WorkManager's foreground service: no worker runs in the foreground, and with its boot receiver Play flags it as a foreground service started at boot (Android 15). -->
     <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
     <!-- Gmail sign-in: awake until Google's redirect and the token exchange, 3 minutes at most. -->

@@ -541,6 +541,59 @@ describe("FCM", () => {
     expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
   });
 
+  it("builds reusable user-visible notification payloads and validates limits", async () => {
+    const { DEFAULT_PUSH_BODY, DEFAULT_PUSH_TITLE, GENERAL_CHANNEL_ID, buildNotificationPush, message } = await import("./push");
+
+    const def = buildNotificationPush({});
+    expect(def.title).toBe(DEFAULT_PUSH_TITLE);
+    expect(def.body).toBe(DEFAULT_PUSH_BODY);
+    expect(def.dataOnly).toBe(false);
+    expect(def.data).toMatchObject({ kind: "notification", title: DEFAULT_PUSH_TITLE, body: DEFAULT_PUSH_BODY });
+    expect(def.opts.notification).toEqual({
+      title: DEFAULT_PUSH_TITLE,
+      body: DEFAULT_PUSH_BODY,
+      channelId: GENERAL_CHANNEL_ID,
+    });
+
+    const wire = message("tok", def.data, def.opts);
+    expect(wire).toEqual({
+      message: {
+        token: "tok",
+        data: def.data,
+        notification: { title: DEFAULT_PUSH_TITLE, body: DEFAULT_PUSH_BODY },
+        android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: GENERAL_CHANNEL_ID } },
+      },
+    });
+
+    const custom = buildNotificationPush({
+      title: "  Maintenance  ",
+      body: "  VTOP back at 9 PM  ",
+      open: "updates",
+      tag: "maint-1",
+    });
+    expect(message("tok", custom.data, custom.opts)).toMatchObject({
+      message: {
+        notification: { title: "Maintenance", body: "VTOP back at 9 PM" },
+        data: { kind: "notification", title: "Maintenance", body: "VTOP back at 9 PM", open: "updates", tag: "maint-1" },
+        android: { priority: "HIGH", ttl: "86400s", notification: { channel_id: GENERAL_CHANNEL_ID, tag: "maint-1" } },
+      },
+    });
+
+    const dataOnly = buildNotificationPush({ title: "Ping", body: "Wake", dataOnly: true, ttlSecs: 300 });
+    expect(dataOnly.opts.notification).toBeUndefined();
+    expect(message("tok", dataOnly.data, dataOnly.opts)).toEqual({
+      message: {
+        token: "tok",
+        data: dataOnly.data,
+        android: { priority: "HIGH", ttl: "300s" },
+      },
+    });
+
+    expect(() => buildNotificationPush({ title: "a".repeat(121) })).toThrow(/120/);
+    expect(() => buildNotificationPush({ body: "a".repeat(1001) })).toThrow(/1000/);
+    expect(() => buildNotificationPush({ open: "bad route" })).toThrow(/whitespace/);
+  });
+
   it("fails fast when INTERNAL_TOKEN is unset or blank", async () => {
     const { enginePost } = await import("./lib/engine");
     vi.stubEnv("ENGINE_URL", "https://engine.test");

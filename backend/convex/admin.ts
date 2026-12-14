@@ -30,7 +30,7 @@ import { MAX_ICON_BYTES, iconProblem, readPicture } from "./lib/image";
 import { fetchAllPlayTracks, haltOrResumePlayRollout, promotePlayRelease } from "./lib/playApi";
 import { accountId, now } from "./lib/util";
 import { proxyOrigin } from "./proxy";
-import { sendFcm } from "./push";
+import { buildNotificationPush, sendFcm } from "./push";
 import { communityKind, feedbackStatus } from "./schema";
 
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
@@ -249,9 +249,12 @@ export const accountRevokeKeyMut = internalMutation({
   },
 });
 
-export const accountPushTarget = internalQuery({
-  args: { regno: v.string(), deviceId: v.string() },
-  handler: async (ctx, { regno, deviceId }): Promise<{ regno: string; label: string | null; token: string | null } | null> => {
+export const accountPushTargets = internalQuery({
+  args: { regno: v.string(), deviceId: v.optional(v.string()) },
+  handler: async (
+    ctx,
+    { regno, deviceId },
+  ): Promise<{ regno: string; devices: Array<{ deviceId: string; label: string | null; token: string | null }> } | null> => {
     const normalized = accountId(regno);
     if (!normalized) return null;
     const account = await ctx.db
@@ -259,12 +262,25 @@ export const accountPushTarget = internalQuery({
       .withIndex("by_regno", (q) => q.eq("regno", normalized))
       .unique();
     if (!account) return null;
-    const device = await ctx.db
+    if (deviceId !== undefined) {
+      const device = await ctx.db
+        .query("devices")
+        .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
+        .unique();
+      if (!device || device.accountId !== account._id) return { regno: normalized, devices: [] };
+      return {
+        regno: normalized,
+        devices: [{ deviceId: device.deviceId, label: device.label, token: deviceFcmToken(device) }],
+      };
+    }
+    const devices = await ctx.db
       .query("devices")
-      .withIndex("by_deviceId", (q) => q.eq("deviceId", deviceId))
-      .unique();
-    if (!device || device.accountId !== account._id) return null;
-    return { regno: normalized, label: device.label, token: deviceFcmToken(device) };
+      .withIndex("by_account", (q) => q.eq("accountId", account._id))
+      .collect();
+    return {
+      regno: normalized,
+      devices: devices.map((d) => ({ deviceId: d.deviceId, label: d.label, token: deviceFcmToken(d) })),
+    };
   },
 });
 
@@ -2037,23 +2053,87 @@ export const accountRevokeKey = action({
   },
 });
 
-export const accountTestPush = action({
-  args: { regno: v.string(), deviceId: v.string() },
-  handler: async (ctx, { regno, deviceId }): Promise<{ ok: boolean; outcome: string }> => {
+export const accountSendPush = action({
+  args: {
+    regno: v.string(),
+    deviceId: v.optional(v.string()),
+    title: v.optional(v.string()),
+    body: v.optional(v.string()),
+    open: v.optional(v.string()),
+    tag: v.optional(v.string()),
+    dataOnly: v.optional(v.boolean()),
+  },
+  handler: async (
+    ctx,
+    { regno, deviceId, title, body, open, tag, dataOnly },
+  ): Promise<{
+    ok: boolean;
+    outcome: string;
+    sent: number;
+    total: number;
+    results: Array<{ deviceId: string; label: string | null; outcome: string }>;
+  }> => {
     const admin = await requireAdmin(ctx);
-    const target = await ctx.runQuery(internal.admin.accountPushTarget, { regno, deviceId });
-    if (!target) return { ok: false, outcome: "device_not_found" };
-    if (!target.token) return { ok: false, outcome: "no_fcm_token" };
-    const outcome = await sendFcm(target.token, { kind: "admin_ping", at: String(now()) });
-    if (outcome === "token_invalid") {
-      await ctx.runMutation(internal.push.clearToken, { deviceId, token: target.token });
-    }
-    await audit(ctx, admin, {
-      action: "account.test_push",
-      target: target.regno,
-      summary: `Sent test FCM push to ${target.label ?? deviceId.slice(0, 8)} (${outcome})`,
+    const built = buildNotificationPush({ title, body, open, tag, dataOnly });
+    const target = await ctx.runQuery(internal.admin.accountPushTargets, {
+      regno,
+      ...(deviceId !== undefined ? { deviceId } : {}),
     });
-    return { ok: outcome === "sent", outcome };
+    if (!target) {
+      return { ok: false, outcome: "account_not_found", sent: 0, total: 0, results: [] };
+    }
+    if (target.devices.length === 0) {
+      return { ok: false, outcome: deviceId !== undefined ? "device_not_found" : "no_devices", sent: 0, total: 0, results: [] };
+    }
+
+    const results: Array<{ deviceId: string; label: string | null; outcome: string }> = [];
+    for (const dev of target.devices) {
+      if (!dev.token) {
+        results.push({ deviceId: dev.deviceId, label: dev.label, outcome: "no_fcm_token" });
+        continue;
+      }
+      const outcome = await sendFcm(dev.token, built.data, built.opts);
+      if (outcome === "token_invalid") {
+        await ctx.runMutation(internal.push.clearToken, { deviceId: dev.deviceId, token: dev.token });
+      }
+      results.push({ deviceId: dev.deviceId, label: dev.label, outcome });
+    }
+
+    const sent = results.filter((r) => r.outcome === "sent").length;
+    const withToken = results.filter((r) => r.outcome !== "no_fcm_token");
+    let outcome: string;
+    if (results.length === 1) {
+      outcome = results[0]!.outcome;
+    } else if (withToken.length === 0) {
+      outcome = "no_fcm_token";
+    } else if (sent === withToken.length) {
+      outcome = "sent";
+    } else if (sent > 0) {
+      outcome = "partial";
+    } else if (withToken.some((r) => r.outcome === "off")) {
+      outcome = "off";
+    } else if (withToken.every((r) => r.outcome === "token_invalid")) {
+      outcome = "token_invalid";
+    } else {
+      outcome = "failed";
+    }
+
+    const targetDesc =
+      results.length === 1
+        ? (results[0]!.label ?? results[0]!.deviceId.slice(0, 8))
+        : `${sent}/${withToken.length} phone${withToken.length === 1 ? "" : "s"}`;
+    const meta = [
+      built.open ? `open=${built.open}` : null,
+      built.tag ? `tag=${built.tag}` : null,
+      built.dataOnly ? "dataOnly" : null,
+    ].filter(Boolean);
+    await audit(ctx, admin, {
+      action: "account.send_push",
+      target: target.regno,
+      summary: `Sent push "${built.title}" to ${targetDesc} (${outcome})`,
+      details: meta.length > 0 ? `${built.body}\n[${meta.join(", ")}]` : built.body,
+    });
+    return { ok: sent > 0, outcome, sent, total: withToken.length, results };
   },
 });
 

@@ -1,13 +1,6 @@
 <script lang="ts" module>
   import type { FeedbackStatus } from "../lib/types";
 
-  const PUSH_OUTCOME: Record<string, string> = {
-    sent: "Test push sent.",
-    no_fcm_token: "This phone has no FCM token.",
-    device_not_found: "That phone is no longer linked to this account.",
-    token_invalid: "FCM rejected the token, so it was cleared.",
-  };
-
   const FEEDBACK_TONE: Record<FeedbackStatus, string> = {
     open: "warn",
     replied: "info",
@@ -29,9 +22,10 @@
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
   import { hrefFor } from "../lib/route.svelte";
-  import type { AccountActionResult, AccountTestPushResult, AdminAccountDetail } from "../lib/types";
+  import type { AccountActionResult, AdminAccountDetail } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon from "./Icon.svelte";
+  import PushDialog, { type PushTarget } from "./PushDialog.svelte";
 
   interface Props {
     regno: string;
@@ -41,6 +35,7 @@
 
   const q = useQuery<AdminAccountDetail | null>("accountDetail", () => ({ regno }));
   let busy = $state<string | null>(null);
+  let pushTarget = $state<PushTarget | null>(null);
 
   async function clearSession(a: AdminAccountDetail) {
     const ok = await confirmAction({
@@ -90,14 +85,8 @@
     if (res) res.ok ? toasts.ok(`Revoked "${k.label}"`) : toasts.err("That key is already gone.");
   }
 
-  async function testPush(a: AdminAccountDetail, d: AdminAccountDetail["devices"][number]) {
-    busy = `push:${d.deviceId}`;
-    const res = await callAdmin<AccountTestPushResult>("accountTestPush", { regno: a.regno, deviceId: d.deviceId });
-    busy = null;
-    if (!res) return;
-    const text = PUSH_OUTCOME[res.outcome] ?? `Push result: ${res.outcome}`;
-    if (res.ok) toasts.ok(text);
-    else toasts.err(text);
+  function openPush(a: AdminAccountDetail, deviceId: string | null) {
+    pushTarget = { regno: a.regno, deviceId, devices: a.devices };
   }
 </script>
 
@@ -218,6 +207,11 @@
       <header class="card-head">
         <h3><span class="card-title-icon"><Icon name="smartphone" size={14} /></span>Linked phones</h3>
         <span class="count">{a.devices.length}</span>
+        {#if a.devices.some((d) => d.hasFcmToken)}
+          <button type="button" class="sm push-all" disabled={busy !== null} onclick={() => openPush(a, null)}>
+            <Icon name="bell" size={12} />Send push
+          </button>
+        {/if}
       </header>
       {#if a.devices.length === 0}
         <div class="empty small-empty"><p>No phones linked.</p></div>
@@ -243,8 +237,8 @@
                 </div>
               </div>
               <div class="item-acts">
-                <button type="button" class="sm" disabled={busy !== null || !d.hasFcmToken} onclick={() => testPush(a, d)}>
-                  {@render spin(`push:${d.deviceId}`, "bell")}Test push
+                <button type="button" class="sm" disabled={busy !== null || !d.hasFcmToken} onclick={() => openPush(a, d.deviceId)}>
+                  <Icon name="bell" size={12} />Send push
                 </button>
                 <button type="button" class="sm danger" disabled={busy !== null} onclick={() => unlink(a, d)}>
                   {@render spin(`unlink:${d.deviceId}`, "unlink")}Unlink
@@ -356,6 +350,8 @@
   </div>
 {/if}
 
+<PushDialog target={pushTarget} onclose={() => (pushTarget = null)} />
+
 <style>
   .head {
     display: grid;
@@ -460,6 +456,9 @@
   }
   .fb-title {
     font-weight: 500;
+  }
+  .push-all {
+    margin-left: auto;
   }
   @media (max-width: 1100px) {
     .grid2 {

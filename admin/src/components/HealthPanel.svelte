@@ -52,7 +52,7 @@
     if (/revoke|unlink|clear|kill_switch\.set|remove/.test(action)) return "danger";
     if (/^ci\.|^releases\.|publish/.test(action)) return "accent";
     if (/allow|auto_accept/.test(action)) return "ok";
-    if (/sweep|test_push/.test(action)) return "info";
+    if (/sweep|test_push|send_push/.test(action)) return "info";
     return "neutral";
   }
 

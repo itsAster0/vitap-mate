@@ -49,13 +49,15 @@ import vitapmate.ui.showToast
  * FCM: a new token goes to the server with this phone's device; a `vtop_cookie_request` goes to
  * Rust ([Push.handover]: notifying off screen, answering on screen alongside [Push.follow]); a
  * `credentials_rejected` flags the account and notifies ([Push.rejected]); a `feedback_reply`
- * is a toast on screen and a notification off it ([Push.replied]);
- * other messages are only logged. Tokens and message contents are never logged.
- * Log src `push`.
+ * is a toast on screen and a notification off it ([Push.replied]); a `notification` (or
+ * `admin_ping` / FCM notification payload) posts on the general channel and toasts on screen
+ * ([Push.notifyMessage]); other messages are only logged. Tokens and message contents are never
+ * logged. Log src `push`.
  */
 class PushService : FirebaseMessagingService() {
     override fun onCreate() {
         Push.ensureFirebase(applicationContext)
+        Push.ensureGeneralChannel(applicationContext)
         super.onCreate()
     }
 
@@ -76,6 +78,10 @@ class PushService : FirebaseMessagingService() {
         }
         if (kind == "feedback_reply") {
             runBlocking { flow("push.feedback_reply") { f -> Push.replied(applicationContext, f, data) } }
+            return
+        }
+        if (kind == "notification" || kind == "admin_ping" || message.notification != null) {
+            runBlocking { flow("push.notification") { f -> Push.notifyMessage(applicationContext, f, data, message.notification) } }
             return
         }
         if (kind != "vtop_cookie_request") {
@@ -164,10 +170,13 @@ object Push {
     private const val ASKED = "connected_apps"
     private const val REJECTED = "account"
     private const val REPLIES = "feedback"
+    private const val GENERAL = "general"
     private const val ASKED_TIMEOUT_MS = 60_000L
     private const val SENT_TIMEOUT_MS = 10_000L
     private const val SENDING_BASE = 0x5000_0000
     private const val SENDING_MASK = 0x0fff_ffff
+    private const val GENERAL_BASE = 0x6000_0000
+    private const val GENERAL_MASK = 0x0fff_ffff
     private const val FOLLOW_RETRY_MS = 30_000L
     private const val FOLLOW_RETRY_MAX_MS = 5 * 60_000L
 
@@ -259,6 +268,80 @@ object Push {
             .build()
         // Tagged by thread: a newer reply replaces that thread's notification only.
         NotificationManagerCompat.from(context).notify(shortId, REPLIES.hashCode(), n)
+    }
+
+    internal fun ensureGeneralChannel(context: Context) {
+        context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(
+                NotificationChannel(GENERAL, "Announcements", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = "General notifications and announcements from Vitap Mate"
+                },
+            )
+    }
+
+    /** A general or admin push notification. Message text is shown, never logged. */
+    internal suspend fun notifyMessage(
+        context: Context,
+        flow: String,
+        data: Map<String, String>,
+        remote: RemoteMessage.Notification?,
+    ) {
+        val title = data["title"].orEmpty().ifBlank { remote?.title.orEmpty() }.ifBlank { "Vitap Mate" }
+        val body = data["body"].orEmpty().ifBlank { remote?.body.orEmpty() }.ifBlank { "Test push notification" }
+        val open = data["open"].orEmpty().trim().ifBlank { null }
+        val tag = data["tag"].orEmpty().trim().ifBlank { remote?.tag.orEmpty().trim() }.ifBlank { null }
+        val shown = Foreground.shown
+        val notify = canNotify(context)
+        Log.info(
+            "push",
+            "message",
+            flow,
+            mapOf("kind" to (data["kind"] ?: "notification"), "notified" to "$notify", "foreground" to "$shown"),
+        )
+        if (shown) showToast(title, body)
+        if (notify) {
+            offMain("push", "general notification", flow) {
+                showGeneralNotification(context, title, body, open, tag, data["at"].orEmpty())
+            }
+        }
+    }
+
+    private fun showGeneralNotification(
+        context: Context,
+        title: String,
+        body: String,
+        open: String?,
+        tag: String?,
+        at: String,
+    ) {
+        ensureGeneralChannel(context)
+        val id = if (tag != null) {
+            GENERAL.hashCode()
+        } else {
+            GENERAL_BASE or (((at.hashCode() * 31 + title.hashCode()) xor System.nanoTime().toInt()) and GENERAL_MASK)
+        }
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .apply { if (open != null) putExtra(MainActivity.OPEN, open) }
+        val pending = PendingIntent.getActivity(
+            context,
+            id,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(context, GENERAL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        if (tag != null) {
+            NotificationManagerCompat.from(context).notify(tag, GENERAL.hashCode(), n)
+        } else {
+            NotificationManagerCompat.from(context).notify(id, n)
+        }
     }
 
     private val watching = AtomicBoolean(false)

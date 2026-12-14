@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        intent.removeExtra(OPEN)
         openRequest.screen = open
     }
 
