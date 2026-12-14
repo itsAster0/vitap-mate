@@ -157,9 +157,15 @@
   "releases": [
     {
       "version": "26.12.2",
-      "code": 26121401,
+      "code": 26121402,
       "summary": "26.12.2 improves how Community project links open and lets Community sections highlight popular and top-upvoted student projects.",
       "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Added support for general announcement push notifications."
+          ]
+        },
         {
           "title": "Improved",
           "items": [

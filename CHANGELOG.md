@@ -12,9 +12,12 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 ### Fixed
 
 ## [26.12.2] - 2026-12-14
-<!-- release: code=26121401 priority=2 -->
+<!-- release: code=26121402 priority=2 -->
 
 > 26.12.2 improves how Community project links open and lets Community sections highlight popular and top-upvoted student projects.
+
+### New
+- Added support for general announcement push notifications.
 
 ### Improved
 - Community sections can now highlight the most popular and most upvoted student projects automatically.
