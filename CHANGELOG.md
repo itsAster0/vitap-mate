@@ -43,7 +43,6 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 - Changed the default background sync interval to 12 hours.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - Fixed background sync getting stuck in rapid retry loops on unstable networks.
 - Fixed crashes when switching between themes (including Liquid Glass, Theme Studio layers, and light/dark modes).
 - Fixed outing date limits and VTOP's own messages going missing with Data saver on.
@@ -69,7 +68,6 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 - Redesigned the OTP prompt as a compact half-sheet with Open Mail, one-tap clipboard paste on return, a Not now option that folds back to the compact pill, and a quick link to set up OTP auto-fill.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - Preserved cached invite access across app updates and offline/network or Keystore hiccups so already-admitted students are only gated on an explicit server revocation.
 - Fixed Open Mail opening inside Vitap Mate's window instead of launching the mail app in its own window so you can switch right back to paste the OTP.
 
@@ -107,7 +105,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - Cleaner invite gate and Credits screens with a live Discord invite link, Website, Instagram, and GitHub links, TalkBack accessibility labels, and clearer credential recovery.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - Fixed VTOP timetable parsing for the new Select column and mixed tbody markup, fixed timetable slot credits for embedded project courses, and made live class countdowns and clocks refresh immediately when returning to the app.
 - Guarded In class mode and Live updates against missing Android 15 and 16 OEM platform APIs so affected devices no longer crash.
 - Fixed invite verification rejecting saved VTOP credentials cleanly with a Sign in again path and auto-recovering after offline verification errors.
@@ -132,7 +129,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - Account, semester, and OTP controls now sit directly on the main Settings page, with faster account verification and clearer wording across screens.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - Updated OTP entry, submission, Gmail auto-fill, and mail forwarding for VTOP's new alphanumeric and symbol OTP emails (including quoted-printable and HTML entity decoding so codes with =, +, or * stay intact, while keeping 6-digit codes working).
 - Fixed marks and outing change detection cross-matching scores or statuses when VTOP inserts new rows, reorders items, or shifts row numbers, and fixed pending warden approvals and declined outings showing the right status.
 - Fixed Fetch all live progress showing which page is currently updating.
@@ -156,7 +152,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - The timetable's date pill follows your swipe between days.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - A new semester starts on its first class day: days before classes begin show no classes.
 - Exam times stay right on phones set to another time zone.
 - The outing list no longer shuffles when it opens.
@@ -193,7 +188,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - Returning from Chrome checks for Gmail's confirmation or filter right away, and the Show me guide keeps its header, caption and zoom bounds tidy on smaller screens.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - A phone joining an address more than 24 hours after confirmation no longer gets stuck on step 1 waiting for an OTP.
 - A phone removed from a forwarding address stays removed instead of rejoining on its next check.
 - Restoring a saved registration number no longer hangs on start, and sharing stays off until your registration number is known.
@@ -235,7 +229,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - When your phone doesn't answer a connected app in time, the app or extension says so and how to fix it, instead of waiting.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - Moving keys to this phone no longer signs your other phone out.
 - A resent OTP shows its own time on the open prompt, and the app looks for mail that arrived after it.
 - Submitting or resending an OTP on a server sign-in could hang.
@@ -269,7 +262,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - OTP forwarding picks up the code faster.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - Downloads, links that open the app, the docs viewer and OTP resend.
 
 ## [3.1.0]
@@ -319,7 +311,6 @@ Cut mobile data use by 65–78%+ with incremental calendar refreshes, smarter ti
 - The app is smaller and starts with less to load.
 
 ### Fixed
-- Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
 - The app could close by itself right after opening.
 - The semester sheet and other sheets sometimes ignored every tap.
 - Signing in with your device lock works on Android 9.
