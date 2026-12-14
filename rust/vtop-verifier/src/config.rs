@@ -25,8 +25,9 @@ pub struct Config {
     /// How long a socket waits for a slot (`QUEUE_WAIT_SECS`) before `proof_busy`.
     pub queue_wait: Duration,
     /// Proxies in front that each append the address they saw to `X-Forwarded-For`
-    /// (`PROXY_HOPS`): 1 for hawk's Caddy alone. The phone's address is that many entries from
-    /// the end; earlier ones it may have made up.
+    /// (`PROXY_HOPS`): 3 behind Railway Edge + origin proxy + Caddy (4 with Cloudflare
+    /// orange-cloud). The phone's address is that many entries from the end; earlier ones it may
+    /// have made up.
     pub proxy_hops: usize,
     pub listen: SocketAddr,
 }

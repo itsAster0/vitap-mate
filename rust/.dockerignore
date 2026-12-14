@@ -5,9 +5,8 @@ target
 **/build
 **/node_modules
 **/.wrangler
-# The local TypeScript leftover (not a Cargo member) and Alchemy deploy caches: no Rust build reads them
+# The local TypeScript leftover (not a Cargo member): no Rust build reads it
 vtop-convex
-**/.alchemy
 # The fuzzer is its own nightly workspace, excluded from the Cargo one; its corpus alone is ~50 MB
 vtop-proto/fuzz
 apple

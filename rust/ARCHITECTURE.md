@@ -292,10 +292,10 @@ feature screen → rememberPage (core) → Core (BoltFFI, JNI) → vmate-core �
   (`P-256` / `secp256r1` + `TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256` + mandatory
   RFC 7627 Extended Master Secret, resumption disabled) in 4 steps without ever
   exposing a live VTOP session:
-  1. **Proxied fetch via `hawk` TCP relay.** Convex's `auth:proveStart` issues a
+  1. **Proxied fetch via `vtop-verifier` TCP relay.** Convex's `auth:proveStart` issues a
      single-use ticket while the phone verifies its VTOP session (`verify_session`,
      re-logging in if expired). The phone opens `wss://<host>/proof/v2?ticket=` to
-     `vtop-verifier` (behind `hawk`'s Caddy; `DEFAULT_MAX_CONCURRENT = 64`
+     `vtop-verifier` (behind Railway's Caddy; `DEFAULT_MAX_CONCURRENT = 64`
      concurrent proofs, `MAX_QUEUE = 128`, `QUEUE_WAIT_SECS = 60`,
      `PER_ADDRESS = 20`/min). The verifier redeems the ticket at Convex's
      `/internal/proof-ticket` (`VERIFIER_TOKEN`) to learn the device id, builds
