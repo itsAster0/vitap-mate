@@ -15,8 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.LogIn
 import com.composables.icons.lucide.Lucide
 import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -89,7 +88,7 @@ internal fun VtopScreen() {
                                 id = flowId
                                 controller.flow = flowId
                                 // The web view shares the app's cookie store: a confirmed session is all it needs.
-                                val fresh = withContext(Dispatchers.IO) { AppCore.await().webSession(flowId, effect.force) }
+                                val fresh = withContext(IoDispatcher) { AppCore.await().webSession(flowId, effect.force) }
                                 Log.info(SRC, "session ready", flowId, mapOf("force" to effect.force.toString()))
                                 dispatch(VtopWebEvent.PrepareSucceeded(effect.requestId, fresh))
                             }
@@ -165,11 +164,11 @@ internal fun VtopScreen() {
                 onClose = close,
                 onHome = { controller.home() },
                 saved = saved,
-                onMenu = { scope.launch { saved = withContext(Dispatchers.IO) { formatBytes(assets.bytes()) } } },
+                onMenu = { scope.launch { saved = withContext(IoDispatcher) { formatBytes(assets.bytes()) } } },
                 onClearSaved = {
                     scope.launch {
                         flow("vtop.clear_saved") { id ->
-                            withContext(Dispatchers.IO) { assets.clear() }
+                            withContext(IoDispatcher) { assets.clear() }
                             Log.info(SRC, "saved files cleared", id)
                         }
                         showToast("Reloading VTOP", "VTOP's site files will reload fresh.")

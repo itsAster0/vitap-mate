@@ -8,12 +8,15 @@ pub(crate) mod history;
 mod tests;
 
 use std::collections::{HashSet, VecDeque};
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{self, File};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::SystemTime;
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::store::fs::system_time_to_ms;
 use vmate_domain::policy::inspector_runs::{
     FlowDetail, FlowFilter, FlowList, LineSource, LogLevel, LogLine, Run, flow_detail, group_flows,
     list_flows, runs_of, settle_otp,
@@ -36,9 +39,14 @@ pub struct LogView {
 struct Tail {
     lines: VecDeque<LogLine>,
     /// How far into `app.jsonl` was read; None before the first poll.
+    #[cfg(not(target_arch = "wasm32"))]
     offset: Option<u64>,
-    /// `app.jsonl.1`'s length and change time: a new one means the log rolled over.
-    rolled: (u64, Option<SystemTime>),
+    /// `app.jsonl.1`'s length and change time (unix ms): a new one means the log rolled over.
+    #[cfg(not(target_arch = "wasm32"))]
+    rolled: (u64, Option<i64>),
+    /// Last seen sequence from [`crate::obs::ring_snapshot_if_changed`] on `wasm32`.
+    #[cfg(target_arch = "wasm32")]
+    ring_seq: u64,
     /// The saved history, read once.
     history: Option<Vec<Run>>,
 }
@@ -52,6 +60,7 @@ impl LogView {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     fn current(&self) -> PathBuf {
         self.cache.join("logs").join("app.jsonl")
     }
@@ -66,6 +75,7 @@ impl LogView {
     }
 
     /// The lines from `offset` to the last whole line; moves `offset` past them.
+    #[cfg(not(target_arch = "wasm32"))]
     fn read_new(&self, offset: &mut u64) -> Vec<LogLine> {
         let mut bytes = Vec::new();
         let read = File::open(self.current()).and_then(|mut file| {
@@ -89,6 +99,7 @@ impl LogView {
 }
 
 /// The last `n` parsed lines of `bytes`, split on `\n` bytes so UTF-8 stays whole.
+#[cfg(not(target_arch = "wasm32"))]
 fn last_lines(bytes: &[u8], n: usize) -> Vec<LogLine> {
     let mut out: Vec<LogLine> = bytes
         .split(|&byte| byte == b'\n')
@@ -109,40 +120,61 @@ impl LogView {
 
     /// Reads what was appended; true when the lines changed.
     pub fn poll(&self) -> bool {
-        let current = self.current();
-        let rolled_path = current.with_extension("jsonl.1");
-        let rolled =
-            fs::metadata(&rolled_path).map_or((0, None), |meta| (meta.len(), meta.modified().ok()));
-        let size = fs::metadata(&current).map_or(0, |meta| meta.len());
-        let mut tail = locked(&self.tail);
-        let mut offset = tail.offset.unwrap_or(0);
-        if tail.offset.is_none_or(|read| size < read) || rolled != tail.rolled {
-            offset = 0;
-            let new = self.read_new(&mut offset);
-            let mut lines = if new.len() < self.max {
-                last_lines(
-                    &fs::read(&rolled_path).unwrap_or_default(),
-                    self.max - new.len(),
-                )
-            } else {
-                Vec::new()
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut tail = locked(&self.tail);
+            let Some((seq, raw)) = crate::obs::ring_snapshot_if_changed(tail.ring_seq) else {
+                return false;
             };
-            lines.extend(new);
-            tail.lines = lines.into();
-            tail.rolled = rolled;
+            let mut parsed: Vec<LogLine> = raw
+                .iter()
+                .rev()
+                .filter_map(|line| LogLine::parse(String::from_utf8_lossy(line).trim()))
+                .take(self.max)
+                .collect();
+            parsed.reverse();
+            tail.lines = parsed.into();
+            tail.ring_seq = seq;
+            true
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let current = self.current();
+            let rolled_path = current.with_extension("jsonl.1");
+            let rolled = fs::metadata(&rolled_path).map_or((0, None), |meta| {
+                (meta.len(), meta.modified().ok().and_then(system_time_to_ms))
+            });
+            let size = fs::metadata(&current).map_or(0, |meta| meta.len());
+            let mut tail = locked(&self.tail);
+            let mut offset = tail.offset.unwrap_or(0);
+            if tail.offset.is_none_or(|read| size < read) || rolled != tail.rolled {
+                offset = 0;
+                let new = self.read_new(&mut offset);
+                let mut lines = if new.len() < self.max {
+                    last_lines(
+                        &fs::read(&rolled_path).unwrap_or_default(),
+                        self.max - new.len(),
+                    )
+                } else {
+                    Vec::new()
+                };
+                lines.extend(new);
+                tail.lines = lines.into();
+                tail.rolled = rolled;
+                tail.offset = Some(offset);
+                return true;
+            }
+            if size == offset {
+                return false;
+            }
+            let new = self.read_new(&mut offset);
             tail.offset = Some(offset);
-            return true;
+            let changed = !new.is_empty();
+            tail.lines.extend(new);
+            let over = tail.lines.len().saturating_sub(self.max);
+            tail.lines.drain(..over);
+            changed
         }
-        if size == offset {
-            return false;
-        }
-        let new = self.read_new(&mut offset);
-        tail.offset = Some(offset);
-        let changed = !new.is_empty();
-        tail.lines.extend(new);
-        let over = tail.lines.len().saturating_sub(self.max);
-        tail.lines.drain(..over);
-        changed
     }
 
     /// Flows with a line at `min` or above holding `text` (any case), then `filter`, newest

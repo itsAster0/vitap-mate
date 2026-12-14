@@ -2,9 +2,8 @@ package vitapmate.data
 
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.Core
@@ -37,7 +36,7 @@ object TimetablePrefetch {
         val deferred = CompletableDeferred<TimetableExtraData?>()
         val entry = Entry(from, deferred)
         current = entry
-        AppScope.launch(Dispatchers.IO) {
+        AppScope.launch(IoDispatcher) {
             val result = runCatching {
                 flow("timetable.days") { id ->
                     val days = attempt { core.timetableDays(id, from, WINDOW) }.getOrNull()

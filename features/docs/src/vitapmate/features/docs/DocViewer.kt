@@ -22,8 +22,7 @@ import com.composables.icons.lucide.LocateFixed
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
 import vitapmate.core.DocKind
@@ -64,13 +63,24 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
         failed = e
     }
     // The file lives in the download folder, where a file manager can delete it.
-    val there by produceState<Boolean?>(null, doc.uri) { value = withContext(Dispatchers.IO) { canOpenDoc(doc) } }
+    val there by produceState<Boolean?>(null, doc.uri) { value = withContext(IoDispatcher) { canOpenDoc(doc) } }
     when (there) {
         null -> return Loading()
         false -> return EmptyView(Lucide.FileX, "File missing")
         true -> Unit
     }
-    failed?.let { return EmptyView(Lucide.FileX, "Couldn't read this file") }
+    failed?.let { e ->
+        if (e !is UnsupportedOperationException || doc.kind != DocKind.PDF) return EmptyView(Lucide.FileX, "Couldn't read this file")
+        // The browser draws no PDF pages in the app; its own viewer opens the file to read, print or save.
+        val openDocExternally = rememberDocExternalOpener()
+        return EmptyView(
+            Lucide.ExternalLink,
+            doc.name,
+            Modifier.testTag("docs.viewer.external"),
+            message = "Opens in your browser's PDF viewer, where you can also print or save it.",
+            action = { Button({ openDocExternally(doc) }) { Text("Open PDF") } },
+        )
+    }
     when {
         doc.kind == DocKind.SPREADSHEET && doc.asMessMenu -> ActiveMessMenu(compact = embedded, inTab = inTab)
         doc.kind == DocKind.PDF -> PdfDocumentView(doc, embedded, fail)
@@ -87,7 +97,7 @@ internal fun DocContent(doc: Doc, embedded: Boolean, inTab: Boolean = false) {
 @Composable
 private fun ImageView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
     val image by produceState<ImageBitmap?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { loadDocImage(doc) } }.onFailure(onFailed).getOrNull()
+        value = attempt { withContext(IoDispatcher) { loadDocImage(doc) } }.onFailure(onFailed).getOrNull()
     }
     val zoom = rememberZoom()
     Box(Modifier.fillMaxSize().zoomGestures(zoom, list = false).testTag("docs.viewer.image"), Alignment.Center) {
@@ -99,7 +109,7 @@ private fun ImageView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit
 @Composable
 private fun TextView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
     val text by produceState<String?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { loadDocText(doc) } }.onFailure(onFailed).getOrNull()
+        value = attempt { withContext(IoDispatcher) { loadDocText(doc) } }.onFailure(onFailed).getOrNull()
     }
     var query by rememberSaveable { mutableStateOf("") }
     val body = text ?: return Loading()
@@ -134,7 +144,7 @@ private fun marked(text: String, needle: String, color: Color): AnnotatedString 
 @Composable
 private fun SheetView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
     val tables by produceState<Map<String, List<List<String>>>?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { loadDocSpreadsheet(doc) } }.onFailure(onFailed).getOrNull()
+        value = attempt { withContext(IoDispatcher) { loadDocSpreadsheet(doc) } }.onFailure(onFailed).getOrNull()
     }
     var sheet by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }

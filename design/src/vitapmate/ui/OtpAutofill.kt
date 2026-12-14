@@ -3,8 +3,7 @@ package vitapmate.ui
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import vitapmate.core.AutofillState
@@ -38,7 +37,7 @@ object OtpAutofill {
         OtpSource.GMAIL -> Gmail.account?.let { it.refreshToken to it.deleteAfterReading }
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + IoDispatcher)
 
     /**
      * Tells the server the active auto-fill method (Gmail with its grant, or forwarding), so its saved

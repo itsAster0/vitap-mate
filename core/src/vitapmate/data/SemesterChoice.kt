@@ -1,8 +1,7 @@
 package vitapmate.data
 
 import androidx.compose.runtime.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.PageActivity
@@ -48,7 +47,7 @@ object SemesterChoice {
     fun pick(id: String) {
         AppScope.launch {
             flow("semesters.select") { f ->
-                if (withContext(Dispatchers.IO) { AppCore.await().semesterPick(f, id) }) sendToServer()
+                if (withContext(IoDispatcher) { AppCore.await().semesterPick(f, id) }) sendToServer()
             }
         }
     }
@@ -56,7 +55,7 @@ object SemesterChoice {
     private fun sendToServer() {
         AppScope.launch {
             flow("semesters.server") { f ->
-                attempt { withContext(Dispatchers.IO) { AppCore.await().serverAction(f, ServerAction.SendSemester) } }
+                attempt { withContext(IoDispatcher) { AppCore.await().serverAction(f, ServerAction.SendSemester) } }
                     .onFailure { Log.info("ui.semesters", "not sent to the server: ${it::class.simpleName}", f) }
             }
         }

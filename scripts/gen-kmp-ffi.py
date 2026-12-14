@@ -5,6 +5,7 @@ Reads VmateFfi.kt and vmate-ffi.h (`boltffi generate kotlin`) and writes:
   VmateFfiCommon.kt          records, wire codec, classes, callback dispatch; no JVM types
   VmateFfiNative.android.kt  the same JNI externals and *Callbacks classes jni_glue.c looks up
   VmateFfiNative.ios.kt      the C ABI through cinterop, doing what jni_glue.c does
+  VmateFfiNative.wasmJs.kt   the WASM32 ABI through Kotlin/Wasm JS interop (`globalThis.__vmateWasm`)
 
 Every rewrite names the text it expects and every C type has to be known, so a BoltFFI upgrade
 that changes the generated code fails here instead of compiling into a wrong call.
@@ -27,6 +28,7 @@ PLACES = {
     "VmateFfiCommon.kt": "src/vitapmate/core",
     "VmateFfiNative.android.kt": "src@android/vitapmate/core",
     "VmateFfiNative.ios.kt": "src@ios/vitapmate/core",
+    "VmateFfiNative.wasmJs.kt": "src@wasmJs/vitapmate/core",
 }
 BETA = '@Suppress("EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")\n'
 BYTE_BUFFER = "java.nio.ByteBuffer"
@@ -962,6 +964,1061 @@ def ios_file(
     )
 
 
+# --- VmateFfiNative.wasmJs.kt -------------------------------------------------------------------
+
+WASM_SCALARS = {
+    "Boolean": ("Int", "0", 1),
+    "Byte": ("Int", "0", 1),
+    "Short": ("Int", "0", 2),
+    "Int": ("Int", "0", 4),
+    "Long": ("Long", "0L", 8),
+    "Float": ("Float", "0f", 4),
+    "Double": ("Double", "0.0", 8),
+}
+
+# Scalar option writers in VmateFfi.kt that cross WASM32 as an unboxed scalar instead of a wire slice.
+WASM_OPT_SCALAR_WRITERS = {
+    "writeOptionalBool": ("Double", "wasmWireOptBoolToF64"),
+    "writeOptionalI8": ("Double", "wasmWireOptI8ToF64"),
+    "writeOptionalU8": ("Double", "wasmWireOptU8ToF64"),
+    "writeOptionalI16": ("Double", "wasmWireOptI16ToF64"),
+    "writeOptionalU16": ("Double", "wasmWireOptU16ToF64"),
+    "writeOptionalI32": ("Double", "wasmWireOptI32ToF64"),
+    "writeOptionalU32": ("Double", "wasmWireOptU32ToF64"),
+    "writeOptionalF32": ("Double", "wasmWireOptF32ToF64"),
+    "writeOptionalF64": ("Long", "wasmWireOptF64ToBits"),
+}
+
+
+class CallSite(NamedTuple):
+    string_params: frozenset[int]
+    opt_scalar_params: dict[int, tuple[str, str]]  # param index -> (wasm kt type, helper name)
+    handle_params: frozenset[int]
+    ret_kind: str | None  # "handle" | "direct_vec" | "utf8_string" | "opt_i32" | None
+
+
+def record_sizes(text: str, header: Header) -> dict[str, int]:
+    """Byte size of every C-layout record from its `STRUCT_SIZE` constant in VmateFfi.kt."""
+    sizes: dict[str, int] = {}
+    for m in re.finditer(r"internal const val STRUCT_SIZE(?:: Int)? = (\d+)", text):
+        before = text[max(0, m.start() - 2500) : m.start()]
+        classes = list(re.finditer(r"data class (\w+)\(", before))
+        if classes:
+            sizes[f"___{classes[-1][1]}"] = int(m[1])
+    missing = sorted(header.records - set(sizes))
+    if missing:
+        raise GenError(f"missing STRUCT_SIZE for C-layout records: {missing}")
+    return sizes
+
+
+def call_sites(text: str) -> dict[str, CallSite]:
+    """Infer WASM32-specific marshaling rules from each `Native.<fn>(...)` call site in VmateFfi.kt."""
+    found: dict[str, CallSite] = {}
+    for m in re.finditer(r"\bNative\.(boltffi_\w+)\(", text):
+        fn_name = m[1]
+        depth, end_idx = 1, m.end()
+        while depth:
+            depth += {"(": 1, ")": -1}.get(text[end_idx], 0)
+            end_idx += 1
+        args = split_args(text[m.end() : end_idx - 1])
+        pre = text[max(0, m.start() - 3500) : m.start()]
+        enclosing = list(re.finditer(r"\n    (?:private |internal |suspend )?fun |\nfun ", pre))
+        if enclosing:
+            pre = pre[enclosing[-1].start() :]
+        post = text[end_idx : min(len(text), end_idx + 400)]
+        post_end = post.find("\n    }")
+        if post_end != -1:
+            post = post[:post_end]
+
+        string_params: set[int] = set()
+        opt_scalar_params: dict[int, tuple[str, str]] = {}
+        handle_params: set[int] = set()
+        for idx, arg in enumerate(args):
+            if (
+                arg.endswith(".boltffiHandle()")
+                or arg.endswith(".__boltffiTakeHandle()")
+                or (fn_name.startswith("boltffi_release_class_") and idx == 0)
+            ):
+                handle_params.add(idx)
+            wm = re.match(r"(__boltffi_\w+)_wire\.directBuffer\(\)", arg)
+            if wm:
+                writer = wm[1] + "_writer"
+                if re.search(rf"^\s*{re.escape(writer)}\.writeString\(", pre, re.M):
+                    string_params.add(idx)
+                else:
+                    for w_method, conv in WASM_OPT_SCALAR_WRITERS.items():
+                        if f"{writer}.{w_method}(" in pre:
+                            opt_scalar_params[idx] = conv
+                            break
+
+        ret_kind: str | None = None
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        prefix_on_line = text[line_start : m.start()]
+        post_join = "\n".join(line.strip() for line in post.splitlines()[:5])
+        if re.search(
+            r"\b[A-Z]\w*\(java\.util\.concurrent\.atomic\.AtomicLong\((?:try \{ )?$",
+            prefix_on_line,
+        ):
+            ret_kind = "handle"
+        elif "DirectVectorCodec.read" in post_join:
+            ret_kind = "direct_vec"
+        elif re.search(
+            r"WireReader\(__boltffi_result\)\n\s*(?:return )?__boltffi_reader\.readString\(\)\s*(?:\n|$)",
+            post_join,
+        ):
+            ret_kind = "utf8_string"
+        elif re.search(
+            r"WireReader\(__boltffi_result\)\n\s*(?:return )?__boltffi_reader\.readOptionalValue\(\{\s*__boltffi_reader -> (?:[\w.]+\.fromValue\()?__boltffi_reader\.readI32\(\)\)?\s*\}\)",
+            post_join,
+        ):
+            ret_kind = "opt_i32"
+
+        found[fn_name] = CallSite(
+            frozenset(string_params),
+            opt_scalar_params,
+            frozenset(handle_params),
+            ret_kind,
+        )
+    return found
+
+
+WASM_PRIMITIVES = f"""{BETA}internal actual abstract class FfiBuffer {{
+    abstract val bytes: ByteArray
+}}
+
+private class WasmByteArrayBuffer(override val bytes: ByteArray) : FfiBuffer()
+
+internal actual fun ffiBuffer(bytes: ByteArray, size: Int, reuse: FfiBuffer?): FfiBuffer =
+    reuse?.takeIf {{ it.bytes === bytes }} ?: WasmByteArrayBuffer(bytes)
+
+{BETA}internal actual class AtomicLongBox actual constructor(initial: Long) {{
+    private var value: Long = initial
+
+    actual fun get(): Long = value
+
+    actual fun getAndSet(value: Long): Long {{
+        val prev = this.value
+        this.value = value
+        return prev
+    }}
+}}
+
+{BETA}internal actual class HandleMap<T : Any> actual constructor(private val step: Long) {{
+    private val values = HashMap<Long, T>()
+    // BoltFFI WASM foreign callback handles require the high bit (0x8000_0000) set.
+    private var next = 0x8000_0001L
+
+    actual fun insert(value: T): Long {{
+        val handle = next
+        next += step
+        values[handle] = value
+        return handle
+    }}
+
+    actual fun get(handle: Long): T? = values[handle]
+
+    actual fun remove(handle: Long): T? = values.remove(handle)
+}}
+
+private val writerPool = WireWriterPoolState()
+
+internal actual fun wireWriterPoolState(): WireWriterPoolState = writerPool
+
+private var wasmInitDeferred: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+/**
+ * Loads and instantiates the BoltFFI WASM core (`vmate_ffi_bg.wasm` + sibling `vmate_ffi_bg.js`)
+ * and binds `globalThis.__vmateWasm`. Idempotent and safe to call concurrently.
+ */
+suspend fun initVmateWasm(
+    wasmUrl: String = "vmate_ffi_bg.wasm",
+    bgJsUrl: String = wasmUrl.removeSuffix(".wasm") + ".js",
+) {{
+    if (wasmIsReady()) return
+    wasmInitDeferred?.let {{ return it.await() }}
+    val deferred = kotlinx.coroutines.CompletableDeferred<Unit>()
+    wasmInitDeferred = deferred
+    try {{
+        registerAllWasmCallbacks()
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> {{ cont ->
+            wasmLoadModule(
+                wasmUrl,
+                bgJsUrl,
+                {{ cont.resumeWith(Result.success(Unit)) }},
+                {{ message -> cont.resumeWith(Result.failure(RuntimeException("Failed to load BoltFFI WASM: $message"))) }},
+            )
+        }}
+        deferred.complete(Unit)
+    }} catch (error: Throwable) {{
+        wasmInitDeferred = null
+        deferred.completeExceptionally(error)
+        throw error
+    }}
+}}
+
+private fun wasmIsReady(): Boolean = js("Boolean(globalThis.__vmateWasm && globalThis.__vmateWasm.exports)")
+
+@Suppress("UnusedParameter")
+private fun wasmLoadModule(
+    wasmUrl: String,
+    bgJsUrl: String,
+    onReady: () -> Unit,
+    onError: (String) -> Unit,
+): Unit = js(
+    \"\"\"{{
+    (async () => {{
+      const base = (typeof globalThis.location !== 'undefined' && globalThis.location && globalThis.location.href)
+        ? globalThis.location.href : undefined;
+      const resolvedBg = base ? new URL(bgJsUrl, base).href : bgJsUrl;
+      const resolvedWasm = base ? new URL(wasmUrl, base).href : wasmUrl;
+      const bg = await import(/* webpackIgnore: true */ resolvedBg);
+      const env = (globalThis.__vmateWasmEnv = globalThis.__vmateWasmEnv || {{}});
+      const imports = {{ './vmate_ffi_bg.js': bg, env }};
+      let instantiated;
+      const response = await fetch(resolvedWasm);
+      if (!response.ok) throw new Error('HTTP ' + response.status + ' fetching ' + resolvedWasm);
+      if (typeof WebAssembly.instantiateStreaming === 'function') {{
+        try {{
+          instantiated = await WebAssembly.instantiateStreaming(response.clone(), imports);
+        }} catch (_) {{
+          const bytes = await response.arrayBuffer();
+          instantiated = await WebAssembly.instantiate(bytes, imports);
+        }}
+      }} else {{
+        const bytes = await response.arrayBuffer();
+        instantiated = await WebAssembly.instantiate(bytes, imports);
+      }}
+      const exports = instantiated.instance.exports;
+      if (typeof bg.__wbg_set_wasm === 'function') bg.__wbg_set_wasm(exports);
+      if (typeof exports.__wbindgen_start === 'function') exports.__wbindgen_start();
+      const abi = exports.boltffi_wasm_abi_version();
+      if (abi !== 3) throw new Error('Unexpected BoltFFI WASM ABI version: ' + abi);
+      globalThis.__vmateWasm = {{ exports, env }};
+    }})().then(
+      () => onReady(),
+      (err) => onError(err && err.stack ? String(err.stack) : String(err)),
+    );
+  }}\"\"\",
+)
+
+@Suppress("UnusedParameter")
+private fun wasmAlloc(size: Int): Int = js("globalThis.__vmateWasm.exports.boltffi_wasm_alloc(size >>> 0) | 0")
+
+@Suppress("UnusedParameter")
+private fun wasmFree(ptr: Int, size: Int): Unit = js("{{ globalThis.__vmateWasm.exports.boltffi_wasm_free(ptr >>> 0, size >>> 0); }}")
+
+@Suppress("UnusedParameter")
+private fun wasmAllocOwnedBytes(size: Int): Int = js("globalThis.__vmateWasm.exports.boltffi_wasm_alloc_owned_bytes(size >>> 0) | 0")
+
+@Suppress("UnusedParameter")
+private fun wasmFreeStringReturn(ptr: Int, len: Int): Unit = js("{{ globalThis.__vmateWasm.exports.boltffi_wasm_free_string_return(ptr >>> 0, len >>> 0); }}")
+
+@Suppress("UnusedParameter")
+private fun wasmFreeBuf(ptr: Int, cap: Int, align: Int): Unit = js("{{ globalThis.__vmateWasm.exports.boltffi_wasm_free_buf(ptr >>> 0, cap >>> 0, align >>> 0); }}")
+
+private fun wasmReturnSlotAddr(): Int = js("globalThis.__vmateWasm.exports.boltffi_wasm_return_slot_addr() | 0")
+
+@Suppress("UnusedParameter")
+private fun wasmWriteBinary(ptr: Int, data: String): Unit = js(
+    \"\"\"{{
+    const mem = new Uint8Array(globalThis.__vmateWasm.exports.memory.buffer, ptr >>> 0, data.length);
+    for (let i = 0; i < data.length; i++) mem[i] = data.charCodeAt(i);
+  }}\"\"\",
+)
+
+@Suppress("UnusedParameter")
+private fun wasmReadBinary(ptr: Int, len: Int): String = js(
+    \"\"\"{{
+    const bytes = new Uint8Array(globalThis.__vmateWasm.exports.memory.buffer, ptr >>> 0, len >>> 0);
+    if (bytes.length === 0) return '';
+    const parts = [];
+    for (let i = 0; i < bytes.length; i += 0x8000) {{
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + 0x8000, bytes.length))));
+    }}
+    return parts.join('');
+  }}\"\"\",
+)
+
+@Suppress("UnusedParameter")
+private fun wasmReadU8(ptr: Int): Int = js("new DataView(globalThis.__vmateWasm.exports.memory.buffer).getUint8(ptr >>> 0)")
+
+@Suppress("UnusedParameter")
+private fun wasmReadI16(ptr: Int): Int = js("new DataView(globalThis.__vmateWasm.exports.memory.buffer).getInt16(ptr >>> 0, true)")
+
+@Suppress("UnusedParameter")
+private fun wasmReadI32(ptr: Int): Int = js("new DataView(globalThis.__vmateWasm.exports.memory.buffer).getInt32(ptr >>> 0, true)")
+
+@Suppress("UnusedParameter")
+private fun wasmReadI64(ptr: Int): Long = js("new DataView(globalThis.__vmateWasm.exports.memory.buffer).getBigInt64(ptr >>> 0, true)")
+
+@Suppress("UnusedParameter")
+private fun wasmReadF32(ptr: Int): Float = js("new DataView(globalThis.__vmateWasm.exports.memory.buffer).getFloat32(ptr >>> 0, true)")
+
+@Suppress("UnusedParameter")
+private fun wasmReadF64(ptr: Int): Double = js("new DataView(globalThis.__vmateWasm.exports.memory.buffer).getFloat64(ptr >>> 0, true)")
+
+@Suppress("UnusedParameter")
+private fun wasmWriteI32(ptr: Int, value: Int): Unit = js("{{ new DataView(globalThis.__vmateWasm.exports.memory.buffer).setInt32(ptr >>> 0, value, true); }}")
+
+@Suppress("UnusedParameter")
+private fun wasmWriteI64(ptr: Int, value: Long): Unit = js("{{ new DataView(globalThis.__vmateWasm.exports.memory.buffer).setBigInt64(ptr >>> 0, value, true); }}")
+
+@Suppress("UnusedParameter")
+private fun wasmQueueMicrotask(block: () -> Unit): Unit = js("{{ queueMicrotask(block); }}")
+
+@Suppress("UnusedParameter")
+private fun __w_env___boltffi_wake(fn: (Int) -> Unit): Unit = js("{{ (globalThis.__vmateWasmEnv = globalThis.__vmateWasmEnv || {{}})['__boltffi_wake'] = fn; }}")
+
+private fun wasmWriteBytes(ptr: Int, bytes: ByteArray, offset: Int = 0, len: Int = bytes.size - offset) {{
+    if (len <= 0) return
+    val encoded = CharArray(len) {{ (bytes[offset + it].toInt() and 0xFF).toChar() }}.concatToString()
+    wasmWriteBinary(ptr, encoded)
+}}
+
+private fun wasmReadBytes(ptr: Int, len: Int): ByteArray {{
+    if (ptr == 0 || len <= 0) return ByteArray(0)
+    val raw = wasmReadBinary(ptr, len)
+    return ByteArray(raw.length) {{ raw[it].code.toByte() }}
+}}
+
+private fun wasmReadU32AsLong(ptr: Int): Long = wasmReadI32(ptr).toUInt().toLong()
+
+private fun wasmAllocSlice(bytes: ByteArray, len: Int = bytes.size): Int {{
+    if (len <= 0) return 0
+    val ptr = wasmAlloc(len)
+    wasmWriteBytes(ptr, bytes, 0, len)
+    return ptr
+}}
+
+private fun wasmReadLeI32(bytes: ByteArray, offset: Int): Int =
+    (bytes[offset].toInt() and 0xFF) or
+        ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+        ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+        ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+
+private fun wasmReadLeI16(bytes: ByteArray, offset: Int): Int =
+    (bytes[offset].toInt() and 0xFF) or ((bytes[offset + 1].toInt() and 0xFF) shl 8)
+
+private fun wasmReadLeI64(bytes: ByteArray, offset: Int): Long {{
+    var bits = 0L
+    for (i in 7 downTo 0) bits = (bits shl 8) or (bytes[offset + i].toLong() and 0xFFL)
+    return bits
+}}
+
+/** Strips the 4-byte wire string prefix and copies raw UTF-8 into a Rust-owned allocation. */
+private fun wasmAllocOwnedStringFromWire(bytes: ByteArray, len: Int): Long {{
+    if (len < 4) return 0L
+    val utf8Len = wasmReadLeI32(bytes, 0)
+    if (utf8Len <= 0) return 0L
+    val ptr = wasmAllocOwnedBytes(utf8Len)
+    wasmWriteBytes(ptr, bytes, 4, utf8Len)
+    return (utf8Len.toLong() shl 32) or (ptr.toLong() and 0xFFFF_FFFFL)
+}}
+
+private fun wasmWireOptBoolToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 2 || bytes[0] == 0.toByte()) Double.NaN else if (bytes[1] != 0.toByte()) 1.0 else 0.0
+
+private fun wasmWireOptI8ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 2 || bytes[0] == 0.toByte()) Double.NaN else bytes[1].toDouble()
+
+private fun wasmWireOptU8ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 2 || bytes[0] == 0.toByte()) Double.NaN else (bytes[1].toInt() and 0xFF).toDouble()
+
+private fun wasmWireOptI16ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 3 || bytes[0] == 0.toByte()) Double.NaN else wasmReadLeI16(bytes, 1).toShort().toDouble()
+
+private fun wasmWireOptU16ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 3 || bytes[0] == 0.toByte()) Double.NaN else (wasmReadLeI16(bytes, 1) and 0xFFFF).toDouble()
+
+private fun wasmWireOptI32ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 5 || bytes[0] == 0.toByte()) Double.NaN else wasmReadLeI32(bytes, 1).toDouble()
+
+private fun wasmWireOptU32ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 5 || bytes[0] == 0.toByte()) Double.NaN else wasmReadLeI32(bytes, 1).toUInt().toDouble()
+
+private fun wasmWireOptF32ToF64(bytes: ByteArray, len: Int): Double =
+    if (len < 5 || bytes[0] == 0.toByte()) Double.NaN else Float.fromBits(wasmReadLeI32(bytes, 1)).toDouble()
+
+private fun wasmWireOptF64ToBits(bytes: ByteArray, len: Int): Long =
+    if (len < 9 || bytes[0] == 0.toByte()) -1L else wasmReadLeI64(bytes, 1)
+
+private fun wasmUnpackOptI32AsWire(value: Double): ByteArray {{
+    if (value.isNaN()) return byteArrayOf(0)
+    val v = value.toInt()
+    return byteArrayOf(1, v.toByte(), (v ushr 8).toByte(), (v ushr 16).toByte(), (v ushr 24).toByte())
+}}
+
+private fun wasmTakePackedBuffer(packed: Long): ByteArray {{
+    val ptr = packed.toInt()
+    val len = (packed ushr 32).toInt()
+    if (ptr == 0 || len <= 0) return ByteArray(0)
+    return try {{
+        wasmReadBytes(ptr, len)
+    }} finally {{
+        wasmFreeStringReturn(ptr, len)
+    }}
+}}
+
+private fun wasmTakePackedUtf8AsWire(packed: Long): ByteArray {{
+    val raw = wasmTakePackedBuffer(packed)
+    val len = raw.size
+    val out = ByteArray(4 + len)
+    out[0] = len.toByte()
+    out[1] = (len ushr 8).toByte()
+    out[2] = (len ushr 16).toByte()
+    out[3] = (len ushr 24).toByte()
+    raw.copyInto(out, 4)
+    return out
+}}
+
+private fun wasmTakeReturnSlotBytes(): ByteArray {{
+    val slot = wasmReturnSlotAddr()
+    val ptr = wasmReadI32(slot)
+    val len = wasmReadI32(slot + 4)
+    val cap = wasmReadI32(slot + 8)
+    val align = wasmReadI32(slot + 12)
+    wasmWriteI32(slot, 0)
+    wasmWriteI32(slot + 4, 0)
+    wasmWriteI32(slot + 8, 0)
+    wasmWriteI32(slot + 12, 0)
+    if (ptr == 0 || len <= 0) return ByteArray(0)
+    return try {{
+        wasmReadBytes(ptr, len)
+    }} finally {{
+        wasmFreeBuf(ptr, cap, align)
+    }}
+}}
+
+private fun wasmTakeSretBuf(call: (Int) -> Unit): ByteArray {{
+    val sret = wasmAlloc(16)
+    try {{
+        call(sret)
+        val ptr = wasmReadI32(sret)
+        val len = wasmReadI32(sret + 4)
+        val cap = wasmReadI32(sret + 8)
+        val align = wasmReadI32(sret + 12)
+        if (ptr == 0 || len <= 0) return ByteArray(0)
+        return try {{
+            wasmReadBytes(ptr, len)
+        }} finally {{
+            wasmFreeBuf(ptr, cap, align)
+        }}
+    }} finally {{
+        wasmFree(sret, 16)
+    }}
+}}
+
+private fun wasmThrowIfError(packed: Long) {{
+    if (packed != 0L) throw BoltFfiErrorBufferException(wasmTakePackedBuffer(packed))
+}}
+
+private fun wasmCheckStatus(code: Int) {{
+    if (code != 0) throw RuntimeException("BoltFFI call failed (status=$code)")
+}}
+
+private fun wasmPackOwnedBytes(bytes: ByteArray): Long {{
+    if (bytes.isEmpty()) return 0L
+    val ptr = wasmAllocOwnedBytes(bytes.size)
+    wasmWriteBytes(ptr, bytes)
+    return (bytes.size.toLong() shl 32) or (ptr.toLong() and 0xFFFF_FFFFL)
+}}
+
+private fun wasmWriteCallbackBuf(resultPtr: Int, bytes: ByteArray) {{
+    if (bytes.isEmpty()) {{
+        wasmWriteI32(resultPtr, 0)
+        wasmWriteI32(resultPtr + 4, 0)
+        wasmWriteI32(resultPtr + 8, 0)
+    }} else {{
+        val ptr = wasmAlloc(bytes.size)
+        wasmWriteBytes(ptr, bytes)
+        wasmWriteI32(resultPtr, ptr)
+        wasmWriteI32(resultPtr + 4, bytes.size)
+        wasmWriteI32(resultPtr + 8, bytes.size)
+    }}
+}}
+
+private fun wasmWireErrorMessage(error: Throwable): ByteArray {{
+    val utf8 = error.toString().encodeToByteArray()
+    val out = ByteArray(4 + utf8.size)
+    out[0] = utf8.size.toByte()
+    out[1] = (utf8.size ushr 8).toByte()
+    out[2] = (utf8.size ushr 16).toByte()
+    out[3] = (utf8.size ushr 24).toByte()
+    utf8.copyInto(out, 4)
+    return out
+}}
+
+private inline fun <R> wasmGuarded(onError: (Throwable) -> R, block: () -> R): R =
+    try {{
+        block()
+    }} catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {{
+        onError(error)
+    }}
+
+private val wasmPendingPolls = HashMap<Int, Long>()
+private var wasmActivePollHandle = 0
+private var wasmWokenDuringPoll = false
+
+private fun wasmOnWake(futureHandle: Int) {{
+    if (futureHandle == wasmActivePollHandle) {{
+        wasmWokenDuringPoll = true
+        return
+    }}
+    val cont = wasmPendingPolls.remove(futureHandle) ?: return
+    wasmQueueMicrotask {{ BoltFfiAsync.resume(cont, 1.toByte()) }}
+}}
+
+private fun wasmPollFuture(handle: Long, callbackData: Long, pollSync: (Int) -> Int): Byte {{
+    val fut = handle.toInt()
+    wasmPendingPolls[fut] = callbackData
+    wasmActivePollHandle = fut
+    wasmWokenDuringPoll = false
+    val status = try {{
+        pollSync(fut)
+    }} finally {{
+        wasmActivePollHandle = 0
+    }}
+    return if (status == 0) {{
+        if (wasmWokenDuringPoll) {{
+            wasmWokenDuringPoll = false
+            val cont = wasmPendingPolls.remove(fut)
+            if (cont != null) {{
+                wasmQueueMicrotask {{ BoltFfiAsync.resume(cont, 1.toByte()) }}
+            }}
+        }}
+        1.toByte()
+    }} else {{
+        wasmPendingPolls.remove(fut)
+        BoltFfiAsync.resume(callbackData, 0.toByte())
+        0.toByte()
+    }}
+}}
+
+private fun wasmCancelFuture(handle: Long, cancelFn: (Int) -> Unit) {{
+    val fut = handle.toInt()
+    wasmPendingPolls.remove(fut)
+    cancelFn(fut)
+}}
+
+private val wasmAsyncCompleters = HashMap<Long, (Int, Int, Int, Int, Int) -> Int>()
+
+private fun wasmCompleteAsyncCallback(callbackToken: Long, requestId: Long, code: Int, bytes: ByteArray) {{
+    val complete = wasmAsyncCompleters[callbackToken]
+        ?: error("Unknown WASM async callback token: $callbackToken")
+    if (bytes.isEmpty()) {{
+        complete(requestId.toInt(), code, 0, 0, 0)
+    }} else {{
+        val ptr = wasmAlloc(bytes.size)
+        wasmWriteBytes(ptr, bytes)
+        complete(requestId.toInt(), code, ptr, bytes.size, bytes.size)
+    }}
+}}
+
+"""
+
+WASM_GLUE = {
+    "boltffi_async_callback_complete_Bytes": "wasmCompleteAsyncCallback(callback, context, 0, result)",
+    "boltffi_async_callback_complete_Bytes_error": "wasmCompleteAsyncCallback(callback, context, 1, result)",
+    "boltffi_async_callback_complete_Bytes_failure": "wasmCompleteAsyncCallback(callback, context, -2, wasmWireErrorMessage(exception))",
+    "boltffi_success_bytes": "wasmWriteI64(returnOut.toInt(), wasmPackOwnedBytes(value))",
+}
+
+
+def wasm_export_binding(name: str, param_types: list[str], ret_type: str) -> str:
+    params = ", ".join(f"p{i}: {ty}" for i, ty in enumerate(param_types))
+    js_args = ", ".join(f"p{i}" for i in range(len(param_types)))
+    suppress = '@Suppress("UnusedParameter")\n' if param_types else ""
+    call = f"globalThis.__vmateWasm.exports.{name}({js_args})"
+    if ret_type == "Int":
+        call = f"{call} | 0"
+    elif ret_type == "Unit":
+        call = f"{{ {call}; }}"
+    return f'{suppress}private fun __w_{name}({params}): {ret_type} = js("{call}")\n'
+
+
+def wasm_env_binding(name: str, param_types: list[str], ret_type: str) -> str:
+    fn_type = f"({', '.join(param_types)}) -> {ret_type}"
+    return (
+        '@Suppress("UnusedParameter")\n'
+        f"private fun __w_env_{name}(fn: {fn_type}): Unit = "
+        f'js("{{ (globalThis.__vmateWasmEnv = globalThis.__vmateWasmEnv || {{}})[\'{name}\'] = fn; }}")\n'
+    )
+
+
+def wasm_scalar_from_kt(expr: str, kt_type: str) -> str:
+    if kt_type == "Boolean":
+        return f"if ({expr}) 1 else 0"
+    if kt_type in ("Byte", "Short"):
+        return f"{expr}.toInt()"
+    return expr
+
+
+def wasm_scalar_to_kt(expr: str, kt_type: str) -> str:
+    if kt_type == "Boolean":
+        return f"({expr} != 0)"
+    if kt_type == "Byte":
+        return f"{expr}.toByte()"
+    if kt_type == "Short":
+        return f"{expr}.toShort()"
+    return expr
+
+
+def wasm_fun(
+    kt: KtFun,
+    header: Header,
+    bridges: dict[int, str],
+    site: CallSite,
+    rec_sizes: dict[str, int],
+    exports: dict[str, tuple[list[str], str]],
+) -> str:
+    if kt.name in WASM_GLUE:
+        return f"    actual {kt.signature()} {{\n        {WASM_GLUE[kt.name]}\n    }}\n"
+
+    def unknown(what: str) -> GenError:
+        return GenError(f"wasm {kt.name}: {what}")
+
+    if kt.name.endswith("_poll"):
+        poll_sync = kt.name + "_sync"
+        exports[poll_sync] = (["Int"], "Int")
+        return (
+            f"    actual {kt.signature()} =\n"
+            f"        wasmPollFuture(handle, callback_data, ::__w_{poll_sync})\n"
+        )
+
+    if kt.name.endswith("_cancel"):
+        exports[kt.name] = (["Int"], "Unit")
+        return (
+            f"    actual {kt.signature()} {{\n"
+            f"        wasmCancelFuture(handle, ::__w_{kt.name})\n"
+            f"    }}\n"
+        )
+
+    if kt.name.endswith("_panic_message"):
+        exports[kt.name] = (["Int", "Int"], "Unit")
+        return (
+            f"    actual {kt.signature()} =\n"
+            f"        wasmTakeSretBuf {{ sret -> __w_{kt.name}(sret, handle.toInt()) }}\n"
+        )
+
+    c = header.funs.get(kt.name)
+    if c is None:
+        raise unknown("is neither in vmate-ffi.h nor a known glue helper")
+
+    args: list[str] = []
+    w_param_types: list[str] = []
+    setup: list[str] = []
+    cleanup: list[str] = []
+    status_ptr = out_type = None
+    out_size = 0
+    kotlin = list(enumerate(kt.params))
+    native = list(c.params)
+
+    while native:
+        c_name, c_type = native.pop(0)
+        if c_type == "FfiStatus *" and c_name == "out_status":
+            status_ptr = "__w_status"
+            setup.append("val __w_status = wasmAlloc(4)")
+            setup.append("wasmWriteI32(__w_status, 0)")
+            cleanup.append("wasmFree(__w_status, 4)")
+            args.append("__w_status")
+            w_param_types.append("Int")
+        elif c_type.endswith(" *") and c_name == "return_out":
+            out_type = c_type.removesuffix(" *")
+            if out_type == "FfiBuf_u8":
+                out_size = 8
+            elif out_type in rec_sizes:
+                out_size = rec_sizes[out_type]
+            elif out_type in header.scalars:
+                if site.ret_kind == "handle":
+                    out_size = 4
+                else:
+                    out_size = WASM_SCALARS[header.scalars[out_type].kotlin][2]
+            else:
+                raise unknown(f"unknown return_out type {out_type}")
+            setup.append(f"val __w_out = wasmAlloc({out_size})")
+            cleanup.append(f"wasmFree(__w_out, {out_size})")
+            args.append("__w_out")
+            w_param_types.append("Int")
+        else:
+            if not kotlin:
+                raise unknown(f"no Kotlin argument for C's {c_name}")
+            index, (name, kt_type) = kotlin.pop(0)
+            clean_name = name.strip("`")
+            if c_type == "const uint8_t *" and native and native[0].type == "uintptr_t":
+                native.pop(0)
+                if (
+                    kt_type == "FfiBuffer"
+                    and kotlin
+                    and kotlin[0][1].type == "Int"
+                    and kotlin[0][1].name.endswith("_len")
+                ):
+                    len_name = kotlin.pop(0)[1].name
+                    if index in site.string_params:
+                        packed_var = f"__w_str_{index}"
+                        setup.append(
+                            f"val {packed_var} = wasmAllocOwnedStringFromWire({name}.bytes, {len_name})"
+                        )
+                        args += [
+                            f"{packed_var}.toInt()",
+                            f"({packed_var} ushr 32).toInt()",
+                        ]
+                        w_param_types += ["Int", "Int"]
+                    elif index in site.opt_scalar_params:
+                        w_ty, helper = site.opt_scalar_params[index]
+                        args.append(f"{helper}({name}.bytes, {len_name})")
+                        w_param_types.append(w_ty)
+                    else:
+                        ptr_var = f"__w_ptr_{index}"
+                        setup.append(f"val {ptr_var} = wasmAllocSlice({name}.bytes, {len_name})")
+                        cleanup.append(f"if ({ptr_var} != 0) wasmFree({ptr_var}, {len_name})")
+                        args += [ptr_var, len_name]
+                        w_param_types += ["Int", "Int"]
+                elif kt_type == "ByteArray":
+                    ptr_var = f"__w_ptr_{index}"
+                    setup.append(f"val {ptr_var} = wasmAllocSlice({name}, {name}.size)")
+                    cleanup.append(f"if ({ptr_var} != 0) wasmFree({ptr_var}, {name}.size)")
+                    args += [ptr_var, f"{name}.size"]
+                    w_param_types += ["Int", "Int"]
+                else:
+                    raise unknown(f"{name}: {kt_type} is not bytes")
+            elif c_type == "BoltFFICallbackHandle" and kt_type == "Long":
+                if index not in bridges:
+                    raise unknown(f"no call site says which callback {name} is")
+                create = header.register[bridges[index]].replace("_register_", "_create_")
+                exports[create] = (["Int"], "Int")
+                args.append(f"__w_{create}({name}.toInt())")
+                w_param_types.append("Int")
+            elif c_type == "RustFutureHandle" and kt_type == "Long":
+                args.append(f"{name}.toInt()")
+                w_param_types.append("Int")
+            elif c_type in header.records and kt_type == "FfiBuffer":
+                ptr_var = f"__w_rec_{index}"
+                setup.append(f"val {ptr_var} = wasmAllocSlice({name}.bytes, {name}.bytes.size)")
+                cleanup.append(f"if ({ptr_var} != 0) wasmFree({ptr_var}, {name}.bytes.size)")
+                args.append(ptr_var)
+                w_param_types.append("Int")
+            elif c_type in header.scalars and header.scalars[c_type].kotlin == kt_type:
+                if index in site.handle_params:
+                    args.append(f"{name}.toInt()")
+                    w_param_types.append("Int")
+                else:
+                    w_ty = WASM_SCALARS[kt_type][0]
+                    args.append(wasm_scalar_from_kt(name, kt_type))
+                    w_param_types.append(w_ty)
+            else:
+                raise unknown(f"{clean_name}: {kt_type} does not match C's {c_type}")
+
+    if kotlin:
+        raise unknown(f"C takes no {kotlin[0][1].name}")
+
+    # Determine WASM return type and optional C-layout record out pointer
+    if c.ret in header.records:
+        rec_size = rec_sizes[c.ret]
+        setup.append(f"val __w_ret = wasmAlloc({rec_size})")
+        cleanup.append(f"wasmFree(__w_ret, {rec_size})")
+        args.append("__w_ret")
+        w_param_types.append("Int")
+        w_ret = "Unit"
+    elif c.ret == "FfiBuf_u8":
+        if site.ret_kind == "direct_vec":
+            w_ret = "Unit"
+        elif site.ret_kind == "opt_i32":
+            w_ret = "Double"
+        else:
+            w_ret = "Long"
+    elif c.ret == "FfiStatus":
+        w_ret = "Int"
+    elif c.ret == "void":
+        w_ret = "Unit"
+    elif c.ret == "RustFutureHandle":
+        w_ret = "Int"
+    elif c.ret in header.scalars:
+        w_ret = "Int" if site.ret_kind == "handle" else WASM_SCALARS[header.scalars[c.ret].kotlin][0]
+    else:
+        raise unknown(f"unknown C return type {c.ret}")
+
+    exports[kt.name] = (w_param_types, w_ret)
+    call = f"__w_{kt.name}({', '.join(args)})"
+
+    def read_out(out_c_type: str) -> str:
+        if out_c_type == "FfiBuf_u8" and kt.ret == "ByteArray?":
+            if site.ret_kind == "utf8_string":
+                return "wasmTakePackedUtf8AsWire(wasmReadI64(__w_out))"
+            return "wasmTakePackedBuffer(wasmReadI64(__w_out))"
+        if out_c_type in rec_sizes and kt.ret == "ByteArray?":
+            return f"wasmReadBytes(__w_out, {rec_sizes[out_c_type]})"
+        if out_c_type in header.scalars and header.scalars[out_c_type].kotlin == kt.ret:
+            if site.ret_kind == "handle":
+                return "wasmReadU32AsLong(__w_out)"
+            if kt.ret == "Boolean":
+                return "(wasmReadU8(__w_out) != 0)"
+            if kt.ret == "Byte":
+                return "wasmReadU8(__w_out).toByte()"
+            if kt.ret == "Short":
+                return "wasmReadI16(__w_out).toShort()"
+            if kt.ret == "Int":
+                return "wasmReadI32(__w_out)"
+            if kt.ret == "Long":
+                return "wasmReadI64(__w_out)"
+            if kt.ret == "Float":
+                return "wasmReadF32(__w_out)"
+            if kt.ret == "Double":
+                return "wasmReadF64(__w_out)"
+        raise unknown(f"cannot read return_out {out_c_type} as {kt.ret}")
+
+    def convert_direct_return(val_expr: str) -> str:
+        if c.ret in header.records and kt.ret == "ByteArray?":
+            return f"wasmReadBytes(__w_ret, {rec_sizes[c.ret]})"
+        if c.ret == "FfiBuf_u8" and kt.ret == "ByteArray?":
+            if site.ret_kind == "direct_vec":
+                return "wasmTakeReturnSlotBytes()"
+            if site.ret_kind == "opt_i32":
+                return f"wasmUnpackOptI32AsWire({val_expr})"
+            if site.ret_kind == "utf8_string":
+                return f"wasmTakePackedUtf8AsWire({val_expr})"
+            return f"wasmTakePackedBuffer({val_expr})"
+        if c.ret == "RustFutureHandle" and kt.ret == "Long":
+            return f"{val_expr}.toUInt().toLong()"
+        if c.ret in header.scalars and header.scalars[c.ret].kotlin == kt.ret:
+            if site.ret_kind == "handle":
+                return f"{val_expr}.toUInt().toLong()"
+            return wasm_scalar_to_kt(val_expr, kt.ret)
+        raise unknown(f"returns {kt.ret}, C returns {c.ret}")
+
+    body: list[str]
+    if c.ret == "FfiBuf_u8" and (out_type or kt.ret == "Unit"):
+        body = [f"val __w_err = {call}"]
+        if status_ptr:
+            body.append(f"wasmCheckStatus(wasmReadI32({status_ptr}))")
+        body.append("wasmThrowIfError(__w_err)")
+        if out_type:
+            body.append(read_out(out_type))
+    elif out_type:
+        raise unknown(f"return_out with a {c.ret} result")
+    elif c.ret == "FfiStatus" and kt.ret == "Unit":
+        body = [f"wasmCheckStatus({call})"]
+    elif c.ret == "void" and kt.ret == "Unit":
+        body = [call]
+        if status_ptr:
+            body.append(f"wasmCheckStatus(wasmReadI32({status_ptr}))")
+    elif c.ret in header.records or site.ret_kind == "direct_vec":
+        body = [call]
+        if status_ptr:
+            body.append(f"wasmCheckStatus(wasmReadI32({status_ptr}))")
+        body.append(convert_direct_return(""))
+    elif status_ptr:
+        body = [
+            f"val __w_res = {call}",
+            f"wasmCheckStatus(wasmReadI32({status_ptr}))",
+            convert_direct_return("__w_res"),
+        ]
+    else:
+        body = [convert_direct_return(call)]
+
+    if not setup and not cleanup and len(body) == 1:
+        if kt.ret == "Unit":
+            return f"    actual {kt.signature()} {{\n        {body[0]}\n    }}\n"
+        return f"    actual {kt.signature()} =\n        {body[0]}\n"
+
+    lines: list[str] = []
+    for s in setup:
+        lines.append(f"        {s}\n")
+    if cleanup:
+        ret_prefix = "return " if kt.ret != "Unit" else ""
+        lines.append("        try {\n")
+        for b in body[:-1]:
+            lines.append(f"            {b}\n")
+        lines.append(f"            {ret_prefix}{body[-1]}\n")
+        lines.append("        } finally {\n")
+        for cl in reversed(cleanup):
+            lines.append(f"            {cl}\n")
+        lines.append("        }\n")
+    else:
+        for b in body[:-1]:
+            lines.append(f"        {b}\n")
+        ret_prefix = "return " if kt.ret != "Unit" else ""
+        lines.append(f"        {ret_prefix}{body[-1]}\n")
+    return f"    actual {kt.signature()} {{\n{''.join(lines)}    }}\n"
+
+
+def wasm_vtable(
+    trait: str,
+    funs: list[KtFun],
+    header: Header,
+    exports: dict[str, tuple[list[str], str]],
+    env_bindings: dict[str, tuple[list[str], str]],
+    next_token: list[int],
+) -> str:
+    """Installs a callback trait's WASM `env` imports and async completion exports."""
+    by_name = {f.name.strip("`"): f for f in funs}
+    fields = header.vtables[trait]
+    if [f.name for f in fields] != list(by_name):
+        raise GenError(f"{trait}: the vtable and {trait}Callbacks list different functions")
+    mangled = header.register[trait].removeprefix("boltffi_register_callback_")
+    reg_lines: list[str] = []
+
+    for c in fields:
+        kt = by_name[c.name]
+        if c.name == "free":
+            env_name = f"__boltffi_callback_lifecycle_{mangled}_free"
+            env_bindings[env_name] = (["Int"], "Unit")
+            reg_lines.append(
+                f"    __w_env_{env_name} {{ handle -> wasmGuarded({{}}) {{ {trait}Dispatch.free(handle.toUInt().toLong()) }} }}\n"
+            )
+            continue
+        if c.name == "clone":
+            env_name = f"__boltffi_callback_lifecycle_{mangled}_clone"
+            env_bindings[env_name] = (["Int"], "Int")
+            reg_lines.append(
+                f"    __w_env_{env_name} {{ handle -> wasmGuarded({{ 0 }}) {{ {trait}Dispatch.clone(handle.toUInt().toLong()).toInt() }} }}\n"
+            )
+            continue
+
+        native_t = [p.type for p in c.params]
+        is_async = COMPLETE_FN in native_t
+        fallible = "FfiBuf_u8 *" in native_t
+        if is_async:
+            env_name = f"__boltffi_callback_async_start_{mangled}{len(c.name)}{c.name}"
+            complete_export = f"boltffi_callback_{mangled}{len(c.name)}{c.name}_complete"
+            exports[complete_export] = (["Int", "Int", "Int", "Int", "Int"], "Int")
+            token = next_token[0]
+            next_token[0] += 1
+            reg_lines.append(f"    wasmAsyncCompleters[{token}L] = ::__w_{complete_export}\n")
+        else:
+            env_name = f"__boltffi_callback_method_{mangled}{len(c.name)}{c.name}"
+
+        lambda_params: list[str] = ["handle"]
+        env_param_types: list[str] = ["Int"]
+        call_args: list[str] = ["handle.toUInt().toLong()"]
+
+        if is_async:
+            lambda_params.append("requestId")
+            env_param_types.append("Int")
+
+        has_result_ptr = not is_async and (c.ret in header.records or c.ret == "FfiBuf_u8")
+        if has_result_ptr:
+            lambda_params.append("resultPtr")
+            env_param_types.append("Int")
+
+        kotlin_p = list(kt.params)
+        native_t.pop(0)  # handle
+        kotlin_p.pop(0)  # handle
+        while native_t:
+            ct = native_t.pop(0)
+            if not kotlin_p:
+                raise GenError(f"wasm {trait}.{c.name}: no Kotlin argument for {ct}")
+            kp = kotlin_p.pop(0)
+            pname = kp.name.strip("`")
+            if ct == "const uint8_t *" and native_t[:1] == ["uintptr_t"] and kp.type == "ByteArray":
+                native_t.pop(0)
+                lambda_params += [f"{pname}Ptr", f"{pname}Len"]
+                env_param_types += ["Int", "Int"]
+                call_args.append(f"wasmReadBytes({pname}Ptr, {pname}Len)")
+            elif ct == "FfiBuf_u8 *" and kp.type == "Long":
+                call_args.append("resultPtr.toUInt().toLong()")
+            elif ct == COMPLETE_FN and native_t[:1] == ["void *"] and kotlin_p:
+                native_t.pop(0)
+                kotlin_p.pop(0)
+                call_args += [f"{token}L", "requestId.toUInt().toLong()"]
+            elif ct in header.scalars and header.scalars[ct].kotlin == kp.type:
+                w_ty = WASM_SCALARS[kp.type][0]
+                lambda_params.append(pname)
+                env_param_types.append(w_ty)
+                call_args.append(wasm_scalar_to_kt(pname, kp.type))
+            else:
+                raise GenError(f"wasm {trait}.{c.name}: {kp.type} does not match C's {ct}")
+        if kotlin_p:
+            raise GenError(f"wasm {trait}.{c.name}: C passes no {kotlin_p[0].name}")
+
+        dispatch_call = f"{trait}Dispatch.{kt.name}({', '.join(call_args)})"
+        if is_async:
+            env_ret = "Unit"
+            body = (
+                f"wasmGuarded({{ wasmCompleteAsyncCallback({token}L, requestId.toUInt().toLong(), -2, wasmWireErrorMessage(it)) }}) "
+                f"{{ {dispatch_call} }}"
+            )
+        elif c.ret == "void":
+            env_ret = "Unit"
+            body = f"wasmGuarded({{}}) {{ {dispatch_call} }}"
+        elif c.ret in header.records:
+            env_ret = "Unit"
+            body = f"wasmGuarded({{}}) {{ wasmWriteBytes(resultPtr, {dispatch_call}) }}"
+        elif c.ret == "FfiBuf_u8" and not fallible:
+            env_ret = "Unit"
+            body = (
+                f"wasmGuarded({{ wasmWriteCallbackBuf(resultPtr, ByteArray(0)) }}) "
+                f"{{ wasmWriteCallbackBuf(resultPtr, {dispatch_call}) }}"
+            )
+        elif c.ret == "FfiBuf_u8" and fallible:
+            env_ret = "Long"
+            body = (
+                f"wasmGuarded({{ wasmPackOwnedBytes(wasmWireErrorMessage(it)) }}) "
+                f"{{ wasmPackOwnedBytes({dispatch_call}) }}"
+            )
+        elif c.ret in header.scalars and header.scalars[c.ret].kotlin == kt.ret:
+            env_ret, zero, _ = WASM_SCALARS[kt.ret]
+            body = f"wasmGuarded({{ {zero} }}) {{ {wasm_scalar_from_kt(dispatch_call, kt.ret)} }}"
+        else:
+            raise GenError(f"wasm {trait}.{c.name}: returns {kt.ret}, C wants {c.ret}")
+
+        env_bindings[env_name] = (env_param_types, env_ret)
+        reg_lines.append(
+            f"    __w_env_{env_name} {{ {', '.join(lambda_params)} ->\n"
+            f"        {body}\n"
+            f"    }}\n"
+        )
+
+    return f"internal actual fun register{trait}() {{\n{''.join(reg_lines)}}}\n"
+
+
+def wasm_file(
+    funs: list[KtFun],
+    traits: dict[str, list[KtFun]],
+    header: Header,
+    bridges: dict[str, dict[int, str]],
+    sites: dict[str, CallSite],
+    rec_sizes: dict[str, int],
+) -> str:
+    exports: dict[str, tuple[list[str], str]] = {}
+    env_bindings: dict[str, tuple[list[str], str]] = {}
+    empty_site = CallSite(frozenset(), {}, frozenset(), None)
+    native_body = "".join(
+        wasm_fun(f, header, bridges.get(f.name, {}), sites.get(f.name, empty_site), rec_sizes, exports)
+        for f in funs
+    )
+    next_token = [1]
+    vtables = [
+        wasm_vtable(trait, trait_funs, header, exports, env_bindings, next_token)
+        for trait, trait_funs in traits.items()
+    ]
+    export_decls = "".join(
+        wasm_export_binding(name, ptypes, rtype)
+        for name, (ptypes, rtype) in sorted(exports.items())
+    )
+    env_decls = "".join(
+        wasm_env_binding(name, ptypes, rtype)
+        for name, (ptypes, rtype) in sorted(env_bindings.items())
+    )
+    register_all = (
+        "private fun registerAllWasmCallbacks() {\n"
+        "    __w_env___boltffi_wake(::wasmOnWake)\n"
+        + "".join(f"    register{trait}()\n" for trait in traits)
+        + "}\n"
+    )
+    return (
+        f"{NOTICE}@file:OptIn(ExperimentalWasmJsInterop::class)\n\n"
+        "package vitapmate.core\n\n"
+        "import kotlin.js.ExperimentalWasmJsInterop\n\n"
+        f"{WASM_PRIMITIVES}"
+        f"{export_decls}\n"
+        f"{env_decls}\n"
+        f"{register_all}\n"
+        '@Suppress("FunctionName", "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")\n'
+        f"internal actual object Native {{\n{native_body}}}\n\n"
+        + "\n".join(vtables)
+    )
+
+
 # --- output -------------------------------------------------------------------------------------
 
 
@@ -994,7 +2051,7 @@ def declarations(text: str, keyword: str) -> set[str]:
     return found
 
 
-def verify(common: str, android: str, ios: str) -> None:
+def verify(common: str, android: str, ios: str, wasm: str) -> None:
     code = re.sub(r"/\*.*?\*/|//[^\n]*", "", common, flags=re.DOTALL)
     jvm = re.search(
         r".*(\bjava\.|\bandroid\.|\bandroidx\.|@Jvm|\bSystem\.|\bThreadLocal\b).*", code
@@ -1002,7 +2059,7 @@ def verify(common: str, android: str, ios: str) -> None:
     if jvm:
         raise GenError(f"VmateFfiCommon.kt still has JVM code: {jvm[0].strip()}")
     expected = declarations(common, "expect")
-    for name, text in (("android", android), ("ios", ios)):
+    for name, text in (("android", android), ("ios", ios), ("wasmJs", wasm)):
         # On Android FfiBuffer is an alias, and the externals keep BoltFFI's spelling.
         missing = sorted(
             expected ^ declarations(text.replace(BYTE_BUFFER, "FfiBuffer"), "actual")
@@ -1038,17 +2095,21 @@ def generate(kotlin: str, header_text: str, package: str) -> dict[str, str]:
     if set(traits) != set(header.vtables) or set(traits) != set(header.register):
         raise GenError("VmateFfi.kt and vmate-ffi.h have different callback traits")
     bridges = callback_arguments(rest)
+    sites = call_sites(rest)
+    rec_sizes = record_sizes(rest, header)
 
     rest = common_callbacks(common_records(rest), traits)
     rest = replace(rest, "java.util.concurrent.atomic.AtomicLong", "AtomicLongBox")
     common = NOTICE + common_runtime(runtime) + common_native(funs) + rest
     android = android_file(native, traits)
     ios = ios_file(funs, traits, header, bridges, package)
-    verify(common, android, ios)
+    wasm = wasm_file(funs, traits, header, bridges, sites, rec_sizes)
+    verify(common, android, ios, wasm)
     return {
         "VmateFfiCommon.kt": common,
         "VmateFfiNative.android.kt": android,
         "VmateFfiNative.ios.kt": ios,
+        "VmateFfiNative.wasmJs.kt": wasm,
     }
 
 
@@ -1073,6 +2134,24 @@ class SelfTest(unittest.TestCase):
     def ios(self, signature: str, bridges: dict[int, str] | None = None) -> str:
         funs = parse_externals(f"    @JvmStatic external fun {signature}\n")
         return ios_fun(funs[0], self.HEADER, bridges or {}, "c")
+
+    def wasm(
+        self,
+        signature: str,
+        bridges: dict[int, str] | None = None,
+        site: CallSite | None = None,
+    ) -> tuple[str, dict[str, tuple[list[str], str]]]:
+        funs = parse_externals(f"    @JvmStatic external fun {signature}\n")
+        exports: dict[str, tuple[list[str], str]] = {}
+        body = wasm_fun(
+            funs[0],
+            self.HEADER,
+            bridges or {},
+            site or CallSite(frozenset(), {}, frozenset(), None),
+            {"___Moment": 4},
+            exports,
+        )
+        return body, exports
 
     def test_split_args(self) -> None:
         self.assertEqual(
@@ -1147,11 +2226,67 @@ class SelfTest(unittest.TestCase):
     def test_verify_wants_every_actual_and_no_jvm(self) -> None:
         common = "internal expect object Native {\n    fun a(x: Int): Unit\n}\n"
         actual = "internal actual object Native {\n    actual fun a(x: Int): Unit {\n    }\n}\n"
-        verify(common, actual, actual)
+        verify(common, actual, actual, actual)
         with self.assertRaisesRegex(GenError, "ios"):
-            verify(common, actual, actual.replace("x: Int", "x: Long"))
+            verify(common, actual, actual.replace("x: Int", "x: Long"), actual)
+        with self.assertRaisesRegex(GenError, "wasmJs"):
+            verify(common, actual, actual, actual.replace("x: Int", "x: Long"))
         with self.assertRaisesRegex(GenError, "JVM"):
-            verify(common + "val x = java.util.Date()\n", actual, actual)
+            verify(common + "val x = java.util.Date()\n", actual, actual, actual)
+
+    def test_wasm_owned_string_and_record_arguments(self) -> None:
+        body, exports = self.wasm(
+            "boltffi_a(flow: FfiBuffer, __boltffi_flow_len: Int, mode: Int, at: FfiBuffer): ByteArray?",
+            site=CallSite(frozenset({0}), {}, frozenset(), "utf8_string"),
+        )
+        self.assertIn("wasmAllocOwnedStringFromWire(flow.bytes, __boltffi_flow_len)", body)
+        self.assertIn("wasmTakePackedUtf8AsWire(__w_boltffi_a(", body)
+        self.assertEqual(exports["boltffi_a"], (["Int", "Int", "Int", "Int"], "Long"))
+
+    def test_wasm_fallible_callback_and_poll(self) -> None:
+        body, exports = self.wasm("boltffi_b(port: Long): Boolean", {0: "Port"})
+        self.assertIn("val __w_out = wasmAlloc(1)", body)
+        self.assertIn("__w_boltffi_create_callback_1m4Port(port.toInt())", body)
+        self.assertIn("wasmThrowIfError(__w_err)", body)
+        self.assertIn("(wasmReadU8(__w_out) != 0)", body)
+        self.assertEqual(exports["boltffi_b"], (["Int", "Int"], "Long"))
+
+        poll_body, poll_exports = self.wasm(
+            "boltffi_c_poll(handle: Long, callback_data: Long): Byte"
+        )
+        self.assertIn("wasmPollFuture(handle, callback_data, ::__w_boltffi_c_poll_sync)", poll_body)
+        self.assertEqual(poll_exports["boltffi_c_poll_sync"], (["Int"], "Int"))
+
+    def test_wasm_vtable_registers_env_and_async_completer(self) -> None:
+        funs = [
+            parse_kt_fun("free", "handle: Long", None),
+            parse_kt_fun("clone", "handle: Long", "Long"),
+            parse_kt_fun(
+                "seal", "handle: Long, return_out: Long, plain: ByteArray", "ByteArray"
+            ),
+            parse_kt_fun(
+                "send", "handle: Long, callbackToken: Long, callbackContext: Long", None
+            ),
+        ]
+        exports: dict[str, tuple[list[str], str]] = {}
+        env_bindings: dict[str, tuple[list[str], str]] = {}
+        vtable = wasm_vtable("Port", funs, self.HEADER, exports, env_bindings, [1])
+        self.assertIn("__w_env___boltffi_callback_lifecycle_1m4Port_free", vtable)
+        self.assertIn("__w_env___boltffi_callback_method_1m4Port4seal", vtable)
+        self.assertIn("__w_env___boltffi_callback_async_start_1m4Port4send", vtable)
+        self.assertIn("wasmAsyncCompleters[1L] = ::__w_boltffi_callback_1m4Port4send_complete", vtable)
+        self.assertEqual(
+            env_bindings["__boltffi_callback_method_1m4Port4seal"],
+            (["Int", "Int", "Int", "Int"], "Long"),
+        )
+        self.assertEqual(
+            env_bindings["__boltffi_callback_async_start_1m4Port4send"],
+            (["Int", "Int"], "Unit"),
+        )
+        self.assertEqual(
+            exports["boltffi_callback_1m4Port4send_complete"],
+            (["Int", "Int", "Int", "Int", "Int"], "Int"),
+        )
 
 
 def main() -> None:

@@ -28,8 +28,7 @@ import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.User
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
@@ -93,7 +92,7 @@ fun AccountScreen() {
                 val result = flow("account.save") { id ->
                     flowId = id
                     Log.info("ui.account", "save", id, mapOf("other_account" to "$other"))
-                    withContext(Dispatchers.IO) { AppCore.await().signIn(id, username.trim(), password) }
+                    withContext(IoDispatcher) { AppCore.await().signIn(id, username.trim(), password) }
                 }
                 val done = when (result) {
                     is SignIn.Done -> true

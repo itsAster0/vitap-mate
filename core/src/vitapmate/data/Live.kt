@@ -2,8 +2,7 @@ package vitapmate.data
 
 import androidx.compose.runtime.*
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
@@ -68,7 +67,7 @@ object Live {
             watch.stop()
             failing.update { it - topic }
         }
-    }.conflate().flowOn(Dispatchers.IO)
+    }.conflate().flowOn(IoDispatcher)
 }
 
 /**

@@ -2,8 +2,7 @@ package vitapmate.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.GuideError
@@ -36,8 +35,8 @@ fun <T> rememberGuide(key: Any, cached: (Core) -> T?, fetch: suspend (Core, Stri
                     problem = Problem(ProblemKind.OFFLINE, "Couldn't load page", "Check your internet connection and try again.", f, retryable = true, userInitiated = true, scope = null)
                     return@flow
                 }
-                orNull { withContext(Dispatchers.IO) { cached(core) } }?.let { value = it }
-                attempt { withContext(Dispatchers.IO) { fetch(core, f) } }
+                orNull { withContext(IoDispatcher) { cached(core) } }?.let { value = it }
+                attempt { withContext(IoDispatcher) { fetch(core, f) } }
                     .onSuccess { value = it }
                     .onFailure { e ->
                         if (value != null) return@onFailure
@@ -57,9 +56,9 @@ fun rememberGuideImage(path: String): ImageBitmap? {
     var image by remember(path) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(path) {
         val core = orNull { AppCore.await() } ?: return@LaunchedEffect
-        image = orNull { withContext(Dispatchers.IO) { core.cachedGuideImage(path)?.let { decodeImageFile(it) } } }
+        image = orNull { withContext(IoDispatcher) { core.cachedGuideImage(path)?.let { decodeImageFile(it) } } }
         flow("guide.image") { f ->
-            orNull { withContext(Dispatchers.IO) { decodeImageFile(core.fetchGuideImage(f, path)) } }?.let { image = it }
+            orNull { withContext(IoDispatcher) { decodeImageFile(core.fetchGuideImage(f, path)) } }?.let { image = it }
         }
     }
     return image

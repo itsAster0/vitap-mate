@@ -5,5 +5,20 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "webApp/resources/index.html"
+        ],
+        "createdAt": "2026-12-14T15:31:34.174Z",
+        "reason": "agent judgment: the only motion is the splash's indeterminate loading bar (styles.css .loading sweep), a progress indicator removed once the app draws, not auto-scrolling content"
+      }
+    ]
   }
 }

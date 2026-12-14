@@ -1,0 +1,12 @@
+# The installable web app (PWA): the shared shell over the Rust core in WebAssembly. VTOP goes
+# through the same origin's /_vtop proxy; deploy/railway/pwa serves the built bundle.
+product: wasm-js/app
+
+dependencies:
+  - //shell
+  - $compose.ui
+
+settings:
+  compose:
+    enabled: true
+    version: 1.13.0-rc01

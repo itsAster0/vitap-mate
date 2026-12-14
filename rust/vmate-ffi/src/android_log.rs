@@ -83,7 +83,8 @@ mod android {
     }
 }
 
-/// Returns the cached platform log and trace sink (logcat + ATrace on Android, no-op elsewhere).
+/// Returns the cached platform log and trace sink (logcat + ATrace on Android, JS console on
+/// `wasm32`, no-op elsewhere).
 fn platform_sink() -> Arc<dyn LogSink> {
     static SINK: OnceLock<Arc<dyn LogSink>> = OnceLock::new();
     SINK.get_or_init(|| {
@@ -91,7 +92,11 @@ fn platform_sink() -> Arc<dyn LogSink> {
         {
             Arc::new(android::AndroidSink)
         }
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_arch = "wasm32")]
+        {
+            Arc::new(crate::web_log::WebSink)
+        }
+        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
         {
             Arc::new(vmate_core::obs::NoopSink)
         }

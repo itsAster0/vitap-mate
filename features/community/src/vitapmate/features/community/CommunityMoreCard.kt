@@ -24,8 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.CommunityPage
 import vitapmate.core.CommunityProject
@@ -54,7 +53,7 @@ fun CommunityMoreCard(onSeeAll: () -> Unit) {
 
     LaunchedEffect(Unit) {
         val core = orNull { AppCore.await() } ?: return@LaunchedEffect
-        orNull { withContext(Dispatchers.IO) { core.cachedCommunity() } }?.let { page = it }
+        orNull { withContext(IoDispatcher) { core.cachedCommunity() } }?.let { page = it }
     }
 
     val change = if (visible) rememberLive(LiveTopic.COMMUNITY, fetchedOnce).value else 0
@@ -65,9 +64,9 @@ fun CommunityMoreCard(onSeeAll: () -> Unit) {
         flow("more.community") { f ->
             val core = orNull { AppCore.await() } ?: return@flow
             if (page == null) {
-                orNull { withContext(Dispatchers.IO) { core.cachedCommunity() } }?.let { page = it }
+                orNull { withContext(IoDispatcher) { core.cachedCommunity() } }?.let { page = it }
             }
-            attempt { withContext(Dispatchers.IO) { core.fetchCommunity(f) } }
+            attempt { withContext(IoDispatcher) { core.fetchCommunity(f) } }
                 .onSuccess {
                     page = it
                     fetchedOnce = true

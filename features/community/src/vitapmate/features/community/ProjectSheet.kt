@@ -27,8 +27,7 @@ import com.composables.icons.lucide.Shapes
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.UserRound
 import com.composables.icons.lucide.Wrench
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CommunityPage
@@ -106,7 +105,7 @@ internal fun rememberProjectOpener(
             try {
                 val allowed = flow("community.open") { f ->
                     val core = orNull { AppCore.await() } ?: return@flow false
-                    orNull { withContext(Dispatchers.IO) { core.openCommunity(f, project.id, project.url, agreed = false) } } == true
+                    orNull { withContext(IoDispatcher) { core.openCommunity(f, project.id, project.url, agreed = false) } } == true
                 }
                 if (allowed) {
                     sheetProjectId = null
@@ -133,7 +132,7 @@ internal fun rememberProjectOpener(
             try {
                 val allowed = flow("community.open") { f ->
                     val core = orNull { AppCore.await() } ?: return@flow false
-                    orNull { withContext(Dispatchers.IO) { core.openCommunity(f, project.id, project.url, agreed = true) } } == true
+                    orNull { withContext(IoDispatcher) { core.openCommunity(f, project.id, project.url, agreed = true) } } == true
                 }
                 sheetProjectId = null
                 if (allowed) openLink(project.openUrl)

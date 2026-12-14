@@ -31,6 +31,22 @@ export function isVtopPath(path: string): boolean {
 
 const ALLOWED_METHODS = new Set(["GET", "POST", "HEAD"]);
 
+const ENCAP_PREFIX = "/_vtop";
+
+const ENCAP_REQUEST_HEADERS = [
+  "x-vmate-encap",
+  "x-vmate-cookie",
+  "x-vmate-referer",
+  "x-vmate-origin",
+  "x-vmate-user-agent",
+] as const;
+
+const ENCAP_RESERVED_RESPONSE_HEADERS = new Set([
+  "x-vmate-status",
+  "x-vmate-location",
+  "x-vmate-set-cookie",
+]);
+
 async function weakEtag(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const view = new Uint8Array(digest);
@@ -63,6 +79,25 @@ function reorigin(value: string, from: string, to: string): string {
   // Bare `Origin` headers carry no trailing slash.
   if (rest === "/" && !value.endsWith("/")) return to;
   return `${to}${rest}`;
+}
+
+/** Rewrites any http(s) URL from a browser encapsulation header to `VTOP_ORIGIN`, stripping
+ * `/_vtop` when present so VTOP sees its own origin and path. */
+function reoriginToVtop(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return value;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return value;
+  const pathname = parsed.pathname.startsWith(`${ENCAP_PREFIX}/`)
+    ? parsed.pathname.slice(ENCAP_PREFIX.length)
+    : parsed.pathname;
+  const rest = `${pathname}${parsed.search}${parsed.hash}`;
+  // Bare `Origin` headers carry no trailing slash.
+  if (rest === "/" && !value.endsWith("/")) return VTOP_ORIGIN;
+  return `${VTOP_ORIGIN}${rest}`;
 }
 
 /** A VTOP cookie as the phone should store it: without `Domain`, so it
@@ -99,24 +134,72 @@ export async function proxyVtop(
   timeoutMs = VTOP_TIMEOUT_MS,
 ): Promise<Response> {
   const url = new URL(req.url);
-  if (!isVtopPath(url.pathname)) return notFound();
+  const encap = req.headers.get("x-vmate-encap") === "1";
+  const vtopPath =
+    encap && url.pathname.startsWith(`${ENCAP_PREFIX}/`)
+      ? url.pathname.slice(ENCAP_PREFIX.length)
+      : url.pathname;
+  if (!isVtopPath(vtopPath)) return notFound();
   if (!ALLOWED_METHODS.has(req.method)) return jsonError(405, "method_not_allowed", "Method not allowed.");
-  const proxy = url.origin;
+  // Behind Caddy/Railway TLS termination, req.url uses http:// while the browser uses https://;
+  // honor X-Forwarded-Proto or the browser's same-host Origin so rewritten Location headers never
+  // downgrade to http:// (mixed content).
+  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  let browserProto: string | null = null;
+  if (encap) {
+    const rawOrigin = req.headers.get("origin");
+    if (rawOrigin) {
+      try {
+        const parsedOrigin = new URL(rawOrigin);
+        if (parsedOrigin.host === url.host && (parsedOrigin.protocol === "https:" || parsedOrigin.protocol === "http:")) {
+          browserProto = parsedOrigin.protocol.slice(0, -1);
+        }
+      } catch {
+        // ignore malformed Origin
+      }
+    }
+  }
+  const effectiveProto =
+    browserProto === "https" || forwardedProto === "https"
+      ? "https"
+      : browserProto ?? (forwardedProto === "http" ? "http" : null);
+  const proxy = effectiveProto ? `${effectiveProto}://${url.host}` : url.origin;
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   const body = hasBody ? await readBodyCapped(req, MAX_BODY_BYTES) : undefined;
   if (body === null) return jsonError(413, "too_large", "The request is too large.");
 
-  const wantOptimize = req.headers.get("x-vmate-optimize") === "1" && isTrimmedPath(url.pathname);
+  const wantOptimize = req.headers.get("x-vmate-optimize") === "1" && isTrimmedPath(vtopPath);
   const clientIfNoneMatch = wantOptimize ? req.headers.get("if-none-match") : null;
 
   const headers = stripHopByHopHeaders(req.headers);
-  // Strip proxy-only optimization headers so VTOP sees the exact browser request.
+  // Strip proxy-only optimization and reverse-proxy forwarding headers so VTOP sees a clean browser request.
   headers.delete("x-vmate-optimize");
+  for (const name of ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded", "via"]) {
+    headers.delete(name);
+  }
   if (wantOptimize) headers.delete("if-none-match");
-  for (const name of ["origin", "referer"] as const) {
-    const value = headers.get(name);
-    if (value !== null) headers.set(name, reorigin(value, proxy, VTOP_ORIGIN));
+
+  if (encap) {
+    // Unwrap browser-forbidden headers carried in X-Vmate-* and drop browser-attached
+    // PWA origin/referer/cookie so VTOP only sees the session the client manages.
+    const vmateCookie = req.headers.get("x-vmate-cookie");
+    const vmateReferer = req.headers.get("x-vmate-referer");
+    const vmateOrigin = req.headers.get("x-vmate-origin");
+    const vmateUserAgent = req.headers.get("x-vmate-user-agent");
+    for (const name of ENCAP_REQUEST_HEADERS) headers.delete(name);
+    if (vmateCookie) headers.set("cookie", vmateCookie);
+    else headers.delete("cookie");
+    if (vmateReferer) headers.set("referer", reoriginToVtop(vmateReferer));
+    else headers.delete("referer");
+    if (vmateOrigin) headers.set("origin", reoriginToVtop(vmateOrigin));
+    else headers.delete("origin");
+    if (vmateUserAgent) headers.set("user-agent", vmateUserAgent);
+  } else {
+    for (const name of ["origin", "referer"] as const) {
+      const value = headers.get(name);
+      if (value !== null) headers.set(name, reorigin(value, proxy, VTOP_ORIGIN));
+    }
   }
   // Covers VTOP's headers, and the body of a page that is trimmed; any other body streams through.
   const abort = new AbortController();
@@ -126,7 +209,7 @@ export async function proxyVtop(
   let page: ArrayBuffer | null = null;
   try {
     upstream = await fetcher(
-      new Request(`${VTOP_ORIGIN}${url.pathname}${url.search}`, {
+      new Request(`${VTOP_ORIGIN}${vtopPath}${url.search}`, {
         method: req.method,
         headers,
         body,
@@ -156,19 +239,46 @@ export async function proxyVtop(
   const out = new Headers();
   upstream.headers.forEach((value, name) => {
     if (name === "set-cookie" || name === "content-length" || name === "content-encoding") return;
-    out.set(name, name === "location" ? reorigin(value, VTOP_ORIGIN, proxy) : value);
+    if (encap) {
+      if (ENCAP_RESERVED_RESPONSE_HEADERS.has(name)) return;
+      if (name === "location") {
+        out.set("x-vmate-location", reorigin(value, VTOP_ORIGIN, proxy));
+        return;
+      }
+      out.set(name, value);
+    } else {
+      out.set(name, name === "location" ? reorigin(value, VTOP_ORIGIN, proxy) : value);
+    }
   });
-  for (const cookie of upstream.headers.getSetCookie()) out.append("set-cookie", hostOnly(cookie));
+  const cookies = upstream.headers.getSetCookie().map(hostOnly);
+  if (encap) {
+    if (cookies.length > 0) out.set("x-vmate-set-cookie", JSON.stringify(cookies));
+    out.set("cache-control", "no-store");
+  } else {
+    for (const cookie of cookies) out.append("set-cookie", cookie);
+  }
+
+  const respond = (bodyOut: BodyInit | null, status: number, statusText?: string): Response => {
+    if (encap) {
+      out.set("x-vmate-status", String(status));
+      const safeBody = status === 304 || status === 204 ? null : bodyOut;
+      return new Response(safeBody, { status: 200, headers: out });
+    }
+    return new Response(
+      bodyOut,
+      statusText === undefined ? { status, headers: out } : { status, statusText, headers: out },
+    );
+  };
 
   if (page !== null) {
     const html = utf8(page);
-    if (html === null) return new Response(page, { status: 200, statusText: upstream.statusText, headers: out });
+    if (html === null) return respond(page, 200, upstream.statusText);
     const encoded = new TextEncoder().encode(trimVtopHtml(html));
     const etag = await weakEtag(encoded);
     out.set("etag", etag);
-    if (etagMatches(clientIfNoneMatch, etag)) return new Response(null, { status: 304, headers: out });
-    return new Response(encoded, { status: 200, statusText: upstream.statusText, headers: out });
+    if (etagMatches(clientIfNoneMatch, etag)) return respond(null, 304);
+    return respond(encoded, 200, upstream.statusText);
   }
 
-  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out });
+  return respond(upstream.body, upstream.status, upstream.statusText);
 }

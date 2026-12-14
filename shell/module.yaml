@@ -1,8 +1,8 @@
 # Shared Compose Multiplatform app shell (App, Shell, Nav, NavBar, MoreScreen, Features, Onboarding,
-# UpdatesScreen, Inbox) backed by HostAppActions. Consumed by both app (Android) and iosApp (iOS).
+# UpdatesScreen, Inbox) backed by HostAppActions. Consumed by app (Android), iosApp (iOS) and webApp (PWA).
 product:
   type: kmp/lib
-  platforms: [android, iosArm64, iosSimulatorArm64]
+  platforms: [android, iosArm64, iosSimulatorArm64, wasmJs]
 
 apply:
   - ../kmp-lib.module-template.yaml

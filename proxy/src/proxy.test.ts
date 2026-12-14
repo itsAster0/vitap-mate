@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { isVtopPath, MAX_BODY_BYTES, proxyVtop, VTOP_ORIGIN } from "./proxy";
+import { clientIp, createHandler, parseAllowedOrigins, TokenBucketLimiter } from "./server";
 
 const PROXY = "https://proxy.example";
 
@@ -348,5 +349,398 @@ describe("proxyVtop", () => {
       expect(res.headers.get("etag")).toBeNull();
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
     }
+  });
+});
+
+describe("proxyVtop browser encapsulation mode (X-Vmate-Encap: 1)", () => {
+  it("unwraps /_vtop prefix and translates X-Vmate-* headers without leaking them upstream", async () => {
+    const { seen, fetcher } = capture(new Response("ok"));
+    const req = new Request(`${PROXY}/_vtop/vtop/login?x=1`, {
+      method: "POST",
+      headers: {
+        "x-vmate-encap": "1",
+        "x-vmate-cookie": "JSESSIONID=encap1; SERVERID=s1",
+        "x-vmate-referer": "https://app.vmate.aster0.dev/_vtop/vtop/open/page?a=1",
+        "x-vmate-origin": "https://app.vmate.aster0.dev",
+        "x-vmate-user-agent": "CustomVmateUA/1.0",
+        // Browser-attached PWA headers must be replaced, not leaked.
+        cookie: "pwa_session=should_not_leak",
+        origin: "https://app.vmate.aster0.dev",
+        referer: "https://app.vmate.aster0.dev/dashboard",
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: "username=21BCE0001",
+    });
+    const res = await proxyVtop(req, fetcher);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-vmate-status")).toBe("200");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+
+    const sent = seen[0];
+    expect(sent.url).toBe(`${VTOP_ORIGIN}/vtop/login?x=1`);
+    expect(sent.headers.get("cookie")).toBe("JSESSIONID=encap1; SERVERID=s1");
+    expect(sent.headers.get("referer")).toBe(`${VTOP_ORIGIN}/vtop/open/page?a=1`);
+    expect(sent.headers.get("origin")).toBe(VTOP_ORIGIN);
+    expect(sent.headers.get("user-agent")).toBe("CustomVmateUA/1.0");
+    expect(sent.headers.get("x-vmate-encap")).toBeNull();
+    expect(sent.headers.get("x-vmate-cookie")).toBeNull();
+    expect(sent.headers.get("x-vmate-referer")).toBeNull();
+    expect(sent.headers.get("x-vmate-origin")).toBeNull();
+    expect(sent.headers.get("x-vmate-user-agent")).toBeNull();
+    expect(await sent.text()).toBe("username=21BCE0001");
+  });
+
+  it("supports direct /vtop/... paths in encap mode and strips browser cookie/origin/referer when X-Vmate-* absent", async () => {
+    const { seen, fetcher } = capture(new Response("ok"));
+    const res = await proxyVtop(
+      new Request(`${PROXY}/vtop/open/page`, {
+        headers: {
+          "x-vmate-encap": "1",
+          cookie: "pwa_only=1",
+          origin: "https://app.vmate.aster0.dev",
+          referer: "https://app.vmate.aster0.dev/",
+          "user-agent": "Mozilla/5.0",
+        },
+      }),
+      fetcher,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-vmate-status")).toBe("200");
+    const sent = seen[0];
+    expect(sent.url).toBe(`${VTOP_ORIGIN}/vtop/open/page`);
+    expect(sent.headers.get("cookie")).toBeNull();
+    expect(sent.headers.get("origin")).toBeNull();
+    expect(sent.headers.get("referer")).toBeNull();
+    expect(sent.headers.get("user-agent")).toBe("Mozilla/5.0");
+  });
+
+  it("honors X-Forwarded-Proto: https behind TLS-terminating proxies when rewriting X-Vmate-Location and strips forwarding headers", async () => {
+    const { seen, fetcher } = capture(
+      new Response(null, {
+        status: 302,
+        headers: { location: `${VTOP_ORIGIN}/vtop/login` },
+      }),
+    );
+    const res = await proxyVtop(
+      new Request("http://app.vmate.aster0.dev/_vtop/vtop/init/page", {
+        headers: {
+          "x-vmate-encap": "1",
+          "x-forwarded-proto": "https",
+          "x-forwarded-for": "1.2.3.4",
+          via: "1.1 Caddy",
+        },
+      }),
+      fetcher,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-vmate-status")).toBe("302");
+    expect(res.headers.get("x-vmate-location")).toBe("https://app.vmate.aster0.dev/vtop/login");
+    expect(seen[0].headers.get("x-forwarded-proto")).toBeNull();
+    expect(seen[0].headers.get("x-forwarded-for")).toBeNull();
+    expect(seen[0].headers.get("via")).toBeNull();
+  });
+
+  it("rejects /_vtop paths without X-Vmate-Encap and rejects traversal under /_vtop in encap mode", async () => {
+    const { seen, fetcher } = capture(new Response("ok"));
+    const nonEncap = await proxyVtop(new Request(`${PROXY}/_vtop/vtop/login`), fetcher);
+    expect(nonEncap.status).toBe(404);
+
+    for (const bad of ["/_vtop/admin", "/_vtop/vtop/%2e%2e/admin", "/_vtop/vtop/..;/actuator"]) {
+      const res = await proxyVtop(
+        new Request(`${PROXY}${bad}`, { headers: { "x-vmate-encap": "1" } }),
+        fetcher,
+      );
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { code: string }).code).toBe("not_found");
+    }
+    expect(seen).toHaveLength(0);
+  });
+
+  it("wraps 302 redirects as HTTP 200 with X-Vmate-Status, X-Vmate-Location, and X-Vmate-Set-Cookie", async () => {
+    const headers = new Headers({
+      location: `${VTOP_ORIGIN}/vtop/content`,
+      "cache-control": "public, max-age=3600",
+    });
+    headers.append("set-cookie", "JSESSIONID=n; Path=/vtop; Domain=vtop.vitap.ac.in; Secure; HttpOnly");
+    headers.append("set-cookie", "SERVERID=s; Domain=.vitap.ac.in; Path=/");
+    const { fetcher } = capture(new Response(null, { status: 302, headers }));
+
+    const res = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/login`, { headers: { "x-vmate-encap": "1" } }),
+      fetcher,
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-vmate-status")).toBe("302");
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-vmate-location")).toBe(`${PROXY}/vtop/content`);
+    expect(res.headers.getSetCookie()).toEqual([]);
+    expect(JSON.parse(res.headers.get("x-vmate-set-cookie") ?? "null")).toEqual([
+      "JSESSIONID=n; Path=/vtop; Secure; HttpOnly",
+      "SERVERID=s; Path=/",
+    ]);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("preserves Content-Type, Content-Disposition, ETag and wraps upstream 304/403/500 as HTTP 200", async () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+    const pdfRes = await proxyVtop(
+      new Request(`${PROXY}/vtop/download/syllabus`, { headers: { "x-vmate-encap": "1" } }),
+      async () =>
+        new Response(pdfBytes, {
+          status: 200,
+          headers: {
+            "content-type": "application/pdf",
+            "content-disposition": 'attachment; filename="syllabus.pdf"',
+            etag: '"abc"',
+            "x-vmate-status": "999",
+          },
+        }),
+    );
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers.get("x-vmate-status")).toBe("200");
+    expect(pdfRes.headers.get("content-type")).toBe("application/pdf");
+    expect(pdfRes.headers.get("content-disposition")).toBe('attachment; filename="syllabus.pdf"');
+    expect(pdfRes.headers.get("etag")).toBe('"abc"');
+    expect(pdfRes.headers.get("cache-control")).toBe("no-store");
+    expect(new Uint8Array(await pdfRes.arrayBuffer())).toEqual(pdfBytes);
+
+    const notMod = await proxyVtop(
+      new Request(`${PROXY}/vtop/content`, { headers: { "x-vmate-encap": "1" } }),
+      async () => new Response(null, { status: 304, headers: { etag: '"v1"' } }),
+    );
+    expect(notMod.status).toBe(200);
+    expect(notMod.headers.get("x-vmate-status")).toBe("304");
+    expect(notMod.headers.get("etag")).toBe('"v1"');
+    expect(await notMod.text()).toBe("");
+
+    const forbidden = await proxyVtop(
+      new Request(`${PROXY}/vtop/content`, { headers: { "x-vmate-encap": "1" } }),
+      async () => new Response("denied", { status: 403 }),
+    );
+    expect(forbidden.status).toBe(200);
+    expect(forbidden.headers.get("x-vmate-status")).toBe("403");
+    expect(await forbidden.text()).toBe("denied");
+  });
+
+  it("keeps proxy's own 405, 413, 502, and 504 errors as normal JSON status codes in encap mode", async () => {
+    const { fetcher } = capture(new Response("ok"));
+    const methodNotAllowed = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/content`, {
+        method: "DELETE",
+        headers: { "x-vmate-encap": "1" },
+      }),
+      fetcher,
+    );
+    expect(methodNotAllowed.status).toBe(405);
+    expect(methodNotAllowed.headers.get("x-vmate-status")).toBeNull();
+
+    const tooLarge = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/login`, {
+        method: "POST",
+        headers: { "x-vmate-encap": "1", "content-length": String(MAX_BODY_BYTES + 1) },
+        body: "x",
+      }),
+      fetcher,
+    );
+    expect(tooLarge.status).toBe(413);
+
+    const unreachable = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/content`, { headers: { "x-vmate-encap": "1" } }),
+      async () => {
+        throw new Error("ECONNREFUSED");
+      },
+    );
+    expect(unreachable.status).toBe(502);
+    expect(((await unreachable.json()) as { code: string }).code).toBe("vtop_unreachable");
+
+    const timeout = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/content`, { headers: { "x-vmate-encap": "1" } }),
+      (req) =>
+        new Promise<Response>((_, reject) => {
+          req.signal.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+      10,
+    );
+    expect(timeout.status).toBe(504);
+    expect(((await timeout.json()) as { code: string }).code).toBe("vtop_timeout");
+  });
+
+  it("trims HTML and returns HTTP 200 with X-Vmate-Status: 304 and empty body on matching ETag in encap mode", async () => {
+    const html = `<style>.x{}</style><!-- note --><div style="margin:0"><table><tr><td>CSE2001</td></tr></table></div>`;
+    const headers = new Headers({
+      "content-type": "text/html; charset=UTF-8",
+      "set-cookie": "JSESSIONID=encap-rot; Domain=vtop.vitap.ac.in; Path=/vtop",
+    });
+    const { seen, fetcher } = capture(new Response(html, { status: 200, headers }));
+
+    const res1 = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/processViewStudentAttendance`, {
+        method: "POST",
+        headers: {
+          "x-vmate-encap": "1",
+          "x-vmate-optimize": "1",
+          "if-none-match": '"w/stale"',
+        },
+        body: "_csrf=a",
+      }),
+      fetcher,
+    );
+    expect(seen[0].url).toBe(`${VTOP_ORIGIN}/vtop/processViewStudentAttendance`);
+    expect(seen[0].headers.get("x-vmate-encap")).toBeNull();
+    expect(seen[0].headers.get("x-vmate-optimize")).toBeNull();
+    expect(seen[0].headers.get("if-none-match")).toBeNull();
+    expect(res1.status).toBe(200);
+    expect(res1.headers.get("x-vmate-status")).toBe("200");
+    expect(res1.headers.get("cache-control")).toBe("no-store");
+    expect(res1.headers.getSetCookie()).toEqual([]);
+    expect(JSON.parse(res1.headers.get("x-vmate-set-cookie") ?? "null")).toEqual([
+      "JSESSIONID=encap-rot; Path=/vtop",
+    ]);
+    const etag = res1.headers.get("etag");
+    expect(etag).toMatch(/^"w\/[0-9a-f]{16}"$/);
+    const body1 = await res1.text();
+    expect(body1).not.toContain("<style>");
+    expect(body1).not.toContain("<!-- note -->");
+    expect(body1).toContain("CSE2001");
+
+    const res2 = await proxyVtop(
+      new Request(`${PROXY}/_vtop/vtop/processViewStudentAttendance`, {
+        method: "POST",
+        headers: {
+          "x-vmate-encap": "1",
+          "x-vmate-optimize": "1",
+          "if-none-match": etag!,
+        },
+        body: "_csrf=b",
+      }),
+      fetcher,
+    );
+    expect(res2.status).toBe(200);
+    expect(res2.headers.get("x-vmate-status")).toBe("304");
+    expect(await res2.text()).toBe("");
+    expect(res2.headers.get("etag")).toBe(etag);
+    expect(res2.headers.get("cache-control")).toBe("no-store");
+    expect(JSON.parse(res2.headers.get("x-vmate-set-cookie") ?? "null")).toEqual([
+      "JSESSIONID=encap-rot; Path=/vtop",
+    ]);
+  });
+});
+
+describe("Railway Bun server handler (server.ts)", () => {
+  it("answers GET and HEAD /healthz with 200 JSON and bypasses rate limiting", async () => {
+    const limiter = new TokenBucketLimiter({ capacity: 1, refillPerSec: 1, now: () => 0 });
+    limiter.take("1.2.3.4"); // exhaust bucket
+    const handler = createHandler({ limiter });
+
+    const res = await handler(
+      new Request(`${PROXY}/healthz`, { headers: { "x-forwarded-for": "1.2.3.4" } }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, service: "vmate-proxy" });
+
+    const headRes = await handler(new Request(`${PROXY}/healthz`, { method: "HEAD" }));
+    expect(headRes.status).toBe(200);
+    expect(await headRes.text()).toBe("");
+  });
+
+  it("enforces ALLOWED_ORIGINS or same-origin when X-Vmate-Encap: 1 is set", async () => {
+    const { seen, fetcher } = capture(new Response("ok"));
+    const allowedOrigins = parseAllowedOrigins("https://app.vmate.aster0.dev, http://localhost:5173/");
+    const handler = createHandler({ allowedOrigins, fetcher });
+
+    // Allowed origin passes
+    const okRes = await handler(
+      new Request(`${PROXY}/_vtop/vtop/content`, {
+        headers: { "x-vmate-encap": "1", origin: "http://localhost:5173" },
+      }),
+    );
+    expect(okRes.status).toBe(200);
+    expect(seen).toHaveLength(1);
+
+    // Disallowed origin returns 403 JSON without hitting VTOP
+    const badRes = await handler(
+      new Request(`${PROXY}/_vtop/vtop/content`, {
+        headers: { "x-vmate-encap": "1", origin: "https://evil.example" },
+      }),
+    );
+    expect(badRes.status).toBe(403);
+    expect(((await badRes.json()) as { code: string }).code).toBe("origin_forbidden");
+    expect(seen).toHaveLength(1);
+
+    // Without ALLOWED_ORIGINS, falls back to same-origin (respecting X-Forwarded-Proto)
+    const sameOriginHandler = createHandler({ fetcher });
+    const sameOriginRes = await sameOriginHandler(
+      new Request("http://app.vmate.aster0.dev/_vtop/vtop/content", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-vmate-encap": "1",
+          origin: "https://app.vmate.aster0.dev",
+        },
+      }),
+    );
+    expect(sameOriginRes.status).toBe(200);
+
+    const crossOriginRes = await sameOriginHandler(
+      new Request("http://app.vmate.aster0.dev/_vtop/vtop/content", {
+        headers: {
+          "x-forwarded-proto": "https",
+          "x-vmate-encap": "1",
+          origin: "https://evil.example",
+        },
+      }),
+    );
+    expect(crossOriginRes.status).toBe(403);
+
+    // Non-encap requests bypass encap origin enforcement
+    const mobileRes = await handler(
+      new Request(`${PROXY}/vtop/content`, { headers: { origin: "https://evil.example" } }),
+    );
+    expect(mobileRes.status).toBe(200);
+  });
+
+  it("rate-limits per client IP using X-Forwarded-For / X-Real-IP, refills over time, and prunes stale entries", async () => {
+    expect(clientIp(new Request(PROXY, { headers: { "x-forwarded-for": "10.0.0.1, 10.0.0.2" } }))).toBe(
+      "10.0.0.1",
+    );
+    expect(clientIp(new Request(PROXY, { headers: { "x-real-ip": "10.0.0.9" } }))).toBe("10.0.0.9");
+    expect(clientIp(new Request(PROXY))).toBe("unknown");
+
+    let nowMs = 1_000;
+    const limiter = new TokenBucketLimiter({
+      capacity: 2,
+      refillPerSec: 1,
+      staleAfterMs: 10_000,
+      maxEntries: 3,
+      now: () => nowMs,
+    });
+    const { fetcher } = capture(new Response("ok"));
+    const handler = createHandler({ limiter, fetcher });
+
+    const reqFrom = (ip: string) =>
+      new Request(`${PROXY}/vtop/content`, { headers: { "x-forwarded-for": `${ip}, 100.64.0.1` } });
+
+    expect((await handler(reqFrom("1.1.1.1"))).status).toBe(200);
+    expect((await handler(reqFrom("1.1.1.1"))).status).toBe(200);
+    const limited = await handler(reqFrom("1.1.1.1"));
+    expect(limited.status).toBe(429);
+    expect(((await limited.json()) as { code: string }).code).toBe("rate_limited");
+    expect(limited.headers.get("retry-after")).toBe("1");
+
+    // Different IP is unaffected
+    expect((await handler(reqFrom("2.2.2.2"))).status).toBe(200);
+
+    // Advance 1s -> 1 token refilled for 1.1.1.1
+    nowMs += 1_000;
+    expect((await handler(reqFrom("1.1.1.1"))).status).toBe(200);
+
+    // Hard cap keeps map bounded under unique IPs
+    expect((await handler(reqFrom("3.3.3.3"))).status).toBe(200);
+    expect((await handler(reqFrom("4.4.4.4"))).status).toBe(200);
+    expect(limiter.size).toBeLessThanOrEqual(3);
+
+    // Pruning drops idle buckets
+    nowMs += 15_000;
+    expect(limiter.prune()).toBe(3);
+    expect(limiter.size).toBe(0);
   });
 });

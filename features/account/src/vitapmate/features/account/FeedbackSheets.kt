@@ -21,9 +21,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.FileText
@@ -85,7 +82,7 @@ internal data class FeedbackDraft(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FeedbackConversation(thread: FeedbackThread, server: FeedbackServer, onBack: () -> Unit) {
-    NavigationBackHandler(rememberNavigationEventState(NavigationEventInfo.None), onBackCompleted = onBack)
+    FeedbackBackHandler(onBack)
     val now by rememberNow()
     val list = rememberLazyListState()
     // The list is reversed: 0 is the newest message. A reply, theirs or mine, comes into view.

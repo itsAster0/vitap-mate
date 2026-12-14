@@ -68,6 +68,7 @@ actual object AppCore : CoreHolder() {
             appVersionCode = appVersionCode,
             appVersionName = appVersionName,
             installChannel = installChannel,
+            proxyOnlyOrigin = null,
         )
         return create { id ->
             Core(id, filesDir, cacheDir, config, port, IosCookiePort, IosSecretPort, system).also(port::attach)

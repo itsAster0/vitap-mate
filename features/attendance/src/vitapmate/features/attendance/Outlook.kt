@@ -13,8 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
@@ -31,7 +30,7 @@ import vitapmate.ui.nums
 @Composable
 internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
     val outlook by produceState(emptyMap(), key) {
-        value = withContext(Dispatchers.IO) {
+        value = withContext(IoDispatcher) {
             attempt { flow("attendance.outlook") { id -> AppCore.await().attendanceOutlook(id) } }.getOrDefault(emptyList())
         }.associate { it.key to it.plan }
     }

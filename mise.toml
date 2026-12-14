@@ -32,7 +32,7 @@ fi
 '''
 
 [tasks.bindings]
-description = "Generate the Kotlin bindings (VmateFfiCommon.kt, VmateFfiNative.android.kt and VmateFfiNative.ios.kt in core, gitignored) without compiling the Rust libraries"
+description = "Generate the Kotlin bindings (VmateFfiCommon.kt, VmateFfiNative.{android,ios,wasmJs}.kt in core, gitignored) without compiling the Rust libraries"
 dir = "rust"
 run = [
   "boltffi generate kotlin --deny-skipped",
@@ -100,6 +100,51 @@ usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
 run = [
   'CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 scripts/build-rust-ios.sh ${usage_device:+--device}',
   "python3 scripts/gen-kmp-ffi.py",
+]
+
+[tasks.rust-wasm]
+description = "Build size-optimized vmate_ffi_bg.wasm + vmate_ffi_bg.js (full LTO, optional wasm-opt -Oz) into rust/target/boltffi/wasm and webApp/resources, and generate the Kotlin bindings"
+dir = "rust"
+run = [
+  "rustup target add wasm32-unknown-unknown",
+  '''
+  set -eu
+  CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-Zfmt-debug=shallow" \
+    cargo build -p vmate-ffi --release --target wasm32-unknown-unknown
+  mkdir -p target/boltffi/wasm ../webApp/resources
+  wasm-bindgen --target bundler --no-typescript --out-name vmate_ffi --out-dir target/boltffi/wasm \
+    target/wasm32-unknown-unknown/release/vmate_ffi.wasm
+  rm -f target/boltffi/wasm/vmate_ffi.js
+  if command -v wasm-opt >/dev/null 2>&1; then
+    wasm-opt -Oz --enable-bulk-memory --enable-bulk-memory-opt --enable-multivalue \
+      --enable-mutable-globals --enable-nontrapping-float-to-int --enable-reference-types \
+      --enable-sign-ext target/boltffi/wasm/vmate_ffi_bg.wasm -o target/boltffi/wasm/vmate_ffi_bg.opt.wasm
+    mv target/boltffi/wasm/vmate_ffi_bg.opt.wasm target/boltffi/wasm/vmate_ffi_bg.wasm
+  fi
+  cp target/boltffi/wasm/vmate_ffi_bg.wasm target/boltffi/wasm/vmate_ffi_bg.js ../webApp/resources/
+  ''',
+  "boltffi generate kotlin --deny-skipped",
+  "python3 ../scripts/gen-kmp-ffi.py",
+]
+
+[tasks.rust-wasm-dev]
+description = "Faster rust-wasm for iterating: no full LTO, copies vmate_ffi_bg.wasm + vmate_ffi_bg.js into rust/target/boltffi/wasm and webApp/resources, and generates the Kotlin bindings"
+dir = "rust"
+run = [
+  "rustup target add wasm32-unknown-unknown",
+  '''
+  set -eu
+  CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+  CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-Zfmt-debug=shallow" \
+    cargo build -p vmate-ffi --release --target wasm32-unknown-unknown
+  mkdir -p target/boltffi/wasm ../webApp/resources
+  wasm-bindgen --target bundler --no-typescript --out-name vmate_ffi --out-dir target/boltffi/wasm \
+    target/wasm32-unknown-unknown/release/vmate_ffi.wasm
+  rm -f target/boltffi/wasm/vmate_ffi.js
+  cp target/boltffi/wasm/vmate_ffi_bg.wasm target/boltffi/wasm/vmate_ffi_bg.js ../webApp/resources/
+  ''',
+  "boltffi generate kotlin --deny-skipped",
+  "python3 ../scripts/gen-kmp-ffi.py",
 ]
 
 [tasks.check]
@@ -326,9 +371,21 @@ flag "--yes" help="Skip the interactive confirmation prompt"
 '''
 run = 'bun scripts/release.ts ship ${usage_bump:+--bump} ${usage_dry_run:+--dry-run} ${usage_yes:+--yes}'
 
+[tasks.pwa-dist]
+description = "Build the production PWA bundle (Rust wasm + Kotlin/Wasm release) into deploy/railway/pwa/dist for the Railway static container"
+run = '''
+set -eu
+[ "${SKIP_RUST:-0}" = "1" ] || mise run rust-wasm
+./kotlin build -m webApp -v release
+rm -rf deploy/railway/pwa/dist
+mkdir -p deploy/railway/pwa/dist
+cp -R build/tasks/_webApp_buildWasmJsAppWasmJsRelease/. deploy/railway/pwa/dist/
+echo "PWA bundle ready at deploy/railway/pwa/dist"
+'''
+
 [tasks.detekt]
 description = "Lint the Kotlin with detekt (brew install detekt): detekt.yml on top of the defaults, as CI runs it"
-run = "detekt --input app/src,shell/src,iosApp/src,core/src,core/src@android,core/src@ios,design/src,design/src@android,design/src@ios,widgets/src,features,themes --excludes '**/VmateFfi*.kt' --config detekt.yml --build-upon-default-config"
+run = "detekt --input app/src,shell/src,iosApp/src,webApp/src,core/src,core/src@android,core/src@ios,core/src@wasmJs,design/src,design/src@android,design/src@ios,design/src@wasmJs,widgets/src,features,themes --excludes '**/VmateFfi*.kt' --config detekt.yml --build-upon-default-config"
 
 # The adb tasks below use the SDK's adb ($ANDROID_HOME, else ~/Library/Android/sdk), which
 # talks to the device in $ANDROID_SERIAL when it is set.

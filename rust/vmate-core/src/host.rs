@@ -370,6 +370,7 @@ pub(crate) fn password_cipher(secrets: Arc<dyn SecretPort>) -> Arc<dyn PasswordC
     Arc::new(PasswordCipherAdapter(secrets))
 }
 
+#[cfg(test)]
 pub(crate) fn secret_box(secrets: Arc<dyn SecretPort>, data_dir: PathBuf) -> Arc<dyn SecretBox> {
     secret_box_with_fs(secrets, data_dir, crate::store::fs::Fs::default())
 }

@@ -4,7 +4,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +49,7 @@ object Inspector {
                 delay(500.milliseconds)
             }
         }
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(IoDispatcher)
 
     /** Runs in the last [max] lines (and the saved ones when [older]), newest first, with the OTP prompt's state. */
     @OptIn(ExperimentalCoroutinesApi::class)

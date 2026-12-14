@@ -39,8 +39,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Shapes
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.Wrench
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.CommunityPage
 import vitapmate.core.CommunityProject
@@ -115,7 +114,7 @@ private fun rememberCommunityPage(draftCode: String?): CommunityState {
                     }
                     return@flow
                 }
-                attempt { withContext(Dispatchers.IO) { core.fetchCommunityDraft(f, draftCode) } }
+                attempt { withContext(IoDispatcher) { core.fetchCommunityDraft(f, draftCode) } }
                     .onSuccess { draft ->
                         if (draft != null) {
                             page = draft

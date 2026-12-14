@@ -8,3 +8,6 @@ internal expect fun rememberNotificationPermissionRequester(onResult: (Boolean) 
 /** Blocks taps through an overlay another app draws over sensitive consent UI (tapjacking). */
 @Composable
 internal expect fun GuardTapjacking()
+
+@Composable
+internal expect fun FeedbackBackHandler(onBack: () -> Unit)

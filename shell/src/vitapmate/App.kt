@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.launch
@@ -123,7 +124,12 @@ fun App() {
         LocalOpenUpdateUrl provides { url -> host.openUpdateUrl(url) },
         LocalUser provides user,
     ) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).tagsAsResourceIds()) {
+        // A phone-shaped column, centred, on wide windows (desktop browsers, tablets in landscape) so
+        // lines and cards stay readable instead of stretching edge to edge; phones are narrower.
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .wrapContentWidth().widthIn(max = WideContentMaxWidth).fillMaxWidth().tagsAsResourceIds(),
+        ) {
             if (showUpdateRequired) {
                 val effectiveRemote = remoteUpdate.takeIf { !host.updateBlocked }
                 val linkedNotice = effectiveRemote?.noticeId?.let { clientConfig.noticeById(it) }
@@ -219,6 +225,8 @@ fun App() {
         }
     }
 }
+
+private val WideContentMaxWidth = 720.dp
 
 private val AppPhase.user: String?
     get() = when (this) {

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VIT-AP Mate</title>
+  <meta name="description" content="Timetable, attendance, marks and more from VTOP, for VIT-AP students.">
+  <!-- Stamped by deploy/railway/pwa/Dockerfile; empty in local builds. -->
+  <meta name="vitapmate-version" content="">
+  <meta name="vitapmate-build" content="">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#FBF9F9" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121414" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="VIT-AP Mate">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/icon-192.png" sizes="192x192" type="image/png">
+  <!-- Opaque, because iOS shows a transparent corner as black. -->
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="ComposeTarget"></div>
+
+  <div id="splash" role="status" aria-live="polite">
+    <img class="mascot" src="/icons/favicon.svg" alt="" width="96" height="96">
+    <div class="loading" aria-hidden="true"><span></span></div>
+    <span class="label">Loading VIT-AP Mate</span>
+  </div>
+
+  <div id="unsupported" hidden>
+    <img class="mascot" src="/icons/favicon.svg" alt="" width="72" height="72">
+    <h1>This browser is too old for VIT-AP Mate</h1>
+    <p>Update to the latest Chrome, Edge, Firefox or Safari (18.2 or newer) and open this page again.</p>
+    <p class="hint">On iPhone and iPad, update iOS in Settings → General → Software Update.</p>
+  </div>
+
+  <div id="failed" hidden>
+    <img class="mascot" src="/icons/favicon.svg" alt="" width="72" height="72">
+    <h1>Couldn't start VIT-AP Mate</h1>
+    <p>Check your connection and try again.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </div>
+
+  <script>
+    (function () {
+      // Kotlin/Wasm needs WebAssembly GC (Chrome 119, Firefox 120, Safari 18.2): a tiny module
+      // with a struct type validates only where it's there.
+      var gc = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 95, 1, 120, 0]);
+      var supported = typeof WebAssembly === 'object' && WebAssembly.validate(gc);
+      window.__vitapmateSupported = supported;
+      var show = function (id) {
+        var splash = document.getElementById('splash');
+        if (splash) splash.remove();
+        document.getElementById(id).hidden = false;
+      };
+      if (!supported) { show('unsupported'); return; }
+
+      // A failed download or a module that won't compile leaves the splash up forever otherwise.
+      var startFailed = function (reason) {
+        var text = String(reason && [reason.name, reason.message || reason, reason.stack].join(' '));
+        if (document.getElementById('splash') && /WebAssembly|CompileError|LinkError|\.wasm/.test(text)) show('failed');
+      };
+      window.addEventListener('unhandledrejection', function (e) { startFailed(e.reason); });
+      window.addEventListener('error', function (e) { startFailed(e.error || e.message); });
+
+      if (!('serviceWorker' in navigator) || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return;
+      // WebHostAppActions shows "Restart" for a waiting worker and sends vitapmate:sw-apply.
+      var announce = function () {
+        window.__vitapmateSwWaiting = true;
+        window.dispatchEvent(new Event('vitapmate:sw-update'));
+      };
+      var applying = false;
+      window.addEventListener('vitapmate:sw-apply', function () {
+        applying = true;
+        navigator.serviceWorker.getRegistration().then(function (reg) {
+          if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          else location.reload();
+        });
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (applying) location.reload();
+      });
+      // Once the app is drawn, the worker keeps what this visit loaded (.wasm, fonts) for offline.
+      window.addEventListener('vitapmate:drawn', function () {
+        navigator.serviceWorker.ready.then(function (reg) {
+          var urls = performance.getEntriesByType('resource')
+            .map(function (r) { return new URL(r.name); })
+            .filter(function (u) { return u.origin === location.origin; })
+            .map(function (u) { return u.pathname; });
+          if (reg.active) reg.active.postMessage({ type: 'CACHE_URLS', urls: urls });
+        });
+      });
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').then(function (reg) {
+          if (reg.waiting && navigator.serviceWorker.controller) announce();
+          reg.addEventListener('updatefound', function () {
+            var next = reg.installing;
+            if (!next) return;
+            next.addEventListener('statechange', function () {
+              if (next.state === 'installed' && navigator.serviceWorker.controller) announce();
+            });
+          });
+          // An installed app can stay open for days: look for a new build when it comes back.
+          document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') reg.update().catch(function () {});
+          });
+        }).catch(function () {});
+      });
+    })();
+  </script>
+  {{kotlin.scripts}}
+</body>
+</html>

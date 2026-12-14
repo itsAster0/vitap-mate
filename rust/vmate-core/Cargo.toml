@@ -34,6 +34,11 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std", "tracing-log"] }
 tracing-log = { version = "0.2", default-features = false, features = ["log-tracer", "std"] }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
 [dev-dependencies]
 # Host tests have no app transport: vtop-client's reqwest one stands in (resolver 2 keeps this
 # feature out of the app build).

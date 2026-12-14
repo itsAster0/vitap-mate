@@ -1,8 +1,7 @@
 package vitapmate.data
 
 import androidx.compose.runtime.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +50,7 @@ object Foreground {
     private fun tell(on: Boolean) {
         events.trySend(on)
         if (draining.compareAndSet(false, true)) {
-            AppScope.launch(Dispatchers.IO) {
+            AppScope.launch(IoDispatcher) {
                 for (shown in events) {
                     runCatching { flow("app.shown") { f -> AppCore.await().run { appShown(f, shown); resumes() } } }
                         .onSuccess { n -> postMain { resumes = n.toInt() } }

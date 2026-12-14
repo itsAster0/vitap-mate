@@ -1,7 +1,6 @@
 package vitapmate.features.outing
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
@@ -30,7 +29,7 @@ internal fun sendApplication(
             attempt {
                 val result = flow("outing.apply") { id ->
                     Log.info("ui.outing", "apply", id, mapOf("kind" to kind))
-                    withContext(Dispatchers.IO) { call(id, AppCore.await()) }
+                    withContext(IoDispatcher) { call(id, AppCore.await()) }
                         .also { Log.info("ui.outing", if (it.done) "applied" else "not applied", id, mapOf("kind" to kind, "done" to "${it.done}")) }
                 }
                 onResult(result)

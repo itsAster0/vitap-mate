@@ -10,8 +10,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.DoorOpen
 import com.composables.icons.lucide.Lucide
 import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CoreError
@@ -189,7 +188,7 @@ private fun <T> Requests(kind: OutingKind, page: PageHandle<T>, summary: (T) -> 
                 attempt {
                     val result = flow("outing.cancel") { id ->
                         Log.info("ui.outing", "cancel", id, mapOf("kind" to kind.key))
-                        withContext(Dispatchers.IO) { AppCore.await().outingAction(id, OutingAction.Cancel(kind, cancelId)) }
+                        withContext(IoDispatcher) { AppCore.await().outingAction(id, OutingAction.Cancel(kind, cancelId)) }
                     }
                     showToast(if (result.done) "Request cancelled" else "Couldn't cancel", result.message)
                 }.onFailure { e -> if (!askedOtp(e)) showToast("Couldn't cancel", failureOf(e, "")) }

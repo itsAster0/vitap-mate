@@ -7,8 +7,7 @@ import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Printer
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.data.attempt
@@ -24,7 +23,7 @@ fun PdfMenu(feature: String, open: Boolean, onDismiss: () -> Unit, build: suspen
         scope.launch {
             flow("$feature.pdf") { f ->
                 val path = attempt {
-                    withContext(Dispatchers.IO) { build(f) }
+                    withContext(IoDispatcher) { build(f) }
                 }.getOrElse { e ->
                     Log.warn("ui.$feature", "pdf failed: ${e::class.simpleName}", f)
                     return@flow showToast("Couldn't make the PDF", "Please try again.")

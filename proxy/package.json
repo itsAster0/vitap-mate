@@ -5,7 +5,8 @@
   "scripts": {
     "check": "tsc -p .",
     "test": "vitest run",
-    "dev": "wrangler dev"
+    "dev": "wrangler dev",
+    "start": "bun run src/server.ts"
   },
   "dependencies": {
     "@vmate/edge-kit": "link:../packages/edge-kit"

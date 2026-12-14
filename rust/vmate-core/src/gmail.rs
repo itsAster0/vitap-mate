@@ -8,8 +8,11 @@
 //! mail contents and the email address are never logged.
 
 use std::collections::HashSet;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(not(target_arch = "wasm32"))]
 use std::net::{TcpListener, TcpStream};
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
@@ -17,7 +20,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::{info, warn};
+#[cfg(not(target_arch = "wasm32"))]
 use vmate_shared::base64::Engine as _;
+#[cfg(not(target_arch = "wasm32"))]
 use vmate_shared::base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use vtop_client::client::Transport;
 use vtop_client::gmail::{self as gmail_api, GmailApiError};
@@ -29,22 +34,31 @@ use vmate_domain::gmail::GmailClient;
 use vmate_domain::gmail::GmailError;
 use vmate_domain::gmail::GmailOtp;
 use vmate_domain::policy::settings_rows::{OtpSource, SettingChange};
+#[cfg(not(target_arch = "wasm32"))]
 use vmate_domain::policy::sync_health::SyncResume;
 
 pub(crate) const SECRET_NAME: &str = "gmail";
 const SECRET_FILE: &str = "gmail.sealed";
+#[cfg(not(target_arch = "wasm32"))]
 const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
+#[cfg(not(target_arch = "wasm32"))]
 const AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const CLIENT_SUFFIX: &str = ".apps.googleusercontent.com";
 const MAX_CLIENT_BYTES: usize = 64 * 1024;
 /// Cap on the loopback OAuth redirect request line and total accepted connections.
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_REDIRECT_LINE_BYTES: u64 = 8_192;
+#[cfg(not(target_arch = "wasm32"))]
 const MAX_REDIRECT_ACCEPTS: usize = 32;
 
 /// How long the browser sign-in may take.
+#[cfg(not(target_arch = "wasm32"))]
 const SIGN_IN_MS: u64 = 10 * 60_000;
+#[cfg(not(target_arch = "wasm32"))]
 const REACHABLE_WINDOW_MS: i64 = 3 * 60_000;
+#[cfg(not(target_arch = "wasm32"))]
 const RETRY_BASE_MS: u64 = 2_000;
+#[cfg(not(target_arch = "wasm32"))]
 const RETRY_MAX_MS: u64 = 15_000;
 const HTTP_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -477,6 +491,20 @@ impl Core {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    async fn gmail_sign_in(
+        &self,
+        _flow: &str,
+        _client: GmailClient,
+        _regno: &str,
+    ) -> Result<GmailAccount, GmailError> {
+        Err(GmailError::SignInRefused {
+            code: "web_unavailable".into(),
+            reason: "Connecting Gmail directly isn't available in the web app. Use mail forwarding instead.".into(),
+        })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     async fn gmail_sign_in(
         &self,
         flow: &str,
@@ -700,6 +728,7 @@ impl Core {
         Ok(fresh.access_token)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     async fn gmail_until_reachable<T, F, Fut>(&self, mut call: F) -> Result<T, GmailError>
     where
         F: FnMut() -> Fut,
@@ -795,12 +824,14 @@ fn expires_at_ms(now_ms: i64, expires_in_secs: u64) -> i64 {
 }
 
 /// Wakes a blocking loopback `TcpListener::accept` if the sign-in future is cancelled or times out.
+#[cfg(not(target_arch = "wasm32"))]
 struct WakeListener {
     port: u16,
     cancelled: Arc<AtomicBool>,
     armed: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for WakeListener {
     fn drop(&mut self) {
         if !self.armed {
@@ -815,6 +846,7 @@ impl Drop for WakeListener {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 async fn await_redirect(
     listener: TcpListener,
     port: u16,
@@ -852,6 +884,7 @@ async fn await_redirect(
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn accept_redirect(
     listener: TcpListener,
     expected_state: &str,
@@ -925,6 +958,7 @@ fn accept_redirect(
     Err(GmailError::timeout())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn reply_http(stream: &mut TcpStream, status: u16, text: &str) {
     let status_text = if status == 200 { "OK" } else { "Not Found" };
     let html = format!(
@@ -947,6 +981,7 @@ fn reply_http(stream: &mut TcpStream, status: u16, text: &str) {
 }
 
 /// Validates a VIT-AP college Gmail address holding `regno`.
+#[cfg(not(target_arch = "wasm32"))]
 fn college_account_problem(email: &str, regno: &str) -> Option<String> {
     if !email.to_ascii_lowercase().ends_with("@vitapstudent.ac.in") {
         return Some("Use your @vitapstudent.ac.in Google account.".into());
@@ -974,6 +1009,7 @@ fn college_account_problem(email: &str, regno: &str) -> Option<String> {
     None
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn email_from_id_token(id_token: &str) -> Option<String> {
     let payload_b64 = id_token.split('.').nth(1)?;
     let bytes = URL_SAFE_NO_PAD
@@ -984,6 +1020,7 @@ fn email_from_id_token(id_token: &str) -> Option<String> {
     (!email.is_empty()).then(|| email.to_owned())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn random_b64(bytes: usize) -> String {
     let seed = vmate_shared::device_sig::generate_seed();
     if bytes == 32 {
@@ -994,12 +1031,14 @@ fn random_b64(bytes: usize) -> String {
     URL_SAFE_NO_PAD.encode(slice)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn pkce_s256(verifier: &str) -> String {
     let hex_hash = vmate_shared::tokens::hash(verifier);
     let bytes = hex_decode(&hex_hash);
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn hex_decode(hex: &str) -> Vec<u8> {
     let (pairs, _) = hex.as_bytes().as_chunks::<2>();
     let mut out = Vec::with_capacity(pairs.len());
@@ -1011,6 +1050,7 @@ fn hex_decode(hex: &str) -> Vec<u8> {
     out
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn hex_nibble(b: u8) -> Option<u8> {
     match b {
         b'0'..=b'9' => Some(b - b'0'),
@@ -1020,6 +1060,7 @@ fn hex_nibble(b: u8) -> Option<u8> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn percent_decode(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());

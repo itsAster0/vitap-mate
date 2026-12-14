@@ -56,6 +56,22 @@ pub trait SystemPort: Send + Sync {
     fn on_platform_cleanup(&self, kind: PlatformCleanup);
 }
 
+/// Durable persistence hook for an in-memory filesystem (e.g. browser IndexedDB on `wasm32`).
+#[boltffi::export]
+pub trait FsPort: Send + Sync {
+    fn on_write(&self, path: String, bytes: Vec<u8>);
+    fn on_remove(&self, path: String);
+    fn on_remove_dir(&self, path: String);
+}
+
+/// Preloaded `(path, bytes)` file entry used to hydrate an in-memory filesystem at boot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[boltffi::data]
+pub struct FsEntry {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
+
 #[boltffi::export]
 pub trait AppEvents: Send + Sync {
     fn on_background_problem(&self, problem: Problem);
@@ -184,6 +200,22 @@ impl vmate_core::SystemPort for SystemPortBridge {
     }
 }
 
+struct FsPortBridge(Arc<dyn FsPort>);
+
+impl vmate_core::FsPersistence for FsPortBridge {
+    fn on_write(&self, path: &str, bytes: &[u8]) {
+        self.0.on_write(path.to_owned(), bytes.to_vec());
+    }
+
+    fn on_remove(&self, path: &str) {
+        self.0.on_remove(path.to_owned());
+    }
+
+    fn on_remove_dir(&self, path: &str) {
+        self.0.on_remove_dir(path.to_owned());
+    }
+}
+
 struct AppEventsBridge(Arc<dyn AppEvents>);
 
 impl vmate_core::AppEvents for AppEventsBridge {
@@ -262,6 +294,10 @@ pub(crate) fn secret_port(port: Arc<dyn SecretPort>) -> Arc<dyn vmate_core::Secr
 
 pub(crate) fn system_port(port: Arc<dyn SystemPort>) -> Arc<dyn vmate_core::SystemPort> {
     Arc::new(SystemPortBridge(port))
+}
+
+pub(crate) fn fs_port(port: Arc<dyn FsPort>) -> Arc<dyn vmate_core::FsPersistence> {
+    Arc::new(FsPortBridge(port))
 }
 
 pub(crate) fn app_events(events: Arc<dyn AppEvents>) -> Arc<dyn vmate_core::AppEvents> {

@@ -1,3 +1,12 @@
+# Railway edge reverse proxy for vitap-mate.
+# Env vars (all optional with Railway internal defaults):
+#   PORT              - Listener port injected by Railway (default: 8080)
+#   CONVEX_HOST       - Internal Convex backend host (default: convex.railway.internal)
+#   VERIFIER_HOST     - Internal account-proof verifier host (default: verifier.railway.internal)
+#   PROXY_HOST        - Internal VTOP Bun proxy host (default: proxy.railway.internal)
+#   PWA_HOST          - Public hostname serving the PWA + same-origin APIs (default: app.vmate.aster0.dev)
+#   PWA_UPSTREAM      - Internal PWA static/web container host (default: pwa.railway.internal)
+#   PROXY_PUBLIC_HOST - Public hostname forwarding directly to the VTOP proxy (default: proxy.vmate.aster0.dev)
 {
 	auto_https off
 	admin off
@@ -8,43 +17,118 @@
 }
 
 :{$PORT:8080} {
+	@pwa host {$PWA_HOST:app.vmate.aster0.dev}
+	@pwa_convex_http path /v1/* /guides/* /healthz /.well-known/*
+	@proxy_public host {$PROXY_PUBLIC_HOST:proxy.vmate.aster0.dev}
+
 	handle /_caddy/healthz {
 		respond "ok" 200
 	}
-	handle /api/* {
-		tracing {
-			span caddy.convex_sync
+
+	handle @pwa {
+		handle_path /_vtop/* {
+			tracing {
+				span caddy.vtop_proxy
+			}
+			reverse_proxy {$PROXY_HOST:proxy.railway.internal}:8080 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
 		}
-		reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210 {
+		handle /api/* {
+			tracing {
+				span caddy.convex_sync
+			}
+			reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+		handle /version {
+			tracing {
+				span caddy.convex_version
+			}
+			reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+		handle /proof/v2* {
+			tracing {
+				span caddy.verifier
+			}
+			reverse_proxy {$VERIFIER_HOST:verifier.railway.internal}:8080 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+		handle @pwa_convex_http {
+			tracing {
+				span caddy.convex_http
+			}
+			reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3211 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+		handle {
+			tracing {
+				span caddy.pwa
+			}
+			reverse_proxy {$PWA_UPSTREAM:pwa.railway.internal}:8080 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+	}
+
+	handle @proxy_public {
+		tracing {
+			span caddy.vtop_proxy
+		}
+		reverse_proxy {$PROXY_HOST:proxy.railway.internal}:8080 {
 			lb_try_duration 10s
 			lb_try_interval 250ms
 		}
 	}
-	handle /version {
-		tracing {
-			span caddy.convex_version
-		}
-		reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210 {
-			lb_try_duration 10s
-			lb_try_interval 250ms
-		}
-	}
-	handle /proof/v2* {
-		tracing {
-			span caddy.verifier
-		}
-		reverse_proxy {$VERIFIER_HOST:verifier.railway.internal}:8080 {
-			lb_try_duration 10s
-			lb_try_interval 250ms
-		}
-	}
+
+	# Default host (vmate.aster0.dev and any unmatched host): existing routes unchanged.
 	handle {
-		tracing {
-			span caddy.convex_http
+		handle /api/* {
+			tracing {
+				span caddy.convex_sync
+			}
+			reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
 		}
-		reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3211 {
-			lb_try_duration 10s
-			lb_try_interval 250ms
+		handle /version {
+			tracing {
+				span caddy.convex_version
+			}
+			reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3210 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+		handle /proof/v2* {
+			tracing {
+				span caddy.verifier
+			}
+			reverse_proxy {$VERIFIER_HOST:verifier.railway.internal}:8080 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
+		}
+		handle {
+			tracing {
+				span caddy.convex_http
+			}
+			reverse_proxy {$CONVEX_HOST:convex.railway.internal}:3211 {
+				lb_try_duration 10s
+				lb_try_interval 250ms
+			}
 		}
 	}
 }

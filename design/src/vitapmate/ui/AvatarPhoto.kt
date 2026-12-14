@@ -2,8 +2,7 @@ package vitapmate.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.SettingChange
@@ -26,7 +25,7 @@ object AvatarPhoto {
 
     internal suspend fun load(path: String): ImageBitmap? {
         peek(path)?.let { return it }
-        val decoded = withContext(Dispatchers.IO) { decodeImageFile(path) }
+        val decoded = withContext(IoDispatcher) { decodeImageFile(path) }
         withPlatformLock(cacheLock) {
             cachedPath = path
             cachedBitmap = decoded

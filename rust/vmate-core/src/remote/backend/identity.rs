@@ -1,7 +1,7 @@
 //! Server identity driver: JWT and refresh lifecycle over [`super::auth::AuthMachine`],
 //! kept sign-outs (`server_last_student.json`) and background proofs.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,6 +12,7 @@ use super::auth::{self, Blocked, Effect, Grant, Stamp, Step, StepInput};
 use super::rpc::edge_error;
 use crate::Core;
 use crate::device::EdgeError;
+use crate::runtime::Stopwatch;
 use vmate_domain::foundations::secret::SecretString;
 use vmate_domain::policy::problem::CoreError;
 
@@ -351,11 +352,11 @@ impl Core {
                     json!({ "ticket": ticket.expose(), "device": self.device_info() })
                 }
             };
-            let asked = Instant::now();
+            let asked = Stopwatch::start();
             let issued = self
                 .signed_call(flow, Kind::Action, "auth:token", &payload)
                 .await;
-            let token_ms = asked.elapsed().as_millis() as u64;
+            let token_ms = asked.elapsed_ms();
             let issued = match issued {
                 Ok(issued) => issued,
                 Err(error) => {

@@ -9,8 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.composables.icons.lucide.CalendarX
 import com.composables.icons.lucide.Lucide
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.ClassDay
@@ -81,12 +80,12 @@ private fun TimetableContent(tt: Timetable) {
         }
         try {
             val core = orNull { AppCore.await() } ?: return@LaunchedEffect
-            val beforeCal = withContext(Dispatchers.IO) { orNull { core.cachedCalendar("", tt.semesterId) } }?.months
+            val beforeCal = withContext(IoDispatcher) { orNull { core.cachedCalendar("", tt.semesterId) } }?.months
             val cal = orNull { core.timetableCalendarIfOld(tt.semesterId) } == true
-            val calChanged = cal && withContext(Dispatchers.IO) { orNull { core.cachedCalendar("", tt.semesterId) } }?.months != beforeCal
-            val beforeExams = withContext(Dispatchers.IO) { orNull { core.cachedExams("", tt.semesterId) } }?.groups
+            val calChanged = cal && withContext(IoDispatcher) { orNull { core.cachedCalendar("", tt.semesterId) } }?.months != beforeCal
+            val beforeExams = withContext(IoDispatcher) { orNull { core.cachedExams("", tt.semesterId) } }?.groups
             val exams = orNull { core.timetableExamsIfExamToday(tt.semesterId) } == true
-            val examsChanged = exams && withContext(Dispatchers.IO) { orNull { core.cachedExams("", tt.semesterId) } }?.groups != beforeExams
+            val examsChanged = exams && withContext(IoDispatcher) { orNull { core.cachedExams("", tt.semesterId) } }?.groups != beforeExams
             if (calChanged || examsChanged) calendars++
         } finally {
             freshnessChecked = true
@@ -116,7 +115,7 @@ private fun TimetableContent(tt: Timetable) {
             return@LaunchedEffect
         }
         val prefetched = if (insights) TimetablePrefetch.consume(mondayOf(today)) else null
-        extra = prefetched ?: flow("timetable.days") { id -> withContext(Dispatchers.IO) { loadExtra(id, tt, today, insights) } }
+        extra = prefetched ?: flow("timetable.days") { id -> withContext(IoDispatcher) { loadExtra(id, tt, today, insights) } }
     }
     val h24 = is24Hour()
     val mode = timetableViewMode()

@@ -3,7 +3,7 @@ package vitapmate.ui
 import androidx.compose.runtime.*
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -118,7 +118,7 @@ object MailForwarding {
         try {
             flow("forwarding.check") { id ->
                 flowId = id
-                val value = withContext(Dispatchers.IO) { AppCore.await().forwardingAction(id, ForwardingAction.CHECK) }
+                val value = withContext(IoDispatcher) { AppCore.await().forwardingAction(id, ForwardingAction.CHECK) }
                 log(value, id, "action" to ForwardingOp.CHECK.tag())
             }
         } catch (e: CancellationException) {
@@ -151,7 +151,7 @@ object MailForwarding {
             writes.withLock {
                 flow("forwarding.${op.tag()}") { id ->
                     flowId = id
-                    val value = withContext(Dispatchers.IO) { AppCore.await().forwardingAction(id, action) }
+                    val value = withContext(IoDispatcher) { AppCore.await().forwardingAction(id, action) }
                     log(value, id, "action" to op.tag())
                 }
             }
@@ -173,7 +173,7 @@ object MailForwarding {
             calls.withLock {
                 flow("forwarding.${op.tag()}") { id ->
                     flowId = id
-                    withContext(Dispatchers.IO) { call(id) }.also { log(it, id, "action" to op.tag()) }
+                    withContext(IoDispatcher) { call(id) }.also { log(it, id, "action" to op.tag()) }
                 }
             }
         } catch (e: CancellationException) {

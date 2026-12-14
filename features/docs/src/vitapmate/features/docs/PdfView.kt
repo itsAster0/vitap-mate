@@ -24,8 +24,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.withContext
@@ -47,7 +46,7 @@ internal interface PdfDocument {
 @Composable
 internal fun PdfDocumentView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit) {
     val pdf by produceState<PdfDocument?>(null, doc.uri) {
-        value = attempt { withContext(Dispatchers.IO) { openPdfDocument(doc) } }.onFailure(onFailed).getOrNull()
+        value = attempt { withContext(IoDispatcher) { openPdfDocument(doc) } }.onFailure(onFailed).getOrNull()
     }
     val open = pdf ?: return Box(Modifier.fillMaxSize())
     DisposableEffect(open) { onDispose { open.close() } }

@@ -15,7 +15,8 @@ use crate::obs;
 use crate::pages::changes;
 use crate::remote::{access, consent, regno, vitian};
 use crate::store::account::AccountFile;
-use crate::store::fs::{FileSystem, RealFs};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::store::fs::Fs;
 use crate::{Core, PAGES, SELECTED, SEMESTERS, demo};
 
 pub(crate) mod account;
@@ -246,8 +247,9 @@ fn is_demo_preview_file(file: &Path) -> bool {
 /// `path`, so a crash leaves the old file or the new one; the folder is synced after, so the
 /// new name survives a power cut too. Each write has a temporary file of its own, so two
 /// writers to one file never trip over each other's.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    RealFs::new().write_atomic(path, bytes)
+    Fs::default().write_atomic(path, bytes)
 }
 
 /// Past this together, the app's history (the change inbox, the saved Activity history and the

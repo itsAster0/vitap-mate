@@ -44,6 +44,9 @@ pub struct PlatformConfig {
     pub app_version_code: u64,
     pub app_version_name: String,
     pub install_channel: InstallChannel,
+    /// When set (e.g. on web/PWA where browsers cannot connect directly to VTOP),
+    /// every VTOP hop goes exclusively through this proxy origin with no Direct fallback.
+    pub proxy_only_origin: Option<String>,
 }
 
 /// Which cached pages to clear in Developer settings.

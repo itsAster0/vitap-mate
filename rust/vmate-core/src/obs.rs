@@ -6,15 +6,22 @@
 //! platform sink only.
 
 use std::collections::HashMap;
+#[cfg(any(test, target_arch = "wasm32"))]
+use std::collections::VecDeque;
 use std::collections::hash_map::RandomState;
 use std::fmt::Write as _;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{self, File, OpenOptions};
 use std::hash::BuildHasher;
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 use tracing::field::{Field, Visit};
@@ -25,8 +32,45 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
+use crate::runtime::Stopwatch;
+
 const MAX_BYTES: u64 = 1024 * 1024;
+#[cfg(not(target_arch = "wasm32"))]
 const LOG_FILE: &str = "app.jsonl";
+
+fn wall_now_ms() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "log line timestamp uses wall clock"
+        )]
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        js_sys::Date::now() as u64
+    }
+}
+
+fn wall_entropy() -> u64 {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "flow ID entropy uses wall clock, never domain time"
+        )]
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos() as u64)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        js_sys::Date::now().to_bits()
+    }
+}
 
 /// Platform-specific log and span-trace output (registered by the platform shell; no-op by default).
 pub trait LogSink: Send + Sync {
@@ -60,32 +104,127 @@ impl LogSink for DynamicSink {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn logs_dir(cache_dir: &Path) -> PathBuf {
     cache_dir.join("logs")
 }
 
+/// Bounded in-memory JSONL ring buffer used on `wasm32` where disk file logging is unavailable.
+#[cfg(any(test, target_arch = "wasm32"))]
+struct RingLog {
+    lines: VecDeque<Vec<u8>>,
+    total_bytes: usize,
+    seq: u64,
+    cap: usize,
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+impl RingLog {
+    const fn new(cap: usize) -> Self {
+        Self {
+            lines: VecDeque::new(),
+            total_bytes: 0,
+            seq: 0,
+            cap,
+        }
+    }
+
+    fn push(&mut self, line: Vec<u8>) {
+        if line.len() > self.cap {
+            return;
+        }
+        while self.total_bytes.saturating_add(line.len()) > self.cap {
+            let Some(dropped) = self.lines.pop_front() else {
+                self.total_bytes = 0;
+                break;
+            };
+            self.total_bytes = self.total_bytes.saturating_sub(dropped.len());
+        }
+        self.total_bytes = self.total_bytes.saturating_add(line.len());
+        self.lines.push_back(line);
+        self.seq = self.seq.saturating_add(1);
+    }
+
+    fn trim_to(&mut self, target_bytes: usize) {
+        while self.total_bytes > target_bytes {
+            let Some(dropped) = self.lines.pop_front() else {
+                self.total_bytes = 0;
+                break;
+            };
+            self.total_bytes = self.total_bytes.saturating_sub(dropped.len());
+        }
+    }
+
+    fn recent(&self, max_bytes: usize) -> Option<String> {
+        if max_bytes == 0 || self.lines.is_empty() {
+            return None;
+        }
+        let mut kept: Vec<&[u8]> = Vec::new();
+        let mut used = 0_usize;
+        for line in self.lines.iter().rev() {
+            if used.saturating_add(line.len()) > max_bytes {
+                break;
+            }
+            used = used.saturating_add(line.len());
+            kept.push(line.as_slice());
+        }
+        if kept.is_empty() {
+            return None;
+        }
+        kept.reverse();
+        let mut bytes = Vec::with_capacity(used);
+        for line in kept {
+            bytes.extend_from_slice(line);
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    }
+
+    fn snapshot_if_changed(&self, seen_seq: u64) -> Option<(u64, Vec<Vec<u8>>)> {
+        (self.seq != seen_seq).then(|| (self.seq, self.lines.iter().cloned().collect()))
+    }
+}
+
 /// The log files' size together, for the storage cap.
 pub(crate) fn logs_bytes(cache_dir: &Path) -> u64 {
-    fs::read_dir(logs_dir(cache_dir)).map_or(0, |entries| {
-        entries
-            .filter_map(|entry| entry.ok()?.metadata().ok())
-            .map(|meta| meta.len())
-            .sum()
-    })
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        fs::read_dir(logs_dir(cache_dir)).map_or(0, |entries| {
+            entries
+                .filter_map(|entry| entry.ok()?.metadata().ok())
+                .map(|meta| meta.len())
+                .sum()
+        })
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cache_dir;
+        locked(&RING).total_bytes as u64
+    }
 }
 
 /// Drops the rolled log whole: the current one stays near [`MAX_BYTES`], so the older is what
 /// can go.
 pub(crate) fn drop_rolled_log(cache_dir: &Path) {
-    let rolled = logs_dir(cache_dir).join(LOG_FILE).with_extension("jsonl.1");
-    if let Err(error) = fs::remove_file(rolled)
-        && error.kind() != std::io::ErrorKind::NotFound
+    #[cfg(not(target_arch = "wasm32"))]
     {
-        tracing::warn!(src = "store", %error, "rolled log not removed");
+        let rolled = logs_dir(cache_dir).join(LOG_FILE).with_extension("jsonl.1");
+        if let Err(error) = fs::remove_file(rolled)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(src = "store", %error, "rolled log not removed");
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cache_dir;
+        locked(&RING).trim_to((MAX_BYTES / 2) as usize);
     }
 }
 
 /// Reads the trailing `max_bytes` of `<path>`, returning `(bytes, truncated_from_start)`.
+#[cfg(not(target_arch = "wasm32"))]
 fn read_tail_bytes(path: &Path, max_bytes: usize) -> Option<(Vec<u8>, bool)> {
     if max_bytes == 0 {
         return None;
@@ -109,49 +248,64 @@ fn read_tail_bytes(path: &Path, max_bytes: usize) -> Option<(Vec<u8>, bool)> {
 }
 
 /// Returns up to `max_bytes` of recent UTF-8 JSONL lines from `<cache_dir>/logs/app.jsonl`
-/// (falling back to the tail of `app.jsonl.1` when the current file is smaller than `max_bytes`).
-/// Already redacted at write time; never returns a partial first line when truncated.
+/// (falling back to the tail of `app.jsonl.1` when the current file is smaller than `max_bytes`),
+/// or from the in-memory ring buffer on `wasm32`. Already redacted at write time; never returns
+/// a partial first line when truncated.
 pub(crate) fn read_recent_logs(cache_dir: &Path, max_bytes: usize) -> Option<String> {
-    if max_bytes == 0 {
-        return None;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cache_dir;
+        return locked(&RING).recent(max_bytes);
     }
-    let dir = logs_dir(cache_dir);
-    let current_path = dir.join(LOG_FILE);
-    let rolled_path = current_path.with_extension("jsonl.1");
-    let (mut bytes, mut truncated) = match read_tail_bytes(&current_path, max_bytes) {
-        Some(pair) => pair,
-        None => read_tail_bytes(&rolled_path, max_bytes)?,
-    };
-    if !truncated && bytes.len() < max_bytes {
-        let remaining = max_bytes.saturating_sub(bytes.len());
-        if let Some((mut older, older_truncated)) = read_tail_bytes(&rolled_path, remaining) {
-            if !older.ends_with(b"\n") && !bytes.is_empty() {
-                older.push(b'\n');
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if max_bytes == 0 {
+            return None;
+        }
+        let dir = logs_dir(cache_dir);
+        let current_path = dir.join(LOG_FILE);
+        let rolled_path = current_path.with_extension("jsonl.1");
+        let (mut bytes, mut truncated) = match read_tail_bytes(&current_path, max_bytes) {
+            Some(pair) => pair,
+            None => read_tail_bytes(&rolled_path, max_bytes)?,
+        };
+        if !truncated && bytes.len() < max_bytes {
+            let remaining = max_bytes.saturating_sub(bytes.len());
+            if let Some((mut older, older_truncated)) = read_tail_bytes(&rolled_path, remaining) {
+                if !older.ends_with(b"\n") && !bytes.is_empty() {
+                    older.push(b'\n');
+                }
+                older.extend_from_slice(&bytes);
+                bytes = older;
+                truncated = older_truncated;
             }
-            older.extend_from_slice(&bytes);
-            bytes = older;
-            truncated = older_truncated;
+        }
+        let mut start = 0usize;
+        while matches!(bytes.get(start), Some(&b) if (b & 0xC0) == 0x80) {
+            start = start.saturating_add(1);
+        }
+        let slice = bytes.get(start..)?;
+        let lossy = String::from_utf8_lossy(slice);
+        let aligned = if truncated {
+            lossy
+                .split_once('\n')
+                .map_or(lossy.as_ref(), |(_, rest)| rest)
+        } else {
+            lossy.as_ref()
+        };
+        let trimmed = aligned.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_owned())
         }
     }
-    let mut start = 0usize;
-    while matches!(bytes.get(start), Some(&b) if (b & 0xC0) == 0x80) {
-        start = start.saturating_add(1);
-    }
-    let slice = bytes.get(start..)?;
-    let lossy = String::from_utf8_lossy(slice);
-    let aligned = if truncated {
-        lossy
-            .split_once('\n')
-            .map_or(lossy.as_ref(), |(_, rest)| rest)
-    } else {
-        lossy.as_ref()
-    };
-    let trimmed = aligned.trim();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed.to_owned())
-    }
+}
+
+/// Snapshot of in-memory ring lines on `wasm32` when newer lines have arrived since `seen_seq`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn ring_snapshot_if_changed(seen_seq: u64) -> Option<(u64, Vec<Vec<u8>>)> {
+    locked(&RING).snapshot_if_changed(seen_seq)
 }
 
 /// Mints an 8-character lowercase hex flow ID matching Kotlin's `Flow.kt` format.
@@ -162,13 +316,7 @@ pub(crate) fn mint_flow_id(name: &str) -> String {
     }
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let seq = NEXT.fetch_add(1, Ordering::Relaxed);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "flow ID entropy uses wall clock, never domain time"
-    )]
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos() as u64);
+    let nanos = wall_entropy();
     let hash = RandomState::new().hash_one((name, seq, nanos));
     let id = ((hash ^ (hash >> 32)) as u32) ^ (seq as u32);
     format!("{id:08x}")
@@ -221,13 +369,17 @@ pub(crate) fn with_seeded_flow_ids<T>(seed: u64, work: impl FnOnce() -> T) -> T 
     work()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct LogFile {
     path: PathBuf,
     file: File,
     bytes_written: u64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 static LOG: Mutex<Option<LogFile>> = Mutex::new(None);
+#[cfg(target_arch = "wasm32")]
+static RING: Mutex<RingLog> = Mutex::new(RingLog::new(MAX_BYTES as usize));
 static REGNO: Mutex<Option<String>> = Mutex::new(None);
 static SINK: OnceLock<Arc<dyn LogSink>> = OnceLock::new();
 static NOOP_SINK: NoopSink = NoopSink;
@@ -279,23 +431,32 @@ pub fn obs_init(data_dir: String) {
             previous(info);
         }));
     });
-    let mut log = locked(&LOG);
-    if log.is_some() {
-        return;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = data_dir;
     }
-    let path = logs_dir(Path::new(&data_dir)).join(LOG_FILE);
-    let opened = fs::create_dir_all(path.parent().unwrap_or(&path))
-        .and_then(|()| OpenOptions::new().create(true).append(true).open(&path));
-    match opened {
-        Ok(file) => {
-            let bytes_written = file.metadata().map_or(0, |meta| meta.len());
-            *log = Some(LogFile {
-                path,
-                file,
-                bytes_written,
-            });
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut log = locked(&LOG);
+        if log.is_some() {
+            return;
         }
-        Err(error) => platform_sink().log("error", &format!("obs log file not opened: {error}")),
+        let path = logs_dir(Path::new(&data_dir)).join(LOG_FILE);
+        let opened = fs::create_dir_all(path.parent().unwrap_or(&path))
+            .and_then(|()| OpenOptions::new().create(true).append(true).open(&path));
+        match opened {
+            Ok(file) => {
+                let bytes_written = file.metadata().map_or(0, |meta| meta.len());
+                *log = Some(LogFile {
+                    path,
+                    file,
+                    bytes_written,
+                });
+            }
+            Err(error) => {
+                platform_sink().log("error", &format!("obs log file not opened: {error}"));
+            }
+        }
     }
 }
 
@@ -344,13 +505,7 @@ fn format_line(
     msg: &str,
     fields: Map<String, Value>,
 ) -> (String, Map<String, Value>) {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "log line timestamp uses wall clock"
-    )]
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
+    let millis = wall_now_ms();
     let mut line = Map::new();
     line.insert("t".into(), millis.into());
     line.insert("l".into(), level.into());
@@ -398,49 +553,58 @@ fn emit(sink: &dyn LogSink, level: &str, src: &str, msg: &str, fields: Map<Strin
         return;
     };
     encoded.push(b'\n');
-    let mut guard = locked(&LOG);
-    let Some(log) = guard.as_mut() else { return };
-    // Logging never breaks the app: a full disk only loses lines.
-    if log.bytes_written > MAX_BYTES {
-        let rolled = log.path.with_extension("jsonl.1");
-        let rotated = match fs::rename(&log.path, &rolled) {
-            Ok(()) => true,
-            // If `app.jsonl` (or its directory) was deleted externally, recreate it cleanly
-            // instead of failing rotation on every write forever.
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                if let Some(parent) = log.path.parent() {
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "a failed mkdir shows up on File::create below"
-                    )]
-                    let _ = fs::create_dir_all(parent);
+    #[cfg(target_arch = "wasm32")]
+    {
+        locked(&RING).push(encoded);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut guard = locked(&LOG);
+        let Some(log) = guard.as_mut() else { return };
+        // Logging never breaks the app: a full disk only loses lines.
+        if log.bytes_written > MAX_BYTES {
+            let rolled = log.path.with_extension("jsonl.1");
+            let rotated = match fs::rename(&log.path, &rolled) {
+                Ok(()) => true,
+                // If `app.jsonl` (or its directory) was deleted externally, recreate it cleanly
+                // instead of failing rotation on every write forever.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    if let Some(parent) = log.path.parent() {
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "a failed mkdir shows up on File::create below"
+                        )]
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    true
                 }
-                true
-            }
-            Err(_) => false,
-        };
-        if rotated {
-            match File::create(&log.path) {
-                Ok(file) => {
-                    log.file = file;
-                    log.bytes_written = 0;
-                }
-                Err(_) => {
-                    // Opening the replacement failed; try reopening or close so we don't keep
-                    // writing past the cap into the rolled file.
-                    if let Ok(file) = OpenOptions::new().create(true).append(true).open(&log.path) {
-                        log.bytes_written = file.metadata().map_or(0, |meta| meta.len());
+                Err(_) => false,
+            };
+            if rotated {
+                match File::create(&log.path) {
+                    Ok(file) => {
                         log.file = file;
-                    } else {
-                        *guard = None;
-                        return;
+                        log.bytes_written = 0;
+                    }
+                    Err(_) => {
+                        // Opening the replacement failed; try reopening or close so we don't keep
+                        // writing past the cap into the rolled file.
+                        if let Ok(file) =
+                            OpenOptions::new().create(true).append(true).open(&log.path)
+                        {
+                            log.bytes_written = file.metadata().map_or(0, |meta| meta.len());
+                            log.file = file;
+                        } else {
+                            *guard = None;
+                            return;
+                        }
                     }
                 }
             }
         }
-    }
-    if log.file.write_all(&encoded).is_ok() {
-        log.bytes_written = log.bytes_written.saturating_add(encoded.len() as u64);
+        if log.file.write_all(&encoded).is_ok() {
+            log.bytes_written = log.bytes_written.saturating_add(encoded.len() as u64);
+        }
     }
 }
 
@@ -460,7 +624,7 @@ fn into_plain(value: Value) -> String {
 /// Fields and start time of an open span.
 struct SpanData {
     fields: Map<String, Value>,
-    started: Instant,
+    started: Stopwatch,
 }
 
 /// Field name parts whose text values never reach a log line.
@@ -566,7 +730,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
         if let Some(span) = ctx.span(id) {
             span.extensions_mut().insert(SpanData {
                 fields,
-                started: Instant::now(),
+                started: Stopwatch::start(),
             });
         }
     }
@@ -648,7 +812,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Pipeline {
             .remove("src")
             .map_or_else(|| span.name().to_string(), into_plain);
         let failed = fields.get("outcome").is_some_and(|outcome| outcome != "ok");
-        fields.insert("ms".into(), (started.elapsed().as_millis() as u64).into());
+        fields.insert("ms".into(), started.elapsed_ms().into());
         emit(
             self.sink.as_ref(),
             if failed { "warn" } else { "info" },

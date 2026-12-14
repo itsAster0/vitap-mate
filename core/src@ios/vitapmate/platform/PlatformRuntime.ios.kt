@@ -4,6 +4,9 @@ package vitapmate.platform
 
 import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSData
 import platform.Foundation.NSDate
@@ -31,6 +34,8 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 import vitapmate.host.toByteArray
 import vitapmate.host.toNSData
+
+actual val IoDispatcher: CoroutineDispatcher get() = Dispatchers.IO
 
 actual abstract class PlatformContext private constructor()
 

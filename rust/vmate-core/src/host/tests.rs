@@ -474,6 +474,7 @@ fn core_new_wires_host_ports_and_ws_callbacks() {
         app_version_code: 3_002_607,
         app_version_name: "3.2.6".into(),
         install_channel: vmate_domain::client_config::InstallChannel::default(),
+        proxy_only_origin: None,
     };
     let core = Core::new(
         ctx.id,
@@ -492,4 +493,93 @@ fn core_new_wires_host_ports_and_ws_callbacks() {
     core.ws_on_text(999, "ignored".into());
     core.ws_on_closed(999, "done".into());
     let _ = fs::remove_dir_all(dir);
+}
+
+#[derive(Default)]
+struct RecordingPersistence {
+    ops: Mutex<Vec<String>>,
+}
+
+impl crate::FsPersistence for RecordingPersistence {
+    fn on_write(&self, path: &str, bytes: &[u8]) {
+        self.ops
+            .lock()
+            .unwrap()
+            .push(format!("write:{path}:{}", bytes.len()));
+    }
+
+    fn on_remove(&self, path: &str) {
+        self.ops.lock().unwrap().push(format!("remove:{path}"));
+    }
+
+    fn on_remove_dir(&self, path: &str) {
+        self.ops.lock().unwrap().push(format!("rmdir:{path}"));
+    }
+}
+
+#[test]
+fn in_memory_fs_preload_and_persistence_work_with_core_new_with_fs() {
+    use std::path::Path;
+
+    use crate::store::fs::FileSystem;
+    use vmate_domain::policy::settings_rows::{SettingChange, TunableKey};
+
+    let persistence = Arc::new(RecordingPersistence::default());
+    let mem = Arc::new(crate::InMemoryFs::with_persistence(persistence.clone()));
+    mem.preload(vec![(
+        "/pwa/files/settings.json".into(),
+        br#"{"haptics":false}"#.to_vec(),
+    )]);
+    assert!(
+        persistence.ops.lock().unwrap().is_empty(),
+        "preload must not emit persistence callbacks"
+    );
+
+    let config = PlatformConfig {
+        proxy_only_origin: Some("https://proxy.pwa.test/".into()),
+        ..PlatformConfig::default()
+    };
+    let core = Core::new_with_fs(
+        "f-pwa".into(),
+        "/pwa/files".into(),
+        "/pwa/cache".into(),
+        config,
+        Arc::new(FakeNetPort::default()),
+        Arc::new(FakeCookiePort::default()),
+        Arc::new(FakeSecretPort::new(b"k1")),
+        Arc::new(FakeSystemPort::new()),
+        mem.clone(),
+    )
+    .unwrap();
+
+    assert!(!core.settings_store().get().haptics);
+    assert_eq!(
+        core.route_status("f-r".into()).chosen,
+        vmate_domain::policy::route_plan::Route::Proxy
+    );
+
+    core.settings_store().set(SettingChange::Tunable {
+        key: TunableKey::FetchLanes,
+        value: Some(12),
+    });
+    assert!(
+        persistence
+            .ops
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|op| op.starts_with("write:/pwa/files/settings.json:")),
+        "settings mutation should persist through FsPersistence"
+    );
+
+    mem.write_atomic(Path::new("/pwa/files/tmp.txt"), b"hi")
+        .unwrap();
+    mem.remove_file(Path::new("/pwa/files/tmp.txt")).unwrap();
+    mem.create_dir_all(Path::new("/pwa/files/sub")).unwrap();
+    mem.remove_dir_all(Path::new("/pwa/files/sub")).unwrap();
+
+    let ops = persistence.ops.lock().unwrap().clone();
+    assert!(ops.contains(&"write:/pwa/files/tmp.txt:2".to_owned()));
+    assert!(ops.contains(&"remove:/pwa/files/tmp.txt".to_owned()));
+    assert!(ops.contains(&"rmdir:/pwa/files/sub".to_owned()));
 }

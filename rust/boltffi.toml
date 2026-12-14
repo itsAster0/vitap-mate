@@ -22,3 +22,17 @@ output = "../app/jniLibs"
 [targets.android.link]
 export_c_symbols = false
 extra_args = ["-landroid", "-Wl,--icf=all", "-Wl,-s", "-Wl,-z,max-page-size=16384"]
+
+[targets.wasm]
+enabled = true
+triple = "wasm32-unknown-unknown"
+output = "target/boltffi/wasm"
+
+[targets.wasm.optimize]
+on_missing = "warn"
+
+[targets.wasm.npm]
+output = "target/boltffi/wasm"
+targets = ["web"]
+generate_package_json = false
+generate_readme = false

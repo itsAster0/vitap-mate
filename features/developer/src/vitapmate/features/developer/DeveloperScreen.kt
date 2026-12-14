@@ -17,8 +17,7 @@ import com.composables.icons.lucide.Share2
 import com.composables.icons.lucide.Smartphone
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Unplug
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import vitapmate.data.offMain
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -140,7 +139,7 @@ fun DeveloperScreen(host: DeveloperHost) {
             SettingAction.PREVIEW_UPDATE -> previewUpdate = true
             SettingAction.PREVIEW_COMMUNITY -> communityDraft = true
             SettingAction.RESET_TIMES -> scope.launch {
-                withContext(Dispatchers.IO) {
+                withContext(IoDispatcher) {
                     tunables().forEach { Settings.apply(SettingChange.Tunable(it.key, null)) }
                 }
                 Log.info("ui.dev", "tunables reset")
@@ -248,7 +247,7 @@ private suspend fun clearCache(scope: CacheScope, done: String) {
 }
 
 private suspend fun <T : Any> dev(name: String, work: suspend (Core, String) -> T): T? = attempt {
-    flow(name) { f -> withContext(Dispatchers.IO) { work(AppCore.await(), f) } }
+    flow(name) { f -> withContext(IoDispatcher) { work(AppCore.await(), f) } }
 }.getOrElse { e ->
     Log.warn("ui.dev", "$name failed: ${e::class.simpleName}")
     null

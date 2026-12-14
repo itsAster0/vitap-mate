@@ -19,8 +19,7 @@ import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Unplug
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,7 +120,7 @@ private class Connecting(private val scope: CoroutineScope) {
             try {
                 flow("gmail.connect") { id ->
                     // The college address ends with the registration number (not the VTOP username).
-                    val regno = withContext(Dispatchers.IO) { AppCore.await().savedAccount(id)?.registrationNumber }.orEmpty()
+                    val regno = withContext(IoDispatcher) { AppCore.await().savedAccount(id)?.registrationNumber }.orEmpty()
                     Gmail.connect(client, regno, id)
                 }
                 showToast("Gmail connected", "VTOP's OTP now fills in from your Gmail.")

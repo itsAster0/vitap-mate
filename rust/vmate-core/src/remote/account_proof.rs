@@ -24,7 +24,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures::future::{Either, select};
 use serde::Deserialize;
@@ -35,6 +35,7 @@ use vtop_client::{SessionState, VtopClient, VtopError};
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
 use crate::remote::plugins;
+use crate::runtime::Stopwatch;
 use crate::transport::{Header, TransportError};
 use crate::{Core, SESSION};
 pub use vmate_domain::host::{ProofFrame, ProofOpened};
@@ -192,8 +193,8 @@ struct Stats {
     io: RelayCounters,
 }
 
-fn since(at: Instant) -> u64 {
-    at.elapsed().as_millis() as u64
+fn since(at: Stopwatch) -> u64 {
+    at.elapsed_ms()
 }
 
 impl Stats {
@@ -234,7 +235,7 @@ impl Core {
         budget: Duration,
     ) -> Result<String, CoreError> {
         let stats = Stats::default();
-        let started = Instant::now();
+        let started = Stopwatch::start();
         let proving = std::pin::pin!(self.prove_with(flow, &stats));
         let budget_ms = u64::try_from(budget.as_millis()).unwrap_or(u64::MAX);
         let deadline = self.shared.runtime.sleep(budget_ms);
@@ -270,7 +271,7 @@ impl Core {
         // JSESSIONID, or requesting a rate-limited ticket: a stale or malformed cookie refreshes
         // via re-login instead of failing early, and an unprovable cookie spends no ticket.
         let (regno, session_id) = {
-            let at = Instant::now();
+            let at = Stopwatch::start();
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the session id goes only into the TLS request to VTOP and is burned before scalar reveal"
@@ -295,7 +296,7 @@ impl Core {
         let slot = self.current()?;
 
         let ticket = {
-            let at = Instant::now();
+            let at = Stopwatch::start();
             let start = self
                 .signed_call(flow, Kind::Mutation, "auth:proveStart", &json!({}))
                 .await;
@@ -324,7 +325,7 @@ impl Core {
                     .replacen("https://", "wss://", 1)
                     .replacen("http://", "ws://", 1)
             );
-            let at = Instant::now();
+            let at = Stopwatch::start();
             let opened = network
                 .open(url, Vec::new(), OPEN_TIMEOUT.as_millis() as u32)
                 .await;
@@ -352,11 +353,11 @@ impl Core {
             Shut(socket)
         };
         let socket = shut.0.clone();
-        let started = Instant::now();
+        let started = Stopwatch::start();
 
         // Step 1: Fetch /vtop/content over TLS 1.2 through the verifier's raw TCP relay and
         // verify the response locally before burning the live VTOP session.
-        let relay_started = Instant::now();
+        let relay_started = Stopwatch::start();
         let captured = prepared.fetch(socket.clone(), &stats.io).await;
         Stats::set(&stats.relay_ms, since(relay_started));
         let captured = match captured {
@@ -406,7 +407,7 @@ impl Core {
         // Step 2: Single-burn cookie directly with VTOP via the user's chosen Direct/Proxy route.
         // HARD INVARIANT (fail-closed): NEVER reveal the scalar unless VTOP affirmatively confirms
         // the JSESSIONID is dead.
-        let burn_started = Instant::now();
+        let burn_started = Stopwatch::start();
         let burned = self.burn_proven_session(&slot, &session_id, prover).await;
         Stats::set(&stats.burn_ms, since(burn_started));
         if let Err(error) = burned {
@@ -423,7 +424,7 @@ impl Core {
         }
 
         // Step 3: Reveal the ephemeral P-256 scalar x (consumes and zeroizes `captured`).
-        let reveal_started = Instant::now();
+        let reveal_started = Stopwatch::start();
         let reveal_json = captured.into_reveal_json()?;
         stats.io.count_up(reveal_json.len());
         if let Err(error) = socket.send(ProofFrame::Text { text: reveal_json }).await {
@@ -524,9 +525,11 @@ impl Core {
             armed: true,
         };
 
-        // Prefer burning directly over `self.shared.http` when present so the Cloudflare Proxy
-        // Worker does not observe `JSESSIONID` during logout.
-        if let Some(direct_transport) = self.shared.http.clone() {
+        // Prefer burning directly over `self.shared.http` when present (and not in proxy-only
+        // mode) so the Cloudflare Proxy Worker does not observe `JSESSIONID` during logout.
+        if self.shared.proxy_only_origin.is_none()
+            && let Some(direct_transport) = self.shared.http.clone()
+        {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "read here only to copy CSRF/regno into a direct VTOP logout client; never sent to our servers"

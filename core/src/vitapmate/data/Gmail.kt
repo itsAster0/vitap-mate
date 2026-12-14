@@ -1,8 +1,7 @@
 package vitapmate.data
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,7 +52,7 @@ object Gmail {
 
     val account: Account? get() = AppStore.view.gmail?.let(::Account)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + IoDispatcher)
 
     fun parseClient(bytes: ByteArray): Client = mapErrors { Client(gmailParseClient(bytes)) }
 
@@ -61,11 +60,11 @@ object Gmail {
      * Signs in with [client] in the browser (Rust opens the URL through `SystemPort` and runs the
      * loopback listener + PKCE exchange).
      */
-    suspend fun connect(client: Client, regno: String, flow: String): Account = withContext(Dispatchers.IO) {
+    suspend fun connect(client: Client, regno: String, flow: String): Account = withContext(IoDispatcher) {
         duringSignIn { Account(mapErrors { AppCore.await().gmailConnect(flow, client.raw, regno) }) }
     }
 
-    suspend fun disconnect(flow: String) = withContext(Dispatchers.IO) {
+    suspend fun disconnect(flow: String) = withContext(IoDispatcher) {
         AppCore.await().gmailDisconnect(flow)
     }
 

@@ -1,0 +1,149 @@
+/* The page before Compose draws: the default theme's (Graphite) background, as on Android's cold start. */
+:root {
+  color-scheme: light dark;
+  --bg: #FBF9F9;
+  --fg: #1B1C1C;
+  --muted: #5C5F60;
+  --track: rgba(27, 28, 28, 0.10);
+  --accent: #1B1C1C;
+  --button-fg: #FBF9F9;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121414;
+    --fg: #E3E3E3;
+    --muted: #A8ABAB;
+    --track: rgba(227, 227, 227, 0.12);
+    --accent: #E3E3E3;
+    --button-fg: #121414;
+  }
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Compose takes the whole window and lays out the safe areas itself (WindowInsets). */
+#ComposeTarget {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+}
+
+#splash, #unsupported, #failed {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  box-sizing: border-box;
+  padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: var(--bg);
+  text-align: center;
+}
+
+#unsupported[hidden], #failed[hidden] { display: none; }
+
+#splash {
+  transition: opacity 280ms cubic-bezier(0.2, 0, 0, 1), transform 280ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+#splash.gone {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.mascot {
+  animation: rise 420ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+
+/* A short indeterminate bar with rounded ends, like Material 3's linear progress. */
+.loading {
+  position: relative;
+  width: 120px;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--track);
+  animation: rise 420ms 120ms cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+
+.loading span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: sweep 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#unsupported h1, #failed h1 {
+  margin: 0;
+  max-width: 22ch;
+  font-size: 22px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+#unsupported p, #failed p {
+  margin: 0;
+  max-width: 40ch;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--muted);
+}
+
+#unsupported .hint { font-size: 14px; line-height: 20px; }
+
+#failed button {
+  height: 40px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--accent);
+  color: var(--button-fg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@keyframes sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot, .loading { animation: none; }
+  .loading span { animation-duration: 2.4s; }
+  #splash { transition: opacity 120ms linear; }
+  #splash.gone { transform: none; }
+}

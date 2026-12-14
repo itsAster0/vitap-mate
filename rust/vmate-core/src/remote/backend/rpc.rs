@@ -2,7 +2,7 @@
 //! client initialization and error mapping.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::{Either, select};
@@ -13,6 +13,7 @@ use vmate_shared::device_sig;
 use super::{Backend, Kind};
 use crate::Core;
 use crate::device::EdgeError;
+use crate::runtime::Stopwatch;
 use convex_client::{CallError, ConvexClient, Served};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::server_code::ServerCode;
@@ -170,7 +171,7 @@ impl Core {
         } else {
             TIMEOUT
         };
-        let started = Instant::now();
+        let started = Stopwatch::start();
         let (answer, served) = within(
             self.shared.runtime.clock().as_ref(),
             timeout,
@@ -187,7 +188,7 @@ impl Core {
                 .and_then(Value::as_str)
                 .unwrap_or("refused"),
         };
-        let ms = started.elapsed().as_millis() as u64;
+        let ms = started.elapsed_ms();
         // `served = Local`: a live watch held the answer (Convex never saw this read), so a
         // query's flow is traced here, never in its arguments, which would split the cache.
         info!(flow, path, ?kind, ?served, ms, outcome, "server call");

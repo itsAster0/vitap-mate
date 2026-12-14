@@ -1,7 +1,7 @@
 # Notebook theme pack (campus paper by day, midnight chalkboard by night): depends on design only.
 product:
   type: kmp/lib
-  platforms: [android, iosArm64, iosSimulatorArm64]
+  platforms: [android, iosArm64, iosSimulatorArm64, wasmJs]
 
 apply:
   - ../../kmp-lib.module-template.yaml

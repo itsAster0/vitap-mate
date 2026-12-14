@@ -30,8 +30,7 @@ import com.composables.icons.lucide.GraduationCap
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.User
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CoreError
@@ -134,7 +133,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
             val next = attempt {
                 flow("login.sign_in") { id ->
                     flowId = id
-                    withContext(Dispatchers.IO) { core().signIn(id, user, pass) }
+                    withContext(IoDispatcher) { core().signIn(id, user, pass) }
                 }
             }.fold(
                 { result ->
@@ -246,7 +245,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                             if (!checkingConfig) scope.launch {
                                 checkingConfig = true
                                 checkResult = null
-                                attempt { flow("config.refresh") { id -> withContext(Dispatchers.IO) { core().refreshClientConfig(id) } } }.fold(
+                                attempt { flow("config.refresh") { id -> withContext(IoDispatcher) { core().refreshClientConfig(id) } } }.fold(
                                     { if (AppStore.view.clientConfig.pausedFor("vtop_login") != null) checkResult = "Still paused · checked just now" },
                                     // Offline or server down: the card stays as it was.
                                     { checkResult = "Couldn't check right now" },
@@ -276,7 +275,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                             onDismiss = if (notice.dismissible) ({
                                 scope.launch {
                                     // Not dismissed (signed out of Core meanwhile): logged by flow(); it shows again.
-                                    attempt { flow("notice.dismiss") { id -> withContext(Dispatchers.IO) { core().dismissNotice(id, notice.id, notice.revision) } } }
+                                    attempt { flow("notice.dismiss") { id -> withContext(IoDispatcher) { core().dismissNotice(id, notice.id, notice.revision) } } }
                                 }
                             }) else null,
                             modifier = Modifier.padding(bottom = Space.lg),
@@ -384,7 +383,7 @@ fun LoginScreen(core: suspend () -> Core = { AppCore.await() }, onSignedIn: () -
                 phase = LoginPhase.Form
                 AppScope.launch {
                     // Signed out meanwhile or nothing pending: logged by flow().
-                    attempt { flow("login.cancel_otp") { id -> withContext(Dispatchers.IO) { core().cancelOtp(id) } } }
+                    attempt { flow("login.cancel_otp") { id -> withContext(IoDispatcher) { core().cancelOtp(id) } } }
                 }
             },
             core = core,

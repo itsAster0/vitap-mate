@@ -1,7 +1,6 @@
 package vitapmate.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.Doc
@@ -23,9 +22,9 @@ expect fun messTables(doc: Doc): List<MessTable>
 suspend fun messToday(core: Core, flow: String, atMs: Long): MessToday {
     val today = core.messToday(flow, atMs)
     if (today !is MessToday.Unread) return today
-    val tables = withContext(Dispatchers.IO) { attempt { messTables(today.doc) }.getOrNull() }
+    val tables = withContext(IoDispatcher) { attempt { messTables(today.doc) }.getOrNull() }
     if (tables == null) Docs.setMessMenu(today.doc.id, false) else Docs.useAsMessMenu(today.doc.id, tables, null)
-    return withContext(Dispatchers.IO) { core.messToday(flow, atMs) }
+    return withContext(IoDispatcher) { core.messToday(flow, atMs) }
 }
 
 object MessTimings {

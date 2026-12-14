@@ -5,7 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -38,7 +38,7 @@ abstract class DocLibrary internal constructor() {
     private val sortState = mutableStateOf(DocSort.RECENTLY_OPENED)
     private val lock = Mutex()
     internal val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> Log.warn("docs", "uncaught: ${e::class.simpleName}", fields = mapOf("error" to e.toString().take(200))) },
+        SupervisorJob() + IoDispatcher + CoroutineExceptionHandler { _, e -> Log.warn("docs", "uncaught: ${e::class.simpleName}", fields = mapOf("error" to e.toString().take(200))) },
     )
     private val ready = CompletableDeferred<Unit>()
     private val readState = mutableStateOf(false)
@@ -134,7 +134,7 @@ abstract class DocLibrary internal constructor() {
     /** The saved document [id], while its file is still there. */
     internal suspend fun kept(id: String): Doc? {
         ready.await()
-        return currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(Dispatchers.IO) { exists(it) } }
+        return currentDocs.firstOrNull { it.id == id }?.takeIf { withContext(IoDispatcher) { exists(it) } }
     }
 
     /**
@@ -170,7 +170,7 @@ abstract class DocLibrary internal constructor() {
             uri?.let { deleteFile(it) }
             flow("docs.remove") { f ->
                 val core = AppCore.await()
-                withContext(Dispatchers.IO) { core.docAction(f, DocAction.Remove(id)) }
+                withContext(IoDispatcher) { core.docAction(f, DocAction.Remove(id)) }
             }
         }
     }
@@ -206,7 +206,7 @@ abstract class DocLibrary internal constructor() {
                 zoom = 1.0,
             )
             val core = AppCore.await()
-            withContext(Dispatchers.IO) { core.docAction(flow ?: "docs.save", DocAction.Add(doc)) }
+            withContext(IoDispatcher) { core.docAction(flow ?: "docs.save", DocAction.Add(doc)) }
             Log.info("docs", "saved", flow, mapOf("kind" to doc.kind.name, "bytes" to "${doc.size}", "source" to source, "count" to "${currentDocs.size}"))
             doc
         }
@@ -222,11 +222,11 @@ abstract class DocLibrary internal constructor() {
 
     private suspend fun reconcile() {
         ready.await()
-        val files = withContext(Dispatchers.IO) { listFiles() } ?: return
+        val files = withContext(IoDispatcher) { listFiles() } ?: return
         lock.withLock {
             flow("docs.refresh") { f ->
                 val core = AppCore.await()
-                val res = withContext(Dispatchers.IO) { core.docsReconcile(f, files, nowMs()) }
+                val res = withContext(IoDispatcher) { core.docsReconcile(f, files, nowMs()) }
                 if (!res.changed) return@flow
                 Log.info("docs", "folder caught up", f, mapOf("removed" to "${res.removed}", "renamed" to "${res.renamed}", "added" to "${res.added}", "count" to "${res.docs.size}"))
             }
@@ -238,7 +238,7 @@ abstract class DocLibrary internal constructor() {
         lock.withLock {
             flow(flowName) { f ->
                 val core = AppCore.await()
-                withContext(Dispatchers.IO) { core.docAction(f, action) }
+                withContext(IoDispatcher) { core.docAction(f, action) }
             }
         }
     }

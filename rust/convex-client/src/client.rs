@@ -17,8 +17,15 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 use std::mem;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Condvar;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+#[cfg(target_arch = "wasm32")]
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(target_arch = "wasm32")]
+use web_time::{Instant, SystemTime, UNIX_EPOCH};
 
 use futures::channel::oneshot;
 use serde_json::Value;
@@ -264,6 +271,8 @@ struct State {
     draining: bool,
     /// Something changed that the timer thread should look at.
     woken: bool,
+    #[cfg(target_arch = "wasm32")]
+    wasm_timer_scheduled: bool,
     /// A new identity was sent and no transition has come since: a cached failure may be the
     /// old identity's (an expired JWT's `unauthenticated`), so it isn't handed out.
     auth_changed: bool,
@@ -294,6 +303,7 @@ pub struct ConvexClient {
     on_auth_error: Box<dyn Fn() + Send + Sync>,
     clock: Arc<dyn Clock>,
     state: Mutex<State>,
+    #[cfg(not(target_arch = "wasm32"))]
     wake: Condvar,
     span: Span,
     me: Weak<ConvexClient>,
@@ -340,8 +350,11 @@ impl ConvexClient {
                 io: VecDeque::new(),
                 draining: false,
                 woken: false,
+                #[cfg(target_arch = "wasm32")]
+                wasm_timer_scheduled: false,
                 auth_changed: false,
             }),
+            #[cfg(not(target_arch = "wasm32"))]
             wake: Condvar::new(),
             // One client serves every flow: its own lines belong to none of them (each call's
             // line is logged in its flow by `remote::backend`).
@@ -350,13 +363,21 @@ impl ConvexClient {
         });
         if timer {
             let me = Arc::downgrade(&client);
-            let spawned = std::thread::Builder::new()
-                .name("convex-timer".into())
-                .spawn(move || run_timer(me));
-            if let Err(error) = spawned {
-                client
-                    .span
-                    .in_scope(|| warn!(%error, "convex timer not started"));
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let spawned = std::thread::Builder::new()
+                    .name("convex-timer".into())
+                    .spawn(move || run_timer(me));
+                if let Err(error) = spawned {
+                    client
+                        .span
+                        .in_scope(|| warn!(%error, "convex timer not started"));
+                }
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                client.state().wasm_timer_scheduled = true;
+                schedule_wasm_timer(me, 0);
             }
         }
         client
@@ -376,9 +397,20 @@ impl ConvexClient {
         state.woken |= wake;
         let drain = !state.draining && !state.io.is_empty();
         state.draining |= drain;
+        #[cfg(target_arch = "wasm32")]
+        let schedule_wake = wake && !state.wasm_timer_scheduled && !state.link.is_closed();
+        #[cfg(target_arch = "wasm32")]
+        if schedule_wake {
+            state.wasm_timer_scheduled = true;
+        }
         drop(state);
+        #[cfg(not(target_arch = "wasm32"))]
         if wake {
             self.wake.notify_all();
+        }
+        #[cfg(target_arch = "wasm32")]
+        if schedule_wake {
+            schedule_wasm_timer(self.me.clone(), 0);
         }
         if drain {
             self.drain();
@@ -450,8 +482,20 @@ impl ConvexClient {
                             let now = self.clock.now_ms();
                             self.drop_socket(&mut state, now, "SendFailed".into());
                             state.woken = true;
+                            #[cfg(target_arch = "wasm32")]
+                            let schedule_wake =
+                                !state.wasm_timer_scheduled && !state.link.is_closed();
+                            #[cfg(target_arch = "wasm32")]
+                            if schedule_wake {
+                                state.wasm_timer_scheduled = true;
+                            }
                             drop(state);
+                            #[cfg(not(target_arch = "wasm32"))]
                             self.wake.notify_all();
+                            #[cfg(target_arch = "wasm32")]
+                            if schedule_wake {
+                                schedule_wasm_timer(self.me.clone(), 0);
+                            }
                         }
                     }
                 }
@@ -922,6 +966,7 @@ impl Drop for ConvexClient {
 
 /// Ticks on time until the client closes or is dropped. A foreign callback that panics is
 /// caught (the workspace builds with `panic = "unwind"`), logged, and retried after the backoff.
+#[cfg(not(target_arch = "wasm32"))]
 fn run_timer(client: Weak<ConvexClient>) {
     loop {
         let Some(client) = client.upgrade() else {
@@ -955,6 +1000,67 @@ fn run_timer(client: Weak<ConvexClient>) {
             .unwrap_or_else(PoisonError::into_inner);
         state.woken = false;
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn schedule_wasm_timer(client: Weak<ConvexClient>, delay_ms: u32) {
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+
+    let cb = Closure::once(move || {
+        let Some(client) = client.upgrade() else {
+            return;
+        };
+        {
+            let mut state = client.state();
+            state.wasm_timer_scheduled = false;
+            state.woken = false;
+            if state.link.is_closed() {
+                return;
+            }
+        }
+        let next = panic::catch_unwind(AssertUnwindSafe(|| client.tick())).unwrap_or_else(|_| {
+            client
+                .span
+                .in_scope(|| warn!("convex timer: a callback panicked"));
+            let mut state = client.state();
+            Some(
+                client
+                    .clock
+                    .now_ms()
+                    .saturating_add(client.next_backoff(&mut state)),
+            )
+        });
+        let mut state = client.state();
+        if state.link.is_closed() || state.wasm_timer_scheduled {
+            return;
+        }
+        let wait_ms = if mem::take(&mut state.woken) {
+            0
+        } else {
+            let wait = next.map_or(MAX_TIMER_WAIT, |at| {
+                Duration::from_millis(at.saturating_sub(client.clock.now_ms())).min(MAX_TIMER_WAIT)
+            });
+            u32::try_from(wait.as_millis()).unwrap_or(u32::MAX)
+        };
+        state.wasm_timer_scheduled = true;
+        drop(state);
+        schedule_wasm_timer(client.me.clone(), wait_ms);
+    });
+    let global = js_sys::global();
+    if let Ok(set_timeout) = js_sys::Reflect::get(&global, &JsValue::from_str("setTimeout"))
+        && let Ok(func) = set_timeout.dyn_into::<js_sys::Function>()
+    {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort browser timer registration"
+        )]
+        let _ = func.call2(
+            &global,
+            cb.as_ref().unchecked_ref(),
+            &JsValue::from_f64(f64::from(delay_ms)),
+        );
+    }
+    cb.forget();
 }
 
 /// Queues an update for each subscription whose result changed.

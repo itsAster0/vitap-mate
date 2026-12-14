@@ -10,6 +10,10 @@ import java.io.File
 import java.util.Date
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+
+actual val IoDispatcher: CoroutineDispatcher get() = Dispatchers.IO
 
 @Volatile
 private var runtimeAppContext: Context? = null

@@ -5,6 +5,10 @@ package vitapmate.platform
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlinx.coroutines.CoroutineDispatcher
+
+/** Multiplatform I/O dispatcher: `IoDispatcher` on Android/iOS, `Dispatchers.Default` on wasmJs. */
+expect val IoDispatcher: CoroutineDispatcher
 
 /** Android's `Context`, so common members can keep taking one; iOS has none. */
 expect abstract class PlatformContext

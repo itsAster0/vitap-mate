@@ -31,12 +31,14 @@
 
 pub mod content;
 pub mod error;
-#[cfg(feature = "fake-vtop")]
+#[cfg(all(feature = "fake-vtop", not(target_arch = "wasm32")))]
 pub mod fake;
 pub mod http;
 pub mod pattern;
 pub mod protocol;
 pub mod prover;
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) mod pure_crypto;
 pub mod statement;
 pub mod tls12;
 

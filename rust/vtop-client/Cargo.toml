@@ -23,6 +23,9 @@ tracing = { version = "0.1", optional = true }
 log = { workspace = true }
 base64 = { version = "0.23.1", optional = true }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time = "1"
+
 [features]
 reqwest = ["dep:reqwest", "dep:rustls", "dep:webpki-roots", "dep:base64", "dep:tokio", "dep:tracing"]
 

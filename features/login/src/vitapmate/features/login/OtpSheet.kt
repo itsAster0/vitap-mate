@@ -24,8 +24,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MailCheck
 import com.composables.icons.lucide.Minimize2
 import com.composables.icons.lucide.Sparkles
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
@@ -122,7 +121,7 @@ internal fun OtpSheet(
     // paste notice before the student has copied a code.
     LaunchedEffect(Foreground.resumes, openedMail) {
         if (Foreground.resumes == initialResumes && !openedMail) return@LaunchedEffect
-        val candidate = withContext(Dispatchers.IO) { Platform.actions.readClipboardText()?.let(::otpClipboardCandidate) }
+        val candidate = withContext(IoDispatcher) { Platform.actions.readClipboardText()?.let(::otpClipboardCandidate) }
         clipboardCode = candidate?.takeIf { it != usedClipboard && it != challenge.code }
     }
     val autofillState = OtpAutofill.state

@@ -53,6 +53,10 @@ core/src/vitapmate/core/VmateFfi.kt
 core/src/vitapmate/core/VmateFfiCommon.kt
 core/src@android/vitapmate/core/VmateFfiNative.android.kt
 core/src@ios/vitapmate/core/VmateFfiNative.ios.kt
+core/src@wasmJs/vitapmate/core/VmateFfiNative.wasmJs.kt
+webApp/resources/vmate_ffi_bg.wasm
+webApp/resources/vmate_ffi_bg.js
+deploy/railway/pwa/dist/
 rust/apple/*.xcframework/
 rust/apple/**/*.a
 rust/apple/.build/

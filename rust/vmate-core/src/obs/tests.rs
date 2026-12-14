@@ -229,3 +229,36 @@ fn seeded_flow_ids_are_reproducible_and_scoped_per_thread() {
     }
     assert_ne!(first[0], first[1]);
 }
+
+#[test]
+fn ring_log_bounds_bytes_and_returns_complete_recent_lines() {
+    let mut ring = RingLog::new(32);
+    assert_eq!(ring.recent(100), None);
+    assert!(ring.snapshot_if_changed(0).is_none());
+
+    ring.push(b"{\"n\":1}\n".to_vec());
+    ring.push(b"{\"n\":2}\n".to_vec());
+    ring.push(b"{\"n\":3}\n".to_vec());
+    ring.push(b"{\"n\":4}\n".to_vec());
+    assert_eq!(ring.total_bytes, 32);
+
+    // Fifth line evicts the oldest so total stays within cap.
+    ring.push(b"{\"n\":5}\n".to_vec());
+    assert_eq!(ring.total_bytes, 32);
+    assert_eq!(
+        ring.recent(100).as_deref(),
+        Some("{\"n\":2}\n{\"n\":3}\n{\"n\":4}\n{\"n\":5}")
+    );
+    // Bounded tail returns only complete lines that fit within max_bytes.
+    assert_eq!(ring.recent(16).as_deref(), Some("{\"n\":4}\n{\"n\":5}"));
+    assert_eq!(ring.recent(15).as_deref(), Some("{\"n\":5}"));
+
+    let (seq, snap) = ring.snapshot_if_changed(0).unwrap();
+    assert_eq!(seq, 5);
+    assert_eq!(snap.len(), 4);
+    assert!(ring.snapshot_if_changed(seq).is_none());
+
+    ring.trim_to(16);
+    assert_eq!(ring.total_bytes, 16);
+    assert_eq!(ring.recent(100).as_deref(), Some("{\"n\":4}\n{\"n\":5}"));
+}

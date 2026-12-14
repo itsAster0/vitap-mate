@@ -20,6 +20,8 @@ mod host;
 mod pages;
 mod remote;
 mod tools;
+#[cfg(target_arch = "wasm32")]
+mod web_log;
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -38,8 +40,8 @@ use vmate_domain::policy::settings_rows::{SettingChange, Settings};
 use vmate_domain::shell::OtpEntryView;
 
 pub use host::{
-    AppEvents, BiometricProgress, CookiePort, LiveListener, NetPort, OtpEntryListener,
-    PageListener, SecretPort, ShellListener, SystemPort,
+    AppEvents, BiometricProgress, CookiePort, FsEntry, FsPort, LiveListener, NetPort,
+    OtpEntryListener, PageListener, SecretPort, ShellListener, SystemPort,
 };
 pub use pages::{ChangesAction, OutingAction};
 pub use remote::{ForwardingAction, KeyAction, ServerAction, VitianAction};
@@ -193,6 +195,56 @@ impl Core {
         Ok(Self(core))
     }
 
+    /// Like [`Core::new`], backed by an in-memory filesystem hydrated from `entries` (without
+    /// firing [`FsPort`] callbacks during preload) and mirrored to `fs` on every write/remove.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "flat constructor avoids callback-bearing structs across FFI"
+    )]
+    pub fn new_with_fs(
+        flow: String,
+        data_dir: String,
+        cache_dir: String,
+        config: PlatformConfig,
+        net: Arc<dyn NetPort>,
+        cookies: Arc<dyn CookiePort>,
+        secrets: Arc<dyn SecretPort>,
+        system: Arc<dyn SystemPort>,
+        fs: Arc<dyn FsPort>,
+        entries: Vec<FsEntry>,
+    ) -> Result<Self, CoreError> {
+        debug_assert!(
+            !data_dir.is_empty() && !cache_dir.is_empty(),
+            "Core::new_with_fs requires non-empty data_dir and cache_dir"
+        );
+        android_log::ensure_sink();
+        let mem = Arc::new(vmate_core::InMemoryFs::with_persistence(host::fs_port(fs)));
+        if !entries.is_empty() {
+            mem.preload(
+                entries
+                    .into_iter()
+                    .map(|entry| (entry.path, entry.bytes))
+                    .collect(),
+            );
+        }
+        let core = vmate_core::Core::new_with_fs(
+            flow,
+            data_dir,
+            cache_dir,
+            config,
+            host::net_port(net),
+            host::cookie_port(cookies),
+            host::secret_port(secrets),
+            host::system_port(system),
+            mem,
+        )?;
+        Ok(Self(core))
+    }
+
+    pub fn settings_store(&self) -> SettingsStore {
+        SettingsStore(self.0.settings_store())
+    }
+
     pub fn set_events(&self, events: Arc<dyn AppEvents>) {
         self.0.set_events(host::app_events(events));
     }
@@ -251,6 +303,23 @@ impl SettingsStore {
             "SettingsStore::open requires non-empty dir"
         );
         Self(vmate_core::SettingsStore::open(dir))
+    }
+
+    pub fn read_entries(dir: String, entries: Vec<FsEntry>) -> Settings {
+        debug_assert!(
+            !dir.is_empty(),
+            "SettingsStore::read_entries requires non-empty dir"
+        );
+        let mem = Arc::new(vmate_core::InMemoryFs::new());
+        if !entries.is_empty() {
+            mem.preload(
+                entries
+                    .into_iter()
+                    .map(|entry| (entry.path, entry.bytes))
+                    .collect(),
+            );
+        }
+        vmate_core::SettingsStore::open_in_memory(dir, mem).get()
     }
 
     pub fn get(&self) -> Settings {

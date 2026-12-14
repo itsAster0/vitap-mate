@@ -15,8 +15,8 @@ mozilla-roots = ["dep:webpki-roots"]
 
 [dependencies]
 vtop-proto = { path = "../vtop-proto" }
-rustls = { workspace = true }
-rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["std"] }
 rustls-pki-types = "1"
 webpki-roots = { workspace = true, optional = true }
 p256 = { version = "0.13", default-features = false, features = ["ecdh", "arithmetic"] }
@@ -31,8 +31,24 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["rt", "net", "io-util"], optional = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rustls = { workspace = true }
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "arithmetic", "ecdsa"] }
+p384 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa"] }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15"] }
+rustls-pki-types = { version = "1", features = ["web"] }
+web-time = "1"
+webpki-roots = { workspace = true }
+
 [dev-dependencies]
 vtop-proof = { path = ".", features = ["fake-vtop", "mozilla-roots"] }
+p256 = { version = "0.13", default-features = false, features = ["ecdh", "arithmetic", "ecdsa"] }
+p384 = { version = "0.14", default-features = false, features = ["arithmetic", "ecdsa"] }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "pkcs1v15"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
 
 [lints]

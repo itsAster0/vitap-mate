@@ -19,8 +19,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Sparkles
 import com.composables.icons.lucide.Utensils
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Doc
@@ -133,7 +132,7 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
                 Log.warn(SRC, "mess import failed: ${e::class.simpleName}")
                 showToast("Couldn't save that file", "Please try again.")
             }
-            withContext(Dispatchers.IO) { r.staged?.delete() }
+            withContext(IoDispatcher) { r.staged?.delete() }
         }
     }
 
@@ -145,8 +144,8 @@ private fun MessImportSheet(file: MessFile, scope: CoroutineScope, onShared: () 
                     is MessFile.Saved -> null to file.doc.file
                 }
                 val tables = staged?.readTables()
-                    ?: (file as? MessFile.Saved)?.let { withContext(Dispatchers.IO) { attempt { messTables(it.doc) }.getOrNull() } }
-                val preview = withContext(Dispatchers.IO) { AppCore.await().previewMessMenu(f, tables, name, clockMs()) }
+                    ?: (file as? MessFile.Saved)?.let { withContext(IoDispatcher) { attempt { messTables(it.doc) }.getOrNull() } }
+                val preview = withContext(IoDispatcher) { AppCore.await().previewMessMenu(f, tables, name, clockMs()) }
                 Log.info(SRC, "mess import read", f, mapOf("sheets" to "${preview.sheets.size}", "issue" to "${preview.issue}", "shared" to "$shared"))
                 Read(staged, tables, preview)
             }

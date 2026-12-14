@@ -4,7 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import vitapmate.observability.Log
@@ -22,13 +22,13 @@ val AppScope: CoroutineScope = CoroutineScope(
 )
 
 /**
- * [block] (system-service calls, disk) on [Dispatchers.IO]: the main thread only draws. A failure
+ * [block] (system-service calls, disk) on [IoDispatcher]: the main thread only draws. A failure
  * is logged as "[what] failed" and gives null, never a crash: OEM builds (Samsung One UI) block,
  * throw, or omit flagged platform methods (`LinkageError`) in calls that AOSP doesn't.
  */
 suspend fun <T> offMain(src: String, what: String, flow: String? = null, block: suspend () -> T): T? =
     try {
-        withContext(Dispatchers.IO) { block() }
+        withContext(IoDispatcher) { block() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {

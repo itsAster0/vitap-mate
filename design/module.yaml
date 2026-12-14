@@ -1,7 +1,7 @@
 # Theme and shared components. Depends on core only for error texts.
 product:
   type: kmp/lib
-  platforms: [android, iosArm64, iosSimulatorArm64]
+  platforms: [android, iosArm64, iosSimulatorArm64, wasmJs]
 
 apply:
   - ../kmp-lib.module-template.yaml

@@ -150,6 +150,7 @@ fun Shell(nav: Nav) {
         }
     }
     host.HostBackHandler(nav.stack.size == 1 && nav.root.key != tabs.first()) { nav.goTab(tabs.first()) }
+    if (host.routesStackBack) host.HostBackHandler(nav.stack.size > 1) { nav.pop() }
 
     val activeTabIndex = tabs.indexOf(nav.tab).coerceAtLeast(0)
     val tabPager = rememberPagerState(initialPage = activeTabIndex) { tabs.size }

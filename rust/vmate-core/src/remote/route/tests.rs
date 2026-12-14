@@ -475,3 +475,110 @@ fn pages_older_builds_kept_outside_the_list_are_dropped() {
     assert_eq!(stored.len(), 1);
     assert_eq!(stored[0].key, "POST|/vtop/processViewTimeTable|a=1");
 }
+
+fn proxy_only_core() -> Core {
+    let fs: Arc<dyn FileSystem> = Arc::new(InMemoryFs::new());
+    let shared = Shared {
+        fs: Fs::new(fs),
+        proxy_only_origin: Some(PROXY.into()),
+        ..Shared::default()
+    };
+    let core = Core::for_test_on("/route-proxy-only", shared);
+    core.shared.fs.create_dir_all(&core.cache).unwrap();
+    load(&core);
+    core
+}
+
+#[tokio::test]
+async fn proxy_only_routes_all_vtop_hops_including_head_and_downloads_with_optimization() {
+    let core = proxy_only_core();
+    // Even if feature flag is off, proxy-only mode must still route through proxy_only_origin.
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags {
+        proxy: false,
+        ..vmate_domain::shell::FeatureFlags::all_enabled()
+    });
+    assert_eq!(core.route_status("f".into()).chosen, Route::Proxy);
+    assert!(core.set_route("f".into(), Route::Direct).is_err());
+
+    let head_hop = Hop {
+        method: "HEAD".into(),
+        url: format!("{DEFAULT_BASE_URL}/vtop/download/file.pdf"),
+        ..content_hop()
+    };
+    let download_hop = Hop {
+        method: "GET".into(),
+        url: format!("{DEFAULT_BASE_URL}/vtop/download/file.pdf"),
+        download_to: Some(std::path::PathBuf::from("/tmp/file.pdf")),
+        ..content_hop()
+    };
+    let trimmed_1 = post_hop("/vtop/processViewTimeTable", "semesterSubId=S", true);
+    let trimmed_2 = post_hop("/vtop/processViewTimeTable", "semesterSubId=S", true);
+
+    let (mut answers, sent) = send_all(
+        &core,
+        vec![head_hop, download_hop, trimmed_1, trimmed_2],
+        |hop| {
+            if sent_header(&hop.headers, "if-none-match").is_some() {
+                return Ok(HopResponse::whole(
+                    304,
+                    Vec::new(),
+                    hop.url.clone(),
+                    Vec::new(),
+                ));
+            }
+            tagged(hop, "\"w/9\"", "trimmed-body")
+        },
+    )
+    .await;
+
+    assert_eq!(sent.len(), 4);
+    assert!(sent.iter().all(|(url, _)| url.starts_with(PROXY)));
+    // HEAD and download_to must not ask for HTML trimming; trimmed path must send optimize + ETag.
+    assert!(sent_header(&sent[0].1, "x-vmate-optimize").is_none());
+    assert!(sent_header(&sent[1].1, "x-vmate-optimize").is_none());
+    assert_eq!(sent_header(&sent[2].1, "x-vmate-optimize"), Some("1"));
+    assert_eq!(sent_header(&sent[3].1, "x-vmate-optimize"), Some("1"));
+    assert_eq!(sent_header(&sent[3].1, "if-none-match"), Some("\"w/9\""));
+    let body = answers.pop().unwrap().unwrap();
+    assert_eq!(body.status, 200);
+    assert_eq!(body.bytes().await.unwrap(), b"trimmed-body");
+}
+
+#[tokio::test]
+async fn proxy_only_never_skips_proxy_or_falls_back_to_direct() {
+    let core = proxy_only_core();
+    let (answers, sent) = send_all(&core, vec![content_hop(), content_hop()], |hop| {
+        if hop.url.starts_with(PROXY) {
+            Err(TransportError::Connect("proxy unreachable".into()))
+        } else {
+            tagged(hop, "direct", "unexpected-direct")
+        }
+    })
+    .await;
+
+    assert_eq!(sent.len(), 2);
+    assert!(sent.iter().all(|(url, _)| url.starts_with(PROXY)));
+    assert!(answers[0].is_err());
+    assert!(answers[1].is_err());
+    assert!(skipped(&core).is_empty());
+
+    // JSON 502 outage is returned directly without attempting Direct or skipping Proxy.
+    let (answers, sent) = send_all(&core, vec![content_hop()], |hop| {
+        let json = vec![("content-type".into(), "application/json".into())];
+        Ok(HopResponse::whole(
+            502,
+            json,
+            hop.url.clone(),
+            b"{}".to_vec(),
+        ))
+    })
+    .await;
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].0.starts_with(PROXY));
+    assert_eq!(answers[0].as_ref().unwrap().status, 502);
+    assert!(skipped(&core).is_empty());
+
+    // Sign-out keeps Proxy chosen in proxy-only mode.
+    forget(&core.shared);
+    assert_eq!(core.route_status("f".into()).chosen, Route::Proxy);
+}

@@ -68,6 +68,7 @@ actual object AppCore : CoreHolder() {
             appVersionCode = appVersionCode,
             appVersionName = appVersionName,
             installChannel = installChannel,
+            proxyOnlyOrigin = null,
         )
         return create { id ->
             Core(id, app.filesDir.path, app.cacheDir.path, config, net, VtopCookies, AndroidSecretPort, system).also(net::attach)

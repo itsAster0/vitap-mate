@@ -5,8 +5,7 @@ import androidx.compose.runtime.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.TriangleAlert
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
@@ -47,7 +46,7 @@ class ServerCalls(val name: String, val title: String) {
     suspend operator fun <T> invoke(call: String, block: suspend (Core, String) -> T): Result<T> {
         var flowId = ""
         return attempt {
-            Result.success(flow("$name.$call") { f -> flowId = f; withContext(Dispatchers.IO) { block(AppCore.await(), f) } })
+            Result.success(flow("$name.$call") { f -> flowId = f; withContext(IoDispatcher) { block(AppCore.await(), f) } })
         }.getOrElse { e ->
             Log.warn("ui.$name", "$call failed: ${e::class.simpleName}", flowId)
             when (e) {

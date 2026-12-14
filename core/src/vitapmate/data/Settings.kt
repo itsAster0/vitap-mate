@@ -3,8 +3,7 @@ package vitapmate.data
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,7 +26,7 @@ import vitapmate.core.Settings as RustSettings
  */
 object Settings {
     private val gate = LoadGate<SettingsStore>()
-    private val writerDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val writerDispatcher = IoDispatcher.limitedParallelism(1)
     private val writerScope = CoroutineScope(SupervisorJob() + writerDispatcher)
 
     const val WALLPAPER = "wallpaper"
@@ -82,6 +81,14 @@ object Settings {
 
     fun load(context: PlatformContext) {
         load(context.filesPath)
+    }
+
+    /** Attaches an existing [SettingsStore] (used on web where Core owns the InMemoryFs). */
+    fun attach(store: SettingsStore) {
+        gate.load {
+            AppStore.boot(store.get())
+            store
+        }
     }
 
     private fun openStore(filesDirPath: String): SettingsStore {
@@ -150,7 +157,7 @@ internal class LoadGate<T : Any> {
         }
     }
 
-    suspend fun ensureLoaded(dispatcher: CoroutineDispatcher = Dispatchers.IO, open: () -> T): T {
+    suspend fun ensureLoaded(dispatcher: CoroutineDispatcher = IoDispatcher, open: () -> T): T {
         value.get()?.let { return it }
         if (ready.isCompleted) return ready.await()
         return withContext(dispatcher) { load(open) }

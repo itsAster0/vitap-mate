@@ -274,7 +274,11 @@ impl Shared {
 
 /// Loads the saved choice and Proxy ETag validator cache; called when the core opens.
 pub(crate) fn load(core: &Core) {
-    let chosen = core.read::<Stored>(FILE).unwrap_or_default().route;
+    let chosen = if core.shared.proxy_only_origin.is_some() {
+        Route::Proxy
+    } else {
+        core.read::<Stored>(FILE).unwrap_or_default().route
+    };
     let server = core.forwarding_server();
     info!(?chosen, "route");
     let proxy = core
@@ -305,10 +309,14 @@ pub(crate) fn load(core: &Core) {
     }
 }
 
-/// Back to Direct with nothing skipped (signed out: the next student picks their own).
+/// Back to Direct with nothing skipped (signed out: the next student picks their own), or
+/// stays on Proxy when `proxy_only_origin` is configured.
 pub(crate) fn forget(shared: &Shared) {
     let mut state = shared.routes();
     state.plan.forget();
+    if shared.proxy_only_origin.is_some() {
+        state.plan.choose(Route::Proxy);
+    }
     state.cache.clear();
     state.sign_outs += 1;
     if let Some(path) = &state.cache_path {
@@ -324,7 +332,7 @@ impl Core {
     /// With the Proxy route chosen, the proxy's URL from the server when none is kept or it is
     /// [`PROXY_KEEP_SECS`] old; a server without one leaves the route to fail over to Direct.
     pub(crate) async fn ensure_proxy(&self, flow: &str) {
-        if !self.feature_flags().proxy {
+        if self.shared.proxy_only_origin.is_some() || !self.feature_flags().proxy {
             return;
         }
         let now = self.shared.unix_now();
@@ -379,6 +387,11 @@ impl Core {
     /// Saves the choice; earlier failures are forgotten so it is tried straight away.
     pub fn set_route(&self, flow: String, route: Route) -> Result<(), CoreError> {
         traced_sync("set_route", &flow, || {
+            if self.shared.proxy_only_origin.is_some() && route == Route::Direct {
+                return Err(CoreError::Other {
+                    reason: "Direct connection isn't available in the web app.".into(),
+                });
+            }
             if route == Route::Proxy && !self.feature_flags().proxy {
                 return Err(CoreError::Other {
                     reason: "Data saver isn't available right now.".into(),
@@ -439,8 +452,14 @@ enum ProxyTry {
 
 impl Routed {
     /// `hop` through the proxy at `proxy`.
-    async fn proxied(&self, hop: &Hop, proxy: &str) -> ProxyTry {
-        let cache_key = is_trimmed_url(&hop.url).then(|| proxy_cache_key(hop));
+    async fn proxied(
+        &self,
+        hop: &Hop,
+        proxy: &str,
+        allow_optimize: bool,
+        record_failure: bool,
+    ) -> ProxyTry {
+        let cache_key = (allow_optimize && is_trimmed_url(&hop.url)).then(|| proxy_cache_key(hop));
         // Held from here, so a `304` always has the page its `ETag` was sent for.
         let (kept, sign_outs) = {
             let state = self.1.routes();
@@ -516,10 +535,12 @@ impl Routed {
             }
             Err(error) => {
                 warn!(%error, "proxy transport failed");
-                self.1.failed(
-                    Route::Proxy,
-                    "Couldn't reach Data saver — switched to Direct",
-                );
+                if record_failure {
+                    self.1.failed(
+                        Route::Proxy,
+                        "Couldn't reach Data saver — switched to Direct",
+                    );
+                }
                 ProxyTry::Unanswered(error)
             }
         }
@@ -532,8 +553,16 @@ impl Transport for Routed {
             if !hop.url.starts_with(&format!("{DEFAULT_BASE_URL}/")) {
                 return self.0.send(hop).await;
             }
-            // Downloads go straight to VTOP, as Android's DownloadManager does.
+            // Downloads go straight to VTOP on native, as Android's DownloadManager does.
             let download = hop.method == "HEAD" || hop.download_to.is_some();
+            // Proxy-only mode (e.g. web/PWA): every VTOP hop (including HEAD and downloads) goes
+            // exclusively through the configured proxy origin with no Direct fallback or skip.
+            if let Some(proxy) = self.1.proxy_only_origin.as_deref() {
+                return match self.proxied(&hop, proxy, !download, false).await {
+                    ProxyTry::Answered(response) | ProxyTry::ProxyOutage(response) => Ok(response),
+                    ProxyTry::Unanswered(error) => Err(error),
+                };
+            }
             // A write VTOP may have got is never sent a second time, not even over the other route:
             // an outing applied twice is two outings. (A phone can't tell a refused connection from
             // a lost one, so that is no proof it wasn't sent.)
@@ -547,7 +576,7 @@ impl Transport for Routed {
                     .as_ref()
                     .map(|proxy| proxy.url.clone());
                 if let Some(proxy) = proxy {
-                    match self.proxied(&hop, &proxy).await {
+                    match self.proxied(&hop, &proxy, true, true).await {
                         ProxyTry::Answered(response) => return Ok(response),
                         ProxyTry::ProxyOutage(response) if send_once => return Ok(response),
                         ProxyTry::ProxyOutage(response) => proxy_outage = Some(response),

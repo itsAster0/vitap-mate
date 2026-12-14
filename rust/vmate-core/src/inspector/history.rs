@@ -4,24 +4,36 @@
 //! start and after a background sync); [`activity_trim`] drops the oldest lines.
 
 use std::collections::HashSet;
+#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{self, OpenOptions};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tracing::{info, warn};
+use tracing::info;
+#[cfg(not(target_arch = "wasm32"))]
+use tracing::warn;
 
 use super::{LogView, locked};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::store::write_atomic;
 use vmate_domain::policy::inspector_runs::{PageHit, Run, RunKind, RunStep, RunTrigger, StepState};
 
+#[cfg(not(target_arch = "wasm32"))]
 const FILE: &str = "activity.jsonl";
 /// Upper bound on log lines scanned when archiving finished runs (app.jsonl + .1 hold ~2 MiB).
 const MAX_SAVE_LOG_LINES: usize = 20_000;
 
 /// Serialises the file's read-modify-writes.
 static LOCK: Mutex<()> = Mutex::new(());
+
+/// In-memory activity history backing store on `wasm32` where `<cache>/activity.jsonl` has no OS fs.
+#[cfg(target_arch = "wasm32")]
+static WASM_HISTORY: Mutex<String> = Mutex::new(String::new());
 
 /// A saved run, in the format Kotlin's `ActivityHistory` wrote.
 #[derive(Serialize, Deserialize)]
@@ -154,12 +166,19 @@ pub(super) fn decode(line: &str) -> Option<Run> {
     serde_json::from_str::<StoredRun>(line).ok().map(Run::from)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn path(cache: &Path) -> PathBuf {
     cache.join(FILE)
 }
 
 fn load_unlocked(cache: &Path) -> Vec<Run> {
+    #[cfg(not(target_arch = "wasm32"))]
     let text = fs::read_to_string(path(cache)).unwrap_or_default();
+    #[cfg(target_arch = "wasm32")]
+    let text = {
+        let _ = cache;
+        locked(&WASM_HISTORY).clone()
+    };
     text.lines().rev().filter_map(decode).collect()
 }
 
@@ -189,48 +208,94 @@ pub fn activity_save(cache_dir: String, since: i64) {
     if text.is_empty() {
         return;
     }
-    let written = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path(cache))
-        .and_then(|mut file| file.write_all(text.as_bytes()));
-    match written {
-        Ok(()) => info!(
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut history = locked(&WASM_HISTORY);
+        history.push_str(&text);
+        let bytes = history.len() as u64;
+        drop(history);
+        info!(
             src = "activity",
             runs = text.lines().count(),
-            bytes = activity_bytes(cache_dir),
+            bytes,
             "history saved"
-        ),
-        Err(error) => warn!(src = "activity", %error, "history not saved"),
+        );
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let written = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path(cache))
+            .and_then(|mut file| file.write_all(text.as_bytes()));
+        match written {
+            Ok(()) => info!(
+                src = "activity",
+                runs = text.lines().count(),
+                bytes = activity_bytes(cache_dir),
+                "history saved"
+            ),
+            Err(error) => warn!(src = "activity", %error, "history not saved"),
+        }
     }
 }
 
 /// How big the saved history is.
 pub(crate) fn activity_bytes(cache_dir: String) -> u64 {
-    fs::metadata(path(Path::new(&cache_dir))).map_or(0, |meta| meta.len())
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        fs::metadata(path(Path::new(&cache_dir))).map_or(0, |meta| meta.len())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cache_dir;
+        locked(&WASM_HISTORY).len() as u64
+    }
 }
 
 /// Drops the oldest saved runs until the file is at most `max` bytes. Blocking.
 pub(crate) fn activity_trim(cache_dir: String, max: u64) {
-    let path = path(Path::new(&cache_dir));
     let _lock = locked(&LOCK);
-    let Ok(text) = fs::read_to_string(&path) else {
-        return;
-    };
-    let mut size = text.len() as u64;
-    if size <= max {
-        return;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = cache_dir;
+        let mut history = locked(&WASM_HISTORY);
+        let mut size = history.len() as u64;
+        if size <= max {
+            return;
+        }
+        let mut rest = history.as_str();
+        while size > max {
+            let Some((line, after)) = rest.split_once('\n') else {
+                rest = "";
+                break;
+            };
+            size -= line.len() as u64 + 1;
+            rest = after;
+        }
+        *history = rest.to_owned();
     }
-    let mut rest = text.as_str();
-    while size > max {
-        let Some((line, after)) = rest.split_once('\n') else {
-            rest = "";
-            break;
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let path = path(Path::new(&cache_dir));
+        let Ok(text) = fs::read_to_string(&path) else {
+            return;
         };
-        size -= line.len() as u64 + 1;
-        rest = after;
-    }
-    if let Err(error) = write_atomic(&path, rest.as_bytes()) {
-        warn!(src = "activity", %error, "history not trimmed");
+        let mut size = text.len() as u64;
+        if size <= max {
+            return;
+        }
+        let mut rest = text.as_str();
+        while size > max {
+            let Some((line, after)) = rest.split_once('\n') else {
+                rest = "";
+                break;
+            };
+            size -= line.len() as u64 + 1;
+            rest = after;
+        }
+        if let Err(error) = write_atomic(&path, rest.as_bytes()) {
+            warn!(src = "activity", %error, "history not trimmed");
+        }
     }
 }

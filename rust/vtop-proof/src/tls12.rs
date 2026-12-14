@@ -22,12 +22,18 @@ use aes_gcm::{
 };
 use hmac::{Hmac, KeyInit as MacKeyInit, Mac};
 use p256::{PublicKey, SecretKey, ecdh::diffie_hellman, elliptic_curve::sec1::ToEncodedPoint};
-use rustls_pki_types::{CertificateDer, ServerName, TrustAnchor, UnixTime, pem::PemObject};
+use rustls_pki_types::{
+    CertificateDer, ServerName, SignatureVerificationAlgorithm, TrustAnchor, UnixTime,
+    pem::PemObject,
+};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+#[cfg(not(target_arch = "wasm32"))]
 use webpki::{
     ALL_VERIFICATION_ALGS, EndEntityCert, KeyUsage, anchor_from_trusted_cert, ring as webpki_ring,
 };
+#[cfg(target_arch = "wasm32")]
+use webpki::{EndEntityCert, KeyUsage, anchor_from_trusted_cert};
 use zeroize::Zeroizing;
 
 use crate::{
@@ -76,10 +82,38 @@ fn ensure_hs(ok: bool, msg: &str) -> ProofResult<()> {
     if ok { Ok(()) } else { Err(hs_err(msg)) }
 }
 
-/// Mozilla's bundled WebPKI trust anchors (for verifying real VTOP on the server).
-#[cfg(feature = "mozilla-roots")]
+/// Mozilla's bundled WebPKI trust anchors (for verifying real VTOP on the server or browser).
+#[cfg(any(feature = "mozilla-roots", target_arch = "wasm32"))]
 pub fn mozilla_anchors() -> &'static [TrustAnchor<'static>] {
     webpki_roots::TLS_SERVER_ROOTS
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn cert_verification_algs() -> &'static [&'static dyn SignatureVerificationAlgorithm] {
+    ALL_VERIFICATION_ALGS
+}
+
+#[cfg(target_arch = "wasm32")]
+fn cert_verification_algs() -> &'static [&'static dyn SignatureVerificationAlgorithm] {
+    crate::pure_crypto::SIGNATURE_ALGORITHMS.all
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn ske_signature_alg(sig_scheme: u16) -> Option<&'static dyn SignatureVerificationAlgorithm> {
+    match sig_scheme {
+        0x0401 => Some(webpki_ring::RSA_PKCS1_2048_8192_SHA256),
+        0x0501 => Some(webpki_ring::RSA_PKCS1_2048_8192_SHA384),
+        0x0601 => Some(webpki_ring::RSA_PKCS1_2048_8192_SHA512),
+        0x0804 => Some(webpki_ring::RSA_PSS_2048_8192_SHA256_LEGACY_KEY),
+        0x0805 => Some(webpki_ring::RSA_PSS_2048_8192_SHA384_LEGACY_KEY),
+        0x0806 => Some(webpki_ring::RSA_PSS_2048_8192_SHA512_LEGACY_KEY),
+        _ => None,
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn ske_signature_alg(sig_scheme: u16) -> Option<&'static dyn SignatureVerificationAlgorithm> {
+    crate::pure_crypto::ske_rsa_alg(sig_scheme)
 }
 
 /// Verifies from the recorded server-to-client handshake bytes that the server negotiated
@@ -231,7 +265,7 @@ pub fn verify_with_anchors(
         .map_err(|_| ProofError::Certificate(format!("invalid server name: {}", statement.host)))?;
     end_entity
         .verify_for_usage(
-            ALL_VERIFICATION_ALGS,
+            cert_verification_algs(),
             anchors,
             &intermediates,
             now,
@@ -567,19 +601,11 @@ fn verify_server_key_exchange(
     let signature = cur.read_exact(sig_len, "SKE signature")?;
     cur.expect_empty("ServerKeyExchange")?;
 
-    let alg = match sig_scheme {
-        0x0401 => webpki_ring::RSA_PKCS1_2048_8192_SHA256,
-        0x0501 => webpki_ring::RSA_PKCS1_2048_8192_SHA384,
-        0x0601 => webpki_ring::RSA_PKCS1_2048_8192_SHA512,
-        0x0804 => webpki_ring::RSA_PSS_2048_8192_SHA256_LEGACY_KEY,
-        0x0805 => webpki_ring::RSA_PSS_2048_8192_SHA384_LEGACY_KEY,
-        0x0806 => webpki_ring::RSA_PSS_2048_8192_SHA512_LEGACY_KEY,
-        _ => {
-            return Err(ProofError::Certificate(format!(
-                "unsupported SKE signature scheme 0x{sig_scheme:04x}"
-            )));
-        }
-    };
+    let alg = ske_signature_alg(sig_scheme).ok_or_else(|| {
+        ProofError::Certificate(format!(
+            "unsupported SKE signature scheme 0x{sig_scheme:04x}"
+        ))
+    })?;
     let mut signed_msg = Vec::with_capacity(64 + ec_params.len());
     signed_msg.extend_from_slice(client_random);
     signed_msg.extend_from_slice(server_random);

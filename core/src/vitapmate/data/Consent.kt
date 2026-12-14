@@ -1,7 +1,6 @@
 package vitapmate.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -28,7 +27,7 @@ object Consent {
 
     fun answer(flow: String, id: ULong, answer: ConsentAnswer) {
         AppScope.launch {
-            attempt { withContext(Dispatchers.IO) { AppCore.await().consentAnswer(flow, id, answer) } }
+            attempt { withContext(IoDispatcher) { AppCore.await().consentAnswer(flow, id, answer) } }
         }
     }
 }

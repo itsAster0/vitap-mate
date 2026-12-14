@@ -2,8 +2,7 @@ package vitapmate.features.grades
 
 import vitapmate.data.orNull
 import androidx.compose.runtime.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.GradeDetails
 import vitapmate.data.Activity
@@ -29,7 +28,7 @@ internal class Details {
         val key = "$semester/$courseId"
         if (key in loading || loaded[key]?.placeholder == false) return
         flow("grades.details") { id ->
-            val saved = loaded[key] ?: orNull { withContext(Dispatchers.IO) { AppCore.await().cachedGradeDetails(id, semester, courseId) } }
+            val saved = loaded[key] ?: orNull { withContext(IoDispatcher) { AppCore.await().cachedGradeDetails(id, semester, courseId) } }
             if (saved != null) loaded[key] = saved
             Log.info("ui.grades", "details open", id, mapOf("course" to courseId, "saved" to "${saved != null}", "placeholder" to "${saved?.placeholder}"))
             if (saved == null || saved.placeholder) fetch(id, semester, courseId, "open")
@@ -45,7 +44,7 @@ internal class Details {
         try {
             attempt {
                 val fresh = Activity.track("Refreshing grade details", id) {
-                    withContext(Dispatchers.IO) { AppCore.await().fetchGradeDetails(id, semester, courseId) }
+                    withContext(IoDispatcher) { AppCore.await().fetchGradeDetails(id, semester, courseId) }
                 }
                 loaded[key] = fresh
                 failed.remove(key)

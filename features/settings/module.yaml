@@ -1,7 +1,7 @@
 # Settings hub, pages, appearance, tabs, sync, live updates, OTP auto-fill and semester picker: depends on design (and through it core), never on another feature.
 product:
   type: kmp/lib
-  platforms: [android, iosArm64, iosSimulatorArm64]
+  platforms: [android, iosArm64, iosSimulatorArm64, wasmJs]
 
 apply:
   - ../../kmp-lib.module-template.yaml

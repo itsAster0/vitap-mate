@@ -12,7 +12,7 @@ use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::{SettingChange, Settings, StoredSettings};
 
 use crate::shell::ShellHub;
-use crate::store::fs::{FileSystem, RealFs};
+use crate::store::fs::{FileSystem, Fs, InMemoryFs};
 
 const FILE: &str = "settings.json";
 
@@ -61,9 +61,15 @@ impl SettingsStore {
         if let Some(existing) = stores.get(&dir).and_then(Weak::upgrade) {
             return existing;
         }
-        let store = Self::open_with_fs(dir.clone(), Arc::new(RealFs::new()));
+        let store = Self::open_with_fs(dir.clone(), Fs::default().into_arc());
         stores.insert(dir, Arc::downgrade(&store));
         store
+    }
+
+    /// Opens an isolated `<dir>/settings.json` over an [`InMemoryFs`] (e.g. hydrated from
+    /// IndexedDB on `wasm32`).
+    pub fn open_in_memory(dir: String, fs: Arc<InMemoryFs>) -> Arc<Self> {
+        Self::open_with_fs(PathBuf::from(dir), fs)
     }
 
     /// Opens an isolated `<dir>/settings.json` over `fs`, bypassing the process-global `STORES`

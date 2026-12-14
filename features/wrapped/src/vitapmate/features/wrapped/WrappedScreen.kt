@@ -28,8 +28,7 @@ import com.composables.icons.lucide.Sparkles
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -172,7 +171,7 @@ internal fun WrappedScreen() {
     }
 }
 
-private suspend fun read(f: String): Loaded = withContext(Dispatchers.IO) {
+private suspend fun read(f: String): Loaded = withContext(IoDispatcher) {
     val core = AppCore.await()
     Loaded(core.cachedWrapped(f), core.wrappedMissingDays(f).toList(), core.cachedProfile(f)?.name?.let(::firstName))
 }
@@ -187,7 +186,7 @@ private suspend fun fetchMissing(f: String, semester: String): Problem? {
     val core = AppCore.await()
     var first: Problem? = null
     suspend fun step(page: String, block: suspend (Core) -> Unit): Boolean = try {
-        withContext(Dispatchers.IO) { block(core) }
+        withContext(IoDispatcher) { block(core) }
         true
     } catch (e: CancellationException) {
         throw e
@@ -198,7 +197,7 @@ private suspend fun fetchMissing(f: String, semester: String): Problem? {
         askedOtp(e)
         p.kind == ProblemKind.UNEXPECTED
     }
-    suspend fun <T> cached(read: (Core) -> T): T = withContext(Dispatchers.IO) { read(core) }
+    suspend fun <T> cached(read: (Core) -> T): T = withContext(IoDispatcher) { read(core) }
     if (cached { it.cachedAttendance(f) } == null && !step("attendance") { it.fetchAttendance(f) }) return first
     val histories = cached { c -> c.cachedAttendance(f)?.courses?.map { it.key }.orEmpty().filter { c.cachedAttendanceDetail(f, it) == null } + c.mismatchedAttendanceDetails(f) }.distinct()
     for (key in histories) if (!step("history") { it.fetchAttendanceDetail(f, key) }) return first

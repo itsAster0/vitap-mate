@@ -30,4 +30,5 @@ modules:
   - themes/notebook
   - themes/nothing
   - themes/retropixel
+  - webApp
   - widgets

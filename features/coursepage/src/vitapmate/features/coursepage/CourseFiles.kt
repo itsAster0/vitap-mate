@@ -2,8 +2,7 @@ package vitapmate.features.coursepage
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.Doc
@@ -55,7 +54,7 @@ internal suspend fun openCourseFile(
     attempt {
         flow("coursepage.file") { f ->
             val (doc, kept) = platform.download("coursepage:$id", "coursepage", f, reuse = keep) {
-                withContext(Dispatchers.IO) { fetch(AppCore.await(), f) }
+                withContext(IoDispatcher) { fetch(AppCore.await(), f) }
             }
             Log.info("ui.coursepage", "file ready", f, mapOf("kind" to kind, "kept" to "$kept", "bytes" to "${doc.size}"))
             if (doc.kind != DocKind.FILE) {

@@ -510,7 +510,10 @@ impl VtopClient {
         &self,
         request: Request,
     ) -> Result<HopResponse, TransportError> {
+        #[cfg(not(target_arch = "wasm32"))]
         let started = std::time::Instant::now();
+        #[cfg(target_arch = "wasm32")]
+        let started = web_time::Instant::now();
         let place = |url: &str| {
             url_parts(url).map_or_else(String::new, |(_, host, path)| format!("{host}{path}"))
         };
@@ -561,7 +564,10 @@ impl VtopClient {
         request: Request,
         download_to: Option<&std::path::Path>,
     ) -> Result<HopResponse, TransportError> {
+        #[cfg(not(target_arch = "wasm32"))]
         let started = std::time::Instant::now();
+        #[cfg(target_arch = "wasm32")]
+        let started = web_time::Instant::now();
         let place = |url: &str| {
             url_parts(url).map_or_else(String::new, |(_, host, path)| format!("{host}{path}"))
         };

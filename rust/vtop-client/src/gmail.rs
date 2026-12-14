@@ -12,7 +12,12 @@ use std::fmt;
 use std::sync::Arc;
 #[cfg(feature = "reqwest")]
 use std::sync::OnceLock;
+#[cfg(target_arch = "wasm32")]
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{Duration, Instant};
+#[cfg(target_arch = "wasm32")]
+use web_time::Instant;
 
 use serde::Deserialize;
 use serde_json::Value;

@@ -8,7 +8,7 @@ description = "BoltFFI shell for vitap-mate over vmate-core, vmate-domain and vt
 
 [lib]
 name = "vmate_ffi"
-crate-type = ["staticlib"]
+crate-type = ["staticlib", "cdylib"]
 
 [features]
 default = ["proof"]
@@ -28,6 +28,10 @@ futures = { version = "0.3", default-features = false, features = ["std"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 android_log-sys = "0.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
 
 [lints]
 workspace = true

@@ -22,8 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ArrowUp
 import com.composables.icons.lucide.Lucide
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vitapmate.core.CommunityPage
@@ -106,11 +105,11 @@ internal fun rememberCommunityVotes(
             return@LaunchedEffect
         }
         val core = orNull { AppCore.await() } ?: return@LaunchedEffect
-        val cached = orNull { withContext(Dispatchers.IO) { core.cachedCommunityUpvotes() } }.orEmpty()
+        val cached = orNull { withContext(IoDispatcher) { core.cachedCommunityUpvotes() } }.orEmpty()
         if (cached.isNotEmpty() || upvoted.isEmpty()) upvoted = cached.toSet()
         if (!visible) return@LaunchedEffect
         flow("community.my_upvotes") { f ->
-            attempt { withContext(Dispatchers.IO) { core.fetchCommunityUpvotes(f) } }
+            attempt { withContext(IoDispatcher) { core.fetchCommunityUpvotes(f) } }
                 .onSuccess { ids -> upvoted = ids.toSet() }
         }
     }
@@ -145,7 +144,7 @@ internal fun rememberCommunityVotes(
                         showToast("Couldn't save upvote", "Please try again in a moment.")
                         return@flow
                     }
-                    attempt { withContext(Dispatchers.IO) { core.toggleCommunityUpvote(f, id) } }
+                    attempt { withContext(IoDispatcher) { core.toggleCommunityUpvote(f, id) } }
                         .onSuccess { res ->
                             upvoted = if (res.upvoted) upvoted + id else upvoted - id
                             overrides = overrides + (id to res.upvotes)

@@ -3,8 +3,7 @@ package vitapmate.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.withContext
 import vitapmate.data.AppCore
 import vitapmate.data.orNull
@@ -27,12 +26,12 @@ object ProjectPictures {
     suspend fun load(icon: String): ImageBitmap? {
         peek(icon)?.let { return it }
         val core = orNull { AppCore.await() } ?: return null
-        val path = orNull { withContext(Dispatchers.IO) { core.cachedCommunityIcon(icon) } }
+        val path = orNull { withContext(IoDispatcher) { core.cachedCommunityIcon(icon) } }
             ?: flow("community.icon") { f ->
-                orNull { withContext(Dispatchers.IO) { core.fetchCommunityIcon(f, icon) } }
+                orNull { withContext(IoDispatcher) { core.fetchCommunityIcon(f, icon) } }
             }
             ?: return null
-        val decoded = orNull { withContext(Dispatchers.IO) { decodeImageFile(path, LONGEST_SIDE) } } ?: return null
+        val decoded = orNull { withContext(IoDispatcher) { decodeImageFile(path, LONGEST_SIDE) } } ?: return null
         withPlatformLock(cacheLock) {
             cache.remove(icon)
             cache[icon] = decoded

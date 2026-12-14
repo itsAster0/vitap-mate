@@ -145,6 +145,7 @@ pub use remote::keys::pair_code;
 pub use settings::SettingsStore;
 pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
 pub use store::account::{Opening, PasswordCipher, Sealing};
+pub use store::fs::{FsPersistence, InMemoryFs};
 pub use sync::{PageListener, PageWatch};
 pub use transport::vtop_intermediate_ca;
 
@@ -390,6 +391,9 @@ const CONNECTIVITY_PROBE_CACHE_SECS: i64 = 30;
 #[derive(Default)]
 struct Shared {
     route: Mutex<remote::route::State>,
+    /// When set (e.g. PWA), every VTOP hop goes exclusively through this proxy origin with no
+    /// Direct fallback or 5-minute skip.
+    proxy_only_origin: Option<String>,
     /// Cached result of [`Core::internet_reachable`] so burst failures probe at most once per 30 s.
     connectivity_probe: Mutex<Option<ConnectivityCheck>>,
     /// The server's client and its JWT.
@@ -431,6 +435,13 @@ struct Shared {
     /// The OTP prompt and the calls waiting on it.
     otp: Arc<otp::Board>,
     secrets: Option<Arc<dyn SecretBox>>,
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            dead_code,
+            reason = "browser Gmail OAuth loopback redirect is disabled on wasm32"
+        )
+    )]
     urls: Option<Arc<dyn UrlOpener>>,
     system: Option<Arc<dyn SystemPort>>,
     /// Gmail BYOK account cache and operation serializer (`gmail.rs`).
@@ -489,6 +500,7 @@ impl Shared {
     fn for_sim(fs: Arc<dyn store::fs::FileSystem>, runtime: Arc<runtime::Runtime>) -> Self {
         Self {
             route: Mutex::default(),
+            proxy_only_origin: None,
             connectivity_probe: Mutex::default(),
             backend: Mutex::default(),
             access: Mutex::default(),
@@ -542,16 +554,42 @@ impl Shared {
         system: Arc<dyn SystemPort>,
         data_dir: PathBuf,
     ) -> Self {
+        Self::from_platform_with_fs(
+            config,
+            net,
+            cookies,
+            secrets,
+            system,
+            data_dir,
+            store::fs::Fs::default(),
+        )
+    }
+
+    fn from_platform_with_fs(
+        config: PlatformConfig,
+        net: Arc<dyn NetPort>,
+        cookies: Arc<dyn CookiePort>,
+        secrets: Arc<dyn SecretPort>,
+        system: Arc<dyn SystemPort>,
+        data_dir: PathBuf,
+        fs: store::fs::Fs,
+    ) -> Self {
         let dev = &config.dev;
+        let proxy_only_origin = config
+            .proxy_only_origin
+            .map(|origin| origin.trim().trim_end_matches('/').to_owned())
+            .filter(|origin| !origin.is_empty());
         info!(
             session_reuse_minutes = dev.session_reuse_minutes,
             request_timeout_s = dev.request_timeout_s,
             debuggable = dev.debuggable,
             clock_shift_min = dev.clock_shift_min,
+            proxy_only = proxy_only_origin.is_some(),
             "platform: foreign"
         );
         let ws = Arc::new(host::WsHub::default());
         Self {
+            proxy_only_origin,
             client_runtime: vmate_domain::client_config::ClientRuntimeInfo {
                 app_build: config.app_version_code,
                 app_version: config.app_version_name,
@@ -565,9 +603,10 @@ impl Shared {
             proof: Some(host::proof_network(net, system.clone())),
             label: Some(config.device_label.trim().chars().take(64).collect()),
             cipher: Some(host::password_cipher(secrets.clone())),
-            secrets: Some(host::secret_box(secrets, data_dir)),
+            secrets: Some(host::secret_box_with_fs(secrets, data_dir, fs.clone())),
             urls: Some(host::url_opener(system.clone())),
             system: Some(system),
+            fs,
             ..Self::default()
         }
     }
@@ -618,6 +657,42 @@ impl Core {
             PathBuf::from(&data_dir),
         );
         Self::open(flow, data_dir, cache_dir, shared)
+    }
+
+    /// Like [`Core::new`], backed by a caller-owned [`InMemoryFs`] (e.g. hydrated from IndexedDB
+    /// with an [`FsPersistence`] hook on `wasm32`). All store, settings, and sealed-secret I/O
+    /// routes through `fs`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "flat constructor avoids callback-bearing structs across FFI"
+    )]
+    pub fn new_with_fs(
+        flow: String,
+        data_dir: String,
+        cache_dir: String,
+        config: PlatformConfig,
+        net: Arc<dyn NetPort>,
+        cookies: Arc<dyn CookiePort>,
+        secrets: Arc<dyn SecretPort>,
+        system: Arc<dyn SystemPort>,
+        fs: Arc<InMemoryFs>,
+    ) -> Result<Arc<Self>, CoreError> {
+        let settings = SettingsStore::open_with_fs(PathBuf::from(&data_dir), fs.clone());
+        let shared = Shared::from_platform_with_fs(
+            config,
+            net,
+            cookies,
+            secrets,
+            system,
+            PathBuf::from(&data_dir),
+            store::fs::Fs::new(fs),
+        );
+        Self::open_with_settings(flow, data_dir, cache_dir, shared, settings)
+    }
+
+    /// This core's [`SettingsStore`] handle (sharing the same backing filesystem and shell hub).
+    pub fn settings_store(&self) -> Arc<SettingsStore> {
+        self.settings.clone()
     }
 
     /// The cached semester list with the selected one, if a list was fetched.
@@ -672,17 +747,25 @@ impl Core {
         flow: String,
         data_dir: String,
         cache_dir: String,
+        shared: Shared,
+    ) -> Result<Arc<Self>, CoreError> {
+        let settings = SettingsStore::open(data_dir.clone());
+        Self::open_with_settings(flow, data_dir, cache_dir, shared, settings)
+    }
+
+    fn open_with_settings(
+        flow: String,
+        data_dir: String,
+        cache_dir: String,
         mut shared: Shared,
+        settings: Arc<SettingsStore>,
     ) -> Result<Arc<Self>, CoreError> {
         obs::obs_init(cache_dir.clone());
-        let settings = SettingsStore::open(data_dir.clone());
         let shift_ms = shared
             .dev
             .as_ref()
             .map_or(0, |dev| dev.clock_shift_min * 60_000);
-        let runtime = Arc::new(runtime::Runtime::new(Arc::new(runtime::SystemClock(
-            shift_ms,
-        ))));
+        let runtime = Arc::new(runtime::Runtime::new(runtime::platform_clock(shift_ms)));
         let (events, schedule) = events::wired_on(runtime.clone(), settings.clone());
         shared.events = events.clone();
         shared.otp.set_listener(events.shell.otp_listener());
@@ -920,7 +1003,7 @@ impl Core {
     #[cfg(test)]
     fn open_simulated(
         dir: impl Into<PathBuf>,
-        fs: Arc<store::fs::InMemoryFs>,
+        fs: Arc<InMemoryFs>,
         clock: Arc<runtime::ManualClock>,
     ) -> Result<Arc<Self>, CoreError> {
         let dir = dir.into();

@@ -51,6 +51,12 @@ interface HostAppActions {
     val updateBlocked: Boolean get() = false
     val updateStoreName: String get() = "App Store"
 
+    /**
+     * Back for pushed screens comes through [HostBackHandler] (the browser's Back), because
+     * NavDisplay's own back hook only hears the system back of Android and iOS.
+     */
+    val routesStackBack: Boolean get() = false
+
     suspend fun followPush() = Unit
     fun syncNow() = Unit
     fun notifyTest() = Unit

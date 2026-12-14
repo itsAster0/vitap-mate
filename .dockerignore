@@ -1,7 +1,15 @@
 *
 !rust/
 !rust/**
+!packages/edge-kit/
+!packages/edge-kit/**
+!proxy/
+!proxy/**
+!deploy/railway/
+!deploy/railway/**
 rust/target/
 rust/**/target/
 rust/**/.env*
 rust/**/*.html.local
+**/node_modules/
+**/.wrangler/

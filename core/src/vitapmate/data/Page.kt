@@ -4,7 +4,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -115,7 +115,7 @@ class PageHandle<T> internal constructor(
         attempt {
             flow("$id.refresh") { f ->
                 val w = watch.await()
-                withContext(Dispatchers.IO) { w.refresh(f, trigger, user) }
+                withContext(IoDispatcher) { w.refresh(f, trigger, user) }
             }
         }
     }
@@ -124,7 +124,7 @@ class PageHandle<T> internal constructor(
         attempt {
             flow("$id.cache") { f ->
                 val w = watch.await()
-                withContext(Dispatchers.IO) { w.reloadCache(f) }
+                withContext(IoDispatcher) { w.reloadCache(f) }
             }
         }
     }
@@ -291,7 +291,7 @@ internal fun <T> rememberPageHandle(page: PageId, item: String, extract: (PageCo
             attempt {
                 flow("${handle.id}.open") { f ->
                     val core = AppCore.await()
-                    handle.opened(withContext(Dispatchers.IO) { core.pageWatch(f, page, item, handle) })
+                    handle.opened(withContext(IoDispatcher) { core.pageWatch(f, page, item, handle) })
                 }
             }.onFailure {
                 handle.failOpen(it)
@@ -333,7 +333,7 @@ object OtpPrompt {
      * the prompt; true once VTOP accepted the code, false when the student closed
      * it or it failed otherwise (in the log).
      */
-    suspend fun await(flow: String): Boolean = attempt { withContext(Dispatchers.IO) { AppCore.await().awaitOtp(flow) } }.isSuccess
+    suspend fun await(flow: String): Boolean = attempt { withContext(IoDispatcher) { AppCore.await().awaitOtp(flow) } }.isSuccess
 
     /**
      * The student dismissed the prompt: no fetch again (pull or the refresh button retries). Rust

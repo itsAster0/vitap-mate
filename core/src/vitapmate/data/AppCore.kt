@@ -5,9 +5,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.IO
+import vitapmate.platform.IoDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,7 +40,7 @@ fun signOut(everywhere: Boolean = false): Job = AppScope.launch {
 }
 
 /** Keeps the app's history small; Rust's `enforce_store_cap` holds the policy. Runs at start and after each sync. */
-suspend fun enforceStoreCap(flow: String) = withContext(Dispatchers.IO) {
+suspend fun enforceStoreCap(flow: String) = withContext(IoDispatcher) {
     attempt { AppCore.await().enforceStoreCap(flow) }
         .onFailure { e -> Log.warn("store", "trim failed: ${e::class.simpleName}", flow) }
 }
@@ -60,7 +59,7 @@ private object AppEventsBridge : AppEvents {
 }
 
 suspend fun <T> coreFlow(name: String, block: suspend (Core, String) -> T): T =
-    flow(name) { id -> withContext(Dispatchers.IO) { block(AppCore.await(), id) } }
+    flow(name) { id -> withContext(IoDispatcher) { block(AppCore.await(), id) } }
 
 /**
  * The one process-wide [Core], created off the main thread at app start (Rust gets the 4 platform
@@ -117,7 +116,7 @@ abstract class CoreHolder internal constructor() {
      */
     fun keepForwarding(then: suspend () -> Unit = {}) {
         AppScope.launch {
-            attempt { flow("forwarding.keep") { f -> withContext(Dispatchers.IO) { await().forwardingAction(f, ForwardingAction.KEEP) } } }
+            attempt { flow("forwarding.keep") { f -> withContext(IoDispatcher) { await().forwardingAction(f, ForwardingAction.KEEP) } } }
                 .onFailure { Log.warn("forwarding", "keep failed: ${it::class.simpleName}") }
             then()
         }
@@ -134,7 +133,7 @@ abstract class CoreHolder internal constructor() {
         AppScope.launch {
             attempt {
                 flow("account.prove_background") { f ->
-                    withContext(Dispatchers.IO) { await().proveInBackground(f, system.connectivity()) }
+                    withContext(IoDispatcher) { await().proveInBackground(f, system.connectivity()) }
                 }
             }.onFailure { Log.info("account", "background proof not done: ${it::class.simpleName}") }
         }
@@ -146,7 +145,7 @@ abstract class CoreHolder internal constructor() {
      */
     fun leaveOldForwarding() {
         AppScope.launch {
-            attempt { flow("forwarding.leave", unattended = true) { f -> withContext(Dispatchers.IO) { await().forwardingAction(f, ForwardingAction.LEAVE_OLD) } } }
+            attempt { flow("forwarding.leave", unattended = true) { f -> withContext(IoDispatcher) { await().forwardingAction(f, ForwardingAction.LEAVE_OLD) } } }
                 .onFailure { Log.warn("forwarding", "leave failed: ${it::class.simpleName}") }
         }
     }
@@ -162,7 +161,7 @@ abstract class CoreHolder internal constructor() {
         TimetablePrefetch.clear()
         if (background) {
             ready()?.let { c ->
-                AppScope.launch(Dispatchers.IO) { runCatching { c.trimMemory() } }
+                AppScope.launch(IoDispatcher) { runCatching { c.trimMemory() } }
             }
         }
     }
