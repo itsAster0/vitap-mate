@@ -558,6 +558,7 @@ impl Core {
     pub(crate) fn vtop_answered(&self) {
         let now = self.shared.unix_now();
         self.shared.vitian().plan.on_vtop_ok(now);
+        self.clear_offline_probe();
     }
 
     /// Ends the link's session on VITian's server, best effort. The phone's copy stays.
@@ -833,7 +834,7 @@ impl Core {
                     });
                 }
                 Err(error) => {
-                    let error = self.vtop_error(error);
+                    let error = self.vtop_error(error).await;
                     if !is_fallback_eligible(&error) {
                         return Err(error);
                     }

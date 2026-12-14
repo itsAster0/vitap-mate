@@ -110,15 +110,32 @@ impl std::fmt::Display for CoreError {
 
 impl std::error::Error for CoreError {}
 
+/// Message used by `vtop-proto` (HTTP 504), `vtop-client` (socket timeout), and sync page
+/// timeouts when VTOP does not answer in time.
+pub const VTOP_TIMEOUT_REASON: &str = "VTOP took too long to answer";
+
 impl CoreError {
-    /// Converts a [`VtopError`] using the device's connectivity state: when the device has a
-    /// validated internet connection, a transport failure reaching VTOP is an outage on VTOP's
-    /// side ([`Self::VtopUnavailable`]), not [`Self::Offline`].
-    pub fn from_vtop(error: VtopError, internet_validated: bool) -> Self {
+    /// Whether classifying `error` needs a live internet reachability check (transport failure or
+    /// timeout, as opposed to an explicit 502/503 outage response from VTOP).
+    pub fn needs_connectivity_probe(error: &VtopError) -> bool {
+        matches!(error, VtopError::NetworkError)
+            || matches!(error, VtopError::VtopUnavailable(reason) if reason == VTOP_TIMEOUT_REASON)
+    }
+
+    /// Converts a [`VtopError`] using live internet reachability: when the device truly has live
+    /// internet, a transport failure or timeout reaching VTOP is [`Self::VtopUnavailable`];
+    /// otherwise it is [`Self::Offline`]. Explicit HTTP 502/503 outages stay
+    /// [`Self::VtopUnavailable`] regardless.
+    pub fn from_vtop(error: VtopError, internet_reachable: bool) -> Self {
         match error {
-            VtopError::NetworkError if internet_validated => Self::VtopUnavailable {
+            VtopError::NetworkError if internet_reachable => Self::VtopUnavailable {
                 reason: "VTOP can't be reached right now".into(),
             },
+            VtopError::VtopUnavailable(ref reason)
+                if !internet_reachable && reason == VTOP_TIMEOUT_REASON =>
+            {
+                Self::Offline
+            }
             error => Self::from(error),
         }
     }

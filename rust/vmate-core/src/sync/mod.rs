@@ -797,10 +797,15 @@ impl Run {
                     match core.schedule.runtime.timeout(ms, fetch).await {
                         Ok(fetched) => fetched,
                         Err(TimedOut) => {
-                            timed_out_run.store(true, Ordering::SeqCst);
-                            Err(CoreError::VtopUnavailable {
-                                reason: "VTOP took too long to answer".into(),
-                            })
+                            let err = core
+                                .vtop_error(crate::VtopError::VtopUnavailable(
+                                    vmate_domain::policy::problem::VTOP_TIMEOUT_REASON.into(),
+                                ))
+                                .await;
+                            if !matches!(err, CoreError::Offline) {
+                                timed_out_run.store(true, Ordering::SeqCst);
+                            }
+                            Err(err)
                         }
                     }
                 })

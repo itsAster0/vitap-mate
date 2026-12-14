@@ -1034,15 +1034,57 @@ fn each_core_keeps_its_own_copies() {
 
 #[tokio::test]
 async fn sign_in_connect_error_is_vtop_unavailable_when_online_and_offline_when_disconnected() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use vmate_domain::host::PlatformCleanup;
     use vmate_domain::server::ProofConnectivity;
-    use vtop_client::client::{Hop, HopFuture, Transport, TransportError};
+    use vtop_client::client::{Hop, HopFuture, HopResponse, Transport, TransportError};
+
+    #[derive(Debug, Clone, Copy)]
+    enum ProbeReply {
+        Ok204,
+        Captive302,
+        Fail,
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    enum VtopFailure {
+        Connect,
+        Timeout,
+    }
 
     #[derive(Debug)]
-    struct Refused;
-    impl Transport for Refused {
-        fn send(&self, _hop: Hop) -> HopFuture<'_> {
-            Box::pin(async { Err(TransportError::Connect("connection refused".into())) })
+    struct StubTransport {
+        vtop: VtopFailure,
+        probe: ProbeReply,
+        probe_hits: Arc<AtomicUsize>,
+    }
+
+    impl Transport for StubTransport {
+        fn send(&self, hop: Hop) -> HopFuture<'_> {
+            if hop.url == CONNECTIVITY_PROBE_URL {
+                self.probe_hits.fetch_add(1, Ordering::SeqCst);
+                let reply = self.probe;
+                return Box::pin(async move {
+                    match reply {
+                        ProbeReply::Ok204 => {
+                            Ok(HopResponse::whole(204, Vec::new(), hop.url, Vec::new()))
+                        }
+                        ProbeReply::Captive302 => {
+                            Ok(HopResponse::whole(302, Vec::new(), hop.url, Vec::new()))
+                        }
+                        ProbeReply::Fail => {
+                            Err(TransportError::Connect("probe unreachable".into()))
+                        }
+                    }
+                });
+            }
+            let failure = self.vtop;
+            Box::pin(async move {
+                Err(match failure {
+                    VtopFailure::Connect => TransportError::Connect("connection refused".into()),
+                    VtopFailure::Timeout => TransportError::Timeout("timed out".into()),
+                })
+            })
         }
     }
 
@@ -1066,10 +1108,16 @@ async fn sign_in_connect_error_is_vtop_unavailable_when_online_and_offline_when_
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
 
+    // 1. OS validated + live 204 probe passes -> VtopUnavailable; second failure uses 30 s cache.
+    let probe_hits = Arc::new(AtomicUsize::new(0));
     let online_core = Core::for_test_on(
         &dir,
         Shared {
-            http: Some(Arc::new(Refused)),
+            http: Some(Arc::new(StubTransport {
+                vtop: VtopFailure::Connect,
+                probe: ProbeReply::Ok204,
+                probe_hits: probe_hits.clone(),
+            })),
             system: Some(Arc::new(StubSystem(true))),
             ..Shared::default()
         },
@@ -1080,22 +1128,126 @@ async fn sign_in_connect_error_is_vtop_unavailable_when_online_and_offline_when_
         .unwrap_err();
     assert!(
         matches!(online_err, CoreError::VtopUnavailable { .. }),
-        "expected VtopUnavailable when online, got {online_err:?}"
+        "expected VtopUnavailable when 204 probe passes, got {online_err:?}"
+    );
+    assert_eq!(probe_hits.load(Ordering::SeqCst), 1);
+    let cached_err = online_core
+        .sign_in("f1b".into(), "22BCE0001".into(), "secret".into())
+        .await
+        .unwrap_err();
+    assert!(matches!(cached_err, CoreError::VtopUnavailable { .. }));
+    assert_eq!(
+        probe_hits.load(Ordering::SeqCst),
+        1,
+        "probe should be cached within 30 s"
     );
 
+    // 2. Stale OS validated == true, but dead local network (probe fails) -> Offline.
+    let dead_hits = Arc::new(AtomicUsize::new(0));
+    let dead_net_core = Core::for_test_on(
+        &dir,
+        Shared {
+            http: Some(Arc::new(StubTransport {
+                vtop: VtopFailure::Connect,
+                probe: ProbeReply::Fail,
+                probe_hits: dead_hits.clone(),
+            })),
+            system: Some(Arc::new(StubSystem(true))),
+            ..Shared::default()
+        },
+    );
+    assert_eq!(
+        dead_net_core
+            .sign_in("f2".into(), "22BCE0001".into(), "secret".into())
+            .await
+            .unwrap_err(),
+        CoreError::Offline
+    );
+    assert_eq!(dead_hits.load(Ordering::SeqCst), 1);
+
+    // 3. Captive portal redirects generate_204 (302 instead of 204) -> Offline.
+    let captive_core = Core::for_test_on(
+        &dir,
+        Shared {
+            http: Some(Arc::new(StubTransport {
+                vtop: VtopFailure::Connect,
+                probe: ProbeReply::Captive302,
+                probe_hits: Arc::new(AtomicUsize::new(0)),
+            })),
+            system: Some(Arc::new(StubSystem(true))),
+            ..Shared::default()
+        },
+    );
+    assert_eq!(
+        captive_core
+            .sign_in("f3".into(), "22BCE0001".into(), "secret".into())
+            .await
+            .unwrap_err(),
+        CoreError::Offline
+    );
+
+    // 4. VTOP timeout on dead local network -> Offline; with live 204 -> VtopUnavailable.
+    let timeout_offline = Core::for_test_on(
+        &dir,
+        Shared {
+            http: Some(Arc::new(StubTransport {
+                vtop: VtopFailure::Timeout,
+                probe: ProbeReply::Fail,
+                probe_hits: Arc::new(AtomicUsize::new(0)),
+            })),
+            system: Some(Arc::new(StubSystem(true))),
+            ..Shared::default()
+        },
+    );
+    assert_eq!(
+        timeout_offline
+            .sign_in("f4".into(), "22BCE0001".into(), "secret".into())
+            .await
+            .unwrap_err(),
+        CoreError::Offline
+    );
+    let timeout_online = Core::for_test_on(
+        &dir,
+        Shared {
+            http: Some(Arc::new(StubTransport {
+                vtop: VtopFailure::Timeout,
+                probe: ProbeReply::Ok204,
+                probe_hits: Arc::new(AtomicUsize::new(0)),
+            })),
+            system: Some(Arc::new(StubSystem(true))),
+            ..Shared::default()
+        },
+    );
+    assert!(matches!(
+        timeout_online
+            .sign_in("f5".into(), "22BCE0001".into(), "secret".into())
+            .await
+            .unwrap_err(),
+        CoreError::VtopUnavailable { .. }
+    ));
+
+    // 5. OS already says disconnected -> Offline immediately with 0 network probes.
+    let os_offline_hits = Arc::new(AtomicUsize::new(0));
     let offline_core = Core::for_test_on(
         &dir,
         Shared {
-            http: Some(Arc::new(Refused)),
+            http: Some(Arc::new(StubTransport {
+                vtop: VtopFailure::Connect,
+                probe: ProbeReply::Ok204,
+                probe_hits: os_offline_hits.clone(),
+            })),
             system: Some(Arc::new(StubSystem(false))),
             ..Shared::default()
         },
     );
-    let offline_err = offline_core
-        .sign_in("f2".into(), "22BCE0001".into(), "secret".into())
-        .await
-        .unwrap_err();
-    assert_eq!(offline_err, CoreError::Offline);
+    assert_eq!(
+        offline_core
+            .sign_in("f6".into(), "22BCE0001".into(), "secret".into())
+            .await
+            .unwrap_err(),
+        CoreError::Offline
+    );
+    assert_eq!(os_offline_hits.load(Ordering::SeqCst), 0);
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -200,4 +200,20 @@ fn from_vtop_classifies_network_error_using_connectivity() {
             reason: "503".into()
         }
     );
+    // Timeouts classify as Offline when live internet is absent, VtopUnavailable when online.
+    let timeout = || VtopError::VtopUnavailable(VTOP_TIMEOUT_REASON.into());
+    assert!(CoreError::needs_connectivity_probe(
+        &VtopError::NetworkError
+    ));
+    assert!(CoreError::needs_connectivity_probe(&timeout()));
+    assert!(!CoreError::needs_connectivity_probe(
+        &VtopError::VtopUnavailable("VTOP is down right now".into())
+    ));
+    assert_eq!(CoreError::from_vtop(timeout(), false), CoreError::Offline);
+    assert_eq!(
+        CoreError::from_vtop(timeout(), true),
+        CoreError::VtopUnavailable {
+            reason: VTOP_TIMEOUT_REASON.into()
+        }
+    );
 }

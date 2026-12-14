@@ -1451,7 +1451,7 @@ fn trigger_of(f: &Flow) -> RunTrigger {
 fn reason_of(outcome: &str) -> &'static str {
     match outcome {
         "Offline" => "No internet",
-        "VtopUnavailable" => "VTOP is down",
+        "VtopUnavailable" => "Can't reach VTOP",
         "InvalidCredentials" => "Password rejected",
         "NotSignedIn" => "Signed out",
         "OtpRejected" => "Code not accepted",

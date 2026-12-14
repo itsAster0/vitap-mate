@@ -16,27 +16,35 @@ macro_rules! signed_in {
                 // Waiting for the OTP: a call now would check the session with VTOP, which
                 // bounces to the login page and wipes the challenge the code is for.
                 // `relogin` answers with the open challenge instead.
-                Err(session.logins)
+                Err(Err(session.logins))
             } else {
                 match $call.await {
-                    Err(VtopError::SessionExpired) => Err(session.logins),
-                    result => Ok(result.map_err(|error| core.vtop_error(error))?),
+                    Ok(data) => Ok(data),
+                    Err(VtopError::SessionExpired) => Err(Err(session.logins)),
+                    Err(error) => Err(Ok(error)),
                 }
             }
         };
         let data = match first {
             Ok(data) => data,
-            Err(seen) => {
+            Err(Ok(error)) => return Err(core.vtop_error(error).await),
+            Err(Err(seen)) => {
                 // Boxed so relogin's auth state machine does not bloat every signed_in! future on the stack.
                 Box::pin(core.relogin(&slot, seen)).await?;
-                let session = slot.read().await;
-                let $client = &session.client;
-                $call.await.map_err(|error| match error {
-                    VtopError::SessionExpired => CoreError::Other {
-                        reason: "VTOP ended the session right after signing in".to_string(),
-                    },
-                    error => core.vtop_error(error),
-                })?
+                let second = {
+                    let session = slot.read().await;
+                    let $client = &session.client;
+                    $call.await
+                };
+                match second {
+                    Ok(data) => data,
+                    Err(VtopError::SessionExpired) => {
+                        return Err(CoreError::Other {
+                            reason: "VTOP ended the session right after signing in".to_string(),
+                        });
+                    }
+                    Err(error) => return Err(core.vtop_error(error).await),
+                }
             }
         };
         if core.is_current(&slot) {

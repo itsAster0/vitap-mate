@@ -35,7 +35,8 @@
 //!    `sync::activity::Activity::state`, `host::WsHub::listeners`) — independent siblings; never
 //!    acquire two subsystem locks at once.
 //! 6. **Leaf locks** (`ShellHub`, `store::decoded::Decoded`, `obs::LOG`, `obs::REGNO`,
-//!    `events::Shown`, `events::unattended`, `events::resumed`, `sync::Schedule::fetched`) —
+//!    `events::Shown`, `events::unattended`, `events::resumed`, `sync::Schedule::fetched`,
+//!    `Shared::connectivity_probe`) —
 //!    never acquire any other lock, never perform blocking I/O (except `obs::LOG`), and never call
 //!    out over JNI.
 
@@ -371,6 +372,17 @@ enum Signed {
     },
 }
 
+/// Cached result of the lightweight live-internet reachability check (`generate_204`).
+#[derive(Clone, Copy)]
+struct ConnectivityCheck {
+    reachable: bool,
+    checked_at: i64,
+}
+
+const CONNECTIVITY_PROBE_URL: &str = "https://connectivitycheck.gstatic.com/generate_204";
+const CONNECTIVITY_PROBE_TIMEOUT_MS: u64 = 3_000;
+const CONNECTIVITY_PROBE_CACHE_SECS: i64 = 30;
+
 /// The core's state that every VTOP client shares: the route plan, cookie consent, the
 /// Developer config and what the app handed over in [`Core::new`]. Each client's transport
 /// ([`remote::route::Routed`]) holds the same `Arc`. The platform's pieces are optional only so
@@ -378,6 +390,8 @@ enum Signed {
 #[derive(Default)]
 struct Shared {
     route: Mutex<remote::route::State>,
+    /// Cached result of [`Core::internet_reachable`] so burst failures probe at most once per 30 s.
+    connectivity_probe: Mutex<Option<ConnectivityCheck>>,
     /// The server's client and its JWT.
     backend: Mutex<remote::backend::State>,
     /// Runtime feature flags and live `access:check` subscription ([`remote::access`]).
@@ -475,6 +489,7 @@ impl Shared {
     fn for_sim(fs: Arc<dyn store::fs::FileSystem>, runtime: Arc<runtime::Runtime>) -> Self {
         Self {
             route: Mutex::default(),
+            connectivity_probe: Mutex::default(),
             backend: Mutex::default(),
             access: Mutex::default(),
             features: remote::access::FeatureFlagsCell::default(),
@@ -1337,19 +1352,19 @@ impl Core {
                 remote::vitian::SecondaryOutcome::VtopNeedsRelogin { slot, seen_logins } => {
                     self.ensure_proxy(&transport::flow()).await;
                     Box::pin(self.relogin(&slot, seen_logins)).await?;
-                    let data =
-                        {
-                            let session = slot.read().await;
-                            session.client.fetch(spec, &query).await.map_err(
-                                |error| match error {
-                                    VtopError::SessionExpired => CoreError::Other {
-                                        reason: "VTOP ended the session right after signing in"
-                                            .to_string(),
-                                    },
-                                    error => self.vtop_error(error),
-                                },
-                            )?
-                        };
+                    let fetched = {
+                        let session = slot.read().await;
+                        session.client.fetch(spec, &query).await
+                    };
+                    let data = match fetched {
+                        Ok(data) => data,
+                        Err(VtopError::SessionExpired) => {
+                            return Err(CoreError::Other {
+                                reason: "VTOP ended the session right after signing in".to_string(),
+                            });
+                        }
+                        Err(error) => return Err(self.vtop_error(error).await),
+                    };
                     if !self.is_current(&slot) {
                         return Err(CoreError::NotSignedIn);
                     }
@@ -1368,16 +1383,89 @@ impl Core {
         Ok(data)
     }
 
-    /// Converts a [`VtopError`] into a [`CoreError`], checking OS connectivity only on
-    /// `VtopError::NetworkError` so a VTOP outage on an online phone isn't reported as offline.
-    pub(crate) fn vtop_error(&self, error: VtopError) -> CoreError {
-        let internet_validated = matches!(error, VtopError::NetworkError)
-            && self
-                .shared
-                .system
-                .as_ref()
-                .is_some_and(|system| system.connectivity().validated);
-        CoreError::from_vtop(error, internet_validated)
+    /// Clears a cached offline connectivity probe once VTOP answers again so a later failure
+    /// re-checks live connectivity instead of reusing a stale offline verdict.
+    pub(crate) fn clear_offline_probe(&self) {
+        let mut guard = self
+            .shared
+            .connectivity_probe
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if guard.is_some_and(|check| !check.reachable) {
+            *guard = None;
+        }
+    }
+
+    /// Confirms live internet reachability when a VTOP transport failure or timeout occurs.
+    ///
+    /// Android's `NET_CAPABILITY_VALIDATED` stays cached across dead Wi-Fi, captive portals, and
+    /// Doze drops, so when OS connectivity claims online we verify with one cached (30 s) 204
+    /// probe (`generate_204`, 3 s timeout) before blaming VTOP.
+    pub(crate) async fn internet_reachable(&self) -> bool {
+        let os_validated = self
+            .shared
+            .system
+            .as_ref()
+            .is_some_and(|system| system.connectivity().validated);
+        if !os_validated {
+            return false;
+        }
+        let Some(http) = self.shared.http.clone() else {
+            return true;
+        };
+        let now = self.shared.unix_now();
+        if let Some(cached) = *self
+            .shared
+            .connectivity_probe
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            && now.saturating_sub(cached.checked_at) < CONNECTIVITY_PROBE_CACHE_SECS
+        {
+            return cached.reachable;
+        }
+        let timeout = std::time::Duration::from_millis(CONNECTIVITY_PROBE_TIMEOUT_MS);
+        let hop = vtop_client::client::Hop {
+            method: "GET".to_owned(),
+            url: CONNECTIVITY_PROBE_URL.to_owned(),
+            headers: Vec::new(),
+            body: Vec::new(),
+            timeout,
+            connect_timeout: timeout,
+            download_to: None,
+            retry: false,
+        };
+        let reachable = match self
+            .schedule
+            .runtime
+            .timeout(CONNECTIVITY_PROBE_TIMEOUT_MS, http.send(hop))
+            .await
+        {
+            Ok(Ok(response)) => response.status == 204,
+            Ok(Err(_)) | Err(runtime::TimedOut) => false,
+        };
+        let checked_at = self.shared.unix_now();
+        *self
+            .shared
+            .connectivity_probe
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(ConnectivityCheck {
+            reachable,
+            checked_at,
+        });
+        info!(reachable, "connectivity probe");
+        reachable
+    }
+
+    /// Converts a [`VtopError`] into a [`CoreError`], verifying live internet reachability only
+    /// on transport failures and timeouts so dead local Wi-Fi/captive portals report offline while
+    /// real VTOP outages report [`CoreError::VtopUnavailable`].
+    pub(crate) async fn vtop_error(&self, error: VtopError) -> CoreError {
+        let internet_reachable = if CoreError::needs_connectivity_probe(&error) {
+            self.internet_reachable().await
+        } else {
+            false
+        };
+        CoreError::from_vtop(error, internet_reachable)
     }
 
     /// The student's pick, if `list` still has it.
