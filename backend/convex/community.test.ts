@@ -12,18 +12,23 @@ import {
   type Project,
   addProject,
   addSection,
+  appendUtm,
   cleanDescription,
   cleanLine,
   cleanLink,
   emptyPage,
+  endOfDayIndia,
+  isBotOrPrefetch,
+  istDay,
   moveProject,
   moveSection,
   moveToSection,
   publicPage,
+  rankProjectsByClicks,
   removeProject,
   removeSection,
   renameSection,
-  endOfDayIndia,
+  setSectionSort,
   setSize,
   unpublished,
 } from "./lib/community";
@@ -64,7 +69,7 @@ const message = (fn: () => unknown): string => {
 
 describe("page rules", () => {
   it("matches the shared example", () => {
-    expect(publicPage(vector.stored as Page, 7, vector.now, vector.counts)).toEqual(vector.page);
+    expect(publicPage(vector.stored as Page, 7, vector.now, vector.counts, vector.redirectBase)).toEqual(vector.page);
   });
 
   it("moves a project past the end of its section into the next one, and back", () => {
@@ -1323,6 +1328,206 @@ describe("applying from Discord", () => {
         counts: await ctx.db.query("communityVoteCounts").collect(),
       }));
       expect(leftover).toEqual({ votes: [], counts: [] });
+    });
+  });
+
+  describe("redirect links & click analytics", () => {
+    let t: T;
+    beforeEach(async () => {
+      t = await setup();
+    });
+
+    async function seedLiveProjects() {
+      await t.run(async (ctx) => {
+        const page: Page = {
+          ...emptyPage(),
+          sections: [
+            {
+              id: "sec1",
+              title: null,
+              projects: [
+                project("proj0001", { url: "https://calc.example/app?tab=gpa#top", sourceUrl: "https://github.com/student/calc" }),
+                project("proj0002", { url: "https://custom.example/?utm_source=maker_own" }),
+                project("hid00001", { hidden: true }),
+                project("exp00001", { until: 1_799_999_999 }),
+              ],
+            },
+          ],
+        };
+        const at = 1_800_000_000;
+        await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...page, updatedAt: at });
+        await ctx.db.insert("communityPages", { key: "live", revision: 1, ...page, updatedAt: at });
+      });
+    }
+
+    it("appends utm_source=vitap_mate & utm_medium=community while preserving existing query, hash, and maker utm_source", () => {
+      expect(appendUtm("https://calc.example/app?tab=gpa#top")).toBe(
+        "https://calc.example/app?tab=gpa&utm_source=vitap_mate&utm_medium=community#top",
+      );
+      expect(appendUtm("https://custom.example/?utm_source=maker_own")).toBe(
+        "https://custom.example/?utm_source=maker_own&utm_medium=community",
+      );
+      expect(istDay(1_800_000_000)).toBe("2027-01-15");
+    });
+
+    it("redirects live projects with UTM, counts deduplicated clicks, skips bots/prefetches, and cleans up on sweep/remove", async () => {
+      await seedLiveProjects();
+
+      // community:page exposes openUrl & sourceOpenUrl using PUBLIC_URL while preserving canonical url.
+      const pub = await t.query(api.community.page, {});
+      expect(pub.sections[0].projects[0]).toMatchObject({
+        id: "proj0001",
+        url: "https://calc.example/app?tab=gpa#top",
+        openUrl: "https://vmate.test/c/proj0001",
+        sourceUrl: "https://github.com/student/calc",
+        sourceOpenUrl: "https://vmate.test/c/proj0001/source",
+      });
+      expect(pub.sections[0].projects[1].sourceOpenUrl).toBeUndefined();
+
+      // Unknown, hidden, expired, or missing-source redirects return 404.
+      for (const path of ["/c/nope", "/c/hid00001", "/c/exp00001", "/c/proj0002/source", "/c/proj0001/other", "/c/bad/a/b"]) {
+        expect((await t.fetch(path)).status, path).toBe(404);
+      }
+
+      // Main redirect returns 302 with UTM, no-store, no-referrer, and records 1 click.
+      const res1 = await t.fetch("/c/proj0001", { headers: { "x-forwarded-for": "1.2.3.4", "user-agent": "Mozilla/5.0 Android" } });
+      expect(res1.status).toBe(302);
+      expect(res1.headers.get("location")).toBe("https://calc.example/app?tab=gpa&utm_source=vitap_mate&utm_medium=community#top");
+      expect(res1.headers.get("cache-control")).toBe("no-store");
+      expect(res1.headers.get("referrer-policy")).toBe("no-referrer");
+
+      // Same IP within 60 s still redirects, but does not double count.
+      const dup = await t.fetch("/c/proj0001", { headers: { "x-forwarded-for": "1.2.3.4", "user-agent": "Mozilla/5.0 Android" } });
+      expect(dup.status).toBe(302);
+
+      // Bot UA, HEAD, and prefetch headers still redirect without counting.
+      expect(isBotOrPrefetch("HEAD", new Headers())).toBe(true);
+      expect((await t.fetch("/c/proj0001", { headers: { "x-forwarded-for": "6.6.6.6", "user-agent": "Discordbot/2.0" } })).status).toBe(302);
+      expect((await t.fetch("/c/proj0001", { headers: { "x-forwarded-for": "7.7.7.7", "sec-purpose": "prefetch" } })).status).toBe(302);
+
+      // Different IP counts as a 2nd main click; source redirect counts as 1 source click.
+      expect((await t.fetch("/c/proj0001", { headers: { "x-forwarded-for": "8.8.8.8", "user-agent": "Mozilla/5.0" } })).status).toBe(302);
+      const srcRes = await t.fetch("/c/proj0001/source", { headers: { "x-forwarded-for": "1.2.3.4", "user-agent": "Mozilla/5.0" } });
+      expect(srcRes.status).toBe(302);
+      expect(srcRes.headers.get("location")).toBe("https://github.com/student/calc?utm_source=vitap_mate&utm_medium=community");
+
+      // Admin query exposes clickStats & redirectBase.
+      vi.stubEnv("DISCORD_ADMIN_USER_ID", "123456789012345678");
+      const asAdmin = t.withIdentity({ subject: "123456789012345678", kind: "admin", name: "owner" });
+      const adminComm = await asAdmin.query(api.admin.community, {});
+      expect(adminComm.redirectBase).toBe("https://vmate.test/c/");
+      expect(adminComm.clickStats.proj0001).toMatchObject({
+        clicks: 2,
+        sourceClicks: 1,
+        last7d: 3,
+        last30d: 3,
+        daily: [{ day: "2027-01-15", clicks: 2, sourceClicks: 1 }],
+      });
+
+      // After 91 days, sweeps:quarter prunes stale daily rows while keeping lifetime totals.
+      advance(91 * 86_400);
+      await t.mutation(internal.sweeps.quarter, {});
+      const afterSweep = await t.run(async (ctx) => ({
+        totals: await ctx.db.query("communityClickTotals").collect(),
+        daily: await ctx.db.query("communityClickDaily").collect(),
+      }));
+      expect(afterSweep.totals).toHaveLength(1);
+      expect(afterSweep.daily).toEqual([]);
+
+      // Permanently removing the project deletes all click rows.
+      await t.mutation(internal.community.edit, { change: { op: "hide", id: "proj0001", hidden: true } });
+      await t.mutation(internal.community.edit, { change: { op: "remove", id: "proj0001" } });
+      const afterRemove = await t.run(async (ctx) => ({
+        totals: await ctx.db.query("communityClickTotals").collect(),
+        daily: await ctx.db.query("communityClickDaily").collect(),
+      }));
+      expect(afterRemove).toEqual({ totals: [], daily: [] });
+    });
+
+    it("auto-orders popular sections by clicks on publish and 15-min sweep without disturbing manual sections or topId", async () => {
+      await t.run(async (ctx) => {
+        const page: Page = {
+          ...emptyPage(),
+          topId: "top00001",
+          sections: [
+            {
+              id: "popSec",
+              title: "Popular tools",
+              projects: [project("top00001"), project("pA"), project("pB"), project("pC")],
+            },
+            {
+              id: "manSec",
+              title: "Curated",
+              projects: [project("m1"), project("m2")],
+            },
+          ],
+        };
+        const at = 1_800_000_000;
+        await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...page, updatedAt: at });
+        await ctx.db.insert("communityPages", { key: "live", revision: 1, ...page, updatedAt: at });
+      });
+
+      // Pure ranking weights 14d recent clicks 3x over lifetime clicks.
+      expect(
+        rankProjectsByClicks(
+          [
+            { projectId: "oldHit", clicks: 10, sourceClicks: 0 },
+            { projectId: "newHit", clicks: 4, sourceClicks: 0 },
+          ],
+          [{ projectId: "newHit", clicks: 4, sourceClicks: 0 }],
+        ),
+      ).toEqual(["newHit", "oldHit"]);
+
+      // Enable popular sort on popSec via edit + publish.
+      await t.mutation(internal.community.edit, { change: { op: "sortSection", sectionId: "popSec", sort: "popular" } });
+      const { draftRevision } = await t.query(internal.community.adminView, {});
+      expect(await t.mutation(internal.community.publish, { revision: draftRevision })).toEqual({ ok: true });
+
+      // With 0 clicks, manual order is preserved and top00001 stays pinned as top.
+      const before = await t.query(api.community.page, {});
+      expect(before.top?.id).toBe("top00001");
+      expect(before.sections[0].projects.map((p) => p.id)).toEqual(["pA", "pB", "pC"]);
+
+      // Click pC twice and pB once (and m2 in the manual section 3 times).
+      for (const [id, ip] of [
+        ["pC", "1.1.1.1"],
+        ["pC", "1.1.1.2"],
+        ["pB", "1.1.1.3"],
+        ["m2", "2.2.2.1"],
+        ["m2", "2.2.2.2"],
+        ["m2", "2.2.2.3"],
+      ] as const) {
+        expect((await t.fetch(`/c/${id}`, { headers: { "x-forwarded-for": ip, "user-agent": "Mozilla/5.0" } })).status).toBe(302);
+      }
+
+      // Before the 15-min sweep, community:page revision did NOT churn on individual clicks!
+      const mid = await t.query(api.community.page, {});
+      expect(mid.revision).toBe(before.revision);
+
+      // Quarter sweep materializes clickRanks and bumps live revision once.
+      await t.mutation(internal.sweeps.quarter, {});
+      const after = await t.query(api.community.page, {});
+      expect(after.revision).toBe(before.revision + 1);
+      expect(after.top?.id).toBe("top00001");
+      // popSec is now ordered pC (2 clicks), pB (1 click), pA (0 clicks, manual tiebreak).
+      expect(after.sections[0].projects.map((p) => p.id)).toEqual(["pC", "pB", "pA"]);
+      // manSec stays in manual order (m1, m2) despite m2 having 3 clicks.
+      expect(after.sections[1].projects.map((p) => p.id)).toEqual(["m1", "m2"]);
+
+      // Running the sweep again with no rank change is a no-op (revision stays unchanged).
+      await t.mutation(internal.sweeps.quarter, {});
+      expect((await t.query(api.community.page, {})).revision).toBe(after.revision);
+
+      // Draft vs live diff is still clean (clickRanks does not cause phantom unpublished changes).
+      vi.stubEnv("DISCORD_ADMIN_USER_ID", "123456789012345678");
+      const asAdmin = t.withIdentity({ subject: "123456789012345678", kind: "admin", name: "owner" });
+      const adminComm = await asAdmin.query(api.admin.community, {});
+      expect(adminComm.unpublishedChanges).toEqual([]);
+      expect(adminComm.liveClickRanks).toEqual(["pC", "pB"]);
+
+      // Switching back to manual works cleanly via setSectionSort.
+      const back = setSectionSort(adminComm.draft, "popSec", "manual");
+      expect(back.sections[0].sort).toBeUndefined();
     });
   });
 });

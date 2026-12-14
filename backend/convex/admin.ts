@@ -14,7 +14,7 @@ import { INVITE_ONLY_FLAG, readAccessFlagsSnapshot } from "./lib/access";
 import { ADMIN_CODE_TTL_SECS, requireAdmin } from "./lib/adminAuth";
 import { fromBase64 } from "./lib/base64";
 import { KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES, readPublicClientConfig } from "./lib/clientConfig";
-import { unpublished } from "./lib/community";
+import { istDay, unpublished } from "./lib/community";
 import { sha256Hex } from "./lib/crypto";
 import { resolveAutoAccept } from "./lib/discordControl";
 import { badRequest } from "./lib/errors";
@@ -290,7 +290,7 @@ export const community = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const at = now();
-    const [draftRow, liveRow, counts, pendingApps, approvedApps, declinedApps] = await Promise.all([
+    const [draftRow, liveRow, counts, clickTotals, clickDaily30, pendingApps, approvedApps, declinedApps] = await Promise.all([
       ctx.db
         .query("communityPages")
         .withIndex("by_key", (q) => q.eq("key", "draft"))
@@ -300,6 +300,11 @@ export const community = query({
         .withIndex("by_key", (q) => q.eq("key", "live"))
         .unique(),
       voteCounts(ctx),
+      ctx.db.query("communityClickTotals").collect(),
+      ctx.db
+        .query("communityClickDaily")
+        .withIndex("by_day", (q) => q.gte("day", istDay(at - 29 * 86_400)))
+        .collect(),
       ctx.db
         .query("communityApplications")
         .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
@@ -321,6 +326,37 @@ export const community = query({
     const live = pageOf(liveRow);
     const preview = draftRow?.preview && draftRow.preview.expiresAt > at ? draftRow.preview : null;
     const base = publicBase();
+    const day7Cutoff = istDay(at - 6 * 86_400);
+
+    const clickStats: Record<
+      string,
+      {
+        clicks: number;
+        sourceClicks: number;
+        last7d: number;
+        last30d: number;
+        lastClickedAt: number | null;
+        daily: Array<{ day: string; clicks: number; sourceClicks: number }>;
+      }
+    > = {};
+    const ensureStats = (projectId: string) =>
+      (clickStats[projectId] ??= { clicks: 0, sourceClicks: 0, last7d: 0, last30d: 0, lastClickedAt: null, daily: [] });
+    for (const row of clickTotals) {
+      const s = ensureStats(row.projectId);
+      s.clicks = row.clicks;
+      s.sourceClicks = row.sourceClicks;
+      s.lastClickedAt = row.lastClickedAt;
+    }
+    for (const row of clickDaily30) {
+      const s = ensureStats(row.projectId);
+      const total = row.clicks + row.sourceClicks;
+      s.last30d += total;
+      if (row.day >= day7Cutoff) s.last7d += total;
+      s.daily.push({ day: row.day, clicks: row.clicks, sourceClicks: row.sourceClicks });
+    }
+    for (const s of Object.values(clickStats)) {
+      s.daily.sort((a, b) => a.day.localeCompare(b.day));
+    }
 
     const formatApp = (a: (typeof pendingApps)[number]) => ({
       id: String(a._id),
@@ -351,8 +387,11 @@ export const community = query({
       liveRevision: liveRow?.revision ?? 0,
       unpublishedChanges: unpublished(draft, live),
       voteCounts: counts,
+      clickStats,
+      liveClickRanks: liveRow?.clickRanks ?? [],
       preview,
       iconBase: base ? `${base}/community/icons/` : "/community/icons/",
+      redirectBase: base ? `${base}/c/` : "/c/",
       pendingApplications: pendingApps.map(formatApp),
       recentApplications: recentDecided,
     };
@@ -728,6 +767,14 @@ export const communityPublish = action({
   handler: async (ctx, { revision }): Promise<unknown> => {
     await requireAdmin(ctx);
     return ctx.runMutation(internal.community.publish, { revision });
+  },
+});
+
+export const communityRefreshRanks = action({
+  args: {},
+  handler: async (ctx): Promise<{ changed: boolean }> => {
+    await requireAdmin(ctx);
+    return ctx.runMutation(internal.community.refreshRanksNow, {});
   },
 });
 

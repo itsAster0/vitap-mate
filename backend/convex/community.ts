@@ -7,12 +7,14 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import {
+  CLICK_KEEP_DAYS,
   type Kind,
   MAX_APPLY_LINE,
   MAX_LINE,
   MAX_PROJECTS,
   MAX_REASON,
   MAX_WAITING,
+  POPULAR_RECENT_DAYS,
   type Page,
   type Project,
   type PublicPage,
@@ -24,14 +26,17 @@ import {
   emptyPage,
   findProject,
   isProjectVisible,
+  istDay,
   moveProject,
   moveSection,
   moveToSection,
   patchProject,
   publicPage,
+  rankProjectsByClicks,
   removeProject,
   removeSection,
   renameSection,
+  setSectionSort,
   setSize,
   unpublished,
 } from "./lib/community";
@@ -103,6 +108,74 @@ async function deleteProjectVotes(ctx: MutationCtx, projectId: string): Promise<
   if (countRow) await ctx.db.delete(countRow._id);
 }
 
+/** Deletes all click total and daily rows for a permanently removed project. */
+async function deleteProjectClicks(ctx: MutationCtx, projectId: string): Promise<void> {
+  const totalRow = await ctx.db
+    .query("communityClickTotals")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .unique();
+  if (totalRow) await ctx.db.delete(totalRow._id);
+  const dailyRows = await ctx.db
+    .query("communityClickDaily")
+    .withIndex("by_project_day", (q) => q.eq("projectId", projectId))
+    .collect();
+  for (const r of dailyRows) await ctx.db.delete(r._id);
+}
+
+/** Part of the 15-minute sweep: prunes daily click rows older than `CLICK_KEEP_DAYS` (90 days). */
+export async function sweepDailyClicks(ctx: MutationCtx, at: number, batch: number): Promise<void> {
+  const cutoff = istDay(at - CLICK_KEEP_DAYS * 86_400);
+  const stale = await ctx.db
+    .query("communityClickDaily")
+    .withIndex("by_day", (q) => q.lt("day", cutoff))
+    .take(batch);
+  for (const r of stale) await ctx.db.delete(r._id);
+}
+
+/** Computes ranked project IDs across all `"popular"` sections of `page` from lifetime + 14-day clicks. */
+async function computeClickRanks(ctx: QueryCtx, page: Page, at: number): Promise<string[]> {
+  const eligible = new Set<string>();
+  for (const s of page.sections) {
+    if (s.sort === "popular") for (const p of s.projects) eligible.add(p.id);
+  }
+  if (eligible.size === 0) return [];
+  const cutoff = istDay(at - (POPULAR_RECENT_DAYS - 1) * 86_400);
+  const [totals, recentDaily] = await Promise.all([
+    ctx.db.query("communityClickTotals").collect(),
+    ctx.db
+      .query("communityClickDaily")
+      .withIndex("by_day", (q) => q.gte("day", cutoff))
+      .collect(),
+  ]);
+  return rankProjectsByClicks(totals, recentDaily, eligible);
+}
+
+/** Materializes popularity rankings onto `live.clickRanks` only when a `"popular"` section exists
+ * and the ranked order actually changed. Called by the 15-minute sweep and on demand from Admin. */
+export async function refreshClickRanks(ctx: MutationCtx, at: number): Promise<boolean> {
+  const live = await row(ctx, "live");
+  if (!live) return false;
+  const page = pageOf(live);
+  if (!page.sections.some((s) => s.sort === "popular")) {
+    if (live.clickRanks && live.clickRanks.length > 0) {
+      await ctx.db.patch(live._id, { clickRanks: undefined, updatedAt: at });
+      return true;
+    }
+    return false;
+  }
+  const next = await computeClickRanks(ctx, page, at);
+  const prev = live.clickRanks ?? [];
+  if (next.length === prev.length && next.every((id, i) => id === prev[i])) return false;
+  await ctx.db.patch(live._id, { clickRanks: next, revision: live.revision + 1, updatedAt: at });
+  log({}, `community: refreshed click rankings (${next.length} ranked)`);
+  return true;
+}
+
+export const refreshRanksNow = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ changed: boolean }> => ({ changed: await refreshClickRanks(ctx, now()) }),
+});
+
 /** Removes all of an account's community upvotes and decrements project counts (called on account deletion). */
 export async function removeAccountUpvotes(ctx: MutationCtx, accountId: Id<"accounts">): Promise<void> {
   const votes = await ctx.db
@@ -120,7 +193,75 @@ export const page = query({
   args: {},
   handler: async (ctx): Promise<PublicPage> => {
     const [live, counts] = await Promise.all([row(ctx, "live"), voteCounts(ctx)]);
-    return publicPage(pageOf(live), live?.revision ?? 0, now(), counts);
+    return publicPage(pageOf(live), live?.revision ?? 0, now(), counts, iconBase(), live?.clickRanks);
+  },
+});
+
+/** Resolves a live visible project's destination URL for `/c/<projectId>[/source]`. Returns null
+ * for unknown, hidden, or expired projects so `/c/*` can never act as an open redirect. */
+export const resolveRedirect = internalQuery({
+  args: { projectId: v.string(), target: v.union(v.literal("main"), v.literal("source")) },
+  handler: async (ctx, { projectId, target }): Promise<{ url: string } | null> => {
+    const live = pageOf(await row(ctx, "live"));
+    const found = findProject(live, projectId);
+    if (!found || !isProjectVisible(found.project, now())) return null;
+    const url = target === "source" ? found.project.sourceUrl : found.project.url;
+    return url ? { url } : null;
+  },
+});
+
+/** Records one deduplicated click on `/c/<projectId>[/source]` (zero PII stored). */
+export const recordClick = internalMutation({
+  args: {
+    projectId: v.string(),
+    target: v.union(v.literal("main"), v.literal("source")),
+    ipHash: v.string(),
+  },
+  handler: async (ctx, { projectId, target, ipHash }): Promise<{ counted: boolean }> => {
+    const limit = await rateLimits.limit(ctx, "communityClickDedup", { key: `${ipHash}:${projectId}:${target}` });
+    if (!limit.ok) return { counted: false };
+    const at = now();
+    const day = istDay(at);
+    const incMain = target === "main" ? 1 : 0;
+    const incSource = target === "source" ? 1 : 0;
+
+    const total = await ctx.db
+      .query("communityClickTotals")
+      .withIndex("by_project", (q) => q.eq("projectId", projectId))
+      .unique();
+    if (total) {
+      await ctx.db.patch(total._id, {
+        clicks: total.clicks + incMain,
+        sourceClicks: total.sourceClicks + incSource,
+        lastClickedAt: at,
+      });
+    } else {
+      await ctx.db.insert("communityClickTotals", {
+        projectId,
+        clicks: incMain,
+        sourceClicks: incSource,
+        lastClickedAt: at,
+      });
+    }
+
+    const daily = await ctx.db
+      .query("communityClickDaily")
+      .withIndex("by_project_day", (q) => q.eq("projectId", projectId).eq("day", day))
+      .unique();
+    if (daily) {
+      await ctx.db.patch(daily._id, {
+        clicks: daily.clicks + incMain,
+        sourceClicks: daily.sourceClicks + incSource,
+      });
+    } else {
+      await ctx.db.insert("communityClickDaily", {
+        projectId,
+        day,
+        clicks: incMain,
+        sourceClicks: incSource,
+      });
+    }
+    return { counted: true };
   },
 });
 
@@ -240,6 +381,7 @@ export const change = v.union(
   v.object({ op: v.literal("remove"), id: v.string() }),
   v.object({ op: v.literal("addSection"), title: nullableString }),
   v.object({ op: v.literal("renameSection"), sectionId: v.string(), title: nullableString }),
+  v.object({ op: v.literal("sortSection"), sectionId: v.string(), sort: v.union(v.literal("manual"), v.literal("popular")) }),
   v.object({ op: v.literal("moveSection"), sectionId: v.string(), by }),
   v.object({ op: v.literal("removeSection"), sectionId: v.string() }),
   v.object({ op: v.literal("words"), title: v.string(), applyTitle: v.string(), applyBody: v.string() }),
@@ -268,6 +410,8 @@ function applyChange(page: Page, c: Change, newId: string): Page {
       return addSection(page, newId, c.title);
     case "renameSection":
       return renameSection(page, c.sectionId, c.title);
+    case "sortSection":
+      return setSectionSort(page, c.sectionId, c.sort);
     case "moveSection":
       return moveSection(page, c.sectionId, c.by);
     case "removeSection":
@@ -300,6 +444,7 @@ export const edit = internalMutation({
       if (!findProject(current, c.id)?.project.hidden) badRequest("Hide a project before removing it.");
       await editBoth(ctx, ifPresent(c.id, (p) => removeProject(p, c.id)));
       await deleteProjectVotes(ctx, c.id);
+      await deleteProjectClicks(ctx, c.id);
     } else if (c.op === "applyOpen") {
       await editBoth(ctx, (p) => ({ ...p, apply: { ...p.apply, open: c.open } }));
     } else {
@@ -392,7 +537,13 @@ export const publish = internalMutation({
     if (cardId !== null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: cardId });
     if ((draft?.revision ?? 0) !== revision) return { ok: false, reason: "changed" };
     if (!draft || unpublished(pageOf(draft), pageOf(live)).length === 0) return { ok: false, reason: "unchanged" };
-    await write(ctx, "live", live, pageOf(draft));
+    const nextPage = pageOf(draft);
+    await write(ctx, "live", live, nextPage);
+    const updatedLive = await row(ctx, "live");
+    if (updatedLive) {
+      const ranks = await computeClickRanks(ctx, nextPage, now());
+      await ctx.db.patch(updatedLive._id, { clickRanks: ranks.length > 0 ? ranks : undefined });
+    }
     log({}, `community: published revision ${revision}`);
     return { ok: true };
   },

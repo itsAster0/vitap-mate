@@ -78,7 +78,14 @@ export const communityPageFields = {
   showOnMore: v.boolean(),
   apply: v.object({ open: v.boolean(), title: v.string(), body: v.string() }),
   topId: v.union(v.string(), v.null()),
-  sections: v.array(v.object({ id: v.string(), title: v.union(v.string(), v.null()), projects: v.array(communityProject) })),
+  sections: v.array(
+    v.object({
+      id: v.string(),
+      title: v.union(v.string(), v.null()),
+      sort: v.optional(v.union(v.literal("manual"), v.literal("popular"))),
+      projects: v.array(communityProject),
+    }),
+  ),
 };
 
 /** `replied`: the developer answered last; a student reply opens it again. */
@@ -472,6 +479,9 @@ export default defineSchema({
     ...communityPageFields,
     /** Draft row only: a code that lets the owner see the draft in the app. */
     preview: v.optional(v.object({ code: v.string(), expiresAt: v.number() })),
+    /** Live row only: project ids ranked by popularity (14d*3 + lifetime clicks), updated by
+     * `publish` and the 15-min sweep so individual clicks never invalidate `community:page`. */
+    clickRanks: v.optional(v.array(v.string())),
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
@@ -537,6 +547,24 @@ export default defineSchema({
     projectId: v.string(),
     count: v.number(),
   }).index("by_project", ["projectId"]),
+
+  /** Aggregate click totals per Community project served via `/c/<projectId>` (zero PII). */
+  communityClickTotals: defineTable({
+    projectId: v.string(),
+    clicks: v.number(),
+    sourceClicks: v.number(),
+    lastClickedAt: v.number(),
+  }).index("by_project", ["projectId"]),
+
+  /** Daily IST (`YYYY-MM-DD`) click counts per Community project, swept after 90 days. */
+  communityClickDaily: defineTable({
+    projectId: v.string(),
+    day: v.string(),
+    clicks: v.number(),
+    sourceClicks: v.number(),
+  })
+    .index("by_project_day", ["projectId", "day"])
+    .index("by_day", ["day"]),
 
   /** A student's feedback conversation with the developer (feedback.ts), mirrored as one card in
    * the private Discord feedback channel. */

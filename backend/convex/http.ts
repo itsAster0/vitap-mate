@@ -22,6 +22,7 @@ import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
 import { POLL_AFTER_MS, generatePairCode, pairCode } from "./lib/pairing";
 import { accountId, env, logError, logWarn, now, parseObject, str } from "./lib/util";
+import { appendUtm, isBotOrPrefetch } from "./lib/community";
 import { isIconName } from "./community";
 import { handleDiscordInteraction } from "./discord";
 import { hostOf, redirectMatches, redirectUriOk, s256 } from "./oauth";
@@ -510,6 +511,40 @@ http.route({
     return new Response(new Uint8Array(fromBase64(file.body)!), { headers: { ...headers, "content-type": file.type } });
   }),
 });
+
+// Community project redirects with click analytics and UTM tagging:
+// `GET /c/<projectId>` -> project `url`; `GET /c/<projectId>/source` -> `sourceUrl`.
+const COMMUNITY_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+
+const communityRedirectHandler = route(async (ctx, req) => {
+  const rest = new URL(req.url).pathname.slice("/c/".length);
+  const parts = rest.split("/");
+  if (parts.length < 1 || parts.length > 2) return error(404, "not_found", "No such route.");
+  const projectId = decodeSegment(parts[0]);
+  const suffix = parts[1];
+  if (!COMMUNITY_ID_RE.test(projectId)) return error(404, "not_found", "No such route.");
+  if (suffix !== undefined && suffix !== "source") return error(404, "not_found", "No such route.");
+  const target: "main" | "source" = suffix === "source" ? "source" : "main";
+
+  const found = await ctx.runQuery(internal.community.resolveRedirect, { projectId, target });
+  if (!found) return error(404, "not_found", "No such route.");
+
+  if (!isBotOrPrefetch(req.method, req.headers)) {
+    const ipHash = (await sha256Hex(clientIp(req) ?? "unknown")).slice(0, 16);
+    await ctx.runMutation(internal.community.recordClick, { projectId, target, ipHash });
+  }
+
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: appendUtm(found.url),
+      ...NO_STORE,
+      "referrer-policy": "no-referrer",
+    },
+  });
+});
+
+http.route({ pathPrefix: "/c/", method: "GET", handler: communityRedirectHandler });
 
 // Community project icons: named by their picture, so the answer never changes.
 http.route({

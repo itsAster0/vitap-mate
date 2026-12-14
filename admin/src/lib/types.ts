@@ -151,6 +151,8 @@ export interface CommunityProject {
 export interface CommunitySection {
   id: string;
   title: string | null;
+  /** Absent means "manual". */
+  sort?: "manual" | "popular";
   projects: CommunityProject[];
 }
 
@@ -186,6 +188,15 @@ export interface CommunityApplication {
   decidedAt: number | null;
 }
 
+export interface CommunityClickStats {
+  clicks: number;
+  sourceClicks: number;
+  last7d: number;
+  last30d: number;
+  lastClickedAt: number | null;
+  daily: Array<{ day: string; clicks: number; sourceClicks: number }>;
+}
+
 export interface AdminCommunityData {
   draft: CommunityPage;
   draftRevision: number;
@@ -193,8 +204,12 @@ export interface AdminCommunityData {
   liveRevision: number;
   unpublishedChanges: string[];
   voteCounts: Record<string, number>;
+  clickStats: Record<string, CommunityClickStats>;
+  /** Project ids in live popularity order across all live "popular" sections. */
+  liveClickRanks: string[];
   preview: { code: string; expiresAt: number } | null;
   iconBase: string;
+  redirectBase: string;
   pendingApplications: CommunityApplication[];
   recentApplications: CommunityApplication[];
 }

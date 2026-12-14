@@ -5,7 +5,7 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { revokeDevice, saveRecord } from "./lib/accounts";
 import { REQUEST_KEEP_SECS, SESSION_CACHE_SECS } from "./lib/accountState";
-import { sweepApplications } from "./community";
+import { refreshClickRanks, sweepApplications, sweepDailyClicks } from "./community";
 import { recordOf } from "./lib/identity";
 import { sweepLogins } from "./logins";
 import { CONFIRMATION_TTL_SECS } from "./lib/mailboxes";
@@ -98,6 +98,8 @@ export const quarter = internalMutation({
       for (const row of staleRequests) await ctx.db.delete(row._id);
     }
     await sweepApplications(ctx, at, BATCH);
+    await sweepDailyClicks(ctx, at, BATCH);
+    await refreshClickRanks(ctx, at);
     // Its own transaction: icon rows are large, and a failure there must not undo the sweeps above.
     await ctx.scheduler.runAfter(0, internal.community.sweepIcons, {});
   },

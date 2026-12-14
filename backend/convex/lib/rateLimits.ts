@@ -50,6 +50,8 @@ export const rateLimits = new RateLimiter(components.rateLimiter, {
   communityApply: { kind: "token bucket", rate: 60, period: HOUR, capacity: 60 },
   /** Community project upvote toggles, by account id. */
   communityUpvote: { kind: "token bucket", rate: 60, period: MINUTE, capacity: 20 },
+  /** Community redirect click dedup per (hashed IP, project, target): at most 1 counted click/min. */
+  communityClickDedup: { kind: "token bucket", rate: 1, period: MINUTE, capacity: 1 },
   /** Feedback threads a student opens and replies they send, by account. */
   feedbackCreate: { kind: "token bucket", rate: 5, period: HOUR, capacity: 5 },
   feedbackReply: { kind: "token bucket", rate: 30, period: HOUR, capacity: 15 },

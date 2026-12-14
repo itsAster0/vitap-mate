@@ -74,6 +74,7 @@
     "folder-plus":
       "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2zM12 10v6M9 13h6",
     activity: "M22 12h-4l-3 9L9 3l-3 9H2",
+    "trending-up": "M22 7l-8.5 8.5-5-5L2 17M16 7h6v6",
     filter: "M22 3H2l8 9.46V19l4 2v-8.54L22 3z",
     history: "M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l4 2",
     "thumbs-up":

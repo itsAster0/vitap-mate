@@ -110,7 +110,7 @@ internal fun rememberProjectOpener(
                 }
                 if (allowed) {
                     sheetProjectId = null
-                    openLink(project.url)
+                    openLink(project.openUrl)
                 } else {
                     sheetProjectId = project.id
                     sheetMode = MODE_CONFIRM
@@ -125,7 +125,7 @@ internal fun rememberProjectOpener(
         if (busy) return
         if (!remember) {
             sheetProjectId = null
-            openLink(project.url)
+            openLink(project.openUrl)
             return
         }
         busy = true
@@ -136,7 +136,7 @@ internal fun rememberProjectOpener(
                     orNull { withContext(Dispatchers.IO) { core.openCommunity(f, project.id, project.url, agreed = true) } } == true
                 }
                 sheetProjectId = null
-                if (allowed) openLink(project.url)
+                if (allowed) openLink(project.openUrl)
             } finally {
                 busy = false
             }
@@ -168,7 +168,7 @@ internal fun rememberProjectOpener(
                             project = project,
                             votes = votes,
                             onOpen = { requestOpen(project) },
-                            onSource = project.sourceUrl?.let { url -> { openLink(url) } },
+                            onSource = project.sourceUrl?.let { url -> { openLink(project.sourceOpenUrl ?: url) } },
                         )
                     }
                 }

@@ -244,6 +244,11 @@ Public queries, no auth, shared by every phone:
   projects are not sent. A project whose `until` has passed may still be sent
   (the query result only changes when the page does), so phones drop such
   projects themselves, `top` included. Icons load from `/community/icons/{icon}`.
+  Each project also carries additive `openUrl` (`{PUBLIC_URL}/c/{id}`) and
+  optional `sourceOpenUrl` (`{PUBLIC_URL}/c/{id}/source`) redirect links so
+  updated apps keep displaying the canonical project host while opening the
+  tracked redirect (`GET /c/{id}[/source]` → `302` with `utm_source=vitap_mate&utm_medium=community`,
+  bot/prefetch filtering, 1/min IP dedup, and 90-day daily IST aggregates).
   The Discord link is `discordUrl` from `access:check`. Shape guarded by
   `rust/vmate-shared/vectors/community_page.json`.
 - `community:preview { code }` returns the unpublished draft in the same shape

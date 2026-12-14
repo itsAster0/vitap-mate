@@ -3,7 +3,13 @@
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { dialog } from "../lib/dialog.svelte";
   import { fileToBase64, formatRelative } from "../lib/format";
-  import type { AdminCommunityData, CommunityApplication, CommunityKind, CommunityProject } from "../lib/types";
+  import type {
+    AdminCommunityData,
+    CommunityApplication,
+    CommunityKind,
+    CommunityProject,
+    CommunitySection,
+  } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
@@ -58,6 +64,46 @@
     busy = null;
   }
 
+  async function refreshRanks() {
+    busy = "ranks";
+    const res = await callAdmin<{ changed: boolean }>("communityRefreshRanks", {});
+    if (res) toasts.ok(res.changed ? "Rankings updated from the latest clicks" : "Rankings already up to date");
+    busy = null;
+  }
+
+  // ---------- Click analytics ----------
+  type Stats = AdminCommunityData["clickStats"][string] | undefined;
+  const totalOf = (cs: Stats) => (cs?.clicks ?? 0) + (cs?.sourceClicks ?? 0);
+  const clickTip = (cs: Stats) =>
+    cs
+      ? `Tracked clicks\nMain: ${cs.clicks}\nSource: ${cs.sourceClicks}\n7d: ${cs.last7d}\n30d: ${cs.last30d}`
+      : "No tracked clicks yet";
+
+  /** Rank (1-based) of each project in this section's live popularity order. The featured top
+   * project is lifted out of its section on phones, so it never takes a number here. */
+  function sectionRanks(d: AdminCommunityData, sec: CommunitySection): Map<string, number> {
+    const ids = new Set(sec.projects.map((p) => p.id));
+    const ranked = d.liveClickRanks.filter((id) => ids.has(id) && id !== d.live.topId);
+    return new Map(ranked.map((id, i) => [id, i + 1]));
+  }
+
+  const SPARK_DAYS = 14;
+  const DAY_MS = 86_400_000;
+  const IST_MS = 19_800_000;
+
+  /** Last 14 IST days ending today, zero-filled, so gaps read as quiet days rather than vanish. */
+  function sparkDays(cs: Stats) {
+    const byDay = new Map((cs?.daily ?? []).map((d) => [d.day, d]));
+    const today = Date.now() + IST_MS;
+    return Array.from({ length: SPARK_DAYS }, (_, i) => {
+      const day = new Date(today - (SPARK_DAYS - 1 - i) * DAY_MS).toISOString().slice(0, 10);
+      const d = byDay.get(day);
+      return { day, clicks: d?.clicks ?? 0, sourceClicks: d?.sourceClicks ?? 0 };
+    });
+  }
+  const shortDay = (day: string) =>
+    new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+
   async function startPreview() {
     busy = "preview";
     const res = (await callAdmin("communityStartPreview", {})) as { code: string } | null;
@@ -95,6 +141,14 @@
       tone: "danger",
     });
     if (ok) await editChange({ op: "removeSection", sectionId }, "Section removed");
+  }
+
+  async function setSort(sec: CommunitySection, sort: "manual" | "popular") {
+    if ((sec.sort ?? "manual") === sort) return;
+    await editChange(
+      { op: "sortSection", sectionId: sec.id, sort },
+      sort === "popular" ? "Section will auto-order by clicks once published" : "Section back to manual order in draft",
+    );
   }
 
   // ---------- Project drawer (add + edit) ----------
@@ -359,6 +413,12 @@
         </div>
       </div>
       <div class="row nowrap sb-actions">
+        {#if data.live.sections.some((s) => s.sort === "popular")}
+          <button type="button" class="sm" disabled={busy !== null} onclick={refreshRanks} title="Re-rank popular sections from the latest clicks now instead of waiting for the 15-minute refresh">
+            <Icon name="refresh" size={13} class={busy === "ranks" ? "spin" : ""} />
+            Refresh rankings
+          </button>
+        {/if}
         {#if data.preview}
           <CopyChip label="Preview" value={data.preview.code} title="Copy preview code (expires {formatRelative(data.preview.expiresAt)})" />
         {/if}
@@ -408,12 +468,23 @@
     {:else}
       <div class="stack">
         {#each data.draft.sections as sec, secIdx (sec.id)}
+          {@const popular = sec.sort === "popular"}
+          {@const livePopular = data.live.sections.find((s) => s.id === sec.id)?.sort === "popular"}
+          {@const ranks = popular && livePopular ? sectionRanks(data, sec) : new Map<string, number>()}
           <section class="section">
             <header class="sec-head">
               <div class="row nowrap grow" style="min-width: 0;">
                 <h3 class="truncate">{sec.title ?? "Untitled section"}</h3>
                 <span class="count">{sec.projects.length}</span>
                 <span class="mono faint sec-id">{sec.id}</span>
+              </div>
+              <div class="seg xs" role="group" aria-label="Order of {sec.title ?? 'Untitled section'}">
+                <button type="button" aria-pressed={!popular} disabled={busy !== null} title="Order exactly as arranged here" onclick={() => setSort(sec, "manual")}>
+                  Manual
+                </button>
+                <button type="button" aria-pressed={popular} disabled={busy !== null} title="Order the live section by clicks" onclick={() => setSort(sec, "popular")}>
+                  <Icon name="trending-up" size={12} />Popular
+                </button>
               </div>
               <div class="row nowrap sec-actions">
                 <button type="button" class="ghost icon sm" title="Move up" aria-label="Move section up" disabled={secIdx === 0 || busy !== null} onclick={() => editChange({ op: "moveSection", sectionId: sec.id, by: -1 })}>
@@ -433,6 +504,19 @@
               </div>
             </header>
 
+            {#if popular}
+              <div class="sort-note" transition:slide={{ duration: 160 }}>
+                <Icon name="trending-up" size={13} />
+                <span>
+                  {#if livePopular}
+                    Live order follows clicks, refreshed every 15 min. Featured stays pinned; the order below breaks ties for projects without clicks.
+                  {:else}
+                    Auto-ordering by clicks starts once you publish. Featured stays pinned; the order below breaks ties for projects without clicks.
+                  {/if}
+                </span>
+              </div>
+            {/if}
+
             {#if sec.projects.length === 0}
               <div class="sec-empty">Empty section. Add a project or move one here.</div>
             {:else}
@@ -441,6 +525,8 @@
                   {@const isTop = data.draft.topId === p.id}
                   {@const tint = tintStyle(p.tint)}
                   {@const preview = previews[p.id]}
+                  {@const cs = data.clickStats[p.id]}
+                  {@const rank = ranks.get(p.id)}
                   <article class="proj" class:wide={p.size === "wide" || isTop} class:top={isTop} class:hidden-proj={p.hidden} style:--tint={tint}>
                     <div class="proj-head">
                       <label
@@ -467,14 +553,21 @@
                       </label>
                       <div class="grow" style="min-width: 0;">
                         <div class="row nowrap proj-title">
+                          {#if rank}<span class="rank num" title="Live popularity rank in this section">#{rank}</span>{/if}
                           <strong class="truncate">{p.name}</strong>
                           {#if isTop}<span class="pill accent square"><Icon name="star" size={10} />Featured</span>{/if}
                         </div>
                         <div class="proj-by truncate">by {p.maker}</div>
                       </div>
-                      <div class="votes" title="Upvotes">
-                        <Icon name="arrow-up" size={12} />
-                        <span class="num">{data.voteCounts[p.id] ?? 0}</span>
+                      <div class="proj-metrics">
+                        <div class="votes clicks" class:quiet={totalOf(cs) === 0} title={clickTip(cs)}>
+                          <Icon name="external" size={11} />
+                          <span class="num">{totalOf(cs)}</span>
+                        </div>
+                        <div class="votes" title="Upvotes">
+                          <Icon name="arrow-up" size={12} />
+                          <span class="num">{data.voteCounts[p.id] ?? 0}</span>
+                        </div>
                       </div>
                     </div>
 
@@ -484,6 +577,11 @@
                       <span class="pill square neutral"><Icon name={kindIcon(p.kind)} size={11} />{p.kind}</span>
                       {#if !isTop}<span class="pill square neutral">{p.size}</span>{/if}
                       {#if p.color === "icon"}<span class="pill square neutral"><span class="swatch"></span>tint</span>{/if}
+                      {#if cs && cs.last7d > 0}
+                        <span class="pill square info" title="{cs.last7d} clicks in the last 7 days">
+                          <Icon name="trending-up" size={11} />+{cs.last7d} 7d
+                        </span>
+                      {/if}
                       {#if p.hidden}<span class="pill square danger"><Icon name="eye-off" size={11} />Hidden</span>{/if}
                       {#if p.until}<span class="pill square warn"><Icon name="clock" size={11} />until {formatRelative(p.until)}</span>{/if}
                     </div>
@@ -497,12 +595,15 @@
                       {/if}
                       <span class="spacer"></span>
                       <div class="row nowrap proj-actions">
-                        <button type="button" class="ghost icon sm" title="Move up" aria-label="Move {p.name} up" disabled={pIdx === 0 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: -1 })}>
-                          <Icon name="arrow-up" size={13} />
-                        </button>
-                        <button type="button" class="ghost icon sm" title="Move down" aria-label="Move {p.name} down" disabled={pIdx === sec.projects.length - 1 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: 1 })}>
-                          <Icon name="arrow-down" size={13} />
-                        </button>
+                        <div class="reorder" class:tiebreak={popular} title={popular ? "Tie-breaker order for projects without clicks" : undefined}>
+                          {#if popular}<span class="tb-label">Tie-breaker</span>{/if}
+                          <button type="button" class="ghost icon sm" title={popular ? "Move up in tie-breaker order" : "Move up"} aria-label="Move {p.name} up" disabled={pIdx === 0 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: -1 })}>
+                            <Icon name="arrow-up" size={13} />
+                          </button>
+                          <button type="button" class="ghost icon sm" title={popular ? "Move down in tie-breaker order" : "Move down"} aria-label="Move {p.name} down" disabled={pIdx === sec.projects.length - 1 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: 1 })}>
+                            <Icon name="arrow-down" size={13} />
+                          </button>
+                        </div>
                         <button type="button" class="ghost icon sm" title={p.hidden ? "Show" : "Hide"} aria-label={p.hidden ? `Show ${p.name}` : `Hide ${p.name}`} disabled={busy !== null} onclick={() => editChange({ op: "hide", id: p.id, hidden: !p.hidden }, p.hidden ? `${p.name} shown` : `${p.name} hidden`)}>
                           <Icon name={p.hidden ? "eye" : "eye-off"} size={13} />
                         </button>
@@ -782,6 +883,76 @@
         <input id="pf-src" type="url" placeholder="https://github.com/…" bind:value={fSourceUrl} />
       </div>
     </div>
+
+    {#if editingLive}
+      {@const live = editingLive.project}
+      {@const cs = data.clickStats[live.id]}
+      {@const days = sparkDays(cs)}
+      {@const peak = Math.max(1, ...days.map((d) => d.clicks + d.sourceClicks))}
+      {@const sum14 = days.reduce((n, d) => n + d.clicks + d.sourceClicks, 0)}
+      <div class="form-section">
+        <span class="section-label">
+          Analytics & tracked redirects
+          <span class="faint">· {cs?.lastClickedAt ? `last click ${formatRelative(cs.lastClickedAt)}` : "no clicks yet"}</span>
+        </span>
+        <div class="kpis">
+          <div class="kpi" title={clickTip(cs)}>
+            <span class="kpi-label">Total</span>
+            <strong class="num">{totalOf(cs)}</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">7 days</span>
+            <strong class="num">{cs?.last7d ?? 0}</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">30 days</span>
+            <strong class="num">{cs?.last30d ?? 0}</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Source</span>
+            <strong class="num">{cs?.sourceClicks ?? 0}</strong>
+          </div>
+        </div>
+        <figure class="spark">
+          <figcaption>
+            <span>Last 14 days <span class="faint num">· {sum14}</span></span>
+            <span class="legend">
+              <span><i class="sw main"></i>Main</span>
+              <span><i class="sw src"></i>Source</span>
+            </span>
+          </figcaption>
+          <svg viewBox="0 0 {SPARK_DAYS * 10} 48" preserveAspectRatio="none" role="img" aria-label="Clicks per day over the last 14 days, {sum14} in total">
+            {#each days as d, i (d.day)}
+              {@const mainH = (d.clicks / peak) * 46}
+              {@const srcH = (d.sourceClicks / peak) * 46}
+              <g>
+                <title>{shortDay(d.day)}: {d.clicks} main, {d.sourceClicks} source</title>
+                <rect class="hit" x={i * 10} y="0" width="10" height="48" />
+                {#if mainH + srcH === 0}
+                  <rect class="bar zero" x={i * 10 + 1.5} y="47" width="7" height="1" />
+                {:else}
+                  <rect class="bar main" x={i * 10 + 1.5} y={48 - mainH} width="7" height={mainH} />
+                  <rect class="bar src" x={i * 10 + 1.5} y={48 - mainH - srcH} width="7" height={srcH} />
+                {/if}
+              </g>
+            {/each}
+          </svg>
+          <div class="spark-axis faint">
+            <span>{shortDay(days[0].day)}</span>
+            <span>Today</span>
+          </div>
+        </figure>
+        <div class="redirects">
+          <CopyChip label="Link" value="{data.redirectBase}{live.id}" title="Copy the tracked redirect to the project URL" />
+          {#if live.sourceUrl}
+            <CopyChip label="Source" value="{data.redirectBase}{live.id}/source" title="Copy the tracked redirect to the source URL" />
+          {/if}
+        </div>
+        <div class="hint">
+          Redirects count a click, then forward with <span class="mono">utm_source=vitap_mate&amp;utm_medium=community</span> added automatically.
+        </div>
+      </div>
+    {/if}
 
     {#if editing}
       <div class="form-section">
@@ -1089,6 +1260,166 @@
   }
   .proj-actions {
     gap: 2px;
+  }
+  .proj-metrics {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .votes.clicks {
+    color: var(--info-fg);
+    border-color: var(--info-line);
+    background: var(--info-soft);
+  }
+  .votes.clicks.quiet {
+    color: var(--text-3);
+    border-color: var(--border);
+    background: var(--surface-2);
+  }
+  .rank {
+    flex-shrink: 0;
+    padding: 1px 5px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-fg);
+    background: var(--accent-soft);
+    border: 1px solid var(--accent-line);
+  }
+
+  /* Popular ordering */
+  .seg.xs > button {
+    height: 22px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+  .sort-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 10px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--accent-line);
+    background: var(--accent-soft);
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .sort-note > :global(svg) {
+    margin-top: 2px;
+    color: var(--accent-fg);
+  }
+  .reorder {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .reorder.tiebreak {
+    padding-left: 6px;
+    border-radius: 6px;
+    border: 1px dashed var(--border);
+    opacity: 0.7;
+  }
+  .reorder.tiebreak:hover,
+  .reorder.tiebreak:focus-within {
+    opacity: 1;
+  }
+  .tb-label {
+    font-size: 10.5px;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  /* Drawer analytics */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    border: 1px solid var(--hairline);
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: var(--text-3);
+  }
+  .kpi strong {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .spark {
+    margin: 0;
+    padding: 10px 10px 8px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    border: 1px solid var(--hairline);
+  }
+  .spark figcaption {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 11.5px;
+    color: var(--text-2);
+  }
+  .legend {
+    display: inline-flex;
+    gap: 10px;
+    color: var(--text-3);
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .sw {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .sw.main,
+  .bar.main {
+    background: var(--info);
+    fill: var(--info);
+  }
+  .sw.src,
+  .bar.src {
+    background: var(--accent);
+    fill: var(--accent);
+  }
+  .spark svg {
+    display: block;
+    width: 100%;
+    height: 48px;
+  }
+  .bar.zero {
+    fill: var(--border);
+  }
+  .hit {
+    fill: transparent;
+  }
+  .spark g:hover .hit {
+    fill: var(--surface-2);
+  }
+  .spark-axis {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-size: 10.5px;
+  }
+  .redirects {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 
   /* Icon dropzone */

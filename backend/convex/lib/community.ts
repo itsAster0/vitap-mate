@@ -21,7 +21,8 @@ export type Project = {
   hidden: boolean;
   makerDiscordId: string;
 };
-export type Section = { id: string; title: string | null; projects: Project[] };
+export type SectionSort = "manual" | "popular";
+export type Section = { id: string; title: string | null; sort?: SectionSort; projects: Project[] };
 export type Page = {
   title: string;
   showOnMore: boolean;
@@ -29,7 +30,14 @@ export type Page = {
   topId: string | null;
   sections: Section[];
 };
-export type PublicProject = Omit<Project, "hidden" | "makerDiscordId"> & { upvotes: number };
+export type PublicProject = Omit<Project, "hidden" | "makerDiscordId"> & {
+  upvotes: number;
+  /** Tracked redirect URL (`/c/<id>`) opened by clients when present; `url` remains the canonical
+   * destination so the app still displays and stores consent for the real project domain. */
+  openUrl?: string;
+  /** Tracked redirect URL (`/c/<id>/source`) for `sourceUrl`, when present. */
+  sourceOpenUrl?: string;
+};
 export type PublicPage = {
   schema: 1;
   revision: number;
@@ -62,29 +70,58 @@ export function emptyPage(): Page {
 
 export const isProjectVisible = (p: Project, nowSecs: number): boolean => !p.hidden && (p.until === null || p.until > nowSecs);
 
-function publicProject({ hidden: _hidden, makerDiscordId: _maker, ...rest }: Project, counts?: Readonly<Record<string, number>>): PublicProject {
+function publicProject(
+  { hidden: _hidden, makerDiscordId: _maker, ...rest }: Project,
+  counts?: Readonly<Record<string, number>>,
+  redirectBase?: string | null,
+): PublicProject {
   const raw = counts?.[rest.id] ?? 0;
-  return { ...rest, upvotes: Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0 };
+  const base = redirectBase?.trim().replace(/\/+$/, "") || "";
+  return {
+    ...rest,
+    upvotes: Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0,
+    ...(base ? { openUrl: `${base}/c/${rest.id}` } : {}),
+    ...(base && rest.sourceUrl !== null ? { sourceOpenUrl: `${base}/c/${rest.id}/source` } : {}),
+  };
 }
 
 /** What phones read: no hidden or ended projects, no empty sections, no Discord ids, and the top
- * project lifted out of its section so it shows once. */
-export function publicPage(page: Page, revision: number, nowSecs: number, counts?: Readonly<Record<string, number>>): PublicPage {
+ * project lifted out of its section so it shows once. Sections with `sort === "popular"` are
+ * ordered by `clickRanks` (with manual order as the deterministic tie-breaker). */
+export function publicPage(
+  page: Page,
+  revision: number,
+  nowSecs: number,
+  counts?: Readonly<Record<string, number>>,
+  redirectBase?: string | null,
+  clickRanks?: ReadonlyArray<string>,
+): PublicPage {
   const shown = page.sections.flatMap((s) => s.projects).filter((p) => isProjectVisible(p, nowSecs));
   const top = shown.find((p) => p.id === page.topId);
+  const rankMap = clickRanks && clickRanks.length > 0 ? new Map(clickRanks.map((id, idx) => [id, idx])) : null;
   return {
     schema: 1,
     revision,
     title: page.title,
     showOnMore: page.showOnMore,
     apply: page.apply,
-    top: top ? publicProject(top, counts) : null,
+    top: top ? publicProject(top, counts, redirectBase) : null,
     sections: page.sections
-      .map((s) => ({
-        id: s.id,
-        title: s.title,
-        projects: s.projects.filter((p) => p !== top && isProjectVisible(p, nowSecs)).map((p) => publicProject(p, counts)),
-      }))
+      .map((s) => {
+        const visible = s.projects.filter((p) => p !== top && isProjectVisible(p, nowSecs));
+        const ordered =
+          s.sort === "popular" && rankMap
+            ? visible
+                .map((p, idx) => ({ p, idx, rank: rankMap.get(p.id) ?? Number.POSITIVE_INFINITY }))
+                .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+                .map((x) => x.p)
+            : visible;
+        return {
+          id: s.id,
+          title: s.title,
+          projects: ordered.map((p) => publicProject(p, counts, redirectBase)),
+        };
+      })
       .filter((s) => s.projects.length > 0),
   };
 }
@@ -195,6 +232,18 @@ export function renameSection(page: Page, id: string, title: string | null): Pag
   return { ...page, sections: page.sections.map((s) => (s.id === id ? { ...s, title: clean } : s)) };
 }
 
+export function setSectionSort(page: Page, id: string, sort: SectionSort): Page {
+  sectionIndex(page, id);
+  return {
+    ...page,
+    sections: page.sections.map((s) => {
+      if (s.id !== id) return s;
+      const { sort: _prev, ...rest } = s;
+      return sort === "popular" ? { ...rest, sort: "popular" } : rest;
+    }),
+  };
+}
+
 export function moveSection(page: Page, id: string, by: -1 | 1): Page {
   const i = sectionIndex(page, id);
   const j = i + by;
@@ -256,8 +305,14 @@ export function unpublished(draft: Page, live: Page): string[] {
   const liveSections = new Map(live.sections.map((s) => [s.id, s]));
   for (const s of draft.sections) {
     const was = liveSections.get(s.id);
-    if (!was) lines.push(`Added section ${s.title ?? "(untitled)"}`);
-    else if (was.title !== s.title) lines.push(`Renamed section ${was.title ?? "(untitled)"} to ${s.title ?? "(untitled)"}`);
+    if (!was) {
+      lines.push(`Added section ${s.title ?? "(untitled)"}`);
+    } else {
+      if (was.title !== s.title) lines.push(`Renamed section ${was.title ?? "(untitled)"} to ${s.title ?? "(untitled)"}`);
+      if ((was.sort ?? "manual") !== (s.sort ?? "manual")) {
+        lines.push(`Set section ${s.title ?? "(untitled)"} order to ${s.sort ?? "manual"}`);
+      }
+    }
   }
   const draftSections = new Set(draft.sections.map((s) => s.id));
   for (const s of live.sections) if (!draftSections.has(s.id)) lines.push(`Removed section ${s.title ?? "(untitled)"}`);
@@ -345,4 +400,71 @@ export function cleanLink(raw: string): string {
   }
   if ([...url].length > MAX_LINK) badRequest(`link must be at most ${MAX_LINK} characters.`);
   return url;
+}
+
+/** Daily click rows are kept for 90 days; totals stay for the lifetime of the project. */
+export const CLICK_KEEP_DAYS = 90;
+/** Recent click window weighted 3x in popularity ranking (`score = recent14d * 3 + lifetime`). */
+export const POPULAR_RECENT_DAYS = 14;
+
+/** Computes ranked project IDs for auto-ordered `"popular"` sections from lifetime totals and
+ * recent daily rows. Projects with 0 clicks are omitted so they keep their manual order. */
+export function rankProjectsByClicks(
+  totals: ReadonlyArray<{ projectId: string; clicks: number; sourceClicks: number }>,
+  recentDaily: ReadonlyArray<{ projectId: string; clicks: number; sourceClicks: number }>,
+  eligibleIds?: ReadonlySet<string>,
+): string[] {
+  const lifetime = new Map<string, number>();
+  for (const r of totals) {
+    if (eligibleIds && !eligibleIds.has(r.projectId)) continue;
+    const sum = r.clicks + r.sourceClicks;
+    if (sum > 0) lifetime.set(r.projectId, sum);
+  }
+  const recent = new Map<string, number>();
+  for (const r of recentDaily) {
+    if (eligibleIds && !eligibleIds.has(r.projectId)) continue;
+    const sum = r.clicks + r.sourceClicks;
+    if (sum > 0) recent.set(r.projectId, (recent.get(r.projectId) ?? 0) + sum);
+  }
+  const ids = new Set<string>([...lifetime.keys(), ...recent.keys()]);
+  return [...ids].sort((a, b) => {
+    const recA = recent.get(a) ?? 0;
+    const recB = recent.get(b) ?? 0;
+    const lifeA = lifetime.get(a) ?? 0;
+    const lifeB = lifetime.get(b) ?? 0;
+    const scoreDiff = recB * 3 + lifeB - (recA * 3 + lifeA);
+    if (scoreDiff !== 0) return scoreDiff;
+    if (recB !== recA) return recB - recA;
+    if (lifeB !== lifeA) return lifeB - lifeA;
+    return a.localeCompare(b);
+  });
+}
+
+/** Formats `unixSecs` as an IST (`UTC+5:30`) calendar date `YYYY-MM-DD`. */
+export function istDay(unixSecs: number): string {
+  const d = new Date((unixSecs + INDIA_SECS) * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+/** Appends `utm_source=vitap_mate` and `utm_medium=community` when not already set by the maker,
+ * preserving existing query parameters and URL fragment. */
+export function appendUtm(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  if (!parsed.searchParams.has("utm_source")) parsed.searchParams.set("utm_source", "vitap_mate");
+  if (!parsed.searchParams.has("utm_medium")) parsed.searchParams.set("utm_medium", "community");
+  return parsed.toString();
+}
+
+const BOT_UA = /bot\b|crawler|spider|preview|discordbot|whatsapp|telegrambot|twitterbot|slackbot|facebookexternalhit|linkedinbot|applebot|googlebot|bingbot|duckduckbot|yandex|baiduspider|headlesschrome|lighthouse/i;
+
+/** True for HEAD probes, browser prefetches, and known link-preview bots (still redirected, never counted). */
+export function isBotOrPrefetch(method: string, headers: Headers): boolean {
+  if (method.toUpperCase() === "HEAD") return true;
+  const purpose = `${headers.get("sec-purpose") ?? ""} ${headers.get("purpose") ?? ""}`.toLowerCase();
+  if (purpose.includes("prefetch") || purpose.includes("preview") || purpose.includes("prerender")) return true;
+  const ua = headers.get("user-agent") ?? "";
+  return ua.trim() !== "" && BOT_UA.test(ua);
 }

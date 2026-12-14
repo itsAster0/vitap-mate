@@ -1,5 +1,6 @@
 {
   "now": 1800000000,
+  "redirectBase": "https://vmate.example",
   "counts": {
     "top00001": 12,
     "wide0001": 3
@@ -147,7 +148,8 @@
       "icon": "0123456789abcdef0123456789abcdef",
       "tint": "#1F7A5C",
       "until": null,
-      "upvotes": 12
+      "upvotes": 12,
+      "openUrl": "https://vmate.example/c/top00001"
     },
     "sections": [
       {
@@ -167,7 +169,8 @@
             "icon": "fedcba9876543210fedcba9876543210",
             "tint": "#3B5BA9",
             "until": null,
-            "upvotes": 3
+            "upvotes": 3,
+            "openUrl": "https://vmate.example/c/wide0001"
           },
           {
             "id": "card0001",
@@ -182,7 +185,8 @@
             "icon": null,
             "tint": null,
             "until": null,
-            "upvotes": 0
+            "upvotes": 0,
+            "openUrl": "https://vmate.example/c/card0001"
           }
         ]
       },
@@ -203,7 +207,9 @@
             "icon": null,
             "tint": null,
             "until": 1800000001,
-            "upvotes": 0
+            "upvotes": 0,
+            "openUrl": "https://vmate.example/c/soon0001",
+            "sourceOpenUrl": "https://vmate.example/c/soon0001/source"
           }
         ]
       }

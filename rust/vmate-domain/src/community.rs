@@ -65,8 +65,12 @@ pub struct CommunityProject {
     pub kind_label: String,
     pub open_label: String,
     pub url: String,
+    /// Tracked redirect URL (`/c/<id>`) to open in the browser; falls back to `url` when absent.
+    pub open_url: String,
     pub host: String,
     pub source_url: Option<String>,
+    /// Tracked redirect URL (`/c/<id>/source`) for `source_url`; falls back to `source_url`.
+    pub source_open_url: Option<String>,
     pub icon: Option<String>,
     pub initial: String,
     pub variant: i32,
@@ -273,6 +277,16 @@ fn read_project(
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or(0);
 
+    let source_url = text("sourceUrl").and_then(strict_link);
+    let open_url = text("openUrl")
+        .and_then(strict_link)
+        .unwrap_or_else(|| url.clone());
+    let source_open_url = source_url.as_ref().map(|su| {
+        text("sourceOpenUrl")
+            .and_then(strict_link)
+            .unwrap_or_else(|| su.clone())
+    });
+
     seen.insert(id.to_owned());
     Some(CommunityProject {
         id: id.to_owned(),
@@ -282,7 +296,8 @@ fn read_project(
         kind_label: kind_label.to_owned(),
         open_label: open_label.to_owned(),
         host,
-        source_url: text("sourceUrl").and_then(strict_link),
+        source_url,
+        source_open_url,
         icon,
         initial,
         // A sum over the bytes, so the same id gets the same look on every run and phone.
@@ -290,6 +305,7 @@ fn read_project(
         tint,
         upvotes,
         url,
+        open_url,
     })
 }
 
@@ -409,6 +425,8 @@ mod tests {
         assert_eq!(top.kind_label, "App");
         assert_eq!(top.open_label, "Open app");
         assert_eq!(top.host, "blocks.example");
+        assert_eq!(top.open_url, "https://vmate.example/c/top00001");
+        assert_eq!(top.source_open_url, None);
         assert_eq!(top.initial, "B");
         assert_eq!(top.upvotes, 12);
         assert_eq!(page.sections[0].title.as_deref(), Some("Study help"));
@@ -427,6 +445,23 @@ mod tests {
         assert_eq!(
             tracker.source_url.as_deref(),
             Some("https://code.example/results")
+        );
+        assert_eq!(
+            tracker.source_open_url.as_deref(),
+            Some("https://vmate.example/c/soon0001/source")
+        );
+        // Missing or invalid openUrl falls back to the canonical url without losing the project.
+        let fallback = read(
+            &doc(
+                None,
+                vec![with("a", "openUrl", json!("http://bad.example"))],
+            ),
+            NOW,
+        )
+        .unwrap();
+        assert_eq!(
+            fallback.sections[0].rows[0].projects[0].open_url,
+            "https://a.example/"
         );
         // The stored form holds hidden and ended projects; the server never sends them.
         let ended = json!({ "schema": 1, "sections": [{ "projects": [
