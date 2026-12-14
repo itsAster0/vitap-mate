@@ -82,7 +82,8 @@ export const communityPageFields = {
     v.object({
       id: v.string(),
       title: v.union(v.string(), v.null()),
-      sort: v.optional(v.union(v.literal("manual"), v.literal("popular"))),
+      sort: v.optional(v.union(v.literal("manual"), v.literal("popular"), v.literal("upvotes"))),
+      sortDir: v.optional(v.union(v.literal("desc"), v.literal("asc"))),
       projects: v.array(communityProject),
     }),
   ),

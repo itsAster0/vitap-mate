@@ -1528,6 +1528,29 @@ describe("applying from Discord", () => {
       // Switching back to manual works cleanly via setSectionSort.
       const back = setSectionSort(adminComm.draft, "popSec", "manual");
       expect(back.sections[0].sort).toBeUndefined();
+      expect(back.sections[0].sortDir).toBeUndefined();
+
+      // Ascending popular sort puts 0-click first, then lowest clicks -> highest.
+      const popAsc = setSectionSort(adminComm.draft, "popSec", "popular", "asc");
+      expect(publicPage(popAsc, 1, 1_800_000_000, {}, null, ["pC", "pB"]).sections[0].projects.map((p) => p.id)).toEqual([
+        "pA",
+        "pB",
+        "pC",
+      ]);
+
+      // Upvotes sort orders live by vote counts (desc & asc) with manual order tie-breaker.
+      const upDesc = setSectionSort(adminComm.draft, "popSec", "upvotes", "desc");
+      expect(publicPage(upDesc, 1, 1_800_000_000, { pB: 5, pC: 2 }).sections[0].projects.map((p) => p.id)).toEqual([
+        "pB",
+        "pC",
+        "pA",
+      ]);
+      const upAsc = setSectionSort(adminComm.draft, "popSec", "upvotes", "asc");
+      expect(publicPage(upAsc, 1, 1_800_000_000, { pB: 5, pC: 2 }).sections[0].projects.map((p) => p.id)).toEqual([
+        "pA",
+        "pC",
+        "pB",
+      ]);
     });
   });
 });

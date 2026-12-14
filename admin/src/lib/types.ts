@@ -148,11 +148,16 @@ export interface CommunityProject {
   makerDiscordId: string;
 }
 
+export type SectionSort = "manual" | "popular" | "upvotes";
+export type SortDir = "desc" | "asc";
+
 export interface CommunitySection {
   id: string;
   title: string | null;
   /** Absent means "manual". */
-  sort?: "manual" | "popular";
+  sort?: SectionSort;
+  /** Absent means "desc". Ignored for "manual". */
+  sortDir?: SortDir;
   projects: CommunityProject[];
 }
 

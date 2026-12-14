@@ -237,13 +237,30 @@ function cmdNotes(args: string[]): void {
   const { positional, flags } = parseFlags(args);
   const since = positional[0] || lastReleaseRef();
   const KINDS: Record<string, SectionTitle> = { feat: "New", perf: "Improved", fix: "Fixed" };
-  const SERVER = new Set(["edge", "extension", "ci", "gateway", "bridge", "engine", "mcp", "backend", "deploy"]);
+  const SERVER = new Set([
+    "edge",
+    "extension",
+    "ci",
+    "gateway",
+    "bridge",
+    "engine",
+    "mcp",
+    "backend",
+    "deploy",
+    "admin",
+    "server",
+    "release",
+    "mail",
+    "proxy",
+  ]);
   const grouped: Record<SectionTitle, string[]> = { New: [], Improved: [], Fixed: [] };
 
   for (const subject of git("log", "--no-merges", "--format=%s", `${since}..HEAD`).split("\n")) {
     const m = /^(\w+)(?:\(([^)]*)\))?!?:\s*(.+)$/.exec(subject);
     const kind = m && KINDS[m[1]];
-    if (!m || !kind || SERVER.has(m[2] ?? "")) continue;
+    if (!m || !kind) continue;
+    const scopes = (m[2] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (scopes.length > 0 && scopes.every((s) => SERVER.has(s))) continue;
     grouped[kind].push(m[3].charAt(0).toUpperCase() + m[3].slice(1));
   }
 

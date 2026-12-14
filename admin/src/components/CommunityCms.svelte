@@ -9,6 +9,8 @@
     CommunityKind,
     CommunityProject,
     CommunitySection,
+    SectionSort,
+    SortDir,
   } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
@@ -79,12 +81,27 @@
       ? `Tracked clicks\nMain: ${cs.clicks}\nSource: ${cs.sourceClicks}\n7d: ${cs.last7d}\n30d: ${cs.last30d}`
       : "No tracked clicks yet";
 
-  /** Rank (1-based) of each project in this section's live popularity order. The featured top
-   * project is lifted out of its section on phones, so it never takes a number here. */
-  function sectionRanks(d: AdminCommunityData, sec: CommunitySection): Map<string, number> {
-    const ids = new Set(sec.projects.map((p) => p.id));
-    const ranked = d.liveClickRanks.filter((id) => ids.has(id) && id !== d.live.topId);
-    return new Map(ranked.map((id, i) => [id, i + 1]));
+  /** Rank (1-based) of each project in this live section's auto order, mirroring how phones sort
+   * it: clicks follow `liveClickRanks`, upvotes follow live counts, manual order breaks ties. The
+   * featured top project is lifted out of its section on phones, so it never takes a number here. */
+  function sectionRanks(d: AdminCommunityData, live: CommunitySection): Map<string, number> {
+    const asc = live.sortDir === "asc";
+    const shown = live.projects.filter((p) => !p.hidden && p.id !== d.live.topId).map((p, idx) => ({ id: p.id, idx }));
+    let key: (id: string) => number;
+    if (live.sort === "popular") {
+      const pos = new Map(d.liveClickRanks.map((id, i) => [id, i]));
+      key = (id) => {
+        const r = pos.get(id);
+        if (r === undefined) return asc ? -1 : Number.POSITIVE_INFINITY;
+        return asc ? pos.size - 1 - r : r;
+      };
+    } else if (live.sort === "upvotes") {
+      key = (id) => (asc ? 1 : -1) * Math.max(0, Math.floor(d.voteCounts[id] ?? 0));
+    } else {
+      return new Map();
+    }
+    const ordered = shown.map((x) => ({ ...x, k: key(x.id) })).sort((a, b) => a.k - b.k || a.idx - b.idx);
+    return new Map(ordered.map((x, i) => [x.id, i + 1]));
   }
 
   const SPARK_DAYS = 14;
@@ -143,11 +160,16 @@
     if (ok) await editChange({ op: "removeSection", sectionId }, "Section removed");
   }
 
-  async function setSort(sec: CommunitySection, sort: "manual" | "popular") {
-    if ((sec.sort ?? "manual") === sort) return;
+  const SORT_LABEL: Record<Exclude<SectionSort, "manual">, string> = { popular: "clicks", upvotes: "upvotes" };
+
+  async function setSort(sec: CommunitySection, sort: SectionSort, sortDir: SortDir = sec.sortDir ?? "desc") {
+    if ((sec.sort ?? "manual") === sort && (sec.sortDir ?? "desc") === sortDir) return;
+    const dir = sort === "manual" ? undefined : sortDir;
     await editChange(
-      { op: "sortSection", sectionId: sec.id, sort },
-      sort === "popular" ? "Section will auto-order by clicks once published" : "Section back to manual order in draft",
+      { op: "sortSection", sectionId: sec.id, sort, ...(dir ? { sortDir: dir } : {}) },
+      sort === "manual"
+        ? "Section back to manual order in draft"
+        : `Section will order by ${SORT_LABEL[sort]}, ${dir === "asc" ? "lowest" : "highest"} first, once published`,
     );
   }
 
@@ -414,7 +436,7 @@
       </div>
       <div class="row nowrap sb-actions">
         {#if data.live.sections.some((s) => s.sort === "popular")}
-          <button type="button" class="sm" disabled={busy !== null} onclick={refreshRanks} title="Re-rank popular sections from the latest clicks now instead of waiting for the 15-minute refresh">
+          <button type="button" class="sm" disabled={busy !== null} onclick={refreshRanks} title="Re-rank click-ordered sections from the latest clicks now instead of waiting for the 15-minute refresh">
             <Icon name="refresh" size={13} class={busy === "ranks" ? "spin" : ""} />
             Refresh rankings
           </button>
@@ -468,9 +490,15 @@
     {:else}
       <div class="stack">
         {#each data.draft.sections as sec, secIdx (sec.id)}
-          {@const popular = sec.sort === "popular"}
-          {@const livePopular = data.live.sections.find((s) => s.id === sec.id)?.sort === "popular"}
-          {@const ranks = popular && livePopular ? sectionRanks(data, sec) : new Map<string, number>()}
+          {@const sort = sec.sort ?? "manual"}
+          {@const dir = sec.sortDir ?? "desc"}
+          {@const auto = sort !== "manual"}
+          {@const liveSec = data.live.sections.find((s) => s.id === sec.id)}
+          {@const liveSort = liveSec?.sort ?? "manual"}
+          {@const liveDir = liveSec?.sortDir ?? "desc"}
+          {@const liveMatches = auto && liveSort === sort && liveDir === dir}
+          {@const ranks = liveSec && liveSort !== "manual" && liveSort === sort ? sectionRanks(data, liveSec) : new Map<string, number>()}
+          {@const tieTip = sort === "upvotes" ? "Tie-breaker order for projects with equal upvotes" : "Tie-breaker order for projects without clicks"}
           <section class="section">
             <header class="sec-head">
               <div class="row nowrap grow" style="min-width: 0;">
@@ -478,13 +506,34 @@
                 <span class="count">{sec.projects.length}</span>
                 <span class="mono faint sec-id">{sec.id}</span>
               </div>
-              <div class="seg xs" role="group" aria-label="Order of {sec.title ?? 'Untitled section'}">
-                <button type="button" aria-pressed={!popular} disabled={busy !== null} title="Order exactly as arranged here" onclick={() => setSort(sec, "manual")}>
-                  Manual
-                </button>
-                <button type="button" aria-pressed={popular} disabled={busy !== null} title="Order the live section by clicks" onclick={() => setSort(sec, "popular")}>
-                  <Icon name="trending-up" size={12} />Popular
-                </button>
+              <div class="row nowrap sort-ctl">
+                <div class="seg xs" role="group" aria-label="Order of {sec.title ?? 'Untitled section'}">
+                  <button type="button" aria-pressed={sort === "manual"} disabled={busy !== null} title="Order exactly as arranged here" onclick={() => setSort(sec, "manual")}>
+                    Manual
+                  </button>
+                  <button type="button" aria-pressed={sort === "popular"} disabled={busy !== null} title="Order the live section by tracked clicks" onclick={() => setSort(sec, "popular")}>
+                    <Icon name="trending-up" size={12} />Clicks
+                  </button>
+                  <button type="button" aria-pressed={sort === "upvotes"} disabled={busy !== null} title="Order the live section by student upvotes" onclick={() => setSort(sec, "upvotes")}>
+                    <Icon name="thumbs-up" size={12} />Upvotes
+                  </button>
+                </div>
+                {#if auto}
+                  {@const nextDir = dir === "desc" ? "asc" : "desc"}
+                  <button
+                    type="button"
+                    class="sm dir-btn"
+                    disabled={busy !== null}
+                    title={dir === "desc"
+                      ? `Highest ${SORT_LABEL[sort]} first. Click for lowest first`
+                      : `Lowest ${SORT_LABEL[sort]} first. Click for highest first`}
+                    aria-label="Sort direction: {dir === 'desc' ? 'descending' : 'ascending'}. Switch to {nextDir === 'desc' ? 'descending' : 'ascending'}"
+                    onclick={() => setSort(sec, sort, nextDir)}
+                    transition:slide={{ axis: "x", duration: 140 }}
+                  >
+                    <Icon name={dir === "desc" ? "arrow-down" : "arrow-up"} size={12} />{dir === "desc" ? "Desc" : "Asc"}
+                  </button>
+                {/if}
               </div>
               <div class="row nowrap sec-actions">
                 <button type="button" class="ghost icon sm" title="Move up" aria-label="Move section up" disabled={secIdx === 0 || busy !== null} onclick={() => editChange({ op: "moveSection", sectionId: sec.id, by: -1 })}>
@@ -504,14 +553,26 @@
               </div>
             </header>
 
-            {#if popular}
+            {#if auto}
+              {@const which = dir === "desc" ? "highest" : "lowest"}
               <div class="sort-note" transition:slide={{ duration: 160 }}>
-                <Icon name="trending-up" size={13} />
+                <Icon name={sort === "upvotes" ? "thumbs-up" : "trending-up"} size={13} />
                 <span>
-                  {#if livePopular}
-                    Live order follows clicks, refreshed every 15 min. Featured stays pinned; the order below breaks ties for projects without clicks.
+                  {#if sort === "popular"}
+                    {#if liveMatches}
+                      Live order follows clicks, {which} first, refreshed every 15 min and on publish.
+                    {:else}
+                      Ordering by clicks, {which} first, starts once you publish; it then refreshes every 15 min.
+                    {/if}
+                    {dir === "asc" ? "Projects without clicks come first." : "Projects without clicks come last."}
+                    Featured stays pinned; the order below breaks ties.
                   {:else}
-                    Auto-ordering by clicks starts once you publish. Featured stays pinned; the order below breaks ties for projects without clicks.
+                    {#if liveMatches}
+                      Live order follows student upvotes, {which} first, and updates the moment votes change.
+                    {:else}
+                      Ordering by upvotes, {which} first, starts once you publish; it then follows votes live.
+                    {/if}
+                    Featured stays pinned; the order below breaks ties between equal counts.
                   {/if}
                 </span>
               </div>
@@ -553,7 +614,7 @@
                       </label>
                       <div class="grow" style="min-width: 0;">
                         <div class="row nowrap proj-title">
-                          {#if rank}<span class="rank num" title="Live popularity rank in this section">#{rank}</span>{/if}
+                          {#if rank}<span class="rank num" title="Live {liveSort === 'upvotes' ? 'upvote' : 'click'} rank in this section ({liveDir === 'asc' ? 'lowest' : 'highest'} first)">#{rank}</span>{/if}
                           <strong class="truncate">{p.name}</strong>
                           {#if isTop}<span class="pill accent square"><Icon name="star" size={10} />Featured</span>{/if}
                         </div>
@@ -595,12 +656,12 @@
                       {/if}
                       <span class="spacer"></span>
                       <div class="row nowrap proj-actions">
-                        <div class="reorder" class:tiebreak={popular} title={popular ? "Tie-breaker order for projects without clicks" : undefined}>
-                          {#if popular}<span class="tb-label">Tie-breaker</span>{/if}
-                          <button type="button" class="ghost icon sm" title={popular ? "Move up in tie-breaker order" : "Move up"} aria-label="Move {p.name} up" disabled={pIdx === 0 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: -1 })}>
+                        <div class="reorder" class:tiebreak={auto} title={auto ? tieTip : undefined}>
+                          {#if auto}<span class="tb-label">Tie-breaker</span>{/if}
+                          <button type="button" class="ghost icon sm" title={auto ? "Move up in tie-breaker order" : "Move up"} aria-label="Move {p.name} up" disabled={pIdx === 0 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: -1 })}>
                             <Icon name="arrow-up" size={13} />
                           </button>
-                          <button type="button" class="ghost icon sm" title={popular ? "Move down in tie-breaker order" : "Move down"} aria-label="Move {p.name} down" disabled={pIdx === sec.projects.length - 1 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: 1 })}>
+                          <button type="button" class="ghost icon sm" title={auto ? "Move down in tie-breaker order" : "Move down"} aria-label="Move {p.name} down" disabled={pIdx === sec.projects.length - 1 || busy !== null} onclick={() => editChange({ op: "move", id: p.id, by: 1 })}>
                             <Icon name="arrow-down" size={13} />
                           </button>
                         </div>
@@ -1288,7 +1349,19 @@
     border: 1px solid var(--accent-line);
   }
 
-  /* Popular ordering */
+  /* Auto ordering */
+  .sort-ctl {
+    gap: 4px;
+  }
+  .dir-btn {
+    /* matches the outer height of the xs segmented control beside it */
+    height: 28px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
   .seg.xs > button {
     height: 22px;
     padding: 0 8px;

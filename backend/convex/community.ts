@@ -381,7 +381,12 @@ export const change = v.union(
   v.object({ op: v.literal("remove"), id: v.string() }),
   v.object({ op: v.literal("addSection"), title: nullableString }),
   v.object({ op: v.literal("renameSection"), sectionId: v.string(), title: nullableString }),
-  v.object({ op: v.literal("sortSection"), sectionId: v.string(), sort: v.union(v.literal("manual"), v.literal("popular")) }),
+  v.object({
+    op: v.literal("sortSection"),
+    sectionId: v.string(),
+    sort: v.union(v.literal("manual"), v.literal("popular"), v.literal("upvotes")),
+    sortDir: v.optional(v.union(v.literal("desc"), v.literal("asc"))),
+  }),
   v.object({ op: v.literal("moveSection"), sectionId: v.string(), by }),
   v.object({ op: v.literal("removeSection"), sectionId: v.string() }),
   v.object({ op: v.literal("words"), title: v.string(), applyTitle: v.string(), applyBody: v.string() }),
@@ -411,7 +416,7 @@ function applyChange(page: Page, c: Change, newId: string): Page {
     case "renameSection":
       return renameSection(page, c.sectionId, c.title);
     case "sortSection":
-      return setSectionSort(page, c.sectionId, c.sort);
+      return setSectionSort(page, c.sectionId, c.sort, c.sortDir ?? "desc");
     case "moveSection":
       return moveSection(page, c.sectionId, c.by);
     case "removeSection":

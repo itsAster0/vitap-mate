@@ -21,8 +21,9 @@ export type Project = {
   hidden: boolean;
   makerDiscordId: string;
 };
-export type SectionSort = "manual" | "popular";
-export type Section = { id: string; title: string | null; sort?: SectionSort; projects: Project[] };
+export type SectionSort = "manual" | "popular" | "upvotes";
+export type SortDir = "desc" | "asc";
+export type Section = { id: string; title: string | null; sort?: SectionSort; sortDir?: SortDir; projects: Project[] };
 export type Page = {
   title: string;
   showOnMore: boolean;
@@ -109,13 +110,35 @@ export function publicPage(
     sections: page.sections
       .map((s) => {
         const visible = s.projects.filter((p) => p !== top && isProjectVisible(p, nowSecs));
-        const ordered =
-          s.sort === "popular" && rankMap
-            ? visible
-                .map((p, idx) => ({ p, idx, rank: rankMap.get(p.id) ?? Number.POSITIVE_INFINITY }))
-                .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
-                .map((x) => x.p)
-            : visible;
+        const dir: SortDir = s.sortDir === "asc" ? "asc" : "desc";
+        let ordered = visible;
+        if (s.sort === "popular" && rankMap) {
+          const totalRanked = rankMap.size;
+          ordered = visible
+            .map((p, idx) => {
+              const r = rankMap.get(p.id);
+              const key =
+                dir === "asc"
+                  ? r === undefined
+                    ? -1
+                    : totalRanked - 1 - r
+                  : r === undefined
+                    ? Number.POSITIVE_INFINITY
+                    : r;
+              return { p, idx, key };
+            })
+            .sort((a, b) => a.key - b.key || a.idx - b.idx)
+            .map((x) => x.p);
+        } else if (s.sort === "upvotes") {
+          const voteOf = (id: string) => {
+            const raw = counts?.[id] ?? 0;
+            return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+          };
+          ordered = visible
+            .map((p, idx) => ({ p, idx, v: voteOf(p.id) }))
+            .sort((a, b) => (dir === "asc" ? a.v - b.v : b.v - a.v) || a.idx - b.idx)
+            .map((x) => x.p);
+        }
         return {
           id: s.id,
           title: s.title,
@@ -232,14 +255,15 @@ export function renameSection(page: Page, id: string, title: string | null): Pag
   return { ...page, sections: page.sections.map((s) => (s.id === id ? { ...s, title: clean } : s)) };
 }
 
-export function setSectionSort(page: Page, id: string, sort: SectionSort): Page {
+export function setSectionSort(page: Page, id: string, sort: SectionSort, sortDir: SortDir = "desc"): Page {
   sectionIndex(page, id);
   return {
     ...page,
     sections: page.sections.map((s) => {
       if (s.id !== id) return s;
-      const { sort: _prev, ...rest } = s;
-      return sort === "popular" ? { ...rest, sort: "popular" } : rest;
+      const { sort: _prevSort, sortDir: _prevDir, ...rest } = s;
+      if (sort === "manual") return rest;
+      return sortDir === "asc" ? { ...rest, sort, sortDir: "asc" } : { ...rest, sort };
     }),
   };
 }
@@ -309,8 +333,10 @@ export function unpublished(draft: Page, live: Page): string[] {
       lines.push(`Added section ${s.title ?? "(untitled)"}`);
     } else {
       if (was.title !== s.title) lines.push(`Renamed section ${was.title ?? "(untitled)"} to ${s.title ?? "(untitled)"}`);
-      if ((was.sort ?? "manual") !== (s.sort ?? "manual")) {
-        lines.push(`Set section ${s.title ?? "(untitled)"} order to ${s.sort ?? "manual"}`);
+      if ((was.sort ?? "manual") !== (s.sort ?? "manual") || (was.sortDir ?? "desc") !== (s.sortDir ?? "desc")) {
+        const mode = s.sort ?? "manual";
+        const dir = mode === "manual" ? "" : ` (${s.sortDir ?? "desc"})`;
+        lines.push(`Set section ${s.title ?? "(untitled)"} order to ${mode}${dir}`);
       }
     }
   }
