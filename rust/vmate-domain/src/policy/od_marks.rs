@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use vtop_analytics::records::{
-    AttendanceCourse, AttendedClass, ClassStatus, project_attendance, sessions_in_sync,
+    AttendanceCourse, AttendedClass, ClassStatus, history_in_sync, project_attendance,
 };
 
 /// One class marked "OD pending": the course's key
@@ -92,8 +92,9 @@ pub struct OdPending {
     /// The marks to show. One from another semester matches no class.
     pub marks: Vec<OdMark>,
     /// `None` without marks, or while VTOP's percentage and the history
-    /// disagree: the OD has posted in one but not yet the other, or the
-    /// percentage leaves the absence out, so counting it could count it twice.
+    /// disagree: the OD has posted in one but not yet the other, the percentage
+    /// leaves an absence out, or a lab has an odd period, which no count of
+    /// whole sessions matches.
     pub counted: Option<CourseOdPending>,
 }
 
@@ -116,14 +117,14 @@ pub fn course_od_pending(
         .cloned()
         .collect();
     let absences = course.sessions_held - course.sessions_attended;
-    let counted =
-        ((1..=absences).contains(&count) && sessions_in_sync(&course, &classes)).then(|| {
-            CourseOdPending {
-                key: course.key.clone(),
-                count,
-                label: project_attendance(course, 0, 0, count).label,
-            }
-        });
+    let counted = (count > 0
+        && absent.len() as i32 <= absences
+        && history_in_sync(&course, &classes))
+    .then(|| CourseOdPending {
+        key: course.key.clone(),
+        count,
+        label: project_attendance(course, 0, 0, count).label,
+    });
     OdPending { marks, counted }
 }
 
@@ -360,55 +361,75 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_odd_lab_count_still_counts_pending_sessions() {
-        // VTOP counts 5 of 8 periods: two full sessions and a single one.
-        let mut lab = course(5, 8);
+    /// A lab's summary in periods, and its history: `present` sessions, then
+    /// `absent` ones with the first marked.
+    fn lab_pending(attended: i32, total: i32, present: i32, absent: i32) -> OdPending {
+        let mut lab = course(attended, total);
         lab.kind = ClassKind::Lab;
-        lab.sessions_attended = 2;
-        lab.sessions_held = 4;
-        let session = |day, status| class(day, "L10+L11", Some(590), Some(status));
-        let classes = vec![
-            session(10, ClassStatus::Present),
-            session(11, ClassStatus::Present),
-            session(12, ClassStatus::Present),
-            session(13, ClassStatus::Absent),
-        ];
-        let marks = vec![mark(13, "L10+L11", Some(590))];
+        lab.sessions_attended = attended / 2;
+        lab.sessions_held = (total + 1) / 2;
+        let classes = (0..present + absent)
+            .map(|day| {
+                let status = if day < present {
+                    ClassStatus::Present
+                } else {
+                    ClassStatus::Absent
+                };
+                class(day, "L10+L11", Some(590), Some(status))
+            })
+            .collect();
+        course_od_pending(vec![mark(present, "L10+L11", Some(590))], lab, classes)
+    }
+
+    #[test]
+    fn a_lab_counts_only_whole_sessions() {
         assert_eq!(
-            course_od_pending(marks.clone(), lab.clone(), classes.clone()).counted,
+            lab_pending(6, 8, 3, 1).counted,
             Some(CourseOdPending {
-                key: lab.key.clone(),
+                key: "CSE2007.theory".to_owned(),
                 count: 1,
-                label: "75".to_owned(),
+                label: "100".to_owned(),
             })
         );
-        // The summary has the OD already, the history not yet: still shown, not counted.
-        lab.attended = 7;
-        lab.sessions_attended = 3;
-        assert_eq!(
-            course_od_pending(marks.clone(), lab, classes),
-            OdPending {
-                marks,
-                counted: None
-            }
-        );
+        for (attended, total, present, absent) in [
+            (5, 8, 3, 1),   // an odd period attended
+            (5, 9, 3, 2),   // and one held
+            (6, 9, 3, 2),   // VTOP posted half of the OD: +1 would count it twice
+            (15, 17, 8, 1), // rounds to 88.8%, under VTOP's own 89%
+            (8, 8, 3, 1),   // the summary has the whole OD, the history not yet
+        ] {
+            let pending = lab_pending(attended, total, present, absent);
+            assert_eq!(pending.counted, None, "{attended}/{total}");
+            assert_eq!(pending.marks.len(), 1, "{attended}/{total} still shows");
+        }
     }
 
     #[test]
     fn an_absence_the_percentage_leaves_out_is_not_counted() {
-        // 9 of 10 listed, but VTOP's 100% is over 9: adding the OD would read 111%.
-        let mut behind = course(9, 10);
-        behind.counted = 9;
-        behind.sessions_held = 9;
-        behind.sessions_unposted = 1;
-        let mut classes: Vec<_> = (1..10)
-            .map(|day| class(day, "A1", Some(540), Some(ClassStatus::Present)))
-            .collect();
-        classes.push(class(10, "A1", Some(540), Some(ClassStatus::Absent)));
-        let marks = vec![mark(10, "A1", Some(540))];
-        assert_eq!(pending_count(marks.clone(), behind, classes.clone()), 0);
-        assert_eq!(pending_count(marks, course(9, 10), classes), 1);
+        // The history lists 10 classes, but VTOP's percentage is over 9.
+        for (present, absent) in [(9, 1), (8, 2)] {
+            let mut behind = course(present, 10);
+            behind.counted = 9;
+            behind.sessions_held = 9;
+            behind.sessions_unposted = 1;
+            let classes: Vec<_> = (1..=10)
+                .map(|day| {
+                    let status = if day <= present {
+                        ClassStatus::Present
+                    } else {
+                        ClassStatus::Absent
+                    };
+                    class(day, "A1", Some(540), Some(status))
+                })
+                .collect();
+            let marks = vec![mark(10, "A1", Some(540))];
+            assert_eq!(
+                pending_count(marks.clone(), behind, classes.clone()),
+                0,
+                "{absent} absent"
+            );
+            assert_eq!(pending_count(marks, course(present, 10), classes), 1);
+        }
     }
 
     #[test]

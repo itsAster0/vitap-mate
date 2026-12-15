@@ -100,21 +100,7 @@ pub fn fill_posted(
 /// labs twice. A history behind the summary is fetched again.
 pub fn history_in_sync(course: &AttendanceCourse, classes: &[AttendedClass]) -> bool {
     let factor = if course.kind == ClassKind::Lab { 2 } else { 1 };
-    attended_classes(classes) * factor == course.attended
-        && classes.len() as i32 * factor == course.total
-}
-
-/// [`history_in_sync`], but a lab's odd period is a row of its own. Both
-/// counts round up: rounding attended down, as [`course_sessions`] does, would
-/// take a history one session behind the summary for a match.
-pub fn sessions_in_sync(course: &AttendanceCourse, classes: &[AttendedClass]) -> bool {
-    let periods = if course.kind == ClassKind::Lab { 2 } else { 1 };
-    let rows = |count: i32| count.max(0).unsigned_abs().div_ceil(periods) as i32;
-    attended_classes(classes) == rows(course.attended) && classes.len() as i32 == rows(course.total)
-}
-
-fn attended_classes(classes: &[AttendedClass]) -> i32 {
-    classes
+    let attended = classes
         .iter()
         .filter(|class| {
             matches!(
@@ -122,7 +108,8 @@ fn attended_classes(classes: &[AttendedClass]) -> i32 {
                 Some(ClassStatus::Present | ClassStatus::OnDuty)
             )
         })
-        .count() as i32
+        .count() as i32;
+    attended * factor == course.attended && classes.len() as i32 * factor == course.total
 }
 
 /// The last day VTOP's summary covers: the latest class in a history that
