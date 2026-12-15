@@ -153,6 +153,7 @@ private fun initialBootView(): ShellView = ShellView(
         messTimings = null,
         messSheet = null,
         designConfig = null,
+        odMarks = emptyList(),
     ),
     semesters = SemesterState.None,
     syncHealth = SyncHealth.Active(0u),

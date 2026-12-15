@@ -9,6 +9,7 @@ use vtop_analytics::changes_diff::ChangeKind;
 
 use crate::foundations::session_phase::Setup;
 use crate::pages::mess_menu::default_meal_windows;
+use crate::policy::od_marks::{OdMark, normalize_od_marks};
 use crate::policy::sync_health::SyncHealth;
 
 pub mod rows;
@@ -654,6 +655,8 @@ pub struct Settings {
     pub mess_sheet: Option<String>,
     /// Versioned JSON string encoding the active design system config (preset + axis overrides).
     pub design_config: Option<String>,
+    /// Classes marked OD pending locally, until VTOP posts them on duty.
+    pub od_marks: Vec<OdMark>,
 }
 
 impl Default for Settings {
@@ -701,6 +704,7 @@ impl Default for Settings {
             mess_timings: None,
             mess_sheet: None,
             design_config: None,
+            od_marks: Vec::new(),
         }
     }
 }
@@ -782,6 +786,7 @@ impl Settings {
             SettingChange::DesignConfig { value } => {
                 self.design_config = value.filter(|v| !v.is_empty());
             }
+            SettingChange::OdMarks { marks } => self.od_marks = normalize_od_marks(marks),
             SettingChange::Notifies { kind, on } => {
                 if on {
                     self.notify_off.retain(|&k| k != kind);
@@ -823,6 +828,7 @@ impl Settings {
                 self.student = None;
                 self.outing_contact = None;
                 self.avatar_path = None;
+                self.od_marks.clear();
             }
         }
     }
@@ -941,6 +947,10 @@ pub enum SettingChange {
     DesignConfig {
         value: Option<String>,
     },
+    /// The whole OD-pending mark list, normalised on apply.
+    OdMarks {
+        marks: Vec<OdMark>,
+    },
     Notifies {
         kind: ChangeKind,
         on: bool,
@@ -1010,6 +1020,7 @@ pub struct StoredSettings {
     mess_timings: Option<Vec<MealWindow>>,
     mess_sheet: Option<String>,
     design_config: Option<String>,
+    od_marks: Vec<OdMark>,
 }
 
 impl Default for StoredSettings {
@@ -1086,6 +1097,7 @@ impl From<&Settings> for StoredSettings {
             mess_timings: s.mess_timings.clone(),
             mess_sheet: s.mess_sheet.clone(),
             design_config: s.design_config.clone(),
+            od_marks: normalize_od_marks(s.od_marks.clone()),
         }
     }
 }
@@ -1159,6 +1171,7 @@ impl From<StoredSettings> for Settings {
             mess_timings: stored.mess_timings,
             mess_sheet: stored.mess_sheet,
             design_config: stored.design_config,
+            od_marks: normalize_od_marks(stored.od_marks),
         }
     }
 }

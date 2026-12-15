@@ -154,6 +154,11 @@ private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, ou
                 if (insights) outlook[course.key] else null,
                 insights,
                 showSkip,
+                pendingOd = cappedPendingOd(
+                    Settings.current.odMarks.count { it.courseKey == course.key },
+                    course.sessionsAttended,
+                    course.sessionsHeld,
+                ),
                 onClick = {
                     onOpen(course.key)
                     scope.launch {

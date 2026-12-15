@@ -20,6 +20,9 @@ import com.composables.icons.lucide.X
 import vitapmate.core.AttendedClass
 import vitapmate.core.ClassStatus
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Button
+import vitapmate.ui.ButtonSize
+import vitapmate.ui.ButtonVariant
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.StatusChip
@@ -31,7 +34,12 @@ import vitapmate.ui.is24Hour
 import vitapmate.ui.nums
 import vitapmate.ui.labelSmallSemiBold
 
-internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts: Boolean = true) {
+internal fun LazyListScope.classHistory(
+    classes: List<AttendedClass>,
+    showCounts: Boolean = true,
+    odMarked: (AttendedClass) -> Boolean = { false },
+    onToggleOd: ((AttendedClass) -> Unit)? = null,
+) {
     if (classes.isEmpty()) {
         item("history") {
             SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.history"), title = "Classes", shape = AppTheme.shapes.extraLargeIncreased) {
@@ -55,7 +63,7 @@ internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts
                 val outer = AppTheme.shapes.cornerRadius(22.dp)
                 val inner = AppTheme.shapes.cornerRadius(6.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    rows.forEachIndexed { r, row -> ClassRow(row, connected(r, rows.size, outer, inner, vertical = true)) }
+                    rows.forEachIndexed { r, row -> ClassRow(row, connected(r, rows.size, outer, inner, vertical = true), odMarked(row), onToggleOd) }
                 }
             }
         }
@@ -64,7 +72,7 @@ internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ClassRow(row: AttendedClass, shape: Shape) {
+private fun ClassRow(row: AttendedClass, shape: Shape, odMarked: Boolean, onToggleOd: ((AttendedClass) -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     val h24 = is24Hour()
     val (label, tone) = row.status.look()
@@ -97,7 +105,15 @@ private fun ClassRow(row: AttendedClass, shape: Shape) {
             }
         }
         Spacer(Modifier.width(Space.sm))
-        StatusChip(
+        if (row.status == ClassStatus.ABSENT && onToggleOd != null) {
+            Button(
+                { onToggleOd(row) },
+                Modifier.testTag("attendance.detail.history.od.${row.day}.${row.slot}"),
+                variant = if (odMarked) ButtonVariant.Primary else ButtonVariant.Tonal,
+                size = ButtonSize.Sm,
+                prefix = Lucide.BadgeCheck,
+            ) { Text(if (odMarked) "OD pending" else "Mark OD") }
+        } else StatusChip(
             label,
             tone,
             icon = when (row.status) {

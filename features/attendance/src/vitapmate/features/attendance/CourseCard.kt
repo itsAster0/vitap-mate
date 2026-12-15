@@ -23,6 +23,7 @@ import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
+import vitapmate.core.projectAttendance
 import vitapmate.ui.AppTheme
 import vitapmate.ui.KindChip
 import vitapmate.ui.RollingText
@@ -43,6 +44,7 @@ internal fun CourseCard(
     plan: AttendancePlan?,
     insights: Boolean,
     showSkipAdvice: Boolean,
+    pendingOd: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,7 +70,13 @@ internal fun CourseCard(
     val held = if (insights) course.sessionsHeld else course.total
     // The plan also counts classes held since VTOP's last update; VTOP's own gap until it loads.
     val unposted = if (insights) plan?.unposted ?: course.sessionsUnposted else 0
-    val percentLabel = if (insights) course.percentLabel else course.reportedPercentLabel
+    val confirmedLabel = if (insights) course.percentLabel else course.reportedPercentLabel
+    // The badge always headlines VTOP's confirmed figure; while OD is
+    // pending the note under the course code shows the calculated with-OD
+    // figure inline. Standing, tone, advice and debar stay on confirmed
+    // data only.
+    val withOd = if (pendingOd > 0) remember(course, pendingOd) { projectAttendance(course, 0, 0, pendingOd) } else null
+    val percentLabel = confirmedLabel
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     val debarLine = if (insights) course.debarLine else course.verbatimDebar
     val shape = AppTheme.shapes.extraLargeIncreased
@@ -81,6 +89,7 @@ internal fun CourseCard(
                 contentDescription = listOfNotNull(
                     name,
                     if (course.total == 0) "no classes yet".takeIf { unposted == 0 } else "$percentLabel, $attended of $held attended",
+                    withOd?.let { odPendingNote(pendingOd, "${it.label}%") }.takeIf { pendingOd > 0 },
                     "$unposted not posted".takeIf { unposted > 0 },
                     debarLine,
                     advice,
@@ -96,6 +105,15 @@ internal fun CourseCard(
                     KindChip(course.isLab)
                     Text(course.code, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
                 }
+                if (pendingOd > 0 && withOd != null) Text(
+                    odPendingNote(pendingOd, "${withOd.label}%"),
+                    Modifier.testTag("attendance.course.${course.key}.od.pending"),
+                    style = MaterialTheme.typography.labelMedium.nums(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = tone.onSubtle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         AttendanceLine(barPercent, tone.base, Modifier.padding(top = Space.md, bottom = Space.sm), showThreshold = insights)
@@ -274,3 +292,17 @@ private fun Morph.toComposePath(progress: Float, path: Path = Path()): Path {
     if (!first) path.close()
     return path
 }
+
+/**
+ * OD-pending marks to show for a course on surfaces without class history
+ * (the attendance list). Capped at the sessions VTOP still counts absent, so
+ * a mark whose OD already posted into the summary can never push the
+ * calculated figure past 100% or count a class twice before the detail screen's
+ * reconcile clears it.
+ */
+internal fun cappedPendingOd(marks: Int, sessionsAttended: Int, sessionsHeld: Int): Int =
+    marks.coerceIn(0, (sessionsHeld - sessionsAttended).coerceAtLeast(0))
+
+/** Inline note under VTOP's headline: pending count plus the calculated with-OD figure. */
+internal fun odPendingNote(pendingOd: Int, withOdLabel: String): String =
+    "$pendingOd OD pending · $withOdLabel with OD"
