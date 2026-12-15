@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -221,6 +222,7 @@ internal fun WideCard(
     onDetails: () -> Unit,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    highlightQuery: String = "",
 ) {
     val scheme = MaterialTheme.colorScheme
     val cardShape = RoundedCornerShape(AppTheme.shapes.cornerRadius(26.dp))
@@ -251,22 +253,27 @@ internal fun WideCard(
                             modifier = Modifier.size(112.dp),
                             shape = RoundedCornerShape(bottomEnd = AppTheme.shapes.cornerRadius(22.dp)),
                         )
-                        Text(
+                        HighlightedText(
                             project.name,
-                            Modifier.weight(1f).padding(vertical = 10.dp),
+                            highlightQuery,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = scheme.onSurface,
+                            modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                            highlightWeight = FontWeight.Bold,
                             maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (project.description.isNotBlank()) {
-                        Text(
+                        HighlightedText(
                             project.description,
-                            Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp),
+                            highlightQuery,
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, top = 10.dp, end = 16.dp),
                         )
+                    }
+                    if (highlightQuery.isNotBlank()) {
+                        MatchedMaker(project, highlightQuery, Modifier.padding(start = 16.dp, top = 6.dp, end = 16.dp))
                     }
                 }
                 Row(
@@ -300,22 +307,26 @@ internal fun WideCard(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-                            Text(
+                            HighlightedText(
                                 project.name,
+                                highlightQuery,
                                 style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
                                 color = scheme.onSurface,
+                                highlightWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                             )
                             if (project.description.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
-                                Text(
+                                HighlightedText(
                                     project.description,
+                                    highlightQuery,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = scheme.onSurfaceVariant,
                                     maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            if (highlightQuery.isNotBlank()) {
+                                MatchedMaker(project, highlightQuery, Modifier.padding(top = 4.dp))
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -337,6 +348,23 @@ internal fun WideCard(
             }
         }
     }
+}
+
+/** Who made the project, and its site when that is what the search matched. */
+@Composable
+private fun MatchedMaker(project: CommunityProject, query: String, modifier: Modifier) {
+    val (text, ranges) = remember(project, query) {
+        val (line, matches) = makerHighlight(project.maker, project.host, query)
+        AnnotatedString(line) to matches
+    }
+    HighlightedText(
+        text,
+        ranges,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+        maxLines = 2,
+    )
 }
 
 @Composable

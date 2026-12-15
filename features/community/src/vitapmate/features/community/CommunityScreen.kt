@@ -5,7 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -14,8 +14,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.composables.icons.lucide.ArrowLeft
@@ -150,6 +152,7 @@ fun CommunityScreen(draftCode: String? = null, asTab: Boolean = false) {
     val openLink = rememberOpenLink()
     val discordUrl = COMMUNITY_DISCORD_URL
     val votes = rememberCommunityVotes(page = page, enabled = draftCode == null)
+    val browse = rememberCommunityBrowse(page, votes)
     val opener = rememberProjectOpener(page = page, remember = draftCode == null, votes = votes)
     var pulling by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) {
@@ -173,12 +176,12 @@ fun CommunityScreen(draftCode: String? = null, asTab: Boolean = false) {
             page = page,
             title = title,
             emptyInvite = emptyInvite,
-            discordUrl = discordUrl,
             refreshing = pulling && state.loading,
             onPull = onPull,
             onAdd = { discordUrl?.let(openLink) },
             opener = opener,
             votes = votes,
+            browse = browse,
             showBack = draftCode != null || !asTab,
         )
     } else {
@@ -203,46 +206,27 @@ fun CommunityScreen(draftCode: String? = null, asTab: Boolean = false) {
                 }
                 else -> {
                     val pullState = rememberPullToRefreshState()
-                    val listState = rememberLazyListState()
-                    ScrollToTopOnReselect(listState)
+                    ScrollToTopOnReselect(browse.listState)
                     val largeText = LocalDensity.current.fontScale > 1.3f
-                    PullToRefreshBox(
-                        isRefreshing = pulling && state.loading,
+                    CommunityPullBox(
+                        refreshing = pulling && state.loading,
+                        enabled = !browse.isBrowsing,
                         onRefresh = onPull,
+                        pullState = pullState,
+                        listState = browse.listState,
                         modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).testTag("community.list"),
-                        state = pullState,
-                        indicator = { PullToRefreshDefaults.LoadingIndicator(pullState, pulling && state.loading, Modifier.align(Alignment.TopCenter)) },
+                        indicatorModifier = { Modifier.align(Alignment.TopCenter) },
                     ) {
                         LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            state = browse.listState,
+                            modifier = Modifier.fillMaxSize().imePadding(),
                             contentPadding = PaddingValues(
-                                top = 10.dp,
                                 bottom = padding.calculateBottomPadding() + 24.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(COMMUNITY_SPACING),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            communitySectionItems(
-                                page = page,
-                                largeText = largeText,
-                                votes = votes,
-                                onDetails = opener::details,
-                                onOpen = opener::open,
-                            )
-                            val apply = page.apply
-                            if (apply != null && discordUrl != null) {
-                                item(key = "apply") {
-                                    CenteredRow(Modifier.padding(top = 4.dp)) {
-                                        AddProjectBox(apply = apply, onAdd = { openLink(discordUrl) })
-                                    }
-                                }
-                            }
-                            item(key = "note") {
-                                CenteredRow {
-                                    StudentNote()
-                                }
-                            }
+                            communityItems(page, browse, 10.dp, largeText, votes, opener, onAdd = { openLink(discordUrl) })
                         }
                     }
                 }
@@ -258,12 +242,12 @@ private fun HeroCommunityScreen(
     page: CommunityPage,
     title: String,
     emptyInvite: Boolean,
-    discordUrl: String?,
     refreshing: Boolean,
     onPull: () -> Unit,
     onAdd: () -> Unit,
     opener: ProjectOpener,
     votes: CommunityVotes,
+    browse: CommunityBrowse,
     showBack: Boolean,
 ) {
     val nav = LocalNav.current
@@ -271,17 +255,19 @@ private fun HeroCommunityScreen(
     val darkTheme = AppTheme.colors.dark
     val density = LocalDensity.current
     val largeText = density.fontScale > 1.3f
-    val listState = rememberLazyListState()
+    val listState = browse.listState
+    val isBrowsing = browse.isBrowsing
     ScrollToTopOnReselect(listState)
     val pullState = rememberPullToRefreshState()
     val heroColors = rememberProjectColors(page.top?.tint)
     val heroOnFill = if (page.top != null) heroColors.onAccent else readableOn(scheme.primary, scheme.onPrimary)
     val scrollThresholdPx = with(density) { 210.dp.roundToPx() }
-    val barPlain by remember(scrollThresholdPx) {
+    val scrolledPastHero by remember(scrollThresholdPx) {
         derivedStateOf {
             listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > scrollThresholdPx
         }
     }
+    val barPlain = isBrowsing || scrolledPastHero
 
     val darkStatusBarIcons = if (barPlain) !darkTheme else heroOnFill.luminance() < 0.5f
     if (LocalPageVisible.current) {
@@ -296,61 +282,44 @@ private fun HeroCommunityScreen(
         if (barPlain) scheme.onSurface else heroOnFill,
         label = "communityBarContent",
     )
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Fixed 96 dp matches ShellPage's BarSpace so scrolling the bar away never shifts list padding.
     val bottomPad = navBottom + if (showBack) 24.dp else 120.dp
 
     Box(Modifier.fillMaxSize().background(scheme.background).testTag("screen.$COMMUNITY")) {
-        PullToRefreshBox(
-            isRefreshing = refreshing,
+        CommunityPullBox(
+            refreshing = refreshing,
+            enabled = !isBrowsing,
             onRefresh = onPull,
+            pullState = pullState,
+            listState = listState,
             modifier = Modifier.fillMaxSize().testTag("community.list"),
-            state = pullState,
-            indicator = {
-                PullToRefreshDefaults.LoadingIndicator(
-                    pullState,
-                    refreshing,
-                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp),
-                )
-            },
+            indicatorModifier = { Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp) },
         ) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().imePadding(),
                 contentPadding = PaddingValues(bottom = bottomPad),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(COMMUNITY_SPACING),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val top = page.top
                 if (top != null) {
-                    item(key = "top:${top.id}") {
-                        TopProject(
-                            project = top,
-                            votes = votes,
-                            onDetails = { opener.details(top) },
-                            onOpen = { opener.open(top) },
-                        )
-                    }
-                    communitySectionItems(
-                        page = page,
-                        largeText = largeText,
-                        votes = votes,
-                        onDetails = opener::details,
-                        onOpen = opener::open,
-                    )
-                    val apply = page.apply
-                    if (apply != null && discordUrl != null) {
-                        item(key = "apply") {
-                            CenteredRow(Modifier.padding(top = 4.dp)) {
-                                AddProjectBox(apply = apply, onAdd = onAdd)
-                            }
+                    if (!isBrowsing) {
+                        item(key = "top:${top.id}") {
+                            TopProject(
+                                project = top,
+                                votes = votes,
+                                onDetails = { opener.details(top) },
+                                onOpen = { opener.open(top) },
+                                modifier = Modifier.animateItem(),
+                            )
                         }
                     }
-                    item(key = "note") {
-                        CenteredRow {
-                            StudentNote()
-                        }
-                    }
+                    // Pinned at the very top while browsing, so the controls start below the top bar.
+                    val browseInset = if (isBrowsing) statusTop + 56.dp + 4.dp else 0.dp
+                    communityItems(page, browse, browseInset, largeText, votes, opener, onAdd)
                 } else if (emptyInvite) {
                     item(key = "top:invite") {
                         TopInvite(onAdd = onAdd)
@@ -456,6 +425,42 @@ private fun KindTile(
     }
 }
 
+/** Everything below the hero: the search and filters, then the results or the page as laid out. */
+private fun LazyListScope.communityItems(
+    page: CommunityPage,
+    browse: CommunityBrowse,
+    browseInset: Dp,
+    largeText: Boolean,
+    votes: CommunityVotes,
+    opener: ProjectOpener,
+    onAdd: () -> Unit,
+) {
+    if (browse.projects.isNotEmpty()) browseHeader(browse, browseInset)
+    if (browse.isBrowsing) {
+        browseResultItems(browse, votes, onDetails = opener::details, onOpen = opener::open)
+        return
+    }
+    communitySectionItems(
+        page = page,
+        largeText = largeText,
+        votes = votes,
+        onDetails = opener::details,
+        onOpen = opener::open,
+    )
+    page.apply?.let { apply ->
+        item(key = "apply") {
+            CenteredRow(Modifier.padding(top = 4.dp)) {
+                AddProjectBox(apply = apply, onAdd = onAdd)
+            }
+        }
+    }
+    item(key = "note") {
+        CenteredRow {
+            StudentNote()
+        }
+    }
+}
+
 internal fun LazyListScope.communitySectionItems(
     page: CommunityPage,
     largeText: Boolean,
@@ -527,8 +532,8 @@ internal fun CenteredRow(
 ) {
     Box(
         Modifier
-            .fillMaxWidth()
             .widthIn(max = 640.dp)
+            .fillMaxWidth()
             .padding(horizontal = 14.dp)
             .then(modifier),
         content = content,
@@ -564,5 +569,45 @@ private fun CommunityLoading(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Pull-to-refresh container that disables pulls while browsing and clears the indicator if a
+ * TextField BringIntoView nested scroll leaves it stranded without a release fling.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CommunityPullBox(
+    refreshing: Boolean,
+    enabled: Boolean,
+    onRefresh: () -> Unit,
+    pullState: PullToRefreshState,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    indicatorModifier: BoxScope.() -> Modifier = { Modifier.align(Alignment.TopCenter) },
+    content: @Composable BoxScope.() -> Unit,
+) {
+    LaunchedEffect(pullState, listState, refreshing, enabled) {
+        snapshotFlow {
+            pullState.distanceFraction > 0f && !refreshing && (!enabled || (!listState.isScrollInProgress && !pullState.isAnimating))
+        }.collect { stuck ->
+            if (stuck) pullState.animateToHidden()
+        }
+    }
+    Box(
+        modifier.pullToRefresh(
+            isRefreshing = refreshing,
+            state = pullState,
+            enabled = enabled,
+            onRefresh = onRefresh,
+        ),
+    ) {
+        content()
+        PullToRefreshDefaults.LoadingIndicator(
+            state = pullState,
+            isRefreshing = refreshing,
+            modifier = indicatorModifier(),
+        )
     }
 }
