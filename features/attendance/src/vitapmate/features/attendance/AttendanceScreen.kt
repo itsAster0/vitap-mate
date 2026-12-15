@@ -62,7 +62,7 @@ fun AttendanceScreen() {
     ) { data ->
         // Read again when a history lands too: what is held but not posted yet counts from it.
         val outlook = if (insights) rememberOutlook(data to Histories.arrived.values.sum()) else emptyMap()
-        val odPending = rememberOdPending(Triple(data, Histories.arrived.values.sum(), Settings.current.odMarks))
+        val odPending = if (insights) rememberOdPending(Triple(data, Histories.arrived.values.sum(), Settings.current.odMarks)) else emptyMap()
         val labs = remember(data.courses) { data.courses.count { it.isLab } }
         val pages = remember(labs, data.courses.size) { if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All) }
         val counts = remember(data.courses.size, labs) { mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs) }

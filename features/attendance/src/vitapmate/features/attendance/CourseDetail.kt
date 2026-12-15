@@ -107,7 +107,8 @@ internal fun CourseDetail(key: String, title: String? = null) {
         val course = detail.course
         val insights = Settings.current.calculatedInsights
         // OD-pending marks are local only; Rust clears them once a fetched history shows them posted.
-        val odMarks = Settings.current.odMarks
+        // Part of Calculated insights: hidden, but kept, while those are off.
+        val odMarks = if (insights) Settings.current.odMarks else emptyList()
         val pendingMarks = remember(odMarks, detail) { odPendingMarks(odMarks, course.key, detail.classes) }
         val pendingOd = remember(odMarks, detail) { odPendingCount(odMarks, course, detail.classes) }
         val tapOd: (List<OdMark>) -> Unit = { marks ->
@@ -135,7 +136,7 @@ internal fun CourseDetail(key: String, title: String? = null) {
         }
         Column(Modifier.fillMaxSize().testTag("attendance.detail")) {
             if (!insights) {
-                Overview(detail, insights = false, pendingMarks, pendingOd, tapOd)
+                Overview(detail, insights = false)
             } else {
                 val pager = rememberSyncedPager(DetailTab.entries, tab) { landed ->
                     tab = landed
@@ -175,9 +176,9 @@ private fun AttendedClass.odMark(courseKey: String) = OdMark(courseKey, day, slo
 private fun Overview(
     detail: AttendanceDetail,
     insights: Boolean,
-    odMarks: List<OdMark>,
-    pendingOd: Int,
-    tapOd: (List<OdMark>) -> Unit,
+    odMarks: List<OdMark> = emptyList(),
+    pendingOd: Int = 0,
+    tapOd: ((List<OdMark>) -> Unit)? = null,
 ) {
     val course = detail.course
     LazyColumn(
@@ -198,10 +199,10 @@ private fun Overview(
                 detail.classes,
                 showTally = insights,
                 odCounts = odMarks.groupingBy { it.day }.eachCount(),
-                onToggleOdDay = { day -> tapOd(detail.classes.filter { it.day == day && it.status == ClassStatus.ABSENT }.map { it.odMark(course.key) }) },
+                onToggleOdDay = tapOd?.let { tap -> { day -> tap(detail.classes.filter { it.day == day && it.status == ClassStatus.ABSENT }.map { it.odMark(course.key) }) } },
             )
         }
-        if (odMarks.isNotEmpty()) item("od.pending") {
+        if (tapOd != null && odMarks.isNotEmpty()) item("od.pending") {
             SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.od.list"), title = "OD pending", shape = AppTheme.shapes.extraLargeIncreased) {
                 Text(
                     "These classes count as on duty here until VTOP posts them. Tap one to unmark.",
@@ -227,7 +228,7 @@ private fun Overview(
             detail.classes,
             showCounts = insights,
             odMarked = { cls -> cls.odMark(course.key) in odMarks },
-            onToggleOd = { cls -> tapOd(listOf(cls.odMark(course.key))) },
+            onToggleOd = tapOd?.let { tap -> { cls -> tap(listOf(cls.odMark(course.key))) } },
         )
         item("updated") { UpdatedFooter() }
     }
