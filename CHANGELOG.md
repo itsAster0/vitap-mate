@@ -11,12 +11,13 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
-## [26.12.2] - 2026-12-14
-<!-- release: code=26121403 priority=2 -->
+## [26.12.2] - 2026-12-15
+<!-- release: code=26121501 priority=2 -->
 
-> 26.12.2 improves how Community project links open and lets Community sections highlight popular and top-upvoted student projects.
+> 26.12.2 adds search, filter and sort chips, and match highlights to Community projects, improves how project links open, and lets Community sections highlight popular and top-upvoted student projects.
 
 ### New
+- Added a search bar, category filter and sort chips, and matched-text highlights to Community projects.
 - Added support for general announcement push notifications.
 
 ### Improved
@@ -25,6 +26,12 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 - Verified live internet connectivity on VTOP timeouts and connection errors so local Wi-Fi or captive-portal drops are reported as offline instead of blaming VTOP.
+
+### Play
+• Added search, category filter & sort chips, and matched-text highlights in Community projects.
+• Community sections can now highlight popular and top-upvoted projects automatically, with smoother link opening.
+• Added support for general announcement push notifications.
+• Fixed VTOP timeout/connection errors to check live internet first so Wi-Fi drops report offline accurately.
 
 ## [26.12.1] - 2026-12-13
 <!-- release: code=26121303 priority=2 -->

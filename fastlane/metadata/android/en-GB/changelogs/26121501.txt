@@ -1,0 +1,4 @@
+• Added search, category filter & sort chips, and matched-text highlights in Community projects.
+• Community sections can now highlight popular and top-upvoted projects automatically, with smoother link opening.
+• Added support for general announcement push notifications.
+• Fixed VTOP timeout/connection errors to check live internet first so Wi-Fi drops report offline accurately.

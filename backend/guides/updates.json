@@ -157,12 +157,13 @@
   "releases": [
     {
       "version": "26.12.2",
-      "code": 26121403,
-      "summary": "26.12.2 improves how Community project links open and lets Community sections highlight popular and top-upvoted student projects.",
+      "code": 26121501,
+      "summary": "26.12.2 adds search, filter and sort chips, and match highlights to Community projects, improves how project links open, and lets Community sections highlight popular and top-upvoted student projects.",
       "sections": [
         {
           "title": "New",
           "items": [
+            "Added a search bar, category filter and sort chips, and matched-text highlights to Community projects.",
             "Added support for general announcement push notifications."
           ]
         },
