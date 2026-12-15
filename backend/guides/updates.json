@@ -11,7 +11,11 @@
           "text": "With Calculated insights on, tap an absent day or class in a course's attendance to mark it OD pending and see your percentage with it. The mark clears once VTOP posts the OD.",
           "since": 26121503
         },
-        "Course pages list each course's classes, files and course plan. Files download straight into your download folder."
+        "Course pages list each course's classes, files and course plan. Files download straight into your download folder.",
+        {
+          "text": "Faculty lists VIT-AP faculty with search by name, school or cached cabin, opens cabin, email, research and open hours, and links directly from each class in Timetable.",
+          "since": 26121503
+        }
       ]
     },
     {
@@ -159,6 +163,20 @@
     }
   ],
   "releases": [
+    {
+      "version": "26.12.3",
+      "code": 26121503,
+      "summary": "26.12.3 adds a searchable Faculty directory with cabin, email, research and open hours linked from Timetable, and lets you mark absent classes as OD pending in Attendance.",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Added a searchable Faculty directory in More (filter by name, school, or cached cabin) with cabin, email, research, and weekly open hours, plus direct lookup and copy/email actions inside Timetable class sheets.",
+            "With Calculated insights on, mark absent classes as OD pending in Attendance and see your percentage with the OD beside VTOP's, until VTOP posts it."
+          ]
+        }
+      ]
+    },
     {
       "version": "26.12.2",
       "code": 26121501,

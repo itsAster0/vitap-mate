@@ -6,11 +6,19 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 ## [Unreleased]
 
 ### New
-- With Calculated insights on, mark absent classes as OD pending in Attendance and see your percentage with the OD beside VTOP's, until VTOP posts it.
 
 ### Improved
 
 ### Fixed
+
+## [26.12.3] - 2026-12-15
+<!-- release: code=26121503 priority=2 -->
+
+> 26.12.3 adds a searchable Faculty directory with cabin, email, research and open hours linked from Timetable, and lets you mark absent classes as OD pending in Attendance.
+
+### New
+- Added a searchable Faculty directory in More (filter by name, school, or cached cabin) with cabin, email, research, and weekly open hours, plus direct lookup and copy/email actions inside Timetable class sheets.
+- With Calculated insights on, mark absent classes as OD pending in Attendance and see your percentage with the OD beside VTOP's, until VTOP posts it.
 
 ## [26.12.2] - 2026-12-15
 <!-- release: code=26121501 priority=2 -->
