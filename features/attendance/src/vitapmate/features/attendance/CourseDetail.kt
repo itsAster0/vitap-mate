@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.ui.text.style.*
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.BadgeCheck
 import com.composables.icons.lucide.Calculator
 import com.composables.icons.lucide.List
 import com.composables.icons.lucide.RefreshCw
@@ -41,14 +40,7 @@ import vitapmate.observability.Log
 import vitapmate.observability.StateRegistry
 import vitapmate.observability.flow
 import vitapmate.observability.logAction
-import vitapmate.ui.Button
-import vitapmate.ui.ButtonSize
-import vitapmate.ui.ButtonVariant
 import vitapmate.ui.InsightsHint
-import vitapmate.ui.SectionCard
-import vitapmate.ui.clock
-import vitapmate.ui.formatDay
-import vitapmate.ui.is24Hour
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PageScaffold
 import vitapmate.ui.AppTheme
@@ -202,28 +194,6 @@ private fun Overview(
                 onToggleOdDay = tapOd?.let { tap -> { day -> tap(detail.classes.filter { it.day == day && it.status == ClassStatus.ABSENT }.map { it.odMark(course.key) }) } },
             )
         }
-        if (tapOd != null && odMarks.isNotEmpty()) item("od.pending") {
-            SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.od.list"), title = "OD pending", shape = AppTheme.shapes.extraLargeIncreased) {
-                Text(
-                    "These classes count as on duty here until VTOP posts them. Tap one to unmark.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(Modifier.padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-                    for (mark in odMarks.sortedWith(compareBy({ it.day }, { it.start ?: 0 }))) {
-                        val cls = detail.classes.firstOrNull { it.odMark(course.key) == mark }
-                        val time = cls?.start?.let { start -> cls.end?.let { " ${clock(start, is24Hour())}–${clock(it, is24Hour())}" } ?: " ${clock(start, is24Hour())}" } ?: ""
-                        Button(
-                            { tapOd(listOf(mark)) },
-                            Modifier.testTag("attendance.detail.od.list.${mark.day}.${mark.slot}"),
-                            variant = ButtonVariant.Tonal,
-                            size = ButtonSize.Sm,
-                            prefix = Lucide.BadgeCheck,
-                        ) { Text("${formatDay(mark.day, "d MMM")} · ${mark.slot}$time") }
-                    }
-                }
-            }
-        }
         classHistory(
             detail.classes,
             showCounts = insights,
@@ -296,6 +266,14 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean, pen
                     }
                 }
             }
+            if (pendingOd > 0 && withOd != null) {
+                Text(
+                    odPendingNote(pendingOd, "${withOd.label}%"),
+                    Modifier.padding(top = Space.xs).testTag("attendance.detail.od.with"),
+                    style = MaterialTheme.typography.titleSmallEmphasized.nums(fontWeight = FontWeight.Bold),
+                    color = ink,
+                )
+            }
             AttendanceLine(
                 barPercent,
                 tone.base,
@@ -334,15 +312,6 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean, pen
                     Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
-        }
-        if (pendingOd > 0 && withOd != null) {
-            Text(
-                odPendingNote(pendingOd, "${withOd.label}%"),
-                Modifier.padding(top = Space.md).testTag("attendance.detail.od.with"),
-                style = MaterialTheme.typography.bodyMedium.nums(),
-                fontWeight = FontWeight.SemiBold,
-                color = ink,
-            )
         }
     }
 }

@@ -7,8 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,6 +28,7 @@ import vitapmate.ui.connected
 import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
+import vitapmate.ui.tappable
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -97,21 +98,10 @@ internal fun ClassCalendar(
                     Text(label, Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
             }
-            if (odCounts.isNotEmpty()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "OD",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = AppTheme.tones.accentTone.onSubtle,
-                    )
-                    Text("OD pending", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
-                }
-            }
         }
         if (onToggleOdDay != null && byDay.values.any { ClassStatus.ABSENT in it }) {
             Text(
-                if (odCounts.isEmpty()) "Tap an absent day to mark OD pending · use the class list below for specific classes" else "OD pending until VTOP posts it · tap the day again to unmark",
+                "Tap an absent day or class to mark OD pending",
                 Modifier.padding(top = Space.sm).testTag("attendance.detail.calendar.od.hint"),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
@@ -157,22 +147,24 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>, odCounts: Map
                     val day = first + n
                     val inMonth = n in 0 until length
                     val statuses = if (inMonth) byDay[day] else null
-                    val tone: Tone? = statuses?.first()?.look()?.second
                     val odCount = if (inMonth) odCounts[day] ?: 0 else 0
                     val odPending = odCount > 0
+                    // A day still partly absent stays red under its "OD".
+                    val allOd = odPending && odCount == statuses?.count { it == ClassStatus.ABSENT }
+                    val tone: Tone? = if (allOd) AppTheme.tones.accentTone else statuses?.first()?.look()?.second
                     val pips = statuses?.takeIf { it.size > 1 && !odPending }
                     Box(
                         Modifier.weight(1f).height(42.dp)
                             .then(if (inMonth) Modifier.testTag("attendance.detail.calendar.$day") else Modifier)
-                            .then(if (tone != null) Modifier.background(tone.subtle, tile) else Modifier)
-                            .then(if (inMonth && day == today) Modifier.border(2.dp, scheme.primary, tile) else Modifier)
                             .then(
                                 if (onToggleOdDay != null && statuses?.contains(ClassStatus.ABSENT) == true) {
-                                    Modifier.clip(tile).clickable(onClickLabel = if (odPending) "Unmark OD pending" else "Mark OD pending") { onToggleOdDay(day) }
+                                    Modifier.tappable({ onToggleOdDay(day) }, if (odPending) "Unmark OD pending" else "Mark OD pending", Role.Button, haptic = true)
                                 } else {
                                     Modifier
                                 },
-                            ),
+                            )
+                            .then(if (tone != null) Modifier.background(tone.subtle, tile) else Modifier)
+                            .then(if (inMonth && day == today) Modifier.border(2.dp, scheme.primary, tile) else Modifier),
                         Alignment.Center,
                     ) {
                         if (!inMonth) return@Box
@@ -193,7 +185,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>, odCounts: Map
                         )
                         if (odPending) {
                             Text(
-                                if (odCount > 1) "OD ×$odCount" else "OD",
+                                "OD",
                                 Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).testTag("attendance.detail.calendar.od.$day"),
                                 style = MaterialTheme.typography.labelSmall.nums(fontSize = 9.sp, lineHeight = 10.sp),
                                 fontWeight = FontWeight.ExtraBold,

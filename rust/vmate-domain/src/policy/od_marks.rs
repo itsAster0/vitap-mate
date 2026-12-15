@@ -4,7 +4,7 @@
 //! history; nothing here leaves the phone.
 
 use serde::{Deserialize, Serialize};
-use vtop_analytics::records::{AttendanceCourse, AttendedClass, ClassStatus, history_in_sync};
+use vtop_analytics::records::{AttendanceCourse, AttendedClass, ClassKind, ClassStatus};
 
 /// One class marked "OD pending": the course's key
 /// ([`vtop_analytics::records::AttendanceCourse::key`]), the epoch day, and the
@@ -110,15 +110,30 @@ fn with_status(
 /// VTOP still shows absent. This seeds the calculator's "OD pending" stepper
 /// and the "with OD" projection, so it must never double-count: when the
 /// summary and the history disagree (the OD has posted in one but not yet the
-/// other), it counts nothing until they agree again. A mark whose class has
-/// posted also stops counting even before it is cleared ([`od_posted_marks`]).
+/// other), it counts nothing until they agree again. They are compared in
+/// sessions, as the projection counts, so a lab VTOP posted half of (an odd
+/// period count) still agrees. A mark whose class has posted also stops
+/// counting even before it is cleared ([`od_posted_marks`]).
 #[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn od_pending_count(
     marks: Vec<OdMark>,
     course: AttendanceCourse,
     classes: Vec<AttendedClass>,
 ) -> i32 {
-    if !history_in_sync(&course, &classes) {
+    let posted = |class: &&AttendedClass| {
+        matches!(
+            class.status,
+            Some(ClassStatus::Present | ClassStatus::OnDuty)
+        )
+    };
+    let listed = if course.kind == ClassKind::Lab {
+        (course.total + 1) / 2
+    } else {
+        course.total
+    };
+    if classes.iter().filter(posted).count() as i32 != course.sessions_attended
+        || classes.len() as i32 != listed
+    {
         return 0;
     }
     od_pending_marks(marks, course.key, classes).len() as i32
@@ -246,7 +261,7 @@ mod tests {
             course_type: String::new(),
             code: "CSE2007".to_owned(),
             name: String::new(),
-            kind: vtop_analytics::records::ClassKind::Theory,
+            kind: ClassKind::Theory,
             category: String::new(),
             faculty: String::new(),
             attended,
@@ -365,5 +380,30 @@ mod tests {
             ),
             vec![this]
         );
+    }
+
+    #[test]
+    fn an_odd_lab_count_still_counts_pending_sessions() {
+        // VTOP counts 5 of 8 periods: two full sessions and half of one.
+        let mut lab = course(5, 8);
+        lab.kind = ClassKind::Lab;
+        lab.sessions_attended = 2;
+        lab.sessions_held = 4;
+        let session = |day, status| class(day, "L10+L11", Some(590), Some(status));
+        let classes = vec![
+            session(10, ClassStatus::Present),
+            session(11, ClassStatus::Present),
+            session(12, ClassStatus::Absent),
+            session(13, ClassStatus::Absent),
+        ];
+        let marks = vec![mark(12, "L10+L11", Some(590))];
+        assert_eq!(
+            od_pending_count(marks.clone(), lab.clone(), classes.clone()),
+            1
+        );
+        // The summary has the OD already, the history not yet.
+        lab.attended = 7;
+        lab.sessions_attended = 3;
+        assert_eq!(od_pending_count(marks, lab, classes), 0);
     }
 }
