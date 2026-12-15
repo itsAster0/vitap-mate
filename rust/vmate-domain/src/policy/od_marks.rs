@@ -48,45 +48,61 @@ pub fn normalize_od_marks(marks: Vec<OdMark>) -> Vec<OdMark> {
     out
 }
 
-/// `marks` with every mark in `toggle` flipped: present ones removed, absent
-/// ones added. A calendar tap toggles a day's absent classes together; a
-/// history row toggles one class.
-#[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn od_marks_toggle(marks: Vec<OdMark>, toggle: Vec<OdMark>) -> Vec<OdMark> {
-    let marks = normalize_od_marks(marks);
-    let toggle = normalize_od_marks(toggle);
-    let mut out: Vec<OdMark> = marks
-        .iter()
-        .filter(|mark| !toggle.contains(mark))
-        .cloned()
-        .collect();
-    // A toggle of a mixed set unmarks the marked and marks the rest.
-    out.extend(toggle.into_iter().filter(|mark| !marks.contains(mark)));
+/// `marks` after a tap on the `tapped` classes (a calendar day's absent ones, or
+/// one history row): marks them all, or unmarks them all when any is marked, as
+/// the day already shows "OD" then.
+pub fn tap_od_marks(marks: Vec<OdMark>, tapped: Vec<OdMark>) -> Vec<OdMark> {
+    let tapped = normalize_od_marks(tapped);
+    let mut out = normalize_od_marks(marks);
+    if tapped.iter().any(|mark| out.contains(mark)) {
+        out.retain(|mark| !tapped.contains(mark));
+    } else {
+        out.extend(tapped);
+    }
     normalize_od_marks(out)
 }
 
-/// `marks` after seeing `course_key`'s fresh history: a mark whose class now
-/// shows present or on duty has posted (the OD applied, or VTOP corrected the
-/// row), so it clears itself. Marks still absent, not posted, marked other,
-/// or missing from the history stay: a partial fetch must never silently
-/// delete the student's mark.
+/// The marks of `course_key` whose class `classes` now shows present or on
+/// duty: the OD applied, or VTOP corrected the row, so they can go. Marks
+/// still absent, not posted, marked other, or missing from the history are not
+/// listed: a partial fetch must never silently delete the student's mark.
+pub fn od_posted_marks(
+    marks: &[OdMark],
+    course_key: &str,
+    classes: &[AttendedClass],
+) -> Vec<OdMark> {
+    with_status(marks, course_key, classes, |status| {
+        matches!(status, ClassStatus::Present | ClassStatus::OnDuty)
+    })
+}
+
+/// The marks of `course_key` to show: those whose class `classes` still shows
+/// absent. A mark from another semester matches no class, so it never shows.
 #[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn od_marks_reconciled(
+pub fn od_pending_marks(
     marks: Vec<OdMark>,
     course_key: String,
     classes: Vec<AttendedClass>,
 ) -> Vec<OdMark> {
-    normalize_od_marks(marks)
-        .into_iter()
+    with_status(&marks, &course_key, &classes, |status| {
+        status == ClassStatus::Absent
+    })
+}
+
+fn with_status(
+    marks: &[OdMark],
+    course_key: &str,
+    classes: &[AttendedClass],
+    wanted: impl Fn(ClassStatus) -> bool,
+) -> Vec<OdMark> {
+    marks
+        .iter()
         .filter(|mark| {
-            !classes.iter().any(|class| {
-                mark.matches(&course_key, class)
-                    && matches!(
-                        class.status,
-                        Some(ClassStatus::Present | ClassStatus::OnDuty)
-                    )
-            })
+            classes
+                .iter()
+                .any(|class| mark.matches(course_key, class) && class.status.is_some_and(&wanted))
         })
+        .cloned()
         .collect()
 }
 
@@ -95,7 +111,7 @@ pub fn od_marks_reconciled(
 /// and the "with OD" projection, so it must never double-count: when the
 /// summary and the history disagree (the OD has posted in one but not yet the
 /// other), it counts nothing until they agree again. A mark whose class has
-/// posted also stops counting even before [`od_marks_reconciled`] drops it.
+/// posted also stops counting even before it is cleared ([`od_posted_marks`]).
 #[cfg_attr(feature = "ffi", boltffi::export)]
 pub fn od_pending_count(
     marks: Vec<OdMark>,
@@ -105,14 +121,15 @@ pub fn od_pending_count(
     if !history_in_sync(&course, &classes) {
         return 0;
     }
-    normalize_od_marks(marks)
-        .iter()
-        .filter(|mark| {
-            classes.iter().any(|class| {
-                mark.matches(&course.key, class) && class.status == Some(ClassStatus::Absent)
-            })
-        })
-        .count() as i32
+    od_pending_marks(marks, course.key, classes).len() as i32
+}
+
+/// One course's [`od_pending_count`] for the list, by [`AttendanceCourse::key`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct CourseOdPending {
+    pub key: String,
+    pub count: i32,
 }
 
 #[cfg(test)]
@@ -126,6 +143,16 @@ mod tests {
             slot: slot.to_owned(),
             start,
         }
+    }
+
+    /// `marks` without the ones `course_key`'s history says posted.
+    fn reconciled(
+        marks: Vec<OdMark>,
+        course_key: String,
+        classes: Vec<AttendedClass>,
+    ) -> Vec<OdMark> {
+        let posted = od_posted_marks(&marks, &course_key, &classes);
+        marks.into_iter().filter(|m| !posted.contains(m)).collect()
     }
 
     fn class(
@@ -161,21 +188,18 @@ mod tests {
     }
 
     #[test]
-    fn toggle_marks_then_unmarks_a_day() {
+    fn tapping_marks_then_unmarks_a_day() {
         let day = vec![mark(10, "A1", Some(540)), mark(10, "B1", Some(660))];
-        let marked = od_marks_toggle(Vec::new(), day.clone());
+        let marked = tap_od_marks(Vec::new(), day.clone());
         assert_eq!(marked, day);
-        assert_eq!(od_marks_toggle(marked, day), Vec::new());
+        assert_eq!(tap_od_marks(marked, day), Vec::new());
     }
 
     #[test]
-    fn toggle_mixed_set_flips_each_mark() {
-        let existing = vec![mark(10, "A1", Some(540))];
-        let toggle = vec![mark(10, "A1", Some(540)), mark(10, "B1", Some(660))];
-        assert_eq!(
-            od_marks_toggle(existing, toggle),
-            vec![mark(10, "B1", Some(660))]
-        );
+    fn tapping_a_partly_marked_day_unmarks_it() {
+        let existing = vec![mark(10, "A1", Some(540)), mark(11, "A1", Some(540))];
+        let day = vec![mark(10, "A1", Some(540)), mark(10, "B1", Some(660))];
+        assert_eq!(tap_od_marks(existing, day), vec![mark(11, "A1", Some(540))]);
     }
 
     #[test]
@@ -195,7 +219,7 @@ mod tests {
             // Day 14 missing from the history: kept.
         ];
         assert_eq!(
-            od_marks_reconciled(marks, "CSE2007.theory".to_owned(), classes),
+            reconciled(marks, "CSE2007.theory".to_owned(), classes),
             vec![
                 mark(12, "A1", Some(540)),
                 mark(13, "A1", Some(540)),
@@ -210,7 +234,7 @@ mod tests {
         other.course_key = "CSE1005.theory".to_owned();
         let classes = vec![class(10, "A1", Some(540), Some(ClassStatus::OnDuty))];
         assert_eq!(
-            od_marks_reconciled(vec![other.clone()], "CSE2007.theory".to_owned(), classes),
+            reconciled(vec![other.clone()], "CSE2007.theory".to_owned(), classes),
             vec![other]
         );
     }
@@ -254,7 +278,7 @@ mod tests {
         // no stale "OD pending" label, no manual cleanup.
         let after = vec![class(10, "A1", Some(540), Some(ClassStatus::OnDuty))];
         assert_eq!(
-            od_marks_reconciled(marks, "CSE2007.theory".to_owned(), after),
+            reconciled(marks, "CSE2007.theory".to_owned(), after),
             Vec::new()
         );
     }
@@ -289,7 +313,7 @@ mod tests {
         let marks = vec![mark(10, "A1", Some(540))];
         let classes = vec![class(10, "A1", Some(540), Some(ClassStatus::Absent))];
         assert_eq!(
-            od_marks_reconciled(marks.clone(), "CSE2007.theory".to_owned(), classes.clone()),
+            reconciled(marks.clone(), "CSE2007.theory".to_owned(), classes.clone()),
             marks
         );
         assert_eq!(od_pending_count(marks, course(0, 1), classes), 1);
@@ -316,7 +340,7 @@ mod tests {
         ];
         let marks = vec![morning, afternoon.clone()];
         assert_eq!(
-            od_marks_reconciled(
+            reconciled(
                 marks.clone(),
                 "CSE2007.theory".to_owned(),
                 applied_morning.clone()
@@ -324,5 +348,22 @@ mod tests {
             vec![afternoon]
         );
         assert_eq!(od_pending_count(marks, course(1, 2), applied_morning), 1);
+    }
+
+    #[test]
+    fn marks_of_another_semester_or_course_are_not_pending() {
+        let classes = vec![class(10, "A1", Some(540), Some(ClassStatus::Absent))];
+        let this = mark(10, "A1", Some(540));
+        let last_semester = mark(-170, "A1", Some(540));
+        let mut other_course = this.clone();
+        other_course.course_key = "CSE1005.theory".to_owned();
+        assert_eq!(
+            od_pending_marks(
+                vec![last_semester, this.clone(), other_course],
+                "CSE2007.theory".to_owned(),
+                classes
+            ),
+            vec![this]
+        );
     }
 }

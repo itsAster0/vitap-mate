@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use vmate_domain::biometric_job::{BiometricRun, BiometricRunEnd};
+use vmate_domain::policy::od_marks::CourseOdPending;
 use vmate_domain::policy::problem::CoreError;
 use vtop_analytics::calendar::AcademicCalendar;
 use vtop_analytics::calendar_diff::{CalendarDiff, CalendarRow};
@@ -78,6 +79,10 @@ impl Core {
 
     pub fn attendance_outlook(&self, flow: String) -> Vec<CourseOutlook> {
         self.0.attendance_outlook(flow)
+    }
+
+    pub fn od_pending(&self, flow: String) -> Vec<CourseOdPending> {
+        self.0.od_pending(flow)
     }
 
     pub fn stale_attendance_details(&self, flow: String, from_day: i32, count: i32) -> Vec<String> {

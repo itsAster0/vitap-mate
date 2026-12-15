@@ -9,7 +9,7 @@ use vtop_analytics::changes_diff::ChangeKind;
 
 use crate::foundations::session_phase::Setup;
 use crate::pages::mess_menu::default_meal_windows;
-use crate::policy::od_marks::{OdMark, normalize_od_marks};
+use crate::policy::od_marks::{OdMark, normalize_od_marks, tap_od_marks};
 use crate::policy::sync_health::SyncHealth;
 
 pub mod rows;
@@ -786,7 +786,10 @@ impl Settings {
             SettingChange::DesignConfig { value } => {
                 self.design_config = value.filter(|v| !v.is_empty());
             }
-            SettingChange::OdMarks { marks } => self.od_marks = normalize_od_marks(marks),
+            SettingChange::OdTap { marks } => {
+                self.od_marks = tap_od_marks(std::mem::take(&mut self.od_marks), marks);
+            }
+            SettingChange::OdPosted { marks } => self.od_marks.retain(|m| !marks.contains(m)),
             SettingChange::Notifies { kind, on } => {
                 if on {
                     self.notify_off.retain(|&k| k != kind);
@@ -947,8 +950,12 @@ pub enum SettingChange {
     DesignConfig {
         value: Option<String>,
     },
-    /// The whole OD-pending mark list, normalised on apply.
-    OdMarks {
+    /// A tap on classes to mark or unmark OD pending ([`tap_od_marks`]).
+    OdTap {
+        marks: Vec<OdMark>,
+    },
+    /// VTOP posted these marks' classes, so they clear.
+    OdPosted {
         marks: Vec<OdMark>,
     },
     Notifies {

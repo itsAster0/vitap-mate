@@ -38,6 +38,17 @@ internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
     return outlook
 }
 
+/** Classes marked OD pending that VTOP still shows absent, by course key. */
+@Composable
+internal fun rememberOdPending(key: Any?): Map<String, Int> {
+    val pending by produceState(emptyMap(), key) {
+        value = withContext(Dispatchers.IO) {
+            attempt { flow("attendance.od_pending") { id -> AppCore.await().odPending(id) } }.getOrDefault(emptyList())
+        }.associate { it.key to it.count }
+    }
+    return pending
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun OutlookLine(course: AttendanceCourse, plan: AttendancePlan, showSkip: Boolean, tone: Tone, modifier: Modifier = Modifier) {

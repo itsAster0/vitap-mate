@@ -31,9 +31,8 @@ import vitapmate.core.AttendedClass
 import vitapmate.core.ClassStatus
 import vitapmate.core.OdMark
 import vitapmate.core.SettingChange
-import vitapmate.core.odMarksReconciled
-import vitapmate.core.odMarksToggle
 import vitapmate.core.odPendingCount
+import vitapmate.core.odPendingMarks
 import vitapmate.core.projectAttendance
 import vitapmate.core.attendanceThreshold
 import vitapmate.data.Settings
@@ -107,57 +106,18 @@ internal fun CourseDetail(key: String, title: String? = null) {
     PageScaffold(state, { page.refresh(if (title != null) "retry" else "pull") }, isEmpty = { false }, empty = {}, pullToRefresh = title == null) { detail ->
         val course = detail.course
         val insights = Settings.current.calculatedInsights
-        // OD-pending marks are local only: they clear themselves once VTOP
-        // posts the class present or on duty.
+        // OD-pending marks are local only; Rust clears them once a fetched history shows them posted.
         val odMarks = Settings.current.odMarks
-        val courseOdMarks = odMarks.filter { it.courseKey == course.key }
+        val pendingMarks = remember(odMarks, detail) { odPendingMarks(odMarks, course.key, detail.classes) }
         val pendingOd = remember(odMarks, detail) { odPendingCount(odMarks, course, detail.classes) }
-        LaunchedEffect(detail, odMarks) {
-            val next = odMarksReconciled(odMarks, course.key, detail.classes)
-            if (next != odMarks) {
-                Settings.set(SettingChange.OdMarks(next))
-                scope.logAction(
-                    "attendance.detail.od",
-                    "ui.attendance",
-                    "od posted ${course.key}",
-                    mapOf("course" to course.key, "cleared" to "${odMarks.size - next.size}"),
-                )
-            }
-        }
-        // The summary can post the OD before the history does: fetch the
-        // history once so the mark clears on this visit, not a later one.
-        val historyAttended = detail.classes.count {
-            it.status == ClassStatus.PRESENT || it.status == ClassStatus.ON_DUTY
-        } * if (course.isLab) 2 else 1
-        var odRefreshFor by rememberSaveable(course.key) { mutableStateOf(0L) }
-        LaunchedEffect(detail.updatedAt, courseOdMarks.isNotEmpty(), course.attended, historyAttended) {
-            if (courseOdMarks.isNotEmpty() && course.attended > historyAttended && odRefreshFor != detail.updatedAt) {
-                odRefreshFor = detail.updatedAt
-                page.refresh("od-posted")
-            }
-        }
-        val unmarkOd: (OdMark) -> Unit = { mark ->
-            Settings.set(SettingChange.OdMarks(odMarksToggle(Settings.current.odMarks, listOf(mark))))
+        val tapOd: (List<OdMark>) -> Unit = { marks ->
+            Settings.set(SettingChange.OdTap(marks))
             scope.logAction(
                 "attendance.detail.od",
                 "ui.attendance",
-                "od unmark ${course.key}",
-                mapOf("course" to course.key, "day" to "${mark.day}", "slot" to mark.slot),
+                "od tap ${course.key}",
+                mapOf("course" to course.key, "classes" to "${marks.size}", "to" to if (marks.any { it in pendingMarks }) "unmarked" else "marked"),
             )
-        }
-        val toggleOd: (List<AttendedClass>) -> Unit = { classes ->
-            val toggle = classes.filter { it.status == ClassStatus.ABSENT }
-                .map { OdMark(course.key, it.day, it.slot, it.start) }
-            if (toggle.isNotEmpty()) {
-                val next = odMarksToggle(Settings.current.odMarks, toggle)
-                Settings.set(SettingChange.OdMarks(next))
-                scope.logAction(
-                    "attendance.detail.od",
-                    "ui.attendance",
-                    "od toggle ${course.key}",
-                    mapOf("course" to course.key, "classes" to "${toggle.size}", "marked" to "${next.count { it.courseKey == course.key }}"),
-                )
-            }
         }
         if (!insights && tab != DetailTab.Overview) tab = DetailTab.Overview
         LaunchedEffect(detail, tab, insights) {
@@ -175,7 +135,7 @@ internal fun CourseDetail(key: String, title: String? = null) {
         }
         Column(Modifier.fillMaxSize().testTag("attendance.detail")) {
             if (!insights) {
-                Overview(detail, insights = false, courseOdMarks, pendingOd, toggleOd, unmarkOd)
+                Overview(detail, insights = false, pendingMarks, pendingOd, tapOd)
             } else {
                 val pager = rememberSyncedPager(DetailTab.entries, tab) { landed ->
                     tab = landed
@@ -200,7 +160,7 @@ internal fun CourseDetail(key: String, title: String? = null) {
                 )
                 HorizontalPager(pager, Modifier.weight(1f), key = { DetailTab.entries[it].name }) { i ->
                     when (DetailTab.entries[i]) {
-                        DetailTab.Overview -> Overview(detail, insights = true, courseOdMarks, pendingOd, toggleOd, unmarkOd)
+                        DetailTab.Overview -> Overview(detail, insights = true, pendingMarks, pendingOd, tapOd)
                         DetailTab.Calculator -> Calculator(course, detail.plans, pendingOd = pendingOd)
                     }
                 }
@@ -209,14 +169,15 @@ internal fun CourseDetail(key: String, title: String? = null) {
     }
 }
 
+private fun AttendedClass.odMark(courseKey: String) = OdMark(courseKey, day, slot, start)
+
 @Composable
 private fun Overview(
     detail: AttendanceDetail,
     insights: Boolean,
     odMarks: List<OdMark>,
     pendingOd: Int,
-    toggleOd: (List<AttendedClass>) -> Unit,
-    unmarkOd: (OdMark) -> Unit,
+    tapOd: (List<OdMark>) -> Unit,
 ) {
     val course = detail.course
     LazyColumn(
@@ -237,7 +198,7 @@ private fun Overview(
                 detail.classes,
                 showTally = insights,
                 odCounts = odMarks.groupingBy { it.day }.eachCount(),
-                onToggleOdDay = { day -> toggleOd(detail.classes.filter { it.day == day }) },
+                onToggleOdDay = { day -> tapOd(detail.classes.filter { it.day == day && it.status == ClassStatus.ABSENT }.map { it.odMark(course.key) }) },
             )
         }
         if (odMarks.isNotEmpty()) item("od.pending") {
@@ -249,10 +210,10 @@ private fun Overview(
                 )
                 FlowRow(Modifier.padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                     for (mark in odMarks.sortedWith(compareBy({ it.day }, { it.start ?: 0 }))) {
-                        val cls = detail.classes.firstOrNull { it.day == mark.day && it.slot == mark.slot && it.start == mark.start }
+                        val cls = detail.classes.firstOrNull { it.odMark(course.key) == mark }
                         val time = cls?.start?.let { start -> cls.end?.let { " ${clock(start, is24Hour())}–${clock(it, is24Hour())}" } ?: " ${clock(start, is24Hour())}" } ?: ""
                         Button(
-                            { unmarkOd(mark) },
+                            { tapOd(listOf(mark)) },
                             Modifier.testTag("attendance.detail.od.list.${mark.day}.${mark.slot}"),
                             variant = ButtonVariant.Tonal,
                             size = ButtonSize.Sm,
@@ -265,8 +226,8 @@ private fun Overview(
         classHistory(
             detail.classes,
             showCounts = insights,
-            odMarked = { cls -> odMarks.any { it.day == cls.day && it.slot == cls.slot && it.start == cls.start } },
-            onToggleOd = { cls -> toggleOd(listOf(cls)) },
+            odMarked = { cls -> cls.odMark(course.key) in odMarks },
+            onToggleOd = { cls -> tapOd(listOf(cls.odMark(course.key))) },
         )
         item("updated") { UpdatedFooter() }
     }

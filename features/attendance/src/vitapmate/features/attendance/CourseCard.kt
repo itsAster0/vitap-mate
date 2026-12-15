@@ -293,16 +293,6 @@ private fun Morph.toComposePath(progress: Float, path: Path = Path()): Path {
     return path
 }
 
-/**
- * OD-pending marks to show for a course on surfaces without class history
- * (the attendance list). Capped at the sessions VTOP still counts absent, so
- * a mark whose OD already posted into the summary can never push the
- * calculated figure past 100% or count a class twice before the detail screen's
- * reconcile clears it.
- */
-internal fun cappedPendingOd(marks: Int, sessionsAttended: Int, sessionsHeld: Int): Int =
-    marks.coerceIn(0, (sessionsHeld - sessionsAttended).coerceAtLeast(0))
-
 /** Inline note under VTOP's headline: pending count plus the calculated with-OD figure. */
 internal fun odPendingNote(pendingOd: Int, withOdLabel: String): String =
     "$pendingOd OD pending · $withOdLabel with OD"

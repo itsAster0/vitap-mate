@@ -520,3 +520,27 @@ fn live_updates_off_saves_deduped_and_older_settings_read_all_on() {
         assert!(old.live_update_enabled(kind));
     }
 }
+
+#[test]
+fn od_taps_add_up_and_posted_marks_clear() {
+    let mark = |day| OdMark {
+        course_key: "CSE2007.theory".into(),
+        day,
+        slot: "A1".into(),
+        start: Some(540),
+    };
+    let mut s = Settings::default();
+    // Two quick taps: neither carries the list, so the second can't undo the first.
+    for day in [10, 11] {
+        s.apply(SettingChange::OdTap {
+            marks: vec![mark(day)],
+        });
+    }
+    assert_eq!(s.od_marks, [mark(10), mark(11)]);
+    s.apply(SettingChange::OdPosted {
+        marks: vec![mark(10), mark(12)],
+    });
+    assert_eq!(s.od_marks, [mark(11)]);
+    s.apply(SettingChange::ForgetStudent);
+    assert!(s.od_marks.is_empty());
+}
