@@ -6,6 +6,7 @@ use vtop_analytics::biometric::BiometricDay;
 use vtop_analytics::calendar::AcademicCalendar;
 use vtop_analytics::course_page::{CoursePage, CourseView};
 use vtop_analytics::exams::Exams;
+use vtop_analytics::faculty::FacultyDirectory;
 use vtop_analytics::grades_plan::{GradeHistory, Grades};
 use vtop_analytics::marks::Marks;
 use vtop_analytics::outing::{GeneralOuting, WeekendOuting};
@@ -28,6 +29,7 @@ pub enum PageId {
     Grades,
     GradeHistory,
     Profile,
+    Faculty,
     GeneralOuting,
     WeekendOuting,
     VacationOuting,
@@ -56,6 +58,7 @@ impl PageId {
             Self::Grades => "grades",
             Self::GradeHistory => "grade_history",
             Self::Profile => "profile",
+            Self::Faculty => "faculty",
             Self::GeneralOuting | Self::WeekendOuting | Self::VacationOuting => "outing",
             Self::Biometric => "biometric",
             Self::CoursePage => "coursepage",
@@ -75,6 +78,7 @@ impl PageId {
             Self::Grades => "grades",
             Self::GradeHistory => "grade_history",
             Self::Profile => "profile",
+            Self::Faculty => "faculty",
             Self::GeneralOuting => "general_outing",
             Self::WeekendOuting => "weekend_outing",
             Self::VacationOuting => "vacation_outing",
@@ -96,6 +100,7 @@ impl PageId {
             Self::Grades => "Grades",
             Self::GradeHistory => "Grade history",
             Self::Profile => "Profile",
+            Self::Faculty => "Faculty",
             Self::GeneralOuting => "General outing",
             Self::WeekendOuting => "Weekend outing",
             Self::VacationOuting => "Vacation request",
@@ -145,6 +150,7 @@ pub enum PageContent {
     Grades { data: Grades },
     GradeHistory { data: GradeHistory },
     Profile { data: Profile },
+    Faculty { data: FacultyDirectory },
     GeneralOuting { data: GeneralOuting },
     WeekendOuting { data: WeekendOuting },
     VacationOuting { data: GeneralOuting },
@@ -415,6 +421,7 @@ fn page_display_name(id: &str) -> String {
         "grade_history" => PageId::GradeHistory.display_name(),
         "grade_details" => "Grade details",
         "profile" => PageId::Profile.display_name(),
+        "faculty" => PageId::Faculty.display_name(),
         "outing" => "Outings",
         "general_outing" => PageId::GeneralOuting.display_name(),
         "weekend_outing" => PageId::WeekendOuting.display_name(),

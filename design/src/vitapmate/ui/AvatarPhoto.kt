@@ -62,6 +62,9 @@ fun rememberAvatarBitmap(): State<ImageBitmap?> {
 
 internal expect fun decodeImageFile(path: String, longestSide: Int? = null): ImageBitmap?
 
+/** Decodes an inline VTOP base64 image (without the `data:` prefix) off the main thread. */
+expect fun decodeBase64Image(base64: String, longestSide: Int? = 256): ImageBitmap?
+
 /** Opens the system's photo picker; [onPick] gets what saves the photo, or null when none was picked. */
 @Composable
 internal expect fun rememberAvatarPicker(onPick: (saveAvatar: (suspend () -> Unit)?) -> Unit): () -> Unit

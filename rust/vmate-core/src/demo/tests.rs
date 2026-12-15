@@ -162,6 +162,8 @@ async fn edge_demo_signs_in_and_every_page_reads() {
             COURSE_PAGE_CLASSES,
             COURSE_PAGE_DETAIL,
             VACATION_OUTING,
+            FACULTY_DIRECTORY,
+            FACULTY_DETAIL,
         );
     }
     // The app's own readers, end to end.

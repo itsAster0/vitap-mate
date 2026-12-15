@@ -8,6 +8,7 @@ pub(crate) mod calendar;
 pub(crate) mod changes;
 pub(crate) mod course_page;
 pub(crate) mod exams;
+pub(crate) mod faculty;
 pub(crate) mod gmail;
 pub(crate) mod grades;
 pub(crate) mod marks;

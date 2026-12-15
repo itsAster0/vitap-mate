@@ -1,7 +1,9 @@
 package vitapmate.features.timetable
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
@@ -14,7 +16,6 @@ import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Hash
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
-import com.composables.icons.lucide.User
 import kotlin.math.roundToInt
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.ClassKind
@@ -44,22 +45,8 @@ fun ClassSheet(
     onDismiss: () -> Unit,
     onOpenAttendance: (AttendanceCourse) -> Unit = {},
 ) {
-    val scheme = MaterialTheme.colorScheme
-
-    @Composable
-    fun tile(icon: ImageVector, label: String, text: String, shape: Shape, modifier: Modifier = Modifier) =
-        Column(modifier.background(scheme.surfaceContainerHigh, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
-                Spacer(Modifier.width(6.dp))
-                Text(label, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(text, style = MaterialTheme.typography.titleSmallEmphasized.nums())
-        }
-
     AppSheet(onDismiss, "timetable.sheet", rememberAppSheetState(halfStop = true)) {
-        Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             val lab = slot.kind == ClassKind.LAB
             val tone = if (labFat) AppTheme.tones.warning else if (lab) AppTheme.tones.lab else AppTheme.tones.accentTone
             Row(verticalAlignment = Alignment.Top) {
@@ -84,16 +71,16 @@ fun ClassSheet(
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val wide = Modifier.fillMaxWidth()
-                tile(Lucide.Clock, "When", "${WEEKDAYS.getOrElse(slot.day) { "" }}, ${clock(slot.start, h24)} – ${clock(slot.end, h24)} · ${formatMinutes(slot.end - slot.start)}", RoundedCornerShape(big, big, small, small), wide)
-                tile(Lucide.MapPin, "Where", listOf("Room ${slot.room}", slot.block).filter { it.isNotBlank() }.joinToString(" · "), RoundedCornerShape(small), wide)
-                if (slot.faculty.isNotBlank()) tile(Lucide.User, "Faculty", slot.faculty, RoundedCornerShape(small), wide)
+                SheetTile(Lucide.Clock, "When", "${WEEKDAYS.getOrElse(slot.day) { "" }}, ${clock(slot.start, h24)} – ${clock(slot.end, h24)} · ${formatMinutes(slot.end - slot.start)}", RoundedCornerShape(big, big, small, small), wide)
+                SheetTile(Lucide.MapPin, "Where", listOf("Room ${slot.room}", slot.block).filter { it.isNotBlank() }.joinToString(" · "), RoundedCornerShape(small), wide)
+                if (slot.faculty.isNotBlank()) FacultyTile(slot.faculty, RoundedCornerShape(small), wide, onLeave = onDismiss)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     val code = "${slot.code} · Slot ${slot.slot}"
                     if (credits == null) {
-                        tile(Lucide.Hash, "Code and slot", code, RoundedCornerShape(small, small, big, big), wide)
+                        SheetTile(Lucide.Hash, "Code and slot", code, RoundedCornerShape(small, small, big, big), wide)
                     } else {
-                        tile(Lucide.Hash, "Code and slot", code, RoundedCornerShape(small, small, small, big), Modifier.weight(3f).fillMaxHeight())
-                        tile(Lucide.Award, "Credits", credits, RoundedCornerShape(small, small, big, small), Modifier.weight(2f).fillMaxHeight())
+                        SheetTile(Lucide.Hash, "Code and slot", code, RoundedCornerShape(small, small, small, big), Modifier.weight(3f).fillMaxHeight())
+                        SheetTile(Lucide.Award, "Credits", credits, RoundedCornerShape(small, small, big, small), Modifier.weight(2f).fillMaxHeight())
                     }
                 }
             }
@@ -106,6 +93,32 @@ fun ClassSheet(
                 }
             }
         }
+    }
+}
+
+/** A labelled fact: [trailing] ends the label's line, [below] follows the text. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SheetTile(
+    icon: ImageVector,
+    label: String,
+    text: String,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit = {},
+    below: @Composable () -> Unit = {},
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier.background(scheme.surfaceContainerHigh, shape).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            trailing()
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(text, style = MaterialTheme.typography.titleSmallEmphasized.nums())
+        below()
     }
 }
 

@@ -143,6 +143,7 @@ async fn mcp_tools_list_names_every_tool() {
             "get_course_plan",
             "get_courses",
             "get_exam_schedule",
+            "get_faculty_detail",
             "get_full_attendance",
             "get_general_outing",
             "get_grade_details",
@@ -157,6 +158,7 @@ async fn mcp_tools_list_names_every_tool() {
             "get_timetable",
             "get_vacation_outing",
             "get_weekend_outing",
+            "search_faculty",
             "whoami",
         ]
     );
@@ -248,7 +250,7 @@ async fn legacy_protocol_clients_work_without_sessions() {
     let body: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(
         body["result"]["tools"].as_array().unwrap().len(),
-        29,
+        31,
         "{body}"
     );
 }

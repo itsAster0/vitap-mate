@@ -380,6 +380,7 @@ pub(crate) fn page_label(page: &PageId) -> &'static str {
         PageId::Grades => "grades",
         PageId::GradeHistory => "grade history",
         PageId::Profile => "profile",
+        PageId::Faculty => "faculty",
         PageId::GeneralOuting => "general outing",
         PageId::WeekendOuting => "weekend outing",
         PageId::VacationOuting => "vacation request",

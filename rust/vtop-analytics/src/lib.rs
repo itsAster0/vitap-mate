@@ -22,6 +22,7 @@ pub mod calendar_diff;
 pub mod changes_diff;
 pub mod course_page;
 pub mod exams;
+pub mod faculty;
 pub mod grades_plan;
 pub mod marks;
 pub mod outing;

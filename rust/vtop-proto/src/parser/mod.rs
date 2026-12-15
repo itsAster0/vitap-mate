@@ -9,6 +9,7 @@ pub mod biometric;
 pub mod calendar;
 pub mod course_page;
 pub mod exam_schedule;
+pub mod faculty;
 pub mod grade_history;
 pub mod grades;
 pub mod hostel;

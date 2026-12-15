@@ -28,6 +28,7 @@ export const KNOWN_PAGE_SCOPES = [
   "page:biometric",
   "page:course_page",
   "page:profile",
+  "page:faculty_directory",
 ] as const;
 
 export const NOTICE_SEVERITIES = ["info", "warning", "danger"] as const;

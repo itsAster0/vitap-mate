@@ -14,14 +14,14 @@ use crate::inputs::{BiometricDate, CourseId, CourseType, SemesterId};
 use crate::machine::{Machine, Signed, Step, signed_page};
 use crate::outing::{self, OutingKind};
 use crate::parser::{
-    attendance, biometric, course_page, exam_schedule, grade_history, grades, hostel, marks,
-    mentor, profile, timetable,
+    attendance, biometric, course_page, exam_schedule, faculty, grade_history, grades, hostel,
+    marks, mentor, profile, timetable,
 };
 use crate::types::{
     AcademicCalendarData, AttendanceData, BiometricData, CoursePageClasses, CoursePageCourses,
-    CoursePageDetail, ExamScheduleData, FullAttendanceData, GeneralOutingData, GradeDetailsData,
-    GradeHistoryData, GradeViewData, MarksData, MentorData, SemesterData, StudentProfile,
-    TimetableData, WeekendOutingData,
+    CoursePageDetail, ExamScheduleData, FacultyDetailData, FacultyDirectoryData,
+    FullAttendanceData, GeneralOutingData, GradeDetailsData, GradeHistoryData, GradeViewData,
+    MarksData, MentorData, SemesterData, StudentProfile, TimetableData, WeekendOutingData,
 };
 use crate::{course_pages, pages};
 
@@ -107,6 +107,8 @@ pub fn each(visit: &mut impl Visit) {
     visit.page(&COURSE_PAGE_CLASSES);
     visit.page(&COURSE_PAGE_DETAIL);
     visit.page(&VACATION_OUTING);
+    visit.page(&FACULTY_DIRECTORY);
+    visit.page(&FACULTY_DETAIL);
 }
 
 /// Each spec's name, in [`each`]'s order.
@@ -409,6 +411,52 @@ pub const COURSE_PAGE_DETAIL: PageSpec<CoursePageDetail> = PageSpec {
         ))
     },
     is_empty: |d| d.lectures.is_empty() && d.class.course_code.is_empty(),
+};
+
+/// VTOP's faculty directory: activates the Faculty Info menu, then posts an empty `empId` search.
+pub const FACULTY_DIRECTORY: PageSpec<FacultyDirectoryData> = PageSpec {
+    name: "faculty_directory",
+    args: &[],
+    file: "faculty.json",
+    build: |_| {
+        Ok(Box::new(|s, now| {
+            Pages::boxed(
+                vec![pages::faculty_menu(&s), pages::faculty_directory(&s, now)],
+                move |found| {
+                    let parsed = faculty::parse_faculty_directory(nth(&found, 1), now);
+                    if parsed.entries.is_empty() {
+                        faculty::parse_faculty_directory(nth(&found, 0), now)
+                    } else {
+                        parsed
+                    }
+                },
+            )
+        }))
+    },
+    is_empty: |d| d.entries.is_empty(),
+};
+
+/// One faculty member's details: cabin, email, research area, open hours and optional photo.
+pub const FACULTY_DETAIL: PageSpec<FacultyDetailData> = PageSpec {
+    name: "faculty_detail",
+    args: &["emp_id"],
+    file: "faculty",
+    build: |q| {
+        let emp_id = course_pages::plain_id(q.arg("emp_id"), "faculty id")?.to_string();
+        Ok(Box::new(move |s, now| {
+            let request = pages::faculty_detail(&s, &emp_id, now);
+            Pages::boxed(vec![request], move |found| {
+                faculty::parse_faculty_detail(nth(&found, 0), &emp_id, now)
+            })
+        }))
+    },
+    is_empty: |d| {
+        d.name.is_empty()
+            && d.email.is_empty()
+            && d.cabin.is_empty()
+            && d.open_hours.is_empty()
+            && d.extra.is_empty()
+    },
 };
 
 /// A page of one request, `parse`d with the checked arguments `input`.

@@ -2098,6 +2098,7 @@ impl VoprSim {
             Some(PageContent::CoursePage { .. }) => 13,
             Some(PageContent::CourseView { .. }) => 14,
             Some(PageContent::VacationOuting { .. }) => 15,
+            Some(PageContent::Faculty { .. }) => 16,
         };
         self.hash.u64(content_tag);
     }

@@ -251,7 +251,7 @@ mod tests {
             "exam_schedule",
             "mentor",
         ];
-        const UNSUPPORTED: [&str; 12] = [
+        const UNSUPPORTED: [&str; 14] = [
             "grades",
             "academic_calendar",
             "grade_details",
@@ -264,6 +264,8 @@ mod tests {
             "course_page_courses",
             "course_page_classes",
             "course_page_detail",
+            "faculty_directory",
+            "faculty_detail",
         ];
 
         for name in SUPPORTED {

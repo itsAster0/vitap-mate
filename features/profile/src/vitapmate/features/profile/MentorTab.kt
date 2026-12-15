@@ -18,11 +18,18 @@ import com.composables.icons.lucide.UserX
 import vitapmate.core.Mentor
 import vitapmate.core.MentorMessage
 import vitapmate.ui.AppTheme
+import vitapmate.ui.ContactRow
+import vitapmate.ui.FieldRow
+import vitapmate.ui.IconCircle
+import vitapmate.ui.InfoRow
 import vitapmate.ui.LocalContentPadding
+import vitapmate.ui.SectionTitle
+import vitapmate.ui.Segment
+import vitapmate.ui.Segmented
 import vitapmate.ui.Space
-import vitapmate.ui.copyable
 import vitapmate.ui.Tone
 import vitapmate.ui.UpdatedFooter
+import vitapmate.ui.copyable
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

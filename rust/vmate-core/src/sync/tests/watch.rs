@@ -855,6 +855,8 @@ fn every_spec_has_a_page_row_or_a_reason() {
         vtop_client::spec::COURSE_PAGE_DETAIL.name,
         // One course's breakdown, fetched when it is opened in Grades.
         vtop_client::spec::GRADE_DETAILS.name,
+        // One faculty member's profile, fetched on demand when opened from Faculty or Timetable.
+        vtop_client::spec::FACULTY_DETAIL.name,
         // Saved by Profile's fetch.
         vtop_client::spec::MENTOR.name,
     ];

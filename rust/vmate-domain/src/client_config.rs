@@ -252,6 +252,7 @@ const ROUTE_SCOPES: &[(&str, &str)] = &[
     ("biometric", "page:biometric"),
     ("coursepage", "page:course_page"),
     ("profile", "page:profile"),
+    ("faculty", "page:faculty_directory"),
 ];
 
 /// Maps a Kotlin feature route id to its canonical kill-switch scope.
@@ -279,6 +280,7 @@ pub fn scope_label(scope: &str) -> String {
         "page:biometric" => "Biometric".to_owned(),
         "page:course_page" => "Course page".to_owned(),
         "page:profile" => "Profile".to_owned(),
+        "page:faculty_directory" => "Faculty".to_owned(),
         other => {
             let clean = other
                 .strip_prefix("page:")

@@ -614,3 +614,50 @@ pub struct CoursePageDetail {
     pub lectures: Vec<CourseLecture>,
     pub update_time: u64,
 }
+
+/// One faculty row from VTOP's faculty directory (`hrms/EmployeeSearchForStudent`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FacultyDirectoryEntry {
+    pub emp_id: String,
+    pub name: String,
+    pub designation: String,
+    pub school: String,
+}
+
+/// The full faculty directory returned by VTOP (`hrms/EmployeeSearchForStudent`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FacultyDirectoryData {
+    pub entries: Vec<FacultyDirectoryEntry>,
+    pub update_time: u64,
+}
+
+/// One open-hours slot on a faculty detail page (`hrms/EmployeeSearch1ForStudent`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FacultyOpenHour {
+    pub day: String,
+    pub timings: String,
+}
+
+/// Detailed profile of one faculty member (`hrms/EmployeeSearch1ForStudent`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FacultyDetailData {
+    pub emp_id: String,
+    pub name: String,
+    pub designation: String,
+    pub department: String,
+    pub school: String,
+    pub email: String,
+    pub cabin: String,
+    pub intercom: String,
+    pub mobile: String,
+    pub research: String,
+    /// Inline photo as base64 without the `data:...;base64,` prefix; empty when absent.
+    #[serde(default)]
+    pub photo: String,
+    #[serde(default)]
+    pub open_hours: Vec<FacultyOpenHour>,
+    /// Any additional label/value rows VTOP includes, kept in VTOP's order.
+    #[serde(default)]
+    pub extra: Vec<ProfileField>,
+    pub update_time: u64,
+}

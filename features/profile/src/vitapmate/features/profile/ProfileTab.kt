@@ -20,11 +20,18 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Avatar
 import vitapmate.ui.AvatarMenu
 import vitapmate.ui.CameraBadge
-import vitapmate.ui.heroCookie
+import vitapmate.ui.ContactRow
+import vitapmate.ui.FieldRow
+import vitapmate.ui.InfoRow
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.RegnoPill
+import vitapmate.ui.SectionTitle
+import vitapmate.ui.Segment
+import vitapmate.ui.SegmentShape
+import vitapmate.ui.Segmented
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
+import vitapmate.ui.heroCookie
 import vitapmate.ui.tappable
 
 @Composable

@@ -121,6 +121,23 @@ impl Core {
             .map(|preview| preview.files.get(file).cloned())
     }
 
+    /// Lists RAM files whose relative path starts with `prefix` when demo preview is active.
+    pub(crate) fn demo_preview_list_prefix(&self, prefix: &str) -> Option<Vec<String>> {
+        let guard = self
+            .shared
+            .demo_preview
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        guard.as_ref().map(|preview| {
+            preview
+                .files
+                .keys()
+                .filter(|k| k.starts_with(prefix))
+                .cloned()
+                .collect()
+        })
+    }
+
     /// Writes `file` into RAM when demo preview is active; returns `true` if handled in RAM.
     pub(crate) fn demo_preview_write(&self, file: &str, bytes: &[u8]) -> bool {
         let mut guard = self

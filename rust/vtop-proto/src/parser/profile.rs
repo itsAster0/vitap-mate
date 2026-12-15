@@ -186,7 +186,7 @@ fn field(sections: &[ProfileSection], label: &str) -> String {
 }
 
 /// The inline photo's base64, without the `data:...;base64,` prefix.
-fn photo(html: &str) -> String {
+pub(crate) fn photo(html: &str) -> String {
     for tok in Tags::new(html) {
         if let Tag::Start { name, attrs, .. } = tok
             && name.eq_ignore_ascii_case("img")

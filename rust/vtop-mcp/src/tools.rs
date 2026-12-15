@@ -144,6 +144,22 @@ pub struct CourseDetailArgs {
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
+pub struct FacultySearchArgs {
+    #[schemars(
+        description = "Optional filter string matching faculty name, designation, school or emp_id (case-insensitive). Omit or pass empty to list all faculty."
+    )]
+    pub query: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+pub struct FacultyDetailArgs {
+    #[schemars(
+        description = "Faculty employee id (emp_id from search_faculty or get_course_classes)"
+    )]
+    pub emp_id: String,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
 pub struct DateRangeArgs {
     #[schemars(description = "First day, DD/MM/YYYY")]
     pub from: String,
@@ -676,6 +692,66 @@ impl VtopTools {
     ) -> CallToolResult {
         self.fetch(&parts, |client| async move {
             client.fetch(&spec::MENTOR, &Query::NONE).await
+        })
+        .await
+    }
+
+    #[tool(
+        description = "VIT-AP faculty directory (emp_id, name, designation, school). Pass an optional `query` to filter by name, school, designation or emp_id, then pass an entry's `emp_id` to `get_faculty_detail` for cabin, email, research area and open hours.",
+        annotations(read_only_hint = true)
+    )]
+    async fn search_faculty(
+        &self,
+        Parameters(args): Parameters<FacultySearchArgs>,
+        Extension(parts): Extension<Parts>,
+    ) -> CallToolResult {
+        let query = args.query.unwrap_or_default().trim().to_ascii_lowercase();
+        self.fetch(&parts, move |client| {
+            let query = query.clone();
+            async move {
+                let mut data = client.fetch(&spec::FACULTY_DIRECTORY, &Query::NONE).await?;
+                if !query.is_empty() {
+                    data.entries.retain(|e| {
+                        e.name.to_ascii_lowercase().contains(&query)
+                            || e.school.to_ascii_lowercase().contains(&query)
+                            || e.designation.to_ascii_lowercase().contains(&query)
+                            || e.emp_id.to_ascii_lowercase().contains(&query)
+                    });
+                }
+                Ok(data)
+            }
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Detailed faculty info from VTOP for one `emp_id` (from `search_faculty` or `get_course_classes`): cabin number, VIT email, designation, department, school, intercom, research specialization, and weekly open hours.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_faculty_detail(
+        &self,
+        Parameters(args): Parameters<FacultyDetailArgs>,
+        Extension(parts): Extension<Parts>,
+    ) -> CallToolResult {
+        let emp_id = match input(plain_id(&args.emp_id, "faculty id").map(str::to_owned)) {
+            Ok(id) => id,
+            Err(error) => return error,
+        };
+        self.fetch(&parts, move |client| {
+            let emp_id = emp_id.clone();
+            async move {
+                let mut detail = client
+                    .fetch(
+                        &spec::FACULTY_DETAIL,
+                        &Query {
+                            semester: None,
+                            args: &[("emp_id", &emp_id)],
+                        },
+                    )
+                    .await?;
+                detail.photo.clear();
+                Ok(detail)
+            }
         })
         .await
     }

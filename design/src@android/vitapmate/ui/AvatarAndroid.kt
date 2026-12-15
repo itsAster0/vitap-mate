@@ -31,6 +31,20 @@ internal actual fun decodeImageFile(path: String, longestSide: Int?): ImageBitma
     return BitmapFactory.decodeFile(path, options)?.asImageBitmap()
 }
 
+actual fun decodeBase64Image(base64: String, longestSide: Int?): ImageBitmap? {
+    if (base64.isBlank()) return null
+    val bytes = runCatching { Base64.decode(base64, Base64.DEFAULT) }.getOrNull() ?: return null
+    val limit = longestSide?.takeIf { it > 0 } ?: return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val side = maxOf(bounds.outWidth, bounds.outHeight)
+    if (side <= 0) return null
+    var sample = 1
+    while (side / sample > limit) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+}
+
 suspend fun AvatarPhoto.pick(context: Context, uri: Uri) = saveAvatar(context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->

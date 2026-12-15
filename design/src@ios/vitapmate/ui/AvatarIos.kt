@@ -41,24 +41,31 @@ import vitapmate.platform.topViewController
 import vitapmate.platform.writeFileBytes
 
 internal actual fun decodeImageFile(path: String, longestSide: Int?): ImageBitmap? =
-    readFileBytes(path)?.let { bytes ->
-        runCatching {
-            val image = org.jetbrains.skia.Image.makeFromEncoded(bytes)
-            val limit = longestSide?.takeIf { it > 0 }
-            val side = maxOf(image.width, image.height)
-            if (limit == null || side <= limit) {
-                image.toComposeImageBitmap()
-            } else {
-                val scale = limit.toFloat() / side.toFloat()
-                val w = (image.width * scale).toInt().coerceAtLeast(1)
-                val h = (image.height * scale).toInt().coerceAtLeast(1)
-                val dst = org.jetbrains.skia.Bitmap().apply { allocN32Pixels(w, h) }
-                val pixels = dst.peekPixels() ?: return@runCatching image.toComposeImageBitmap()
-                image.scalePixels(pixels, org.jetbrains.skia.SamplingMode.LINEAR, true)
-                org.jetbrains.skia.Image.makeFromBitmap(dst).toComposeImageBitmap()
-            }
-        }.getOrNull()
-    }
+    readFileBytes(path)?.let { bytes -> decodeImageBytes(bytes, longestSide) }
+
+actual fun decodeBase64Image(base64: String, longestSide: Int?): ImageBitmap? {
+    if (base64.isBlank()) return null
+    val bytes = runCatching { Base64.Mime.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(base64) }.getOrNull() ?: return null
+    return decodeImageBytes(bytes, longestSide)
+}
+
+private fun decodeImageBytes(bytes: ByteArray, longestSide: Int?): ImageBitmap? =
+    runCatching {
+        val image = org.jetbrains.skia.Image.makeFromEncoded(bytes)
+        val limit = longestSide?.takeIf { it > 0 }
+        val side = maxOf(image.width, image.height)
+        if (limit == null || side <= limit) {
+            image.toComposeImageBitmap()
+        } else {
+            val scale = limit.toFloat() / side.toFloat()
+            val w = (image.width * scale).toInt().coerceAtLeast(1)
+            val h = (image.height * scale).toInt().coerceAtLeast(1)
+            val dst = org.jetbrains.skia.Bitmap().apply { allocN32Pixels(w, h) }
+            val pixels = dst.peekPixels() ?: return@runCatching image.toComposeImageBitmap()
+            image.scalePixels(pixels, org.jetbrains.skia.SamplingMode.LINEAR, true)
+            org.jetbrains.skia.Image.makeFromBitmap(dst).toComposeImageBitmap()
+        }
+    }.getOrNull()
 
 /** The system's picker shows the library from its own process, so it needs no photo permission. */
 @Composable

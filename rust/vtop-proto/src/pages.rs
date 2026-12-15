@@ -3,7 +3,7 @@
 //! Each `fn` returns the [`Request`]; [`crate::spec`] pairs it with its parser.
 
 use crate::error::VtopResult;
-use crate::http::{Request, Response, url_encode};
+use crate::http::{Request, Response, http_date, url_encode};
 use crate::inputs::{BiometricDate, CourseId, CourseType, SemesterId};
 use crate::machine::{Machine, Signed, Step, signed_page};
 use crate::parser::calendar;
@@ -111,6 +111,39 @@ pub fn mentor_messages(s: &Signed) -> Request {
 
 pub fn grade_history(s: &Signed) -> Request {
     menu(s, "/vtop/examinations/examGradeView/StudentGradeHistory")
+}
+
+/// Activates VTOP's "Faculty Info" side-menu entry before searching.
+pub fn faculty_menu(s: &Signed) -> Request {
+    menu(s, "/vtop/hrms/employeeSearchForStudent")
+}
+
+/// Fetches the full faculty directory (`empId=""`).
+pub fn faculty_directory(s: &Signed, now_unix: u64) -> Request {
+    let x = http_date(now_unix);
+    Request::form(
+        s.url("/vtop/hrms/EmployeeSearchForStudent"),
+        &[
+            ("_csrf", &s.csrf),
+            ("authorizedID", &s.registration_number),
+            ("x", &x),
+            ("empId", ""),
+        ],
+    )
+}
+
+/// Fetches one faculty member's detail page (`empId=<id>`).
+pub fn faculty_detail(s: &Signed, emp_id: &str, now_unix: u64) -> Request {
+    let x = http_date(now_unix);
+    Request::form(
+        s.url("/vtop/hrms/EmployeeSearch1ForStudent"),
+        &[
+            ("_csrf", &s.csrf),
+            ("authorizedID", &s.registration_number),
+            ("x", &x),
+            ("empId", emp_id),
+        ],
+    )
 }
 
 /// An examinations page: a multipart form of the semester.

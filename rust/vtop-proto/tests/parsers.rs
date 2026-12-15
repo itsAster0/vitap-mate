@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::Value;
 use vtop_proto::parser::{
-    attendance, biometric, calendar, exam_schedule, grade_history, grades, marks, mentor, profile,
-    timetable,
+    attendance, biometric, calendar, exam_schedule, faculty, grade_history, grades, marks, mentor,
+    profile, timetable,
 };
 
 const FIXED_NOW: u64 = 1_700_000_000;
@@ -361,7 +361,30 @@ fn parsed_by_all(page: &str) -> Value {
         "calendar_month": calendar::parse_calendar_month(page, "01-OCT-2026"),
         "profile": profile::parse_profile(page, FIXED_NOW),
         "mentor": mentor::parse_mentor(page, page, FIXED_NOW),
+        "faculty_directory": faculty::parse_faculty_directory(page, FIXED_NOW),
+        "faculty_detail": faculty::parse_faculty_detail(page, "70123", FIXED_NOW),
     })
+}
+
+#[test]
+fn faculty_directory_fixture() {
+    let data = faculty::parse_faculty_directory(&fixture("faculty_directory"), FIXED_NOW);
+    assert_eq!(data.entries.len(), 3);
+    assert_eq!(data.entries[0].emp_id, "70123");
+    assert_eq!(data.entries[0].name, "Dr. Asha Rao");
+    assert_eq!(data.entries[2].emp_id, "70789");
+    assert_snapshot("faculty_directory", &data);
+}
+
+#[test]
+fn faculty_detail_fixture() {
+    let data = faculty::parse_faculty_detail(&fixture("faculty_detail"), "70123", FIXED_NOW);
+    assert_eq!(data.emp_id, "70123");
+    assert_eq!(data.email, "asha.rao@vitap.ac.in");
+    assert_eq!(data.cabin, "CB-214");
+    assert!(!data.photo.is_empty());
+    assert_eq!(data.open_hours.len(), 2);
+    assert_snapshot("faculty_detail", &data);
 }
 
 /// The proxy Worker trims these pages (`proxy/src/trim.ts`, whose tests write

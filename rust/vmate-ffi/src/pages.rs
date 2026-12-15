@@ -11,6 +11,7 @@ use vtop_analytics::calendar_diff::{CalendarDiff, CalendarRow};
 use vtop_analytics::changes_diff::{Change, ChangeKind, NotificationBatch};
 use vtop_analytics::course_page::FileLink;
 use vtop_analytics::exams::Exams;
+use vtop_analytics::faculty::{FacultyDetail, FacultyDirectory, FacultyLookup};
 use vtop_analytics::grades_plan::{GradeDetails, GradeHistory, Grades, PlanCourse};
 use vtop_analytics::marks::Marks;
 use vtop_analytics::outing::{
@@ -175,6 +176,40 @@ impl Core {
 
     pub fn cached_profile(&self, flow: String) -> Option<Profile> {
         self.0.cached_profile(flow)
+    }
+
+    // --- Faculty ---
+
+    pub fn cached_faculty(&self, flow: String) -> Option<FacultyDirectory> {
+        self.0.cached_faculty(flow)
+    }
+
+    pub async fn fetch_faculty(&self, flow: String) -> Result<FacultyDirectory, CoreError> {
+        catch_async_result(self.0.fetch_faculty(flow)).await
+    }
+
+    pub fn cached_faculty_detail(&self, flow: String, emp_id: String) -> Option<FacultyDetail> {
+        self.0.cached_faculty_detail(flow, emp_id)
+    }
+
+    pub async fn fetch_faculty_detail(
+        &self,
+        flow: String,
+        emp_id: String,
+    ) -> Result<FacultyDetail, CoreError> {
+        catch_async_result(self.0.fetch_faculty_detail(flow, emp_id)).await
+    }
+
+    pub fn lookup_faculty(&self, flow: String, query: String) -> Option<FacultyLookup> {
+        self.0.lookup_faculty(flow, query)
+    }
+
+    pub async fn fetch_faculty_for_name(
+        &self,
+        flow: String,
+        query: String,
+    ) -> Result<Option<FacultyDetail>, CoreError> {
+        catch_async_result(self.0.fetch_faculty_for_name(flow, query)).await
     }
 
     // --- Course Page Links ---

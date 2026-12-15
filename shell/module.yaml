@@ -24,6 +24,7 @@ dependencies:
   - //features/calendar: exported
   - //features/marks: exported
   - //features/exams: exported
+  - //features/faculty: exported
   - //features/coursepage: exported
   - //features/docs: exported
   - //features/grades: exported

@@ -16,6 +16,7 @@ import vitapmate.features.coursepage.coursePageFeature
 import vitapmate.features.docs.docsFeature
 import vitapmate.features.docs.messFeature
 import vitapmate.features.exams.examsFeature
+import vitapmate.features.faculty.facultyFeature
 import vitapmate.features.grades.gradesFeature
 import vitapmate.features.marks.marksFeature
 import vitapmate.features.outing.outingFeature
@@ -39,6 +40,7 @@ val featureGroups: List<Pair<String, List<Feature>>> = listOf(
         marksFeature,
         gradesFeature,
         calendarFeature,
+        facultyFeature,
     ),
     "Campus" to listOf(outingFeature, biometricFeature, messFeature),
     "Tools" to listOf(docsFeature, profileFeature, vtopFeature),

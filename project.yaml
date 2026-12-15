@@ -13,6 +13,7 @@ modules:
   - features/developer
   - features/docs
   - features/exams
+  - features/faculty
   - features/grades
   - features/login
   - features/marks

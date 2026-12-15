@@ -1,0 +1,25 @@
+{
+  "cabin": "CB-214",
+  "department": "Computer Science and Engineering",
+  "designation": "Associate Professor",
+  "email": "asha.rao@vitap.ac.in",
+  "emp_id": "70123",
+  "extra": [],
+  "intercom": "5124",
+  "mobile": "",
+  "name": "Dr. Asha Rao",
+  "open_hours": [
+    {
+      "day": "MON",
+      "timings": "02:00 PM - 04:00 PM"
+    },
+    {
+      "day": "WED",
+      "timings": "10:00 AM - 12:00 PM"
+    }
+  ],
+  "photo": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQH/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AVN//2Q==",
+  "research": "Distributed Systems, Cloud Computing",
+  "school": "SCOPE",
+  "update_time": 0
+}

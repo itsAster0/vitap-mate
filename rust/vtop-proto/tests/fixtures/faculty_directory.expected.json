@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "designation": "Associate Professor",
+      "emp_id": "70123",
+      "name": "Dr. Asha Rao",
+      "school": "SCOPE"
+    },
+    {
+      "designation": "Assistant Professor Senior Grade 1",
+      "emp_id": "70456",
+      "name": "Dr. Kiran Verma",
+      "school": "SENSE"
+    },
+    {
+      "designation": "Professor",
+      "emp_id": "70789",
+      "name": "Dr. Meera Nair",
+      "school": "SAS"
+    }
+  ],
+  "update_time": 0
+}

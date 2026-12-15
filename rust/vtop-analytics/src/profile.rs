@@ -441,7 +441,7 @@ fn strip_suffix<'a>(title: &'a str, suffix: &str) -> &'a str {
 }
 
 /// VTOP shows "-", "NA" or nothing for fields that do not apply.
-fn has_value(value: &str) -> bool {
+pub(crate) fn has_value(value: &str) -> bool {
     !matches!(
         value.trim().to_uppercase().as_str(),
         "" | "-" | "NA" | "N/A"
@@ -501,7 +501,7 @@ fn bed_type(value: &str) -> String {
 
 /// VTOP's upper-case labels in sentence case, keeping the abbreviations:
 /// "EMP.ID(IF EMPLOYED IN VIT)" → "Emp. ID (if employed in VIT)".
-fn nice_label(label: &str) -> String {
+pub(crate) fn nice_label(label: &str) -> String {
     let words = label
         .trim()
         .to_lowercase()
@@ -528,7 +528,7 @@ const SHORT: [&str; 9] = ["YES", "NO", "MR", "MRS", "DR", "ST", "RD", "OPP", "BE
 /// An all-caps (or all-lowercase) value in title case: "ANDHRA PRADESH" →
 /// "Andhra Pradesh". Emails and mixed case stay; short abbreviations like
 /// OC, MPC or B+ stay upper case.
-fn nice_case(value: &str) -> String {
+pub(crate) fn nice_case(value: &str) -> String {
     let v = value.trim().replace(',', ", ").replace(",  ", ", ");
     if v.contains('@') || (v != v.to_uppercase() && v != v.to_lowercase()) {
         return v;
