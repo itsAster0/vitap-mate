@@ -8,7 +8,7 @@ mod timetable;
 
 pub use attendance::{
     attendance_goal_split, attendance_plans, counted_through, fill_posted, history_day,
-    history_in_sync, longest_run, project_attendance,
+    history_in_sync, longest_run, project_attendance, sessions_in_sync,
 };
 pub use timetable::{next_classes, timetable_days};
 

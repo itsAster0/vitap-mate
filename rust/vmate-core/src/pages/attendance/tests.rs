@@ -23,7 +23,8 @@ fn fetching_a_history_clears_the_marks_it_posts() {
     let (core, _vtop) = signed_in("od-posted", &clock);
     let key = "CSE2001.theory";
     let detail = block_on(core.fetch_attendance_detail("f".into(), key.into())).unwrap();
-    core.settings.set(SettingChange::OdTap {
+    core.settings.set(SettingChange::OdMarked {
+        on: true,
         marks: detail.classes.iter().map(|c| mark(key, c)).collect(),
     });
     assert_eq!(core.settings().od_marks.len(), 3);
@@ -108,14 +109,16 @@ fn the_list_counts_only_marks_vtop_still_shows_absent() {
         }
         mark
     });
-    core.settings.set(SettingChange::OdTap {
+    core.settings.set(SettingChange::OdMarked {
+        on: true,
         marks: marks.into(),
     });
     assert_eq!(
         core.od_pending("f".into()),
         [CourseOdPending {
             key: "PENDING1.theory".into(),
-            count: 1
+            count: 1,
+            label: "100".into(),
         }]
     );
 }

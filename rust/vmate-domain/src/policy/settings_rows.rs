@@ -9,7 +9,7 @@ use vtop_analytics::changes_diff::ChangeKind;
 
 use crate::foundations::session_phase::Setup;
 use crate::pages::mess_menu::default_meal_windows;
-use crate::policy::od_marks::{OdMark, normalize_od_marks, tap_od_marks};
+use crate::policy::od_marks::{OdMark, normalize_od_marks};
 use crate::policy::sync_health::SyncHealth;
 
 pub mod rows;
@@ -786,10 +786,13 @@ impl Settings {
             SettingChange::DesignConfig { value } => {
                 self.design_config = value.filter(|v| !v.is_empty());
             }
-            SettingChange::OdTap { marks } => {
-                self.od_marks = tap_od_marks(std::mem::take(&mut self.od_marks), marks);
+            SettingChange::OdMarked { marks, on } => {
+                self.od_marks.retain(|mark| !marks.contains(mark));
+                if on {
+                    self.od_marks.extend(marks);
+                    self.od_marks = normalize_od_marks(std::mem::take(&mut self.od_marks));
+                }
             }
-            SettingChange::OdPosted { marks } => self.od_marks.retain(|m| !marks.contains(m)),
             SettingChange::Notifies { kind, on } => {
                 if on {
                     self.notify_off.retain(|&k| k != kind);
@@ -950,13 +953,11 @@ pub enum SettingChange {
     DesignConfig {
         value: Option<String>,
     },
-    /// A tap on classes to mark or unmark OD pending ([`tap_od_marks`]).
-    OdTap {
+    /// Marks classes OD pending, or clears them: the student's tap, or VTOP
+    /// posting the OD. Not a toggle, so a tap that meets a clear can't undo it.
+    OdMarked {
         marks: Vec<OdMark>,
-    },
-    /// VTOP posted these marks' classes, so they clear.
-    OdPosted {
-        marks: Vec<OdMark>,
+        on: bool,
     },
     Notifies {
         kind: ChangeKind,

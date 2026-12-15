@@ -366,8 +366,9 @@ fn settings_json_v324_deserializes_with_all_fields_intact() {
         ])
     );
     assert_eq!(s.mess_sheet.as_deref(), Some("Veg Menu"));
-    // Older v3.2.4 settings.json omits design_config; it upgrades cleanly to None.
+    // Older v3.2.4 settings.json omits design_config and od_marks; they upgrade cleanly to empty.
     assert_eq!(s.design_config, None);
+    assert!(s.od_marks.is_empty());
 }
 
 #[test]

@@ -237,7 +237,7 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                     )
                     if (must != null && left > 0) {
                         Button(
-                            { attend = must; skip = canMiss; od = pendingOd; picked = emptyList(); going = emptyList(); log("try", mapOf("attend" to "$must", "skip" to "$canMiss", "goal" to "$goal")) },
+                            { attend = must; skip = canMiss; od = 0; picked = emptyList(); going = emptyList(); log("try", mapOf("attend" to "$must", "skip" to "$canMiss", "goal" to "$goal")) },
                             Modifier.testTag("attendance.detail.calc.try"),
                             variant = ButtonVariant.Tonal,
                         ) { Text("Try it") }

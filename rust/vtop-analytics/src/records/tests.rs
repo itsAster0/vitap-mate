@@ -520,6 +520,18 @@ fn histories_posted_matching_order_and_streaks() {
     assert!(!history_in_sync(&lab, &classes));
     assert_eq!(counted_through(&lab, &classes), None);
 
+    // sessions_in_sync: an odd period (21 of 31) is a row of its own.
+    classes.push(mk(None));
+    assert!(sessions_in_sync(&lab, &classes));
+    let odd = courses(vec![record("ELA", "21", "31", "75%")]).remove(0);
+    assert!(!history_in_sync(&odd, &classes));
+    assert!(sessions_in_sync(&odd, &classes));
+    // Two more periods in the summary are a session this history lacks.
+    let ahead = courses(vec![record("ELA", "23", "31", "75%")]).remove(0);
+    assert!(!sessions_in_sync(&ahead, &classes));
+    classes.pop();
+    assert!(!sessions_in_sync(&lab, &classes));
+
     // AttendanceDetail sorts newest-first, skips unparseable dates, parses times.
     let full_row = |date: &str, status: &str| raw::FullAttendanceRecord {
         serial: "1".into(),

@@ -13,7 +13,7 @@ use vtop_analytics::records::{
 };
 
 use crate::{ATTENDANCE, ATTENDANCE_DETAIL, CALENDAR, Core, TIMETABLE, traced, traced_sync};
-use vmate_domain::policy::od_marks::{CourseOdPending, od_pending_count, od_posted_marks};
+use vmate_domain::policy::od_marks::{CourseOdPending, course_od_pending, od_posted_marks};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::settings_rows::SettingChange;
@@ -159,7 +159,7 @@ impl Core {
     }
 
     /// Each saved course's classes marked OD pending that VTOP still shows
-    /// absent ([`od_pending_count`]), for the list; courses without any are
+    /// absent ([`course_od_pending`]), for the list; courses without any are
     /// left out. No network.
     pub fn od_pending(&self, flow: String) -> Vec<CourseOdPending> {
         traced_sync("od_pending", &flow, || {
@@ -174,9 +174,7 @@ impl Core {
                 .filter(|course| marks.iter().any(|mark| mark.course_key == course.key))
                 .filter_map(|course| {
                     let classes = self.cached_history(&course)?;
-                    let key = course.key.clone();
-                    let count = od_pending_count(marks.clone(), course, classes);
-                    (count > 0).then_some(CourseOdPending { key, count })
+                    course_od_pending(marks.clone(), course, classes).counted
                 })
                 .collect();
             info!(courses = pending.len(), "od pending");
@@ -232,7 +230,8 @@ impl Core {
         let marks = od_posted_marks(&self.settings().od_marks, key, &detail.classes);
         if !marks.is_empty() {
             info!(course = %key, cleared = marks.len(), "od posted");
-            self.settings.set(SettingChange::OdPosted { marks });
+            self.settings
+                .set(SettingChange::OdMarked { marks, on: false });
         }
     }
 

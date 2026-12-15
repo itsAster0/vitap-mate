@@ -18,6 +18,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
+import vitapmate.core.CourseOdPending
 import vitapmate.core.attendanceThreshold
 import vitapmate.data.AppCore
 import vitapmate.data.attempt
@@ -40,11 +41,11 @@ internal fun rememberOutlook(key: Any?): Map<String, AttendancePlan> {
 
 /** Classes marked OD pending that VTOP still shows absent, by course key. */
 @Composable
-internal fun rememberOdPending(key: Any?): Map<String, Int> {
+internal fun rememberOdPending(key: Any?): Map<String, CourseOdPending> {
     val pending by produceState(emptyMap(), key) {
         value = withContext(Dispatchers.IO) {
             attempt { flow("attendance.od_pending") { id -> AppCore.await().odPending(id) } }.getOrDefault(emptyList())
-        }.associate { it.key to it.count }
+        }.associateBy { it.key }
     }
     return pending
 }

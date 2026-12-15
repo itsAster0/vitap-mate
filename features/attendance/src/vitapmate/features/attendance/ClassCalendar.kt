@@ -9,6 +9,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -159,6 +161,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>, odCounts: Map
                             .then(
                                 if (onToggleOdDay != null && statuses?.contains(ClassStatus.ABSENT) == true) {
                                     Modifier.tappable({ onToggleOdDay(day) }, if (odPending) "Unmark OD pending" else "Mark OD pending", Role.Button, haptic = true)
+                                        .semantics { contentDescription = "${formatDay(day, "d MMM")}, absent" + if (odPending) ", OD pending" else "" }
                                 } else {
                                     Modifier
                                 },
@@ -189,7 +192,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>, odCounts: Map
                                 Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).testTag("attendance.detail.calendar.od.$day"),
                                 style = MaterialTheme.typography.labelSmall.nums(fontSize = 9.sp, lineHeight = 10.sp),
                                 fontWeight = FontWeight.ExtraBold,
-                                color = AppTheme.tones.accentTone.onSubtle,
+                                color = (tone ?: AppTheme.tones.accentTone).onSubtle,
                             )
                         }
                         if (pips != null) {

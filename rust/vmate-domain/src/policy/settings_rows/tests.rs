@@ -522,24 +522,27 @@ fn live_updates_off_saves_deduped_and_older_settings_read_all_on() {
 }
 
 #[test]
-fn od_taps_add_up_and_posted_marks_clear() {
+fn od_marks_add_up_and_clear() {
     let mark = |day| OdMark {
         course_key: "CSE2007.theory".into(),
         day,
         slot: "A1".into(),
         start: Some(540),
     };
+    let set = |s: &mut Settings, days: &[i32], on| {
+        s.apply(SettingChange::OdMarked {
+            marks: days.iter().copied().map(mark).collect(),
+            on,
+        });
+    };
     let mut s = Settings::default();
     // Two quick taps: neither carries the list, so the second can't undo the first.
-    for day in [10, 11] {
-        s.apply(SettingChange::OdTap {
-            marks: vec![mark(day)],
-        });
-    }
+    set(&mut s, &[10], true);
+    set(&mut s, &[11, 10], true);
     assert_eq!(s.od_marks, [mark(10), mark(11)]);
-    s.apply(SettingChange::OdPosted {
-        marks: vec![mark(10), mark(12)],
-    });
+    // VTOP posts 10 just before a tap unmarks its day: the tap marks nothing.
+    set(&mut s, &[10], false);
+    set(&mut s, &[10, 12], false);
     assert_eq!(s.od_marks, [mark(11)]);
     s.apply(SettingChange::ForgetStudent);
     assert!(s.od_marks.is_empty());

@@ -28,11 +28,11 @@ import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendanceDetail
 import vitapmate.core.AttendedClass
 import vitapmate.core.ClassStatus
+import vitapmate.core.CourseOdPending
 import vitapmate.core.OdMark
 import vitapmate.core.SettingChange
-import vitapmate.core.odPendingCount
-import vitapmate.core.odPendingMarks
-import vitapmate.core.projectAttendance
+import vitapmate.core.OdPending
+import vitapmate.core.courseOdPending
 import vitapmate.core.attendanceThreshold
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
@@ -101,15 +101,16 @@ internal fun CourseDetail(key: String, title: String? = null) {
         // OD-pending marks are local only; Rust clears them once a fetched history shows them posted.
         // Part of Calculated insights: hidden, but kept, while those are off.
         val odMarks = if (insights) Settings.current.odMarks else emptyList()
-        val pendingMarks = remember(odMarks, detail) { odPendingMarks(odMarks, course.key, detail.classes) }
-        val pendingOd = remember(odMarks, detail) { odPendingCount(odMarks, course, detail.classes) }
+        val od = remember(odMarks, detail) { courseOdPending(odMarks, course, detail.classes) }
         val tapOd: (List<OdMark>) -> Unit = { marks ->
-            Settings.set(SettingChange.OdTap(marks))
+            // A day already showing "OD" unmarks whole.
+            val on = marks.none { it in od.marks }
+            Settings.set(SettingChange.OdMarked(marks, on))
             scope.logAction(
                 "attendance.detail.od",
                 "ui.attendance",
                 "od tap ${course.key}",
-                mapOf("course" to course.key, "classes" to "${marks.size}", "to" to if (marks.any { it in pendingMarks }) "unmarked" else "marked"),
+                mapOf("course" to course.key, "classes" to "${marks.size}", "to" to if (on) "marked" else "unmarked"),
             )
         }
         if (!insights && tab != DetailTab.Overview) tab = DetailTab.Overview
@@ -153,8 +154,8 @@ internal fun CourseDetail(key: String, title: String? = null) {
                 )
                 HorizontalPager(pager, Modifier.weight(1f), key = { DetailTab.entries[it].name }) { i ->
                     when (DetailTab.entries[i]) {
-                        DetailTab.Overview -> Overview(detail, insights = true, pendingMarks, pendingOd, tapOd)
-                        DetailTab.Calculator -> Calculator(course, detail.plans, pendingOd = pendingOd)
+                        DetailTab.Overview -> Overview(detail, insights = true, od, tapOd)
+                        DetailTab.Calculator -> Calculator(course, detail.plans, pendingOd = od.counted?.count ?: 0)
                     }
                 }
             }
@@ -168,11 +169,11 @@ private fun AttendedClass.odMark(courseKey: String) = OdMark(courseKey, day, slo
 private fun Overview(
     detail: AttendanceDetail,
     insights: Boolean,
-    odMarks: List<OdMark> = emptyList(),
-    pendingOd: Int = 0,
+    od: OdPending? = null,
     tapOd: ((List<OdMark>) -> Unit)? = null,
 ) {
     val course = detail.course
+    val odClasses = detail.classes.filter { it.status == ClassStatus.ABSENT && it.odMark(course.key) in od?.marks.orEmpty() }
     LazyColumn(
         Modifier.fillMaxSize().testTag("attendance.detail.overview"),
         contentPadding = PaddingValues(
@@ -183,21 +184,21 @@ private fun Overview(
         ),
         verticalArrangement = Arrangement.spacedBy(Space.lg),
     ) {
-        item("hero") { Hero(course, insights, over = detail.plans.any { it.semesterOver }, pendingOd = pendingOd) }
+        item("hero") { Hero(course, insights, over = detail.plans.any { it.semesterOver }, od?.counted) }
         if (!insights) item("insights.hint") { InsightsHint() }
         if (insights && detail.classes.any { it.status != null }) item("insights") { Insights(detail) }
         if (detail.classes.isNotEmpty()) item("calendar") {
             ClassCalendar(
                 detail.classes,
                 showTally = insights,
-                odCounts = odMarks.groupingBy { it.day }.eachCount(),
+                odCounts = odClasses.groupingBy { it.day }.eachCount(),
                 onToggleOdDay = tapOd?.let { tap -> { day -> tap(detail.classes.filter { it.day == day && it.status == ClassStatus.ABSENT }.map { it.odMark(course.key) }) } },
             )
         }
         classHistory(
             detail.classes,
             showCounts = insights,
-            odMarked = { cls -> cls.odMark(course.key) in odMarks },
+            odMarked = { it in odClasses },
             onToggleOd = tapOd?.let { tap -> { cls -> tap(listOf(cls.odMark(course.key))) } },
         )
         item("updated") { UpdatedFooter() }
@@ -206,7 +207,7 @@ private fun Overview(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean, pendingOd: Int = 0) {
+private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean, od: CourseOdPending?) {
     val standing = course.standing
     val tone = when {
         insights -> standing.tone()
@@ -216,13 +217,7 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean, pen
     }
     val ink = tone.onSubtle
     val card = AppTheme.colors.card
-    val confirmedLabel = if (insights) course.percentLabel else course.reportedPercentLabel
-    // The headline always shows VTOP's confirmed figure; while OD is
-    // pending the note below shows the calculated with-OD figure inline so
-    // projected and confirmed are never confused. Standing, debar and the
-    // skip advice above stay on confirmed data only.
-    val withOd = if (pendingOd > 0) remember(course, pendingOd) { projectAttendance(course, 0, 0, pendingOd) } else null
-    val percentLabel = confirmedLabel
+    val percentLabel = if (insights) course.percentLabel else course.reportedPercentLabel
     val hasPercent = if (insights) course.total > 0 else course.reportedPercent != null
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     Column(
@@ -266,9 +261,9 @@ private fun Hero(course: AttendanceCourse, insights: Boolean, over: Boolean, pen
                     }
                 }
             }
-            if (pendingOd > 0 && withOd != null) {
+            if (od != null) {
                 Text(
-                    odPendingNote(pendingOd, "${withOd.label}%"),
+                    odPendingNote(od),
                     Modifier.padding(top = Space.xs).testTag("attendance.detail.od.with"),
                     style = MaterialTheme.typography.titleSmallEmphasized.nums(fontWeight = FontWeight.Bold),
                     color = ink,

@@ -4,7 +4,9 @@
 //! history; nothing here leaves the phone.
 
 use serde::{Deserialize, Serialize};
-use vtop_analytics::records::{AttendanceCourse, AttendedClass, ClassKind, ClassStatus};
+use vtop_analytics::records::{
+    AttendanceCourse, AttendedClass, ClassStatus, project_attendance, sessions_in_sync,
+};
 
 /// One class marked "OD pending": the course's key
 /// ([`vtop_analytics::records::AttendanceCourse::key`]), the epoch day, and the
@@ -48,20 +50,6 @@ pub fn normalize_od_marks(marks: Vec<OdMark>) -> Vec<OdMark> {
     out
 }
 
-/// `marks` after a tap on the `tapped` classes (a calendar day's absent ones, or
-/// one history row): marks them all, or unmarks them all when any is marked, as
-/// the day already shows "OD" then.
-pub fn tap_od_marks(marks: Vec<OdMark>, tapped: Vec<OdMark>) -> Vec<OdMark> {
-    let tapped = normalize_od_marks(tapped);
-    let mut out = normalize_od_marks(marks);
-    if tapped.iter().any(|mark| out.contains(mark)) {
-        out.retain(|mark| !tapped.contains(mark));
-    } else {
-        out.extend(tapped);
-    }
-    normalize_od_marks(out)
-}
-
 /// The marks of `course_key` whose class `classes` now shows present or on
 /// duty: the OD applied, or VTOP corrected the row, so they can go. Marks
 /// still absent, not posted, marked other, or missing from the history are not
@@ -71,84 +59,78 @@ pub fn od_posted_marks(
     course_key: &str,
     classes: &[AttendedClass],
 ) -> Vec<OdMark> {
-    with_status(marks, course_key, classes, |status| {
-        matches!(status, ClassStatus::Present | ClassStatus::OnDuty)
-    })
-}
-
-/// The marks of `course_key` to show: those whose class `classes` still shows
-/// absent. A mark from another semester matches no class, so it never shows.
-#[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn od_pending_marks(
-    marks: Vec<OdMark>,
-    course_key: String,
-    classes: Vec<AttendedClass>,
-) -> Vec<OdMark> {
-    with_status(&marks, &course_key, &classes, |status| {
-        status == ClassStatus::Absent
-    })
-}
-
-fn with_status(
-    marks: &[OdMark],
-    course_key: &str,
-    classes: &[AttendedClass],
-    wanted: impl Fn(ClassStatus) -> bool,
-) -> Vec<OdMark> {
     marks
         .iter()
         .filter(|mark| {
-            classes
-                .iter()
-                .any(|class| mark.matches(course_key, class) && class.status.is_some_and(&wanted))
+            let shows = |posted: &[ClassStatus]| {
+                classes.iter().any(|class| {
+                    mark.matches(course_key, class)
+                        && class.status.is_some_and(|status| posted.contains(&status))
+                })
+            };
+            shows(&[ClassStatus::Present, ClassStatus::OnDuty]) && !shows(&[ClassStatus::Absent])
         })
         .cloned()
         .collect()
 }
 
-/// How many of `course`'s marks still count as pending OD: the marked classes
-/// VTOP still shows absent. This seeds the calculator's "OD pending" stepper
-/// and the "with OD" projection, so it must never double-count: when the
-/// summary and the history disagree (the OD has posted in one but not yet the
-/// other), it counts nothing until they agree again. They are compared in
-/// sessions, as the projection counts, so a lab VTOP posted half of (an odd
-/// period count) still agrees. A mark whose class has posted also stops
-/// counting even before it is cleared ([`od_posted_marks`]).
-#[cfg_attr(feature = "ffi", boltffi::export)]
-pub fn od_pending_count(
-    marks: Vec<OdMark>,
-    course: AttendanceCourse,
-    classes: Vec<AttendedClass>,
-) -> i32 {
-    let posted = |class: &&AttendedClass| {
-        matches!(
-            class.status,
-            Some(ClassStatus::Present | ClassStatus::OnDuty)
-        )
-    };
-    let listed = if course.kind == ClassKind::Lab {
-        (course.total + 1) / 2
-    } else {
-        course.total
-    };
-    if classes.iter().filter(posted).count() as i32 != course.sessions_attended
-        || classes.len() as i32 != listed
-    {
-        return 0;
-    }
-    od_pending_marks(marks, course.key, classes).len() as i32
-}
-
-/// One course's [`od_pending_count`] for the list, by [`AttendanceCourse::key`].
+/// A course's marks counted into its attendance, by [`AttendanceCourse::key`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct CourseOdPending {
     pub key: String,
+    /// Always above zero.
     pub count: i32,
+    /// The percentage with them attended, without the sign ("85.7").
+    pub label: String,
+}
+
+/// A course's marks whose class VTOP still shows absent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct OdPending {
+    /// The marks to show. One from another semester matches no class.
+    pub marks: Vec<OdMark>,
+    /// `None` without marks, or while VTOP's percentage and the history
+    /// disagree: the OD has posted in one but not yet the other, or the
+    /// percentage leaves the absence out, so counting it could count it twice.
+    pub counted: Option<CourseOdPending>,
+}
+
+/// What of `marks` is still pending in `course`, by its history `classes`.
+#[cfg_attr(feature = "ffi", boltffi::export)]
+pub fn course_od_pending(
+    marks: Vec<OdMark>,
+    course: AttendanceCourse,
+    classes: Vec<AttendedClass>,
+) -> OdPending {
+    let absent: Vec<_> = classes
+        .iter()
+        .filter(|class| class.status == Some(ClassStatus::Absent))
+        .collect();
+    let marked = |class: &AttendedClass| marks.iter().any(|mark| mark.matches(&course.key, class));
+    let count = absent.iter().filter(|class| marked(class)).count() as i32;
+    let marks = marks
+        .iter()
+        .filter(|mark| absent.iter().any(|class| mark.matches(&course.key, class)))
+        .cloned()
+        .collect();
+    let absences = course.sessions_held - course.sessions_attended;
+    let counted =
+        ((1..=absences).contains(&count) && sessions_in_sync(&course, &classes)).then(|| {
+            CourseOdPending {
+                key: course.key.clone(),
+                count,
+                label: project_attendance(course, 0, 0, count).label,
+            }
+        });
+    OdPending { marks, counted }
 }
 
 #[cfg(test)]
 mod tests {
+    use vtop_analytics::records::ClassKind;
+
     use super::*;
 
     fn mark(day: i32, slot: &str, start: Option<i32>) -> OdMark {
@@ -158,6 +140,16 @@ mod tests {
             slot: slot.to_owned(),
             start,
         }
+    }
+
+    fn pending_count(
+        marks: Vec<OdMark>,
+        course: AttendanceCourse,
+        classes: Vec<AttendedClass>,
+    ) -> i32 {
+        course_od_pending(marks, course, classes)
+            .counted
+            .map_or(0, |counted| counted.count)
     }
 
     /// `marks` without the ones `course_key`'s history says posted.
@@ -200,21 +192,6 @@ mod tests {
             },
         ];
         assert_eq!(normalize_od_marks(messy), vec![mark(10, "A1", Some(540))]);
-    }
-
-    #[test]
-    fn tapping_marks_then_unmarks_a_day() {
-        let day = vec![mark(10, "A1", Some(540)), mark(10, "B1", Some(660))];
-        let marked = tap_od_marks(Vec::new(), day.clone());
-        assert_eq!(marked, day);
-        assert_eq!(tap_od_marks(marked, day), Vec::new());
-    }
-
-    #[test]
-    fn tapping_a_partly_marked_day_unmarks_it() {
-        let existing = vec![mark(10, "A1", Some(540)), mark(11, "A1", Some(540))];
-        let day = vec![mark(10, "A1", Some(540)), mark(10, "B1", Some(660))];
-        assert_eq!(tap_od_marks(existing, day), vec![mark(11, "A1", Some(540))]);
     }
 
     #[test]
@@ -288,7 +265,7 @@ mod tests {
         // Before: VTOP shows absent, the local mark is the only OD signal.
         let marks = vec![mark(10, "A1", Some(540))];
         let before = vec![class(10, "A1", Some(540), Some(ClassStatus::Absent))];
-        assert_eq!(od_pending_count(marks.clone(), course(0, 1), before), 1);
+        assert_eq!(pending_count(marks.clone(), course(0, 1), before), 1);
         // The refresh that brings the applied OD clears the mark outright:
         // no stale "OD pending" label, no manual cleanup.
         let after = vec![class(10, "A1", Some(540), Some(ClassStatus::OnDuty))];
@@ -305,22 +282,22 @@ mod tests {
         let applied = vec![class(10, "A1", Some(540), Some(ClassStatus::OnDuty))];
         // Before: summary 0/1, mark adds the one pending class.
         assert_eq!(
-            od_pending_count(marks.clone(), course(0, 1), absent.clone()),
+            pending_count(marks.clone(), course(0, 1), absent.clone()),
             1
         );
         // Transition, summary first: VTOP summary already counts it (1/1)
         // while the history still shows absent. Counting the mark too would
         // double-count, so it counts nothing until they agree.
-        assert_eq!(od_pending_count(marks.clone(), course(1, 1), absent), 0);
+        assert_eq!(pending_count(marks.clone(), course(1, 1), absent), 0);
         // Transition, history first: history shows on duty, summary still
         // 0/1. The mark no longer matches an absent class, so nothing extra
         // is counted on top of either figure.
         assert_eq!(
-            od_pending_count(marks.clone(), course(0, 1), applied.clone()),
+            pending_count(marks.clone(), course(0, 1), applied.clone()),
             0
         );
         // After: both agree at 1/1 and the mark is gone.
-        assert_eq!(od_pending_count(marks, course(1, 1), applied), 0);
+        assert_eq!(pending_count(marks, course(1, 1), applied), 0);
     }
 
     #[test]
@@ -331,7 +308,7 @@ mod tests {
             reconciled(marks.clone(), "CSE2007.theory".to_owned(), classes.clone()),
             marks
         );
-        assert_eq!(od_pending_count(marks, course(0, 1), classes), 1);
+        assert_eq!(pending_count(marks, course(0, 1), classes), 1);
     }
 
     #[test]
@@ -344,7 +321,7 @@ mod tests {
             class(10, "B1", Some(840), Some(ClassStatus::Absent)),
         ];
         assert_eq!(
-            od_pending_count(vec![morning.clone()], course(0, 2), classes.clone()),
+            pending_count(vec![morning.clone()], course(0, 2), classes.clone()),
             1
         );
         // Both marked; VTOP applies only the morning one. Only it clears,
@@ -362,7 +339,7 @@ mod tests {
             ),
             vec![afternoon]
         );
-        assert_eq!(od_pending_count(marks, course(1, 2), applied_morning), 1);
+        assert_eq!(pending_count(marks, course(1, 2), applied_morning), 1);
     }
 
     #[test]
@@ -373,18 +350,19 @@ mod tests {
         let mut other_course = this.clone();
         other_course.course_key = "CSE1005.theory".to_owned();
         assert_eq!(
-            od_pending_marks(
+            course_od_pending(
                 vec![last_semester, this.clone(), other_course],
-                "CSE2007.theory".to_owned(),
+                course(0, 1),
                 classes
-            ),
+            )
+            .marks,
             vec![this]
         );
     }
 
     #[test]
     fn an_odd_lab_count_still_counts_pending_sessions() {
-        // VTOP counts 5 of 8 periods: two full sessions and half of one.
+        // VTOP counts 5 of 8 periods: two full sessions and a single one.
         let mut lab = course(5, 8);
         lab.kind = ClassKind::Lab;
         lab.sessions_attended = 2;
@@ -393,17 +371,56 @@ mod tests {
         let classes = vec![
             session(10, ClassStatus::Present),
             session(11, ClassStatus::Present),
-            session(12, ClassStatus::Absent),
+            session(12, ClassStatus::Present),
             session(13, ClassStatus::Absent),
         ];
-        let marks = vec![mark(12, "L10+L11", Some(590))];
+        let marks = vec![mark(13, "L10+L11", Some(590))];
         assert_eq!(
-            od_pending_count(marks.clone(), lab.clone(), classes.clone()),
-            1
+            course_od_pending(marks.clone(), lab.clone(), classes.clone()).counted,
+            Some(CourseOdPending {
+                key: lab.key.clone(),
+                count: 1,
+                label: "75".to_owned(),
+            })
         );
-        // The summary has the OD already, the history not yet.
+        // The summary has the OD already, the history not yet: still shown, not counted.
         lab.attended = 7;
         lab.sessions_attended = 3;
-        assert_eq!(od_pending_count(marks, lab, classes), 0);
+        assert_eq!(
+            course_od_pending(marks.clone(), lab, classes),
+            OdPending {
+                marks,
+                counted: None
+            }
+        );
+    }
+
+    #[test]
+    fn an_absence_the_percentage_leaves_out_is_not_counted() {
+        // 9 of 10 listed, but VTOP's 100% is over 9: adding the OD would read 111%.
+        let mut behind = course(9, 10);
+        behind.counted = 9;
+        behind.sessions_held = 9;
+        behind.sessions_unposted = 1;
+        let mut classes: Vec<_> = (1..10)
+            .map(|day| class(day, "A1", Some(540), Some(ClassStatus::Present)))
+            .collect();
+        classes.push(class(10, "A1", Some(540), Some(ClassStatus::Absent)));
+        let marks = vec![mark(10, "A1", Some(540))];
+        assert_eq!(pending_count(marks.clone(), behind, classes.clone()), 0);
+        assert_eq!(pending_count(marks, course(9, 10), classes), 1);
+    }
+
+    #[test]
+    fn rows_alike_in_every_field_share_a_mark() {
+        let row = |status| class(10, "A1", None, Some(status));
+        let marks = vec![mark(10, "A1", None)];
+        // Both absent: one mark, two classes.
+        let absent = vec![row(ClassStatus::Absent), row(ClassStatus::Absent)];
+        assert_eq!(pending_count(marks.clone(), course(0, 2), absent), 2);
+        // One posted: the other is still absent, so the mark stays.
+        let half = vec![row(ClassStatus::OnDuty), row(ClassStatus::Absent)];
+        assert_eq!(od_posted_marks(&marks, "CSE2007.theory", &half), []);
+        assert_eq!(pending_count(marks, course(1, 2), half), 1);
     }
 }
