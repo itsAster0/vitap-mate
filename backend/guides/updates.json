@@ -7,6 +7,10 @@
         "Timetable shows today's classes with the room, your attendance and how long until each one starts. Swipe through the week or open the weekly grid.",
         "Attendance shows each course's percentage, the classes VTOP hasn't posted yet and a calendar with every class marked.",
         "The attendance calculator tells you how many classes you can miss or must attend to reach your goal, counting OD that's still pending. Plan days lets you pick days to skip or attend and shows where each course ends up.",
+        {
+          "text": "With Calculated insights on, tap an absent day or class in a course's attendance to mark it OD pending and see your percentage with it. The mark clears once VTOP posts the OD.",
+          "since": 26121503
+        },
         "Course pages list each course's classes, files and course plan. Files download straight into your download folder."
       ]
     },

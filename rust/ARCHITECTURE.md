@@ -102,7 +102,7 @@ App logic is split into three layered crates:
   `foundations/` (redacting secret newtypes in `secret.rs`, `docs.rs`,
   `session_phase.rs`), `pages/` (`mess_menu.rs`, `nav_tabs.rs`,
   `vtop_assets.rs`), and `policy/` (`route_plan.rs`, pure `ConsentMachine` in
-  `consent.rs`, `handover_board.rs`, `otp_autofill.rs`, `page_state.rs` with
+  `consent.rs`, `handover_board.rs`, `od_marks.rs`, `otp_autofill.rs`, `page_state.rs` with
   `PageSnapshot`/`PageContent`, `problem.rs`, `queue.rs`, `settings_rows.rs`,
   `sync_health.rs`, `inspector_runs.rs`, `server_code.rs`, `tries.rs`). Its
   optional `ffi` feature enables BoltFFI `#[data]`/`#[error]`/`#[data(impl)]`

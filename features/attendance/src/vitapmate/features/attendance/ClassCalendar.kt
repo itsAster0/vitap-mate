@@ -8,6 +8,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -27,10 +30,16 @@ import vitapmate.ui.connected
 import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums
+import vitapmate.ui.tappable
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = true) {
+internal fun ClassCalendar(
+    classes: List<AttendedClass>,
+    showTally: Boolean = true,
+    odCounts: Map<Int, Int> = emptyMap(),
+    onToggleOdDay: ((Int) -> Unit)? = null,
+) {
     val byDay = remember(classes) {
         classes.groupBy { it.day }.mapValues { (_, day) -> day.map { it.status }.sortedByDescending(::rank) }
     }
@@ -81,7 +90,7 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
             },
             label = "calendar-month",
         ) { first ->
-            Month(first, byDay)
+            Month(first, byDay, odCounts, onToggleOdDay)
         }
         FlowRow(Modifier.padding(top = Space.md), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             for (status in listOf(ClassStatus.PRESENT, ClassStatus.ON_DUTY, ClassStatus.ABSENT, null)) {
@@ -91,6 +100,14 @@ internal fun ClassCalendar(classes: List<AttendedClass>, showTally: Boolean = tr
                     Text(label, Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                 }
             }
+        }
+        if (onToggleOdDay != null && byDay.values.any { ClassStatus.ABSENT in it }) {
+            Text(
+                "Tap an absent day or class to mark OD pending",
+                Modifier.padding(top = Space.sm).testTag("attendance.detail.calendar.od.hint"),
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -118,7 +135,7 @@ private fun Tally(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
+private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>, odCounts: Map<Int, Int>, onToggleOdDay: ((Int) -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     val leading = isoWeekday(first) - 1
     val length = daysInMonth(first)
@@ -132,11 +149,23 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
                     val day = first + n
                     val inMonth = n in 0 until length
                     val statuses = if (inMonth) byDay[day] else null
-                    val tone: Tone? = statuses?.first()?.look()?.second
-                    val pips = statuses?.takeIf { it.size > 1 }
+                    val odCount = if (inMonth) odCounts[day] ?: 0 else 0
+                    val odPending = odCount > 0
+                    // A day still partly absent stays red under its "OD".
+                    val allOd = odPending && odCount == statuses?.count { it == ClassStatus.ABSENT }
+                    val tone: Tone? = if (allOd) AppTheme.tones.accentTone else statuses?.first()?.look()?.second
+                    val pips = statuses?.takeIf { it.size > 1 && !odPending }
                     Box(
                         Modifier.weight(1f).height(42.dp)
                             .then(if (inMonth) Modifier.testTag("attendance.detail.calendar.$day") else Modifier)
+                            .then(
+                                if (onToggleOdDay != null && statuses?.contains(ClassStatus.ABSENT) == true) {
+                                    Modifier.tappable({ onToggleOdDay(day) }, if (odPending) "Unmark OD pending" else "Mark OD pending", Role.Button, haptic = true)
+                                        .semantics { contentDescription = "${formatDay(day, "d MMM")}, absent" + if (odPending) ", OD pending" else "" }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .then(if (tone != null) Modifier.background(tone.subtle, tile) else Modifier)
                             .then(if (inMonth && day == today) Modifier.border(2.dp, scheme.primary, tile) else Modifier),
                         Alignment.Center,
@@ -144,7 +173,7 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
                         if (!inMonth) return@Box
                         Text(
                             "${n + 1}",
-                            Modifier.padding(bottom = if (pips != null) 6.dp else 0.dp),
+                            Modifier.padding(bottom = if (pips != null || odPending) 6.dp else 0.dp),
                             style = MaterialTheme.typography.labelLarge.nums(),
                             fontWeight = when {
                                 tone != null -> FontWeight.ExtraBold
@@ -157,6 +186,15 @@ private fun Month(first: Int, byDay: Map<Int, List<ClassStatus?>>) {
                                 else -> scheme.onSurfaceVariant.copy(alpha = if (col >= 5) WEEKEND else IDLE)
                             },
                         )
+                        if (odPending) {
+                            Text(
+                                "OD",
+                                Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).testTag("attendance.detail.calendar.od.$day"),
+                                style = MaterialTheme.typography.labelSmall.nums(fontSize = 9.sp, lineHeight = 10.sp),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = (tone ?: AppTheme.tones.accentTone).onSubtle,
+                            )
+                        }
                         if (pips != null) {
                             Row(
                                 Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp),

@@ -44,12 +44,13 @@ import vitapmate.ui.system.IconActionKind
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, modifier: Modifier = Modifier) {
+internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, modifier: Modifier = Modifier, pendingOd: Int = 0) {
     val scope = rememberCoroutineScope()
     val tones = AppTheme.tones
     var attend by rememberSaveable(course.key) { mutableIntStateOf(0) }
     var skip by rememberSaveable(course.key) { mutableIntStateOf(0) }
-    var od by rememberSaveable(course.key) { mutableIntStateOf(0) }
+    // Seeded from the classes marked OD pending; still adjustable as a what-if.
+    var od by rememberSaveable(course.key, pendingOd) { mutableIntStateOf(pendingOd) }
     var picked by rememberSaveable(course.key) { mutableStateOf(emptyList<Int>()) }
     var going by rememberSaveable(course.key) { mutableStateOf(emptyList<Int>()) }
     val threshold = remember { attendanceThreshold() }
@@ -77,7 +78,7 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
         verticalArrangement = Arrangement.spacedBy(Space.lg),
     ) {
         item("whatif") {
-            val reset = attending > 0 || missing > 0 || od > 0
+            val reset = attending > 0 || missing > 0 || od != pendingOd
             val projection = remember(course, attending, missing, od) { projectAttendance(course, attending, missing, od) }
             val shown = projection.label
             val tone = if (projection.safe) tones.success else tones.danger
@@ -93,13 +94,13 @@ internal fun Calculator(course: AttendanceCourse, plans: List<AttendancePlan>, m
                         Text("What if", Modifier.weight(1f), style = MaterialTheme.typography.titleMediumEmphasized, color = ink)
                         // Always there (disabled at zero), so the card doesn't jump when it turns on.
                         Button(
-                            if (reset) ({ attend = 0; skip = 0; od = 0; picked = emptyList(); going = emptyList(); log("reset", emptyMap()) }) else null,
+                            if (reset) ({ attend = 0; skip = 0; od = pendingOd; picked = emptyList(); going = emptyList(); log("reset", emptyMap()) }) else null,
                             Modifier.testTag("attendance.detail.calc.reset"),
                             variant = ButtonVariant.Ghost,
                         ) { Text("Reset") }
                     }
                     Text(
-                        "Using $attended of $counted $unit" + if (unposted > 0) " · $unposted not posted" else "",
+                        "Using $attended of $counted $unit" + (if (unposted > 0) " · $unposted not posted" else "") + (if (pendingOd > 0) " · $pendingOd OD pending" else ""),
                         Modifier.testTag("attendance.detail.calc.basis"),
                         style = MaterialTheme.typography.labelLarge.nums(),
                         color = ink.copy(alpha = 0.85f),

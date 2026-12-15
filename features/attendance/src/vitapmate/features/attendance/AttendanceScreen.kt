@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import vitapmate.core.Attendance
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
+import vitapmate.core.CourseOdPending
 import vitapmate.core.PageActivity
 import vitapmate.core.PageId
 import vitapmate.data.Histories
@@ -62,6 +63,7 @@ fun AttendanceScreen() {
     ) { data ->
         // Read again when a history lands too: what is held but not posted yet counts from it.
         val outlook = if (insights) rememberOutlook(data to Histories.arrived.values.sum()) else emptyMap()
+        val odPending = if (insights) rememberOdPending(listOf(data, Histories.arrived.values.sum(), Settings.current.odMarks, open)) else emptyMap()
         val labs = remember(data.courses) { data.courses.count { it.isLab } }
         val pages = remember(labs, data.courses.size) { if (labs in 1..<data.courses.size) Kind.entries else listOf(Kind.All) }
         val counts = remember(data.courses.size, labs) { mapOf(Kind.All to data.courses.size, Kind.Theory to data.courses.size - labs, Kind.Lab to labs) }
@@ -113,7 +115,7 @@ fun AttendanceScreen() {
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).testTag("attendance.pager"), key = { pages[it].name }) { i ->
-                CourseList(data.courses.of(pages[i]), lists[pages[i].ordinal], outlook, { open = it }, Modifier.testTag("attendance.list.${pages[i].name.lowercase()}"))
+                CourseList(data.courses.of(pages[i]), lists[pages[i].ordinal], outlook, odPending, { open = it }, Modifier.testTag("attendance.list.${pages[i].name.lowercase()}"))
             }
         }
         if (insights && skipDay) SkipDaySheet(data.courses, outlook) { skipDay = false }
@@ -133,7 +135,7 @@ private fun List<AttendanceCourse>.of(kind: Kind) = when (kind) {
 }
 
 @Composable
-private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, outlook: Map<String, AttendancePlan>, onOpen: (String) -> Unit, modifier: Modifier) {
+private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, outlook: Map<String, AttendancePlan>, odPending: Map<String, CourseOdPending>, onOpen: (String) -> Unit, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val insights = Settings.current.calculatedInsights
     val showSkip = Settings.current.effectiveSkipAdvice()
@@ -154,6 +156,7 @@ private fun CourseList(courses: List<AttendanceCourse>, state: LazyListState, ou
                 if (insights) outlook[course.key] else null,
                 insights,
                 showSkip,
+                od = odPending[course.key],
                 onClick = {
                     onOpen(course.key)
                     scope.launch {

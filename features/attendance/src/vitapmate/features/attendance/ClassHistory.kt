@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -30,8 +31,14 @@ import vitapmate.ui.formatDay
 import vitapmate.ui.is24Hour
 import vitapmate.ui.nums
 import vitapmate.ui.labelSmallSemiBold
+import vitapmate.ui.tappable
 
-internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts: Boolean = true) {
+internal fun LazyListScope.classHistory(
+    classes: List<AttendedClass>,
+    showCounts: Boolean = true,
+    odMarked: (AttendedClass) -> Boolean = { false },
+    onToggleOd: ((AttendedClass) -> Unit)? = null,
+) {
     if (classes.isEmpty()) {
         item("history") {
             SectionCard(Modifier.fillMaxWidth().testTag("attendance.detail.history"), title = "Classes", shape = AppTheme.shapes.extraLargeIncreased) {
@@ -55,7 +62,7 @@ internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts
                 val outer = AppTheme.shapes.cornerRadius(22.dp)
                 val inner = AppTheme.shapes.cornerRadius(6.dp)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    rows.forEachIndexed { r, row -> ClassRow(row, connected(r, rows.size, outer, inner, vertical = true)) }
+                    rows.forEachIndexed { r, row -> ClassRow(row, connected(r, rows.size, outer, inner, vertical = true), odMarked(row), onToggleOd) }
                 }
             }
         }
@@ -64,13 +71,21 @@ internal fun LazyListScope.classHistory(classes: List<AttendedClass>, showCounts
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ClassRow(row: AttendedClass, shape: Shape) {
+private fun ClassRow(row: AttendedClass, shape: Shape, odMarked: Boolean, onToggleOd: ((AttendedClass) -> Unit)?) {
     val scheme = MaterialTheme.colorScheme
     val h24 = is24Hour()
-    val (label, tone) = row.status.look()
+    val (label, tone) = if (odMarked) "OD pending" to AppTheme.tones.accentTone else row.status.look()
     val tint = row.status == ClassStatus.ABSENT || row.status == ClassStatus.ON_DUTY
     Row(
-        Modifier.fillMaxWidth().background(AppTheme.colors.card, shape).padding(start = 10.dp, end = Space.md, top = 10.dp, bottom = 10.dp)
+        Modifier.fillMaxWidth()
+            .then(
+                if (row.status == ClassStatus.ABSENT && onToggleOd != null) {
+                    Modifier.tappable({ onToggleOd(row) }, if (odMarked) "Unmark OD pending" else "Mark OD pending", Role.Button, haptic = true, pressedScale = 1.02f)
+                } else {
+                    Modifier
+                },
+            )
+            .background(AppTheme.colors.card, shape).padding(start = 10.dp, end = Space.md, top = 10.dp, bottom = 10.dp)
             .testTag("attendance.detail.history.${row.day}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -87,9 +102,10 @@ private fun ClassRow(row: AttendedClass, shape: Shape) {
         Column(Modifier.weight(1f)) {
             val time = row.start?.let { start -> row.end?.let { "${clock(start, h24)}–${clock(it, h24)}" } ?: clock(start, h24) }
             Text(
-                listOfNotNull(row.slot.ifBlank { null }, time).joinToString(" · "),
+                // A long row wraps between its times, never before "AM" or "PM".
+                listOfNotNull(row.slot.ifBlank { null }, time?.replace(' ', '\u00A0')?.replace("–", "–\u200B")).joinToString(" · "),
                 style = MaterialTheme.typography.bodyMediumEmphasized.nums(),
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
             if (row.remark.isNotBlank()) {
@@ -100,7 +116,7 @@ private fun ClassRow(row: AttendedClass, shape: Shape) {
         StatusChip(
             label,
             tone,
-            icon = when (row.status) {
+            icon = if (odMarked) Lucide.Clock else when (row.status) {
                 ClassStatus.PRESENT -> Lucide.Check
                 ClassStatus.ON_DUTY -> Lucide.BadgeCheck
                 ClassStatus.ABSENT -> Lucide.X

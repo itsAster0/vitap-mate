@@ -23,6 +23,7 @@ import com.composables.icons.lucide.Info
 import com.composables.icons.lucide.Lucide
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.AttendancePlan
+import vitapmate.core.CourseOdPending
 import vitapmate.ui.AppTheme
 import vitapmate.ui.KindChip
 import vitapmate.ui.RollingText
@@ -43,6 +44,7 @@ internal fun CourseCard(
     plan: AttendancePlan?,
     insights: Boolean,
     showSkipAdvice: Boolean,
+    od: CourseOdPending? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -68,6 +70,7 @@ internal fun CourseCard(
     val held = if (insights) course.sessionsHeld else course.total
     // The plan also counts classes held since VTOP's last update; VTOP's own gap until it loads.
     val unposted = if (insights) plan?.unposted ?: course.sessionsUnposted else 0
+    // Pending OD shows only in its own note: the badge, standing and advice stay on what VTOP posted.
     val percentLabel = if (insights) course.percentLabel else course.reportedPercentLabel
     val barPercent = if (insights) course.percent else (course.reportedPercent ?: 0.0)
     val debarLine = if (insights) course.debarLine else course.verbatimDebar
@@ -81,6 +84,7 @@ internal fun CourseCard(
                 contentDescription = listOfNotNull(
                     name,
                     if (course.total == 0) "no classes yet".takeIf { unposted == 0 } else "$percentLabel, $attended of $held attended",
+                    od?.let(::odPendingNote),
                     "$unposted not posted".takeIf { unposted > 0 },
                     debarLine,
                     advice,
@@ -96,6 +100,15 @@ internal fun CourseCard(
                     KindChip(course.isLab)
                     Text(course.code, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
                 }
+                if (od != null) Text(
+                    odPendingNote(od),
+                    Modifier.testTag("attendance.course.${course.key}.od.pending"),
+                    style = MaterialTheme.typography.labelMedium.nums(),
+                    fontWeight = FontWeight.SemiBold,
+                    color = tone.onSubtle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         AttendanceLine(barPercent, tone.base, Modifier.padding(top = Space.md, bottom = Space.sm), showThreshold = insights)
@@ -274,3 +287,6 @@ private fun Morph.toComposePath(progress: Float, path: Path = Path()): Path {
     if (!first) path.close()
     return path
 }
+
+/** The note beside VTOP's percentage: the pending count and the percentage with them. */
+internal fun odPendingNote(od: CourseOdPending): String = "${od.count} OD pending · ${od.label}% with OD"

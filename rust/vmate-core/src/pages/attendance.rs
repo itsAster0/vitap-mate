@@ -13,8 +13,10 @@ use vtop_analytics::records::{
 };
 
 use crate::{ATTENDANCE, ATTENDANCE_DETAIL, CALENDAR, Core, TIMETABLE, traced, traced_sync};
+use vmate_domain::policy::od_marks::{CourseOdPending, course_od_pending, od_posted_marks};
 use vmate_domain::policy::page_state::PageId;
 use vmate_domain::policy::problem::CoreError;
+use vmate_domain::policy::settings_rows::SettingChange;
 
 impl Core {
     pub fn cached_attendance(&self, flow: String) -> Option<Attendance> {
@@ -90,7 +92,9 @@ impl Core {
                 .await?;
             info!(course = %course.key, classes = data.records.len(), "attendance detail");
             let plans = self.plans(&course);
-            Ok(AttendanceDetail::new(course, data, plans))
+            let detail = AttendanceDetail::new(course, data, plans);
+            self.clear_posted_od(&detail);
+            Ok(detail)
         })
         .await
     }
@@ -154,6 +158,31 @@ impl Core {
         .unwrap_or_default()
     }
 
+    /// Each saved course's classes marked OD pending that VTOP still shows
+    /// absent ([`course_od_pending`]), for the list; courses without any are
+    /// left out. No network.
+    pub fn od_pending(&self, flow: String) -> Vec<CourseOdPending> {
+        traced_sync("od_pending", &flow, || {
+            let marks = self.settings().od_marks;
+            if marks.is_empty() {
+                return Ok(Vec::new());
+            }
+            let pending: Vec<CourseOdPending> = self
+                .read_page::<AttendanceData>(ATTENDANCE)
+                .map_or_default(|data| Attendance::from(data).courses)
+                .into_iter()
+                .filter(|course| marks.iter().any(|mark| mark.course_key == course.key))
+                .filter_map(|course| {
+                    let classes = self.cached_history(&course)?;
+                    course_od_pending(marks.clone(), course, classes).counted
+                })
+                .collect();
+            info!(courses = pending.len(), "od pending");
+            Ok(pending)
+        })
+        .unwrap_or_default()
+    }
+
     /// Keys of the saved courses with a class held in `count` days from
     /// `from_day` (up to today) whose saved history is missing or behind
     /// the summary, for the timetable to fetch in the background. No network.
@@ -195,6 +224,17 @@ impl Core {
 }
 
 impl Core {
+    /// Clears the OD-pending marks whose classes `detail` shows posted.
+    fn clear_posted_od(&self, detail: &AttendanceDetail) {
+        let key = &detail.course.key;
+        let marks = od_posted_marks(&self.settings().od_marks, key, &detail.classes);
+        if !marks.is_empty() {
+            info!(course = %key, cleared = marks.len(), "od posted");
+            self.settings
+                .set(SettingChange::OdMarked { marks, on: false });
+        }
+    }
+
     /// `course`'s plans from now, by the saved timetable and academic
     /// calendar; none without a calendar (its last class day is unknown).
     pub(crate) fn plans(&self, course: &AttendanceCourse) -> Vec<AttendancePlan> {
@@ -245,3 +285,6 @@ fn detail_file(course: &AttendanceCourse) -> String {
         course.key.replace(['/', '\\'], "_")
     )
 }
+
+#[cfg(test)]
+mod tests;

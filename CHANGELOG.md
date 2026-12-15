@@ -6,6 +6,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 ## [Unreleased]
 
 ### New
+- With Calculated insights on, mark absent classes as OD pending in Attendance and see your percentage with the OD beside VTOP's, until VTOP posts it.
 
 ### Improved
 

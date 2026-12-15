@@ -17,6 +17,7 @@ fn defaults_match_kotlin() {
     assert_eq!(s.theme_mode, ThemeMode::System);
     assert_eq!(s.color_choice, None);
     assert_eq!(s.design_config, None);
+    assert!(s.od_marks.is_empty());
     assert!(!s.pure_black);
     assert_eq!(s.display_size, 100);
     assert_eq!(s.avatar_path, None);
@@ -431,6 +432,12 @@ fn stored_roundtrip() {
             uri: "content://tree/1".into(),
         },
         design_config: Some(r#"{"v":1,"preset":"liquid_glass"}"#.into()),
+        od_marks: vec![OdMark {
+            course_key: "CSE2007.theory".into(),
+            day: 20_635,
+            slot: "A1".into(),
+            start: Some(540),
+        }],
         ..StoredSettings::default()
     };
     let json = serde_json::to_string(&stored).unwrap();
@@ -512,4 +519,31 @@ fn live_updates_off_saves_deduped_and_older_settings_read_all_on() {
     for kind in LiveUpdateKind::ALL {
         assert!(old.live_update_enabled(kind));
     }
+}
+
+#[test]
+fn od_marks_add_up_and_clear() {
+    let mark = |day| OdMark {
+        course_key: "CSE2007.theory".into(),
+        day,
+        slot: "A1".into(),
+        start: Some(540),
+    };
+    let set = |s: &mut Settings, days: &[i32], on| {
+        s.apply(SettingChange::OdMarked {
+            marks: days.iter().copied().map(mark).collect(),
+            on,
+        });
+    };
+    let mut s = Settings::default();
+    // Two quick taps: neither carries the list, so the second can't undo the first.
+    set(&mut s, &[10], true);
+    set(&mut s, &[11, 10], true);
+    assert_eq!(s.od_marks, [mark(10), mark(11)]);
+    // VTOP posts 10 just before a tap unmarks its day: the tap marks nothing.
+    set(&mut s, &[10], false);
+    set(&mut s, &[10, 12], false);
+    assert_eq!(s.od_marks, [mark(11)]);
+    s.apply(SettingChange::ForgetStudent);
+    assert!(s.od_marks.is_empty());
 }
