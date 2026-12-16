@@ -21,12 +21,14 @@ import vitapmate.ui.EmptyView
 import vitapmate.ui.InsightsHint
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PageScaffold
+import vitapmate.ui.SemesterPicker
 import vitapmate.ui.Space
 import vitapmate.ui.UpdatedFooter
 
 @Composable
 internal fun SemesterView(
     viewed: String,
+    onSemester: (String) -> Unit,
     history: GradeHistory?,
     details: Details,
     expanded: List<String>,
@@ -40,6 +42,7 @@ internal fun SemesterView(
     val data = (page.state as? PageState.Ready)?.data
     LaunchedEffect(data) { shown(data) }
     Column(Modifier.fillMaxSize()) {
+        SemesterPicker(semester.ifEmpty { data?.semesterId.orEmpty() }, "grades", onSemester)
         PageScaffold(
             page.state,
             { page.refresh("pull") },

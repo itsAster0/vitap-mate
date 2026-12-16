@@ -32,7 +32,6 @@ private val PICKER = listOf("S", "A", "B", "C", "D", "E", "F")
 internal fun PlanCourseCard(
     index: Int,
     row: PlanRow,
-    canRemove: Boolean,
     onCredits: (Double) -> Unit,
     onGrade: (String) -> Unit,
     onRemove: () -> Unit,
@@ -43,7 +42,7 @@ internal fun PlanCourseCard(
     SectionCard(modifier.fillMaxWidth().testTag("grades.plan.row.$index"), shape = shape) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(row.name.ifEmpty { "Course ${index + 1}" }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (canRemove) IconButton(Lucide.X, onRemove, "Remove course", Modifier.testTag("grades.plan.row.$index.remove"))
+            IconButton(Lucide.X, onRemove, "Remove course", Modifier.testTag("grades.plan.row.$index.remove"))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(row.code, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)

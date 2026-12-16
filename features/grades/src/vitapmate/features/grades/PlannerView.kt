@@ -22,6 +22,7 @@ import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.Trash2
 import kotlin.math.abs
 import vitapmate.core.Core
 import vitapmate.core.GpaPlan
@@ -62,11 +63,6 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
     LaunchedEffect(SemesterChoice.selected) {
         // A failure is in the log already.
         attempt { planner.semester = coreFlow("grades.plan.courses", Core::plannerCourses) }
-        if (!planner.autoLoaded && planner.untouched && planner.semester.isNotEmpty()) {
-            planner.autoLoaded = true
-            planner.loadSemester()
-            act("load", mapOf("by" to "open"))
-        }
     }
     val rows = planner.rows.toList()
     val plan = remember(rows, planner.cgpa, planner.completed, planner.target) {
@@ -94,23 +90,32 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
         }
         item("courses") {
             SectionHeader("Courses", trailing = {
-                Button(
-                    if (planner.semester.isNotEmpty()) ({ planner.loadSemester(); act("load", mapOf("by" to "button")) }) else null,
-                    Modifier.testTag("grades.plan.semester"),
-                    variant = ButtonVariant.Ghost,
-                    size = ButtonSize.Sm,
-                    prefix = Lucide.CalendarDays,
-                ) { Text("Current semester") }
+                if (rows.isNotEmpty()) {
+                    Button(
+                        { planner.clear(); act("clear") },
+                        Modifier.testTag("grades.plan.clear"),
+                        variant = ButtonVariant.Ghost,
+                        size = ButtonSize.Sm,
+                        prefix = Lucide.Trash2,
+                    ) { Text("Clear") }
+                } else {
+                    Button(
+                        if (planner.semester.isNotEmpty()) ({ planner.loadSemester(); act("load", mapOf("by" to "button")) }) else null,
+                        Modifier.testTag("grades.plan.semester"),
+                        variant = ButtonVariant.Tonal,
+                        size = ButtonSize.Sm,
+                        prefix = Lucide.CalendarDays,
+                    ) { Text("Current semester") }
+                }
             })
         }
         itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
             PlanCourseCard(
                 i,
                 row,
-                canRemove = rows.size > 1,
                 onCredits = { c -> planner.update(row.id) { it.copy(credits = c) }; act("credits", mapOf("credits" to c.creditsLabel())) },
                 onGrade = { g -> planner.update(row.id) { it.copy(grade = g) }; act("grade", mapOf("grade" to g)) },
-                onRemove = { planner.rows.removeAll { it.id == row.id }; act("remove") },
+                onRemove = { planner.remove(row.id); act("remove") },
                 Modifier.animateItem(),
                 shape = segment(i, rows.size),
             )
@@ -125,7 +130,7 @@ internal fun PlannerView(planner: Planner, history: GradeHistory?, list: LazyLis
 @Composable
 private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boolean) {
     val muted = AppTheme.tones.accentTone.onSubtle
-    val tone = gradeTone(plan.letter)
+    val tone = if (plan.credits > 0) gradeTone(plan.letter) else gradeTone("")
     val label = MaterialTheme.typography.labelMediumSemiBold
     val ring by animateFloatAsState((plan.semesterGpa / 10).toFloat(), MaterialTheme.motionScheme.defaultSpatialSpec())
     AccentBlock(Modifier.fillMaxWidth().testTag("grades.plan.summary"), attached(0, if (joined) 2 else 1)) {
@@ -142,7 +147,7 @@ private fun PlanSummary(planner: Planner, plan: GpaPlan, count: Int, joined: Boo
                 Text("Projected CGPA", style = label, color = muted)
                 val current = plan.current
                 val projected = plan.projected
-                if (current == null || projected == null) {
+                if (current == null || projected == null || plan.credits <= 0.0) {
                     Text("—", style = MaterialTheme.typography.titleLarge, color = muted)
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {

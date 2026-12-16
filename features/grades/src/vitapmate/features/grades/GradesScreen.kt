@@ -18,7 +18,6 @@ import vitapmate.core.PageId
 import vitapmate.core.Semester
 import vitapmate.data.PageState
 import vitapmate.data.SemesterChoice
-import vitapmate.ui.SemesterPicker
 import vitapmate.data.Settings
 import vitapmate.data.rememberPage
 import vitapmate.observability.Log
@@ -85,12 +84,6 @@ fun GradesScreen() {
         )
     }
     Column(Modifier.fillMaxSize()) {
-        // Only the Semester view is per semester, so a pick shows it.
-        SemesterPicker(activeSemester.ifEmpty { shown?.semesterId.orEmpty() }, "grades") { id ->
-            viewed = id
-            view = View.Semester
-            scope.launch { pager.animateScrollToPage(views.indexOf(View.Semester)) }
-        }
         ConnectedChoice(
             views,
             views[pager.targetPage.coerceIn(0, views.lastIndex)],
@@ -118,6 +111,7 @@ fun GradesScreen() {
             when (current) {
                 View.Semester -> SemesterView(
                     activeSemester,
+                    onSemester = { viewed = it },
                     history = historyData,
                     details = details,
                     expanded = expanded,

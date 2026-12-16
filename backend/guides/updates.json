@@ -164,6 +164,21 @@
   ],
   "releases": [
     {
+      "version": "26.12.4",
+      "code": 26121601,
+      "summary": "26.12.4 fixes the CGPA Planner (delete all courses, start empty with a Current semester/Clear toggle, and hide the mismatched semester picker on History and Planner) and stops false room/venue change alerts.",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Fixed the CGPA Planner so you can delete all courses (including the last one), start with an empty list, and toggle current-semester courses with one tap.",
+            "Scoped the Grades semester picker to the Semester tab so History and Planner no longer show a mismatched semester header.",
+            "Fixed false timetable room and exam venue change alerts caused by spacing or block-name formatting differences."
+          ]
+        }
+      ]
+    },
+    {
       "version": "26.12.3",
       "code": 26121503,
       "summary": "26.12.3 adds a searchable Faculty directory with cabin, email, research and open hours linked from Timetable, and lets you mark absent classes as OD pending in Attendance.",
