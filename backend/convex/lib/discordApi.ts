@@ -10,7 +10,7 @@ const DEFAULT_DISCORD_TIMEOUT_MS = 8_000;
 
 export type DiscordApiResult =
   | { ok: true; messageId: string }
-  | { ok: false; status?: number; timedOut?: boolean; error: string };
+  | { ok: false; status?: number; timedOut?: boolean; retryAfterMs?: number; error: string };
 
 function isTimeoutError(e: unknown): boolean {
   return e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
@@ -205,7 +205,14 @@ async function updateGuildMemberRole(
       signal: AbortSignal.timeout(opts?.timeoutMs ?? DEFAULT_DISCORD_TIMEOUT_MS),
     });
     if (!res.ok) {
-      return { ok: false, status: res.status, error: `Discord role ${method} returned ${res.status}` };
+      const retryHeader = res.status === 429 ? Number(res.headers.get("retry-after") ?? "") : Number.NaN;
+      const retryAfterMs = Number.isFinite(retryHeader) && retryHeader > 0 ? Math.ceil(retryHeader * 1000) : undefined;
+      return {
+        ok: false,
+        status: res.status,
+        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+        error: `Discord role ${method} returned ${res.status}`,
+      };
     }
     return { ok: true, messageId: "" };
   } catch (e) {

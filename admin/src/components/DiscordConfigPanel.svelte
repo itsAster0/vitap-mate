@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  type SingleKey = "reviewChannelId" | "updatesChannelId" | "updatesRoleId" | "feedbackChannelId" | "communityChannelId";
+  type SingleKey = "reviewChannelId" | "updatesChannelId" | "updatesRoleId" | "feedbackChannelId" | "communityChannelId" | "communityRoleId";
 
   const FIELDS: Array<{ key: SingleKey; label: string; hint: string; role?: boolean }> = [
     { key: "reviewChannelId", label: "Invite review channel", hint: "Where invite requests land for approval." },
@@ -7,6 +7,7 @@
     { key: "updatesRoleId", label: "Updates role", hint: "Pinged on each release.", role: true },
     { key: "feedbackChannelId", label: "Feedback channel", hint: "Mirror of every feedback thread." },
     { key: "communityChannelId", label: "Community channel", hint: "Community project submissions." },
+    { key: "communityRoleId", label: "Community maker role", hint: "Granted to students when their community project is approved.", role: true },
   ];
 
   const SNOWFLAKE = /^\d{17,20}$/;
@@ -16,7 +17,7 @@
   import { confirmAction } from "../lib/confirm.svelte";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
-  import type { AdminDiscordConfig, DiscordPanelKind, PostDiscordPanelResult } from "../lib/types";
+  import type { AdminDiscordConfig, BackfillCommunityRolesResult, DiscordPanelKind, PostDiscordPanelResult } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon from "./Icon.svelte";
 
@@ -28,6 +29,7 @@
     updatesRoleId: "",
     feedbackChannelId: "",
     communityChannelId: "",
+    communityRoleId: "",
   });
   let requestIds = $state<string[]>([]);
   let newRequestId = $state("");
@@ -35,6 +37,8 @@
   let saving = $state(false);
   let postChannel = $state("");
   let posting = $state<DiscordPanelKind | null>(null);
+  let backfilling = $state(false);
+  let backfillResult = $state<Extract<BackfillCommunityRolesResult, { ok: true }> | null>(null);
 
   // Reload the form when the server copy changes, not on every keystroke.
   $effect(() => {
@@ -59,7 +63,12 @@
   });
 
   const fallbackFor = (key: SingleKey): string | null =>
-    key === "updatesChannelId" || key === "updatesRoleId" || key === "feedbackChannelId" ? (q.data?.envFallbacks[key] ?? null) : null;
+    key === "updatesChannelId" || key === "updatesRoleId" || key === "feedbackChannelId" || key === "communityRoleId"
+      ? (q.data?.envFallbacks[key] ?? null)
+      : null;
+
+  const activeCommunityRole = $derived(q.data?.communityRoleId ?? q.data?.envFallbacks.communityRoleId ?? null);
+  const communityRoleDirty = $derived(q.data ? form.communityRoleId.trim() !== (q.data.communityRoleId ?? "") : false);
 
   function addRequest() {
     const id = newRequestId.trim();
@@ -122,6 +131,30 @@
     if (!res) return;
     if (res.ok) toasts.ok(`Posted${res.messageId ? ` (message ${res.messageId})` : ""}`);
     else toasts.err(res.error ?? "Discord refused the post.");
+  }
+
+  async function backfillRoles() {
+    if (!activeCommunityRole) return;
+    const ok = await confirmAction({
+      title: "Backfill Community maker role?",
+      body: `Assigns role ${activeCommunityRole} to every student with an approved community project.`,
+      details: ["Covers live & draft non-hidden projects plus approved applications", "Safe to run again — Discord skips members who already have the role"],
+      confirmLabel: "Backfill role",
+      tone: "accent",
+    });
+    if (!ok) return;
+    backfilling = true;
+    backfillResult = null;
+    const res = await callAdmin<BackfillCommunityRolesResult>("communityBackfillRoles", {});
+    backfilling = false;
+    if (!res) return;
+    if (res.ok) {
+      backfillResult = res;
+      if (res.failed.length === 0) toasts.ok(`Assigned role to ${res.assigned}/${res.total} makers`);
+      else toasts.err(`Assigned ${res.assigned}/${res.total} makers (${res.failed.length} failed)`);
+    } else {
+      toasts.err(res.error);
+    }
   }
 </script>
 
@@ -262,6 +295,46 @@
           </button>
         </div>
         {#if !d.botConfigured}<span class="hint">Set DISCORD_BOT_TOKEN on Convex to post panels.</span>{/if}
+      </div>
+    </section>
+
+    <section class="card">
+      <header class="card-head">
+        <div>
+          <h3><span class="card-title-icon"><Icon name="user-check" size={14} /></span>Community maker role</h3>
+          <div class="sub">Backfill the saved maker role onto everyone who already has an approved project.</div>
+        </div>
+        {#if activeCommunityRole}<span class="pill ok"><span class="mono">{activeCommunityRole}</span></span>{/if}
+      </header>
+      <div class="dc-body">
+        <div class="row">
+          <button
+            type="button"
+            disabled={!d.botConfigured || !activeCommunityRole || communityRoleDirty || backfilling}
+            onclick={backfillRoles}
+          >
+            <Icon name={backfilling ? "refresh" : "users"} size={13} class={backfilling ? "spin" : ""} />
+            {backfilling ? "Backfilling…" : "Backfill existing makers"}
+          </button>
+          {#if communityRoleDirty}
+            <span class="hint">Save wiring first so backfill uses the new role ID.</span>
+          {:else if !activeCommunityRole}
+            <span class="hint">Set and save a Community maker role ID above first.</span>
+          {:else if !d.botConfigured}
+            <span class="hint">Set DISCORD_BOT_TOKEN on Convex to assign roles.</span>
+          {/if}
+        </div>
+        {#if backfillResult}
+          <div class="banner {backfillResult.failed.length > 0 ? 'warn' : 'ok'}">
+            <Icon name={backfillResult.failed.length > 0 ? "alert-circle" : "check-circle"} size={14} />
+            <span>
+              Assigned role <span class="mono">{backfillResult.roleId}</span> to <strong>{backfillResult.assigned}/{backfillResult.total}</strong> makers
+              {#if backfillResult.failed.length > 0}
+                ({backfillResult.failed.length} failed: {backfillResult.failed.map((f) => `${f.discordUserId} — ${f.error}`).join("; ")})
+              {/if}
+            </span>
+          </div>
+        {/if}
       </div>
     </section>
   </div>

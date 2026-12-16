@@ -269,13 +269,26 @@ export interface AdminDiscordConfig {
   updatesRoleId: string | null;
   feedbackChannelId: string | null;
   communityChannelId: string | null;
+  communityRoleId: string | null;
   envFallbacks: {
     updatesChannelId: string | null;
     updatesRoleId: string | null;
     feedbackChannelId: string | null;
+    communityRoleId: string | null;
   };
   updatedAt: number | null;
 }
+
+export type BackfillCommunityRolesResult =
+  | {
+      ok: true;
+      guildId: string;
+      roleId: string;
+      total: number;
+      assigned: number;
+      failed: Array<{ discordUserId: string; error: string }>;
+    }
+  | { ok: false; error: string };
 
 export type DiscordPanelKind = "invite" | "community";
 

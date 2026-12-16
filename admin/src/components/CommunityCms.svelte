@@ -902,7 +902,7 @@
             <input type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload icon" onchange={(e) => onFilePick(live.id, e)} />
           </label>
           <div class="stack-sm grow">
-            <div class="hint">Drop or click to upload. Square PNG, JPG or WebP, 128–1024 px, up to 512 KB.</div>
+            <div class="hint">Drop or click to upload. Square PNG, JPG or WebP, 128–1024 px (best 512×512), ≤512 KB, solid background with edge padding.</div>
             <ToggleGroup
               class="seg"
               aria-label="Card size"

@@ -54,11 +54,18 @@ describe("iconProblem", () => {
     expect(iconProblem({ size: 1, width: 1024, height: 820 })).toBeNull();
   });
   it("says what is wrong", () => {
-    expect(iconProblem({ ...ok, size: 524_289 })).toBe("The icon is over 512 KB.");
-    expect(iconProblem({ ...ok, width: 127 })).toBe("The icon must be between 128 and 1024 pixels on each side.");
-    expect(iconProblem({ ...ok, height: 1025 })).toBe("The icon must be between 128 and 1024 pixels on each side.");
-    expect(iconProblem({ ...ok, width: 1024, height: 800 })).toBe("The icon must be square, or close to it.");
-    expect(iconProblem({ ...ok, width: null, height: null })).toBe("The icon must be a PNG, JPG or WebP picture.");
+    expect(iconProblem({ ...ok, size: 524_289 })).toBe("The logo is 513 KB (max 512 KB). Compress it or export as WebP/JPG.");
+    expect(iconProblem({ ...ok, width: 127 })).toBe("The logo is 127×512 px, which is too small (min 128 px per side; 512×512 px works best).");
+    expect(iconProblem({ ...ok, height: 1025 })).toBe("The logo is 512×1025 px, which is too large (max 1024 px per side; resize to 512×512 px).");
+    expect(iconProblem({ ...ok, width: 100, height: 2000 })).toBe(
+      "The logo is 100×2000 px — use a square image between 128 and 1024 px per side (512×512 px works best).",
+    );
+    expect(iconProblem({ ...ok, width: 1024, height: 800 })).toBe(
+      "The logo is 1024×800 px, which isn't square. Crop it to 1:1 (e.g. 512×512 px) with the mark centered.",
+    );
+    expect(iconProblem({ ...ok, width: null, height: null })).toBe(
+      "The logo must be a PNG, JPG or WebP image (SVG, GIF and HEIC aren't supported).",
+    );
   });
 });
 

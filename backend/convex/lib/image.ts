@@ -68,11 +68,25 @@ export function readPicture(bytes: Uint8Array): Picture | null {
 
 /** Why a picture can't be an icon, in words for the student, or null when it can. */
 export function iconProblem(p: { size: number; width: number | null; height: number | null }): string | null {
-  if (p.size > MAX_ICON_BYTES) return "The icon is over 512 KB.";
-  if (p.width === null || p.height === null || p.width < 1 || p.height < 1) return "The icon must be a PNG, JPG or WebP picture.";
+  if (p.size > MAX_ICON_BYTES) {
+    return `The logo is ${Math.ceil(p.size / 1024)} KB (max 512 KB). Compress it or export as WebP/JPG.`;
+  }
+  if (p.width === null || p.height === null || p.width < 1 || p.height < 1) {
+    return "The logo must be a PNG, JPG or WebP image (SVG, GIF and HEIC aren't supported).";
+  }
   const [short, long] = p.width < p.height ? [p.width, p.height] : [p.height, p.width];
-  if (short < MIN_SIDE || long > MAX_SIDE) return "The icon must be between 128 and 1024 pixels on each side.";
-  if (long > MAX_RATIO * short) return "The icon must be square, or close to it.";
+  if (short < MIN_SIDE && long > MAX_SIDE) {
+    return `The logo is ${p.width}×${p.height} px — use a square image between 128 and 1024 px per side (512×512 px works best).`;
+  }
+  if (short < MIN_SIDE) {
+    return `The logo is ${p.width}×${p.height} px, which is too small (min 128 px per side; 512×512 px works best).`;
+  }
+  if (long > MAX_SIDE) {
+    return `The logo is ${p.width}×${p.height} px, which is too large (max 1024 px per side; resize to 512×512 px).`;
+  }
+  if (long > MAX_RATIO * short) {
+    return `The logo is ${p.width}×${p.height} px, which isn't square. Crop it to 1:1 (e.g. 512×512 px) with the mark centered.`;
+  }
   return null;
 }
 

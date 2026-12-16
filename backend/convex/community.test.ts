@@ -437,18 +437,18 @@ describe("icons", () => {
   it("refuses what is not a usable picture, and keeps the page as it was", async () => {
     await seed("draft", pageOf(["a"]));
     serve("this is only text, called icon.png");
-    expect(await save()).toEqual({ ok: false, problem: "The icon must be a PNG, JPG or WebP picture." });
+    expect(await save()).toEqual({ ok: false, problem: "The logo must be a PNG, JPG or WebP image (SVG, GIF and HEIC aren't supported)." });
     serve(pngBytes(64, 64));
-    expect(await save()).toEqual({ ok: false, problem: "The icon must be between 128 and 1024 pixels on each side." });
+    expect(await save()).toEqual({ ok: false, problem: "The logo is 64×64 px, which is too small (min 128 px per side; 512×512 px works best)." });
     serve(pngBytes(2000, 2000));
-    expect(await save()).toEqual({ ok: false, problem: "The icon must be between 128 and 1024 pixels on each side." });
+    expect(await save()).toEqual({ ok: false, problem: "The logo is 2000×2000 px, which is too large (max 1024 px per side; resize to 512×512 px)." });
     serve(pngBytes(1000, 500));
-    expect(await save()).toEqual({ ok: false, problem: "The icon must be square, or close to it." });
+    expect(await save()).toEqual({ ok: false, problem: "The logo is 1000×500 px, which isn't square. Crop it to 1:1 (e.g. 512×512 px) with the mark centered." });
     serve(pngBytes(512, 512, 600 * 1024));
-    expect(await save()).toEqual({ ok: false, problem: "The icon is over 512 KB." });
+    expect(await save()).toEqual({ ok: false, problem: "The logo is 513 KB (max 512 KB). Compress it or export as WebP/JPG." });
     // The size Discord reported is enough to refuse it without a download.
     discord.urls.length = 0;
-    expect(await save({ size: 600 * 1024 })).toEqual({ ok: false, problem: "The icon is over 512 KB." });
+    expect(await save({ size: 600 * 1024 })).toEqual({ ok: false, problem: "The logo is 600 KB (max 512 KB). Compress it or export as WebP/JPG." });
     expect(discord.urls).toEqual([]);
     expect(await rows()).toHaveLength(0);
     expect(await draftIcon()).toBeNull();
@@ -691,7 +691,9 @@ describe("applying from Discord", () => {
       expect(kind).toMatchObject({ type: 3, custom_id: "kind" });
       expect(kind.options.map((o: { value: string }) => o.value)).toEqual(["app", "website", "tool"]);
       expect(icon).toMatchObject({ type: 19, custom_id: "icon", required: false, min_values: 0, max_values: 1, file_types: FILE_TYPES });
-      expect(parts[4].description).toBe("PNG, JPG or WebP. Square, 128 to 1024 px, up to 512 KB.");
+      expect(parts[4].label).toBe("Logo / icon (optional)");
+      expect(parts[4].description).toBe("Square PNG/JPG/WebP (best 512×512, 128–1024 px, ≤512 KB). Solid bg, centered with edge padding.");
+      expect(parts[4].description!.length).toBeLessThanOrEqual(100);
     }
   });
 
@@ -757,15 +759,15 @@ describe("applying from Discord", () => {
   it("reports a bad icon by its stated size at once and keeps the application without it", async () => {
     await openApplications();
     const res = await send(form({ icon: { size: 600 * 1024 } }));
-    expect(res.data.content).toContain("The icon is over 512 KB.");
+    expect(res.data.content).toContain("The logo is 600 KB (max 512 KB).");
     const [stored] = await applications();
-    expect(stored.iconNote).toBe("The icon is over 512 KB.");
+    expect(stored.iconNote).toBe("The logo is 600 KB (max 512 KB). Compress it or export as WebP/JPG.");
     expect(stored.icon).toBeUndefined();
     expect(await scheduledIcons()).toEqual([]);
 
     // A renamed text file has no picture size.
     const text = await send(form({ name: "Other", icon: { width: null, height: null } }));
-    expect(text.data.content).toContain("The icon must be a PNG, JPG or WebP picture.");
+    expect(text.data.content).toContain("The logo must be a PNG, JPG or WebP image");
   });
 
   it("copies a good icon onto the application", async () => {
@@ -789,8 +791,8 @@ describe("applying from Discord", () => {
     const [stored] = await applications();
     expect(stored.status).toBe("pending");
     expect(stored.icon).toBeUndefined();
-    expect(stored.iconNote).toBe("The icon must be a PNG, JPG or WebP picture.");
-    expect((await send(command("project"))).data.content).toContain("The icon must be a PNG, JPG or WebP picture.");
+    expect(stored.iconNote).toBe("The logo must be a PNG, JPG or WebP image (SVG, GIF and HEIC aren't supported).");
+    expect((await send(command("project"))).data.content).toContain("The logo must be a PNG, JPG or WebP image");
   });
 
   it("adds a maker, source code and icon while waiting, and only for its sender", async () => {
@@ -922,10 +924,18 @@ describe("applying from Discord", () => {
     expect(posts).toHaveLength(1);
     expect(posts[0].path).toBe(`/channels/${CHANNEL}/messages`);
     expect(posts[0].body).toMatchObject({
-      embeds: [{ title: "Add your project", description: "Made an app, website or tool for VIT-AP students? Send it in and it could show up in Vitap Mate." }],
+      embeds: [
+        {
+          title: "Add your project",
+          description: "Made an app, website or tool for VIT-AP students? Send it in and it could show up in Vitap Mate.",
+          fields: [{ name: "Logo guidelines (optional)" }],
+        },
+      ],
       components: [{ type: 1, components: [{ type: 2, label: "Add your project", custom_id: "prj:open" }] }],
       allowed_mentions: { parse: [] },
     });
+    expect(posts[0].body.embeds[0].fields[0].value).toContain("512×512 px");
+    expect(posts[0].body.embeds[0].fields[0].value).toContain("Solid background");
   });
   describe("reviewing", () => {
     const ADMIN_ONLY = "Only the bot owner can manage Community projects.";
@@ -1022,6 +1032,102 @@ describe("applying from Discord", () => {
 
       await t.mutation(internal.community.publish, { revision: (await t.query(internal.community.adminView, {})).draftRevision });
       expect((await t.query(api.community.page, {})).sections[1].projects.map((p) => p.name)).toEqual(["Project y", "Block Finder"]);
+    });
+
+    it("grants the configured community maker role on approval and skips on decline", async () => {
+      const MAKER_ROLE = "990000000000000001";
+      await t.mutation(internal.admin.setDiscordConfigMut, { guildId: GUILD, communityChannelId: REVIEW, communityRoleId: MAKER_ROLE });
+      await openApplications();
+
+      const approvedId = await applied({ name: "Approved App" }, ALICE);
+      await approve(approvedId);
+      await settle();
+      expect(posts.some((p) => p.method === "PUT" && p.path === `/guilds/${GUILD}/members/${ALICE}/roles/${MAKER_ROLE}`)).toBe(true);
+
+      const declinedId = await applied({ name: "Declined App" }, BOB);
+      await decline(declinedId, "Not ready yet");
+      await settle();
+      expect(posts.some((p) => p.method === "PUT" && p.path === `/guilds/${GUILD}/members/${BOB}/roles/${MAKER_ROLE}`)).toBe(false);
+    });
+
+    it("falls back to DISCORD_COMMUNITY_ROLE_ID when no saved role is set, and backfills unique non-hidden makers", async () => {
+      const ENV_ROLE = "990000000000000002";
+      const CAROL = "555555555555555555";
+      const DAVE = "666666666666666666";
+      const EVE = "777777777777777777";
+      vi.stubEnv("DISCORD_COMMUNITY_ROLE_ID", ENV_ROLE);
+
+      await t.run(async (ctx) => {
+        const livePage = {
+          ...emptyPage(),
+          apply: { ...emptyPage().apply, open: true },
+          sections: [
+            {
+              id: "s1",
+              title: null,
+              projects: [
+                { ...project("live1"), makerDiscordId: ALICE },
+                { ...project("live2"), makerDiscordId: ALICE }, // duplicate maker
+                { ...project("hidden1"), makerDiscordId: DAVE, hidden: true },
+                { ...project("admin1"), makerDiscordId: "admin" }, // non-snowflake
+              ],
+            },
+          ],
+        };
+        const draftPage = {
+          ...livePage,
+          sections: [{ id: "s1", title: null, projects: [...livePage.sections[0].projects, { ...project("draft1"), makerDiscordId: BOB }] }],
+        };
+        await ctx.db.insert("communityPages", { key: "live", revision: 1, ...livePage, updatedAt: 1 });
+        await ctx.db.insert("communityPages", { key: "draft", revision: 2, ...draftPage, updatedAt: 2 });
+        await ctx.db.insert("communityApplications", {
+          discordUserId: CAROL,
+          discordUsername: "carol",
+          addedProjectId: "old1",
+          fields: { name: "Carol App" },
+          status: "approved",
+          decidedAt: 10,
+          createdAt: 5,
+          updatedAt: 10,
+        });
+        await ctx.db.insert("communityApplications", {
+          discordUserId: DAVE,
+          discordUsername: "dave",
+          addedProjectId: "hidden1",
+          fields: { name: "Hidden App" },
+          status: "approved",
+          decidedAt: 10,
+          createdAt: 5,
+          updatedAt: 10,
+        });
+        await ctx.db.insert("communityApplications", {
+          discordUserId: EVE,
+          discordUsername: "eve",
+          fields: { name: "Pending App" },
+          status: "pending",
+          createdAt: 5,
+          updatedAt: 5,
+        });
+      });
+
+      // Bob left the guild (404): reported in failed without stopping others.
+      fail[`PUT /guilds/${GUILD}/members/${BOB}/roles/${ENV_ROLE}`] = 404;
+
+      const res = await t.action(internal.community.backfillMakerRoles, {});
+      expect(res).toEqual({
+        ok: true,
+        guildId: GUILD,
+        roleId: ENV_ROLE,
+        total: 3,
+        assigned: 2,
+        failed: [{ discordUserId: BOB, error: "Discord role PUT returned 404" }],
+      });
+      const rolePuts = posts.filter((p) => p.method === "PUT" && p.path.includes(`/roles/${ENV_ROLE}`)).map((p) => p.path);
+      expect(rolePuts).toEqual([
+        `/guilds/${GUILD}/members/${ALICE}/roles/${ENV_ROLE}`,
+        `/guilds/${GUILD}/members/${BOB}/roles/${ENV_ROLE}`,
+        `/guilds/${GUILD}/members/${CAROL}/roles/${ENV_ROLE}`,
+      ]);
     });
 
     it("writes only the changed parts of an approved change, keeping the owner's edits", async () => {

@@ -317,5 +317,5 @@ Convex deployment env (listed in `backend/.env.example`, set via `bunx convex en
   override; unset or empty uses `https://fcm.googleapis.com`),
   `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_ADMIN_USER_ID`,
   `DISCORD_APP_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`,
-  `DISCORD_INVITED_ROLE_ID`, `DISCORD_API_URL`, `ADMIN_URL` (serverless
+  `DISCORD_INVITED_ROLE_ID`, `DISCORD_COMMUNITY_ROLE_ID`, `DISCORD_API_URL`, `ADMIN_URL` (serverless
   Discord bot and Admin Dashboard OAuth).

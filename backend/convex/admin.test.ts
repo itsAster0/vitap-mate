@@ -664,6 +664,7 @@ describe("admin auth & dashboard API", () => {
       updatesRoleId: "666777888999000111",
       feedbackChannelId: "777888999000111222",
       communityChannelId: "888999000111222333",
+      communityRoleId: "111222333444555666",
     });
     const savedDc = await asAdmin.query(api.admin.discordConfig, {});
     expect(savedDc).toMatchObject({
@@ -673,6 +674,7 @@ describe("admin auth & dashboard API", () => {
       updatesRoleId: "666777888999000111",
       feedbackChannelId: "777888999000111222",
       communityChannelId: "888999000111222333",
+      communityRoleId: "111222333444555666",
     });
 
     // Invalid snowflake rejected
@@ -694,6 +696,17 @@ describe("admin auth & dashboard API", () => {
     expect(postedUrls[0]).toContain("/channels/999888777666555444/messages");
     const dcAfterPanel = await asAdmin.query(api.admin.discordConfig, {});
     expect(dcAfterPanel.requestChannelIds).toContain("999888777666555444");
+
+    // Backfill community maker role through admin action
+    const backfill = await asAdmin.action(api.admin.communityBackfillRoles, {});
+    expect(backfill).toEqual({
+      ok: true,
+      guildId: "111222333444555666",
+      roleId: "111222333444555666",
+      total: 0,
+      assigned: 0,
+      failed: [],
+    });
 
     // 4. Deployed guides query
     const guides = await asAdmin.query(api.admin.guides, {});

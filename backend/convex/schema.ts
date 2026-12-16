@@ -364,6 +364,8 @@ export default defineSchema({
     feedbackChannelId: v.optional(v.string()),
     /** Private channel holding Community application review cards (`/community channel`). */
     communityChannelId: v.optional(v.string()),
+    /** Role granted to students when their Community project is approved (overrides `DISCORD_COMMUNITY_ROLE_ID`). */
+    communityRoleId: v.optional(v.string()),
     /** Legacy unused Discord Community panel message id (kept optional for existing prod rows). */
     communityMessageId: v.optional(v.string()),
     updatedAt: v.number(),

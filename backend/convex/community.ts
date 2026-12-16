@@ -41,7 +41,7 @@ import {
   unpublished,
 } from "./lib/community";
 import { randomBytes, sha256Hex } from "./lib/crypto";
-import { editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
+import { addGuildMemberRole, editChannelMessage, postChannelMessage, sendDm } from "./lib/discordApi";
 import { type Mine, type Refusal, type ReviewView, decisionMessage, reviewCard } from "./lib/discordCommunity";
 import { SHORT_ID_ALPHABET, escaped } from "./lib/discordFeedback";
 import { isDiscordSnowflake } from "./lib/discordVerify";
@@ -943,12 +943,32 @@ export const mine = internalQuery({
 
 type Application = Doc<"communityApplications">;
 
+/** Where the review cards go and which role approved makers receive. */
+async function communityDiscord(ctx: QueryCtx): Promise<{ guildId: string | null; channelId: string | null; roleId: string | null }> {
+  const envGuild = (process.env.DISCORD_GUILD_ID ?? "").trim();
+  const rows = await ctx.db.query("discordConfig").collect();
+  const byEnv = isDiscordSnowflake(envGuild) ? rows.find((r) => r.guildId === envGuild) : undefined;
+  const withChannel = rows.find((r) => r.communityChannelId !== undefined);
+  const withRole = rows.find((r) => r.communityRoleId !== undefined);
+  const guildId = isDiscordSnowflake(envGuild)
+    ? envGuild
+    : withRole && isDiscordSnowflake(withRole.guildId)
+      ? withRole.guildId
+      : withChannel && isDiscordSnowflake(withChannel.guildId)
+        ? withChannel.guildId
+        : rows[0] && isDiscordSnowflake(rows[0].guildId)
+          ? rows[0].guildId
+          : null;
+  const channelId = byEnv?.communityChannelId ?? withChannel?.communityChannelId ?? null;
+  const envRole = (process.env.DISCORD_COMMUNITY_ROLE_ID ?? "").trim();
+  const savedRole = isDiscordSnowflake(envGuild) ? byEnv?.communityRoleId : withRole?.communityRoleId;
+  const roleId = savedRole && isDiscordSnowflake(savedRole) ? savedRole : isDiscordSnowflake(envRole) ? envRole : null;
+  return { guildId, channelId, roleId };
+}
+
 /** Where the review cards go: the panel's channel. */
 async function communityChannel(ctx: QueryCtx): Promise<string | null> {
-  const guildId = (process.env.DISCORD_GUILD_ID ?? "").trim();
-  const rows = await ctx.db.query("discordConfig").collect();
-  const found = rows.find((r) => r.guildId === guildId && r.communityChannelId !== undefined) ?? rows.find((r) => r.communityChannelId !== undefined);
-  return found?.communityChannelId ?? null;
+  return (await communityDiscord(ctx)).channelId;
 }
 
 /** Sets the private Discord channel where Community application review cards are posted. */
@@ -1100,8 +1120,103 @@ export const decide = internalMutation({
     const added = decision === "approved" && a.projectId === undefined ? projectId : undefined;
     await ctx.db.patch(a._id, { status: decision, reason: cleanReason, decidedAt: at, updatedAt: at, addedProjectId: added });
     await ctx.scheduler.runAfter(0, internal.community.tellStudent, { id: a._id });
+    if (decision === "approved") {
+      await ctx.scheduler.runAfter(0, internal.community.grantMakerRole, { discordUserId: a.discordUserId });
+    }
     log({}, `community: application ${a._id} ${decision}${projectId === undefined ? "" : `, project ${projectId}`}`);
     return { ok: true };
+  },
+});
+
+export const makerRoleTarget = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<{ guildId: string | null; roleId: string | null }> => {
+    const { guildId, roleId } = await communityDiscord(ctx);
+    return { guildId, roleId };
+  },
+});
+
+/** Grants the configured community maker role to an approved student. Quiet when unconfigured. */
+export const grantMakerRole = internalAction({
+  args: { discordUserId: v.string() },
+  handler: async (ctx, { discordUserId }): Promise<void> => {
+    if (!isDiscordSnowflake(discordUserId) || !(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
+    const { guildId, roleId } = await ctx.runQuery(internal.community.makerRoleTarget, {});
+    if (!guildId || !roleId) return;
+    const res = await addGuildMemberRole(guildId, discordUserId, roleId);
+    if (!res.ok) logWarn({}, `community: could not grant role ${roleId} to ${discordUserId}: ${res.error}`);
+  },
+});
+
+/** Every unique Discord user with an approved (non-hidden) community project, for role backfill. */
+export const approvedMakerTargets = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<{ guildId: string | null; roleId: string | null; discordUserIds: string[] }> => {
+    const [{ guildId, roleId }, draftRow, liveRow, approvedApps] = await Promise.all([
+      communityDiscord(ctx),
+      row(ctx, "draft"),
+      row(ctx, "live"),
+      ctx.db
+        .query("communityApplications")
+        .withIndex("by_status_createdAt", (q) => q.eq("status", "approved"))
+        .collect(),
+    ]);
+    const pages = [pageOf(liveRow), pageOf(draftRow)];
+    const hiddenProjects = new Set<string>();
+    const makers = new Set<string>();
+    for (const p of pages) {
+      for (const s of p.sections) {
+        for (const proj of s.projects) {
+          if (proj.hidden) hiddenProjects.add(proj.id);
+          else if (isDiscordSnowflake(proj.makerDiscordId)) makers.add(proj.makerDiscordId);
+        }
+      }
+    }
+    for (const app of approvedApps) {
+      const targetId = app.addedProjectId ?? app.projectId;
+      if (targetId && hiddenProjects.has(targetId)) continue;
+      if (isDiscordSnowflake(app.discordUserId)) makers.add(app.discordUserId);
+    }
+    return { guildId, roleId, discordUserIds: [...makers].sort() };
+  },
+});
+
+export type BackfillRolesResult =
+  | { ok: true; guildId: string; roleId: string; total: number; assigned: number; failed: Array<{ discordUserId: string; error: string }> }
+  | { ok: false; error: string };
+
+const MAX_RATE_LIMIT_WAIT_MS = 5_000;
+
+/** Grants the configured community maker role to every previously approved project maker.
+ * Safe to re-run: Discord's `PUT .../roles/{id}` is idempotent. */
+export const backfillMakerRoles = internalAction({
+  args: {},
+  handler: async (ctx): Promise<BackfillRolesResult> => {
+    if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) {
+      return { ok: false, error: "DISCORD_BOT_TOKEN is not configured on Convex." };
+    }
+    const { guildId, roleId, discordUserIds } = await ctx.runQuery(internal.community.approvedMakerTargets, {});
+    if (!guildId) return { ok: false, error: "No Discord guild ID configured." };
+    if (!roleId) return { ok: false, error: "No Community maker role configured. Save a role ID first." };
+
+    let assigned = 0;
+    const failed: Array<{ discordUserId: string; error: string }> = [];
+    for (const discordUserId of discordUserIds) {
+      let res = await addGuildMemberRole(guildId, discordUserId, roleId);
+      if (!res.ok && res.status === 429) {
+        const waitMs = Math.min(res.retryAfterMs ?? 1_000, MAX_RATE_LIMIT_WAIT_MS);
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        res = await addGuildMemberRole(guildId, discordUserId, roleId);
+      }
+      if (res.ok) {
+        assigned++;
+      } else {
+        logWarn({}, `community: backfill role ${roleId} failed for ${discordUserId}: ${res.error}`);
+        failed.push({ discordUserId, error: res.error });
+      }
+    }
+    log({}, `community: backfilled maker role ${roleId} (${assigned}/${discordUserIds.length} assigned, ${failed.length} failed)`);
+    return { ok: true, guildId, roleId, total: discordUserIds.length, assigned, failed };
   },
 });
 

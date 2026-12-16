@@ -62,8 +62,8 @@ export const REFUSAL: Record<Refusal, string> = {
 };
 
 const KIND_LABEL: Record<Kind, string> = { app: "App", website: "Website", tool: "Tool" };
-const ICON_HELP = "PNG, JPG or WebP. Square, 128 to 1024 px, up to 512 KB.";
-const ICON_KEEP_HELP = "Leave empty to keep the current one. PNG, JPG or WebP, square, 128 to 1024 px.";
+const ICON_HELP = "Square PNG/JPG/WebP (best 512×512, 128–1024 px, ≤512 KB). Solid bg, centered with edge padding.";
+const ICON_KEEP_HELP = "Leave blank to keep current. Square 128–1024 px (best 512×512), ≤512 KB, solid bg, padded.";
 const FILE_TYPES = [".png", ".jpg", ".jpeg", ".webp"];
 
 const esc = escapeDiscordMarkdown;
@@ -79,7 +79,7 @@ const textInput = (customId: string, style: 1 | 2, max: number, required: boolea
   ...(placeholder === undefined ? {} : { placeholder }),
 });
 const iconInput = (description: string) =>
-  part("Icon (optional)", { type: 19, custom_id: "icon", required: false, min_values: 0, max_values: 1, file_types: FILE_TYPES }, description);
+  part("Logo / icon (optional)", { type: 19, custom_id: "icon", required: false, min_values: 0, max_values: 1, file_types: FILE_TYPES }, description);
 
 export type FormFields = { name: string; description: string; url: string; kind: Kind };
 
@@ -125,7 +125,7 @@ export function moreForm(applicationId: string): Response {
   });
 }
 
-const iconLine = (note: string | null) => (note === null ? "" : `\nThe icon wasn't used: ${note} You can send another with Add more.`);
+const iconLine = (note: string | null) => (note === null ? "" : `\n**Logo wasn't used:** ${note} You can send another with **Add more**.`);
 
 /** The answer to a sent form, with the "Add more" button. */
 export function received(r: { applicationId: string; name: string; maker: string; iconNote: string | null }): Response {
@@ -133,7 +133,7 @@ export function received(r: { applicationId: string; name: string; maker: string
     type: 4,
     data: {
       content: truncateDiscordMessage(
-        `Got it! We'll look at ${esc(r.name)} and message you.\nIt will show as made by **${esc(r.maker)}**. Press Add more to change that or to add a source code link.${iconLine(r.iconNote)}`,
+        `Got it! We'll look at ${esc(r.name)} and message you.\nIt will show as made by **${esc(r.maker)}**. Press **Add more** to change that, add a source code link, or upload a logo.${iconLine(r.iconNote)}`,
       ),
       flags: 64,
       components: [{ type: 1, components: [{ type: 2, style: 2, label: "Add more", custom_id: `${PRJ.more}:${r.applicationId}` }] }],
@@ -194,6 +194,16 @@ export function addPost(): DiscordMessageData {
         title: "Add your project",
         description: "Made an app, website or tool for VIT-AP students? Send it in and it could show up in Vitap Mate.",
         color: DISCORD_COLOR.pending,
+        fields: [
+          {
+            name: "Logo guidelines (optional)",
+            value: [
+              "• **Square (1:1)** — **512×512 px** works best (accepted: 128–1024 px)",
+              "• **PNG, JPG or WebP**, up to **512 KB**",
+              "• **Solid background** (avoid transparent PNGs) and **centered mark with edge padding** — cards crop logos into rounded shapes and wide banners",
+            ].join("\n"),
+          },
+        ],
       },
     ],
     components: [{ type: 1, components: [{ type: 2, style: 1, label: "Add your project", custom_id: PRJ.open }] }],

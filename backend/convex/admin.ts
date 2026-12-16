@@ -11,7 +11,7 @@ import updatesJson from "../guides/updates.json";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, type QueryCtx, action, internalMutation, internalQuery, query } from "./_generated/server";
-import { change as communityChange, pageOf, voteCounts } from "./community";
+import { type BackfillRolesResult, change as communityChange, pageOf, voteCounts } from "./community";
 import { INVITE_ONLY_FLAG, readAccessFlagsSnapshot } from "./lib/access";
 import { keyOf, unlinkPhone } from "./lib/accounts";
 import { ADMIN_CODE_TTL_SECS, requireAdmin } from "./lib/adminAuth";
@@ -1748,6 +1748,23 @@ export const communityEditApp = action({
   },
 });
 
+/** Grants the configured community maker role to every previously approved project maker. */
+export const communityBackfillRoles = action({
+  args: {},
+  handler: async (ctx): Promise<BackfillRolesResult> => {
+    const admin = await requireAdmin(ctx);
+    const res = await ctx.runAction(internal.community.backfillMakerRoles, {});
+    if (res.ok) {
+      await audit(ctx, admin, {
+        action: "community.backfill_roles",
+        target: res.roleId,
+        summary: `Backfilled community maker role (${res.assigned}/${res.total} assigned${res.failed.length > 0 ? `, ${res.failed.length} failed` : ""})`,
+      });
+    }
+    return res;
+  },
+});
+
 // ---- admin actions: Feedback ----------------------------------------------------------------
 
 export const feedbackReply = action({
@@ -2328,10 +2345,12 @@ export const discordConfig = query({
       updatesRoleId: config?.updatesRoleId ?? null,
       feedbackChannelId: config?.feedbackChannelId ?? null,
       communityChannelId: config?.communityChannelId ?? null,
+      communityRoleId: config?.communityRoleId ?? null,
       envFallbacks: {
         updatesChannelId: envSnowflake("DISCORD_UPDATES_CHANNEL_ID"),
         updatesRoleId: envSnowflake("DISCORD_UPDATES_ROLE_ID"),
         feedbackChannelId: envSnowflake("DISCORD_FEEDBACK_CHANNEL_ID"),
+        communityRoleId: envSnowflake("DISCORD_COMMUNITY_ROLE_ID"),
       },
       updatedAt: config?.updatedAt ?? null,
     };
@@ -2355,6 +2374,7 @@ export const setDiscordConfigMut = internalMutation({
     updatesRoleId: nullableString,
     feedbackChannelId: nullableString,
     communityChannelId: nullableString,
+    communityRoleId: nullableString,
   },
   handler: async (ctx, args) => {
     if (!isDiscordSnowflake(args.guildId)) badRequest("guildId must be a valid Discord guild ID.");
@@ -2388,6 +2408,7 @@ export const setDiscordConfigMut = internalMutation({
       updatesRoleId: resolveOpt(args.updatesRoleId, existing?.updatesRoleId, "updatesRoleId"),
       feedbackChannelId: resolveOpt(args.feedbackChannelId, existing?.feedbackChannelId, "feedbackChannelId"),
       communityChannelId: resolveOpt(args.communityChannelId, existing?.communityChannelId, "communityChannelId"),
+      communityRoleId: resolveOpt(args.communityRoleId, existing?.communityRoleId, "communityRoleId"),
       updatedAt: at,
     };
 
@@ -2404,6 +2425,7 @@ export const setDiscordConfigMut = internalMutation({
       updatesRoleId: next.updatesRoleId ?? null,
       feedbackChannelId: next.feedbackChannelId ?? null,
       communityChannelId: next.communityChannelId ?? null,
+      communityRoleId: next.communityRoleId ?? null,
       updatedAt: at,
     };
   },
@@ -2418,6 +2440,7 @@ export const setDiscordConfig = action({
     updatesRoleId: nullableString,
     feedbackChannelId: nullableString,
     communityChannelId: nullableString,
+    communityRoleId: nullableString,
   },
   handler: async (ctx, args): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
