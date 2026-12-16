@@ -259,6 +259,32 @@ fn timetable_moves_are_one_change_per_course() {
         )
         .is_empty()
     );
+    // Block spacing, hyphens and trailing VTOP "ALL" suffix are not room moves.
+    for (old_block, new_block) in [
+        ("AB 2", "AB2"),
+        ("AB2", "AB 2"),
+        ("AB-2", "AB 2"),
+        ("CB", "CB ALL"),
+        ("AB 2", "AB2 ALL"),
+    ] {
+        let mut a = slot("THU", "15:50", "114");
+        a.block = old_block.into();
+        let mut b = slot("THU", "15:50", "114");
+        b.block = new_block.into();
+        assert!(
+            dt(TIMETABLE, &json(&tt(vec![a])), &json(&tt(vec![b]))).is_empty(),
+            "{old_block} vs {new_block}"
+        );
+    }
+    let mut ab1 = slot("THU", "15:50", "114");
+    ab1.block = "AB 1".into();
+    let mut ab2 = slot("THU", "15:50", "114");
+    ab2.block = "AB 2".into();
+    assert_eq!(
+        dt(TIMETABLE, &json(&tt(vec![ab1])), &json(&tt(vec![ab2]))).len(),
+        1,
+        "moving to another block still reports"
+    );
     let added = dt(
         TIMETABLE,
         &json(&tt(vec![slot("MON", "08:00", "321")])),
@@ -682,6 +708,10 @@ fn history_deltas_say_which_way() {
         dt(&page, &json(&data("present")), &json(&data(" Present "))).is_empty(),
         "case and spacing are no correction"
     );
+    assert!(
+        dt(&page, &json(&data("On Duty")), &json(&data("OnDuty"))).is_empty(),
+        "inner spaces are no correction"
+    );
 }
 
 #[test]
@@ -870,6 +900,14 @@ fn exam_deltas_urgency_and_schedule_rotation() {
     assert!(
         ex(&exam("16-dec-2026", " "), &exam("16-Dec-2026", "-")).is_empty(),
         "case and blanks are no change"
+    );
+    assert!(
+        ex(
+            &exam("16-Dec-2026", "AB-1 312"),
+            &exam("16-Dec-2026", "AB1-312")
+        )
+        .is_empty(),
+        "venue spaces and hyphens are no change"
     );
 
     // CAT-2 replacing CAT-1 on VTOP's page is no cancellation.

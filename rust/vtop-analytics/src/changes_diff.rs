@@ -436,15 +436,45 @@ fn tidy(s: &str) -> String {
     squash(s).to_uppercase()
 }
 
+/// Upper case with all whitespace stripped, so "AB 2 114" and "AB2 114" compare equal.
+fn compact(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
+/// Upper case with whitespace and hyphens stripped, for comparing rooms and venues
+/// ("AB-2 114", "AB 2 114", "AB2-114").
+fn venue_key(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .flat_map(char::to_uppercase)
+        .collect()
+}
+
 /// VTOP filled it in: not blank, not "-".
 fn posted(s: &str) -> bool {
     !matches!(s.trim(), "" | "-")
 }
 
-/// [`tidy`], with "-" as blank: the form two copies of a field are compared in.
+/// [`compact`], with "-" as blank: the form two copies of a field are compared in.
 fn same_field(a: &str, b: &str) -> bool {
-    let norm = |s: &str| if posted(s) { tidy(s) } else { String::new() };
+    let norm = |s: &str| if posted(s) { compact(s) } else { String::new() };
     norm(a) == norm(b)
+}
+
+/// Timetable room comparison key: ignores spaces, hyphens, case and VTOP's trailing `"ALL"`
+/// class-group suffix on the block.
+fn timetable_room_key(s: &TimetableSlot) -> String {
+    let block = s.block.trim();
+    let block = block
+        .rsplit_once(char::is_whitespace)
+        .filter(|(_, tail)| tail.eq_ignore_ascii_case("ALL"))
+        .map_or(block, |(head, _)| head);
+    let mut key = venue_key(block);
+    key.push_str(&venue_key(&s.room_no));
+    key
 }
 
 /// "13.50" as "13.5" and "15.0" as "15"; text that is no number as VTOP gave it.
@@ -986,7 +1016,7 @@ fn timetable(old: &TimetableData, new: &TimetableData, context: &Context) -> Vec
                 .added
                 .push((when(s), room(s))),
             Some(was) => {
-                if room(was) != room(s) {
+                if timetable_room_key(was) != timetable_room_key(s) {
                     entry(&mut courses, s, context)
                         .moved
                         .entry((room(was), room(s)))
@@ -1108,7 +1138,7 @@ fn exams(old: &ExamScheduleData, new: &ExamScheduleData, context: &Context) -> V
                 if !same_field(&was.reporting_time, &r.reporting_time) {
                     what.push(format!("reporting {}", r.reporting_time.trim()));
                 }
-                let venue_moved = !same_field(&was.venue, &r.venue);
+                let venue_moved = venue_key(&was.venue) != venue_key(&r.venue);
                 if venue_moved {
                     what.push(format!("venue {}", r.venue.trim()));
                 }

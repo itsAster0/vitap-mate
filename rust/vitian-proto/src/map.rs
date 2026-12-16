@@ -111,10 +111,13 @@ fn faculty(name: &str, saved: &str) -> String {
     }
 }
 
-/// "CB - 423" as its block and room; a room without a block has "".
+/// "CB - 423" or "AB-2 - 114" as its block and room; a room without a block has "".
 fn block_and_room(raw: &str) -> (&str, &str) {
-    raw.split_once('-')
-        .map_or(("", raw), |(block, room)| (block.trim(), room.trim()))
+    raw.rsplit_once(" - ")
+        .or_else(|| raw.rsplit_once('-'))
+        .map_or(("", raw.trim()), |(block, room)| {
+            (block.trim(), room.trim())
+        })
 }
 
 /// Puts `items` in the order they were saved in, new ones last.
@@ -529,14 +532,43 @@ fn split_periods(slot_name: &str, kind: ClassKind, start: i32, end: i32) -> Vec<
         .collect()
 }
 
-/// VITian's block as VTOP writes it: "CB" is "CB ALL", going by a saved slot.
+/// Two spellings of one block, spacing and hyphens aside ("AB2", "AB 2", "AB-2").
+fn same_block(a: &str, b: &str) -> bool {
+    fn chars(s: &str) -> impl Iterator<Item = char> + '_ {
+        s.chars()
+            .filter(|c| !c.is_whitespace() && *c != '-')
+            .map(|c| c.to_ascii_uppercase())
+    }
+    chars(a).eq(chars(b))
+}
+
+/// Splits a saved VTOP block into its block name and trailing class-group suffix (such as `"ALL"`
+/// in `"CB ALL"`). A trailing number like `"2"` in `"AB 2"` is part of the block name, not a
+/// suffix.
+fn split_block_suffix(saved: &str) -> (&str, &str) {
+    match saved.rsplit_once(char::is_whitespace) {
+        Some((head, tail)) if tail.chars().any(|c| c.is_ascii_alphabetic()) => {
+            (head.trim_end(), tail)
+        }
+        _ => (saved, ""),
+    }
+}
+
+/// VITian's block as VTOP writes it: "CB" is "CB ALL" and "AB2" stays "AB 2", going by a saved
+/// slot.
 fn vtop_block(block: &str, saved: Option<&TimetableSlot>) -> String {
+    let block = block.trim();
     let saved = saved.map_or("", |s| s.block.trim());
-    let (name, rest) = saved.split_once(' ').unwrap_or((saved, ""));
-    if block.is_empty() || block.eq_ignore_ascii_case(name) {
+    if block.is_empty() || same_block(block, saved) {
+        return saved.to_string();
+    }
+    let (name, suffix) = split_block_suffix(saved);
+    if same_block(block, name) {
         saved.to_string()
+    } else if suffix.is_empty() {
+        block.to_string()
     } else {
-        format!("{block} {rest}").trim_end().to_string()
+        format!("{block} {suffix}")
     }
 }
 
@@ -867,20 +899,49 @@ mod tests {
     }
 
     #[test]
-    fn blocks_follow_the_saved_ones() {
-        let saved: TimetableSlot = serde_json::from_value(serde_json::json!({
-            "serial": "", "day": "", "slot": "", "course_code": "", "course_type": "",
-            "room_no": "", "block": "CB ALL", "start_time": "", "end_time": "", "name": "",
-            "kind": "Lab", "faculty": ""
-        }))
-        .unwrap();
-        for (block, was, kept) in [
-            ("CB", Some(&saved), "CB ALL"),
-            ("", Some(&saved), "CB ALL"),
-            ("AB1", Some(&saved), "AB1 ALL"),
-            ("AB1", None, "AB1"),
+    fn block_and_room_splits_hyphenated_blocks() {
+        for (raw, parts) in [
+            ("CB - 423", ("CB", "423")),
+            ("AB2 - 114", ("AB2", "114")),
+            ("AB-2 - 114", ("AB-2", "114")),
+            ("AB - 2 - 114", ("AB - 2", "114")),
+            ("AB-2-114", ("AB-2", "114")),
+            ("CB - LAB-1", ("CB", "LAB-1")),
+            ("NIL", ("", "NIL")),
+            ("", ("", "")),
         ] {
-            assert_eq!(vtop_block(block, was), kept);
+            assert_eq!(block_and_room(raw), parts, "{raw}");
+        }
+    }
+
+    #[test]
+    fn blocks_follow_the_saved_ones() {
+        let with_block = |block: &str| -> TimetableSlot {
+            serde_json::from_value(serde_json::json!({
+                "serial": "", "day": "", "slot": "", "course_code": "", "course_type": "",
+                "room_no": "", "block": block, "start_time": "", "end_time": "", "name": "",
+                "kind": "Lab", "faculty": ""
+            }))
+            .unwrap()
+        };
+        let cb_all = with_block("CB ALL");
+        let ab_2 = with_block("AB 2");
+        let ab2_all = with_block("AB2 ALL");
+        let ab_2_all = with_block("AB 2 ALL");
+        let corrupted = with_block("AB2 2");
+        for (block, was, kept) in [
+            ("CB", Some(&cb_all), "CB ALL"),
+            ("", Some(&cb_all), "CB ALL"),
+            ("AB1", Some(&cb_all), "AB1 ALL"),
+            ("AB1", None, "AB1"),
+            ("AB2", Some(&ab_2), "AB 2"),
+            ("AB-2", Some(&ab_2), "AB 2"),
+            ("AB 2", Some(&ab2_all), "AB2 ALL"),
+            ("AB2", Some(&ab_2_all), "AB 2 ALL"),
+            ("CB", Some(&ab_2), "CB"),
+            ("AB2", Some(&corrupted), "AB2"),
+        ] {
+            assert_eq!(vtop_block(block, was), kept, "{block:?} / {was:?}");
         }
     }
 }

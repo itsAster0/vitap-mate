@@ -285,6 +285,20 @@ fn timetable() {
     for none in [WINTER, "AP2025264", ""] {
         assert!(map_timetable(&resp, &registered(), none, Some(&vtop), 1).is_none());
     }
+
+    // VTOP parses "AB-2-ALL" as block "AB 2"; VITian's "AB2 - 114" / "AB-2 - 114" must keep it
+    // quiet instead of appending the "2" a second time ("AB2 2").
+    let mut ab_space_vtop = vtop.clone();
+    ab_space_vtop.slots[0].block = "AB 2".into();
+    ab_space_vtop.slots[0].room_no = "114".into();
+    for vitian_room in ["AB2 - 114", "AB-2 - 114", "AB 2 - 114"] {
+        let mut vitian = vitian_timetable();
+        vitian["timeTable"]["TUE"][1]["roomNumber"] = json!(vitian_room);
+        let mapped = map_timetable(&read(vitian), &registered(), FALL, Some(&ab_space_vtop), 1)
+            .expect("fall");
+        assert_same(&ab_space_vtop, &mapped);
+        assert_quiet(spec::TIMETABLE.file, &ab_space_vtop, &mapped);
+    }
 }
 
 #[test]
