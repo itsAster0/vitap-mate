@@ -428,6 +428,119 @@ export function cleanLink(raw: string): string {
   return url;
 }
 
+const MULTI_PROJECT_HOSTS = new Set([
+  "github.com",
+  "gitlab.com",
+  "bitbucket.org",
+  "play.google.com",
+  "apps.apple.com",
+  "chromewebstore.google.com",
+  "addons.mozilla.org",
+  "npmjs.com",
+  "www.npmjs.com",
+  "pypi.org",
+  "huggingface.co",
+  "t.me",
+  "discord.gg",
+  "linktr.ee",
+]);
+const MULTI_PROJECT_SUFFIXES = [".github.io", ".gitlab.io", ".notion.site"];
+
+export function normalizeProjectName(name: string): string {
+  return name.trim().replace(/\s+/gu, " ").toLowerCase();
+}
+
+/** Canonical form of an https URL for duplicate detection: lowercase host, default port dropped,
+ * trailing slashes stripped, `utm_*` query params and fragment removed. */
+export function normalizeProjectUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.toLowerCase();
+    const port = u.port && u.port !== "443" ? `:${u.port}` : "";
+    const pathname = u.pathname.replace(/\/+$/u, "");
+    const params = [...u.searchParams.entries()]
+      .filter(([k]) => !k.toLowerCase().startsWith("utm_"))
+      .sort(([a], [b]) => a.localeCompare(b));
+    const search = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : "";
+    return `${u.protocol}//${host}${port}${pathname}${search}`;
+  } catch {
+    return raw.trim().toLowerCase().replace(/\/+$/u, "");
+  }
+}
+
+/** Host key for single-project origins (e.g. `<app>.vercel.app`), or null for shared multi-project
+ * hosts like `github.com` or `*.github.io` where path distinguishes unrelated projects. */
+export function projectOriginKey(raw: string): string | null {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    if (MULTI_PROJECT_HOSTS.has(host)) return null;
+    if (MULTI_PROJECT_SUFFIXES.some((s) => host.endsWith(s))) return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
+export type DuplicateCandidate = {
+  id?: string;
+  name: string;
+  url: string;
+  discordUserId: string;
+  status: "live" | "draft" | "pending";
+};
+
+/** Checks whether a new project submission duplicates an existing live, draft, or pending project.
+ * Returns a student-facing refusal message, or null when allowed. */
+export function findDuplicateNewProject(
+  candidate: { name: string; url: string; discordUserId: string },
+  existing: ReadonlyArray<DuplicateCandidate>,
+): string | null {
+  const normUrl = normalizeProjectUrl(candidate.url);
+  const normName = normalizeProjectName(candidate.name);
+  const origin = projectOriginKey(candidate.url);
+
+  for (const other of existing) {
+    if (normalizeProjectUrl(other.url) === normUrl) {
+      if (other.discordUserId === candidate.discordUserId) {
+        return other.status === "live"
+          ? `You already have ${other.name} listed with that link. Pick Change ${other.name} in /project to update it.`
+          : `You already have ${other.name} waiting with that link.`;
+      }
+      return "A project with that link is already listed or waiting for review.";
+    }
+  }
+  for (const other of existing) {
+    if (other.discordUserId !== candidate.discordUserId) continue;
+    if (normalizeProjectName(other.name) === normName) {
+      return other.status === "live"
+        ? `You already have ${other.name} on the page. Pick Change ${other.name} in /project to update it.`
+        : `You already have ${other.name} waiting for review.`;
+    }
+    if (origin !== null && projectOriginKey(other.url) === origin) {
+      return other.status === "live"
+        ? `You already have ${other.name} on ${origin}. Pick Change ${other.name} in /project to update it.`
+        : `You already have ${other.name} waiting on ${origin}.`;
+    }
+  }
+  return null;
+}
+
+/** Checks whether changing a project's link would collide with another project's exact link. */
+export function findDuplicateEditUrl(
+  projectId: string,
+  nextUrl: string,
+  existing: ReadonlyArray<DuplicateCandidate>,
+): string | null {
+  const normUrl = normalizeProjectUrl(nextUrl);
+  for (const other of existing) {
+    if (other.id === projectId) continue;
+    if (normalizeProjectUrl(other.url) === normUrl) {
+      return "Another project already uses that link.";
+    }
+  }
+  return null;
+}
+
 /** Daily click rows are kept for 90 days; totals stay for the lifetime of the project. */
 export const CLICK_KEEP_DAYS = 90;
 /** Recent click window weighted 3x in popularity ranking (`score = recent14d * 3 + lifetime`). */

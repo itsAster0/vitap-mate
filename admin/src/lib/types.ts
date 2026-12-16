@@ -181,6 +181,7 @@ export interface CommunityApplication {
   discordUsername: string;
   projectId: string | null;
   addedProjectId: string | null;
+  projectName?: string | null;
   fields: {
     name?: string;
     maker?: string;

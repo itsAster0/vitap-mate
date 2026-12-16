@@ -8,6 +8,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import {
   CLICK_KEEP_DAYS,
+  type DuplicateCandidate,
   type Kind,
   MAX_APPLY_LINE,
   MAX_LINE,
@@ -18,12 +19,15 @@ import {
   type Page,
   type Project,
   type PublicPage,
+  type Section,
   addProject,
   addSection,
   cleanDescription,
   cleanLine,
   cleanLink,
   emptyPage,
+  findDuplicateEditUrl,
+  findDuplicateNewProject,
   findProject,
   isProjectVisible,
   istDay,
@@ -54,6 +58,9 @@ import { communityKind } from "./schema";
 
 type Key = "draft" | "live";
 type Row = Doc<"communityPages">;
+type ProjectRow = Doc<"communityProjects">;
+type ProjectDraft = NonNullable<ProjectRow["draft"]>;
+type Snapshot = NonNullable<Doc<"communityApplications">["was"]>;
 
 const row = (ctx: QueryCtx, key: Key): Promise<Row | null> =>
   ctx.db
@@ -61,10 +68,243 @@ const row = (ctx: QueryCtx, key: Key): Promise<Row | null> =>
     .withIndex("by_key", (q) => q.eq("key", key))
     .unique();
 
+const hasLegacyProjects = (r: Row | null): boolean => r?.sections.some((s) => (s.projects?.length ?? 0) > 0) ?? false;
+
+/** Reads a legacy `communityPages` document (before migration to `communityProjects`). */
 export function pageOf(r: Row | null): Page {
   if (!r) return emptyPage();
   const { title, showOnMore, apply, topId, sections } = r;
-  return { title, showOnMore, apply, topId, sections };
+  return {
+    title,
+    showOnMore,
+    apply,
+    topId,
+    sections: sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      ...(s.sort === undefined ? {} : { sort: s.sort }),
+      ...(s.sortDir === undefined ? {} : { sortDir: s.sortDir }),
+      projects: s.projects ?? [],
+    })),
+  };
+}
+
+/** Strips `projects` from `sections` so `communityPages` stores page & section metadata only. */
+function pageMetaOf(page: Page) {
+  return {
+    title: page.title,
+    showOnMore: page.showOnMore,
+    apply: page.apply,
+    topId: page.topId,
+    sections: page.sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      ...(s.sort === undefined ? {} : { sort: s.sort }),
+      ...(s.sortDir === undefined ? {} : { sortDir: s.sortDir }),
+    })),
+  };
+}
+
+function projectFromRow(r: ProjectRow, useDraft: boolean): { project: Project; sectionId: string; order: number } {
+  const d = useDraft ? r.draft : undefined;
+  return {
+    sectionId: d?.sectionId !== undefined ? d.sectionId : r.sectionId,
+    order: d?.order !== undefined ? d.order : r.order,
+    project: {
+      id: r.projectId,
+      name: d?.name !== undefined ? d.name : r.name,
+      maker: d?.maker !== undefined ? d.maker : r.maker,
+      description: d?.description !== undefined ? d.description : r.description,
+      kind: d?.kind !== undefined ? d.kind : r.kind,
+      url: d?.url !== undefined ? d.url : r.url,
+      sourceUrl: d?.sourceUrl !== undefined ? d.sourceUrl : r.sourceUrl,
+      size: d?.size !== undefined ? d.size : r.size,
+      color: d?.color !== undefined ? d.color : r.color,
+      icon: d?.icon !== undefined ? d.icon : r.icon,
+      tint: d?.tint !== undefined ? d.tint : r.tint,
+      until: d?.until !== undefined ? d.until : r.until,
+      hidden: r.hidden,
+      makerDiscordId: r.makerDiscordId,
+    },
+  };
+}
+
+function assemblePage(metaRow: Row | null, rows: ReadonlyArray<ProjectRow>, useDraft: boolean): Page {
+  const base = metaRow
+    ? { title: metaRow.title, showOnMore: metaRow.showOnMore, apply: metaRow.apply, topId: metaRow.topId }
+    : (() => {
+        const e = emptyPage();
+        return { title: e.title, showOnMore: e.showOnMore, apply: e.apply, topId: e.topId };
+      })();
+  const sections: Section[] = (metaRow?.sections ?? []).map((s) => ({
+    id: s.id,
+    title: s.title,
+    ...(s.sort === undefined ? {} : { sort: s.sort }),
+    ...(s.sortDir === undefined ? {} : { sortDir: s.sortDir }),
+    projects: [],
+  }));
+  const buckets = new Map<string, Array<{ project: Project; order: number }>>();
+  for (const s of sections) buckets.set(s.id, []);
+
+  const included = useDraft ? rows : rows.filter((r) => r.published);
+  for (const r of included) {
+    const entry = projectFromRow(r, useDraft);
+    let bucket = buckets.get(entry.sectionId);
+    if (!bucket) {
+      if (sections.length === 0) {
+        sections.push({ id: "main", title: null, projects: [] });
+        buckets.set("main", []);
+      }
+      bucket = buckets.get(sections[sections.length - 1].id)!;
+    }
+    bucket.push({ project: entry.project, order: entry.order });
+  }
+  for (const s of sections) {
+    const items = buckets.get(s.id) ?? [];
+    items.sort((a, b) => a.order - b.order || a.project.id.localeCompare(b.project.id));
+    s.projects = items.map((i) => i.project);
+  }
+  return { ...base, sections };
+}
+
+/** Fast path for read-only live queries (`community:page`, `/c/*`, `/project`): reads only
+ * `live` metadata + published rows in `communityProjects` (falls back to legacy inline projects
+ * before migration). */
+export async function loadLivePage(ctx: QueryCtx): Promise<{ live: Page; liveRow: Row | null }> {
+  const [liveRow, publishedRows] = await Promise.all([
+    row(ctx, "live"),
+    ctx.db
+      .query("communityProjects")
+      .withIndex("by_published", (q) => q.eq("published", true))
+      .collect(),
+  ]);
+  if (publishedRows.length === 0 && hasLegacyProjects(liveRow)) {
+    return { live: pageOf(liveRow), liveRow };
+  }
+  return { live: assemblePage(liveRow, publishedRows, false), liveRow };
+}
+
+/** Loads both draft and live pages from `communityPages` + `communityProjects` (with legacy
+ * fallback before migration). Used by mutations and `admin.community`. */
+export async function loadPages(
+  ctx: QueryCtx,
+): Promise<{ draft: Page; draftRow: Row | null; live: Page; liveRow: Row | null; projectRows: ProjectRow[]; legacy: boolean }> {
+  const [draftRow, liveRow, projectRows] = await Promise.all([row(ctx, "draft"), row(ctx, "live"), ctx.db.query("communityProjects").collect()]);
+  if (projectRows.length === 0 && (hasLegacyProjects(draftRow) || hasLegacyProjects(liveRow))) {
+    return { draft: pageOf(draftRow ?? liveRow), draftRow, live: pageOf(liveRow), liveRow, projectRows, legacy: true };
+  }
+  return {
+    draft: assemblePage(draftRow ?? liveRow, projectRows, true),
+    draftRow,
+    live: assemblePage(liveRow, projectRows, false),
+    liveRow,
+    projectRows,
+    legacy: false,
+  };
+}
+
+type PlacedProject = { project: Project; sectionId: string; order: number };
+
+function indexPlaced(page: Page): Map<string, PlacedProject> {
+  const map = new Map<string, PlacedProject>();
+  for (const s of page.sections) {
+    for (let i = 0; i < s.projects.length; i++) {
+      map.set(s.projects[i].id, { project: s.projects[i], sectionId: s.id, order: i });
+    }
+  }
+  return map;
+}
+
+function projectColumns(placed: PlacedProject) {
+  const { id: _id, ...rest } = placed.project;
+  return {
+    projectId: placed.project.id,
+    ...rest,
+    sectionId: placed.sectionId,
+    order: placed.order,
+  };
+}
+
+function computeDraftDiff(live: PlacedProject, draft: PlacedProject): ProjectDraft | undefined {
+  const diff: ProjectDraft = {};
+  const lp = live.project;
+  const dp = draft.project;
+  if (dp.name !== lp.name) diff.name = dp.name;
+  if (dp.maker !== lp.maker) diff.maker = dp.maker;
+  if (dp.description !== lp.description) diff.description = dp.description;
+  if (dp.kind !== lp.kind) diff.kind = dp.kind;
+  if (dp.url !== lp.url) diff.url = dp.url;
+  if (dp.sourceUrl !== lp.sourceUrl) diff.sourceUrl = dp.sourceUrl;
+  if (draft.sectionId !== live.sectionId) diff.sectionId = draft.sectionId;
+  if (draft.order !== live.order) diff.order = draft.order;
+  if (dp.size !== lp.size) diff.size = dp.size;
+  if (dp.color !== lp.color) diff.color = dp.color;
+  if (dp.icon !== lp.icon) diff.icon = dp.icon;
+  if (dp.tint !== lp.tint) diff.tint = dp.tint;
+  if (dp.until !== lp.until) diff.until = dp.until;
+  return Object.keys(diff).length > 0 ? diff : undefined;
+}
+
+/** Syncs `communityProjects` so its live fields match `livePage` and its draft overlay matches
+ * `draftPage`. Unchanged rows are untouched so Convex subscriptions stay quiet. */
+async function syncProjects(
+  ctx: MutationCtx,
+  existingRows: ReadonlyArray<ProjectRow>,
+  livePage: Page,
+  draftPage: Page,
+  at: number,
+): Promise<void> {
+  const liveMap = indexPlaced(livePage);
+  const draftMap = indexPlaced(draftPage);
+  const existingMap = new Map(existingRows.map((r) => [r.projectId, r]));
+  const allIds = new Set([...liveMap.keys(), ...draftMap.keys()]);
+
+  for (const row of existingRows) {
+    if (!allIds.has(row.projectId)) await ctx.db.delete(row._id);
+  }
+  for (const id of allIds) {
+    const inLive = liveMap.get(id);
+    const inDraft = draftMap.get(id);
+    const current = existingMap.get(id);
+    const base = inLive ?? inDraft!;
+    const published = inLive !== undefined;
+    const draft = inLive && inDraft ? computeDraftDiff(inLive, inDraft) : undefined;
+    const cols = projectColumns(base);
+
+    if (!current) {
+      await ctx.db.insert("communityProjects", { ...cols, published, ...(draft ? { draft } : {}), updatedAt: at });
+      continue;
+    }
+    const prevComparable = {
+      projectId: current.projectId,
+      name: current.name,
+      maker: current.maker,
+      description: current.description,
+      kind: current.kind,
+      url: current.url,
+      sourceUrl: current.sourceUrl,
+      sectionId: current.sectionId,
+      order: current.order,
+      size: current.size,
+      color: current.color,
+      icon: current.icon,
+      tint: current.tint,
+      until: current.until,
+      hidden: current.hidden,
+      makerDiscordId: current.makerDiscordId,
+      published: current.published,
+      draft: current.draft ?? null,
+    };
+    const nextComparable = { ...cols, published, draft: draft ?? null };
+    if (JSON.stringify(prevComparable) !== JSON.stringify(nextComparable)) {
+      await ctx.db.patch(current._id, { ...cols, published, draft, updatedAt: at });
+    }
+  }
+}
+
+function snapshotOf(p: Project): Snapshot {
+  const { name, maker, description, kind, url, sourceUrl } = p;
+  return { name, maker, description, kind, url, sourceUrl };
 }
 
 /** Current upvote counts by project id (at most MAX_PROJECTS rows). */
@@ -153,9 +393,8 @@ async function computeClickRanks(ctx: QueryCtx, page: Page, at: number): Promise
 /** Materializes popularity rankings onto `live.clickRanks` only when a `"popular"` section exists
  * and the ranked order actually changed. Called by the 15-minute sweep and on demand from Admin. */
 export async function refreshClickRanks(ctx: MutationCtx, at: number): Promise<boolean> {
-  const live = await row(ctx, "live");
+  const { live: page, liveRow: live } = await loadLivePage(ctx);
   if (!live) return false;
-  const page = pageOf(live);
   if (!page.sections.some((s) => s.sort === "popular")) {
     if (live.clickRanks && live.clickRanks.length > 0) {
       await ctx.db.patch(live._id, { clickRanks: undefined, updatedAt: at });
@@ -192,8 +431,8 @@ export async function removeAccountUpvotes(ctx: MutationCtx, accountId: Id<"acco
 export const page = query({
   args: {},
   handler: async (ctx): Promise<PublicPage> => {
-    const [live, counts] = await Promise.all([row(ctx, "live"), voteCounts(ctx)]);
-    return publicPage(pageOf(live), live?.revision ?? 0, now(), counts, iconBase(), live?.clickRanks);
+    const [{ live, liveRow }, counts] = await Promise.all([loadLivePage(ctx), voteCounts(ctx)]);
+    return publicPage(live, liveRow?.revision ?? 0, now(), counts, iconBase(), liveRow?.clickRanks);
   },
 });
 
@@ -202,7 +441,7 @@ export const page = query({
 export const resolveRedirect = internalQuery({
   args: { projectId: v.string(), target: v.union(v.literal("main"), v.literal("source")) },
   handler: async (ctx, { projectId, target }): Promise<{ url: string } | null> => {
-    const live = pageOf(await row(ctx, "live"));
+    const { live } = await loadLivePage(ctx);
     const found = findProject(live, projectId);
     if (!found || !isProjectVisible(found.project, now())) return null;
     const url = target === "source" ? found.project.sourceUrl : found.project.url;
@@ -297,7 +536,7 @@ export const toggleUpvote = mutation({
       log({ flow, regno: me.regno }, `community: removed upvote on ${projectId}`);
       return { upvoted: false, upvotes };
     }
-    const live = pageOf(await row(ctx, "live"));
+    const { live } = await loadLivePage(ctx);
     const found = findProject(live, projectId);
     if (!found || !isProjectVisible(found.project, now())) {
       badRequest("That project is no longer on the page.");
@@ -312,14 +551,13 @@ export const toggleUpvote = mutation({
 export const adminView = internalQuery({
   args: {},
   handler: async (ctx): Promise<{ draft: Page; draftRevision: number; live: Page; liveRevision: number }> => {
-    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-    // Before the first change the draft is whatever is live.
-    return { draft: pageOf(draft ?? live), draftRevision: draft?.revision ?? 0, live: pageOf(live), liveRevision: live?.revision ?? 0 };
+    const { draft, draftRow, live, liveRow } = await loadPages(ctx);
+    return { draft, draftRevision: draftRow?.revision ?? 0, live, liveRevision: liveRow?.revision ?? 0 };
   },
 });
 
-async function write(ctx: MutationCtx, key: Key, existing: Row | null, next: Page): Promise<void> {
-  const fields = { ...next, updatedAt: now() };
+async function writeMeta(ctx: MutationCtx, key: Key, existing: Row | null, next: Page, at: number): Promise<void> {
+  const fields = { ...pageMetaOf(next), updatedAt: at };
   if (existing) await ctx.db.patch(existing._id, { ...fields, revision: existing.revision + 1 });
   else await ctx.db.insert("communityPages", { key, revision: 1, ...fields });
 }
@@ -327,28 +565,37 @@ async function write(ctx: MutationCtx, key: Key, existing: Row | null, next: Pag
 /** Changes the draft only. A change that changes nothing keeps the revision, so a repeated menu
  * pick doesn't make an open Publish button stale. */
 async function editDraft(ctx: MutationCtx, fn: (page: Page) => Page): Promise<void> {
-  const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-  const before = pageOf(draft ?? live);
-  const after = fn(before);
-  if (!draft || JSON.stringify(after) !== JSON.stringify(before)) await write(ctx, "draft", draft, after);
+  const { draft, draftRow, live, liveRow, projectRows, legacy } = await loadPages(ctx);
+  const after = fn(draft);
+  if (!draftRow || JSON.stringify(after) !== JSON.stringify(draft)) {
+    const at = now();
+    await syncProjects(ctx, projectRows, live, after, at);
+    await writeMeta(ctx, "draft", draftRow, after, at);
+    if (legacy && liveRow) await ctx.db.patch(liveRow._id, pageMetaOf(live));
+  }
 }
 
 /** Changes both copies at once, for things that must not wait for Publish. Each copy only moves
  * when `fn` changes it, so a project that is only in the draft leaves the live page alone. */
 export async function editBoth(ctx: MutationCtx, fn: (page: Page) => Page): Promise<void> {
-  const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-  const draftBefore = pageOf(draft ?? live);
-  const draftAfter = fn(draftBefore);
-  if (!draft || JSON.stringify(draftAfter) !== JSON.stringify(draftBefore)) await write(ctx, "draft", draft, draftAfter);
-  const liveBefore = pageOf(live);
-  const liveAfter = fn(liveBefore);
-  if (JSON.stringify(liveAfter) !== JSON.stringify(liveBefore)) await write(ctx, "live", live, liveAfter);
+  const { draft, draftRow, live, liveRow, projectRows, legacy } = await loadPages(ctx);
+  const draftAfter = fn(draft);
+  const liveAfter = fn(live);
+  const draftChanged = !draftRow || JSON.stringify(draftAfter) !== JSON.stringify(draft);
+  const liveChanged = JSON.stringify(liveAfter) !== JSON.stringify(live);
+  if (draftChanged || liveChanged) {
+    const at = now();
+    await syncProjects(ctx, projectRows, liveAfter, draftAfter, at);
+    if (draftChanged) await writeMeta(ctx, "draft", draftRow, draftAfter, at);
+    if (liveChanged) await writeMeta(ctx, "live", liveRow, liveAfter, at);
+    else if (legacy && liveRow) await ctx.db.patch(liveRow._id, pageMetaOf(liveAfter));
+  }
 }
 
 /** An unused 8-character id for a project or section. */
 export async function freshId(ctx: QueryCtx): Promise<string> {
-  const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-  const used = new Set([draft, live].flatMap((r) => pageOf(r).sections.flatMap((s) => [s.id, ...s.projects.map((p) => p.id)])));
+  const { draft, live } = await loadPages(ctx);
+  const used = new Set([draft, live].flatMap((p) => p.sections.flatMap((s) => [s.id, ...s.projects.map((proj) => proj.id)])));
   for (;;) {
     const id = Array.from(randomBytes(8), (b) => SHORT_ID_ALPHABET[b & 31]).join("");
     if (!used.has(id)) return id;
@@ -441,7 +688,7 @@ function applyChange(page: Page, c: Change, newId: string): Page {
 export const edit = internalMutation({
   args: { change },
   handler: async (ctx, { change: c }): Promise<{ revision: number }> => {
-    const current = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
+    const { draft: current } = await loadPages(ctx);
     if (c.op === "hide") {
       if (!findProject(current, c.id)) badRequest("That project is no longer on the page.");
       await editBoth(ctx, ifPresent(c.id, (p) => patchProject(p, c.id, { hidden: c.hidden })));
@@ -473,7 +720,7 @@ export const addDirectProject = internalMutation({
     makerDiscordId: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{ projectId: string; revision: number }> => {
-    const current = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
+    const { draft: current } = await loadPages(ctx);
     if (current.sections.flatMap((s) => s.projects).length >= MAX_PROJECTS) {
       badRequest(`A page holds at most ${MAX_PROJECTS} projects.`);
     }
@@ -509,11 +756,19 @@ const PREVIEW_SECS = 3600;
 export const startPreview = internalMutation({
   args: {},
   handler: async (ctx): Promise<{ code: string }> => {
-    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
+    const { draftRow, live, liveRow, projectRows, legacy } = await loadPages(ctx);
     const code = Array.from(randomBytes(8), (b) => SHORT_ID_ALPHABET[b & 31]).join("");
-    const preview = { code, expiresAt: now() + PREVIEW_SECS };
-    if (draft) await ctx.db.patch(draft._id, { preview });
-    else await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...pageOf(live), preview, updatedAt: now() });
+    const at = now();
+    const preview = { code, expiresAt: at + PREVIEW_SECS };
+    if (draftRow) {
+      await ctx.db.patch(draftRow._id, { preview });
+    } else {
+      if (legacy) {
+        await syncProjects(ctx, projectRows, live, live, at);
+        if (liveRow) await ctx.db.patch(liveRow._id, pageMetaOf(live));
+      }
+      await ctx.db.insert("communityPages", { key: "draft", revision: 1, ...pageMetaOf(live), preview, updatedAt: at });
+    }
     return { code };
   },
 });
@@ -522,10 +777,10 @@ export const startPreview = internalMutation({
 export const preview = query({
   args: { code: v.string() },
   handler: async (ctx, { code }): Promise<PublicPage | null> => {
-    const draft = await row(ctx, "draft");
-    const shown = draft?.preview;
-    if (!draft || !shown || shown.expiresAt <= now() || shown.code !== code.trim().toUpperCase()) return null;
-    return publicPage(pageOf(draft), draft.revision, now(), await voteCounts(ctx));
+    const { draft, draftRow } = await loadPages(ctx);
+    const shown = draftRow?.preview;
+    if (!draftRow || !shown || shown.expiresAt <= now() || shown.code !== code.trim().toUpperCase()) return null;
+    return publicPage(draft, draftRow.revision, now(), await voteCounts(ctx));
   },
 });
 
@@ -537,17 +792,34 @@ export type Published = { ok: true } | { ok: false; reason: "changed" | "unchang
 export const publish = internalMutation({
   args: { revision: v.number(), card: v.optional(v.string()) },
   handler: async (ctx, { revision, card }): Promise<Published> => {
-    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-    const cardId = card === undefined ? null : ctx.db.normalizeId("communityApplications", card);
-    if (cardId !== null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: cardId });
-    if ((draft?.revision ?? 0) !== revision) return { ok: false, reason: "changed" };
-    if (!draft || unpublished(pageOf(draft), pageOf(live)).length === 0) return { ok: false, reason: "unchanged" };
-    const nextPage = pageOf(draft);
-    await write(ctx, "live", live, nextPage);
+    const { draft, draftRow, live, liveRow, projectRows, legacy } = await loadPages(ctx);
+    if (card !== undefined) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: card });
+    if ((draftRow?.revision ?? 0) !== revision) return { ok: false, reason: "changed" };
+    if (!draftRow || unpublished(draft, live).length === 0) return { ok: false, reason: "unchanged" };
+    const at = now();
+    await syncProjects(ctx, projectRows, draft, draft, at);
+    await writeMeta(ctx, "live", liveRow, draft, at);
+    if (legacy) await ctx.db.patch(draftRow._id, pageMetaOf(draft));
     const updatedLive = await row(ctx, "live");
     if (updatedLive) {
-      const ranks = await computeClickRanks(ctx, nextPage, now());
+      const ranks = await computeClickRanks(ctx, draft, at);
       await ctx.db.patch(updatedLive._id, { clickRanks: ranks.length > 0 ? ranks : undefined });
+    }
+    // Move approved applications from the active queue to `communityApplicationLogs`.
+    const approvedApps = await ctx.db
+      .query("communityApplications")
+      .withIndex("by_status_createdAt", (q) => q.eq("status", "approved"))
+      .collect();
+    for (const a of approvedApps) {
+      const targetId = a.addedProjectId ?? a.projectId;
+      const projectName = a.projectName ?? a.fields.name ?? (targetId ? findProject(draft, targetId)?.project.name : undefined) ?? "Project";
+      await archiveApplication(ctx, a, {
+        status: "approved",
+        decidedAt: a.decidedAt ?? a.updatedAt,
+        publishedAt: at,
+        projectId: targetId,
+        projectName,
+      });
     }
     log({}, `community: published revision ${revision}`);
     return { ok: true };
@@ -639,8 +911,8 @@ async function iconRefused(ctx: ActionCtx, project: string, problem: string): Pr
 export const projectNotice = internalQuery({
   args: { project: v.string() },
   handler: async (ctx, { project }): Promise<{ channelId: string; name: string } | null> => {
-    const channelId = await communityChannel(ctx);
-    const found = findProject(pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live"))), project);
+    const [channelId, { draft }] = await Promise.all([communityChannel(ctx), loadPages(ctx)]);
+    const found = findProject(draft, project);
     return channelId === null || found === null ? null : { channelId, name: found.project.name };
   },
 });
@@ -670,14 +942,13 @@ export const setIcon = internalMutation({
       const application = await ctx.db.get(target.application);
       if (application?.status !== "pending") return;
       await ctx.db.patch(application._id, { icon, tint: tint ?? undefined, iconNote: undefined, updatedAt: now() });
-      await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: application._id });
+      await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: String(application._id) });
       return;
     }
-    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-    const before = pageOf(draft ?? live);
+    const { draft } = await loadPages(ctx);
     // A late retry for a project that is gone must not move the revision, or Publish is refused.
-    if (!findProject(before, target.project)) return;
-    await write(ctx, "draft", draft, patchProject(before, target.project, { icon, ...(tint === null ? {} : { tint }) }));
+    if (!findProject(draft, target.project)) return;
+    await editDraft(ctx, (p) => patchProject(p, target.project, { icon, ...(tint === null ? {} : { tint }) }));
   },
 });
 
@@ -688,7 +959,7 @@ export const noteIcon = internalMutation({
     const found = await ctx.db.get(application);
     if (found?.status !== "pending") return;
     await ctx.db.patch(application, { iconNote: note, updatedAt: now() });
-    await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: application });
+    await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: String(application) });
   },
 });
 
@@ -706,7 +977,7 @@ export const iconBytes = internalQuery({
 
 /** Scheduled by the 15-minute sweep in a transaction of its own, so a large or failing batch
  * can't undo the other sweeps: icons whose check is due are kept 7 days more when the draft, the
- * live page (hidden projects included) or a waiting application still uses them, and deleted
+ * live page (hidden projects included) or an active application still uses them, and deleted
  * otherwise. */
 export const sweepIcons = internalMutation({
   args: {},
@@ -717,13 +988,9 @@ export const sweepIcons = internalMutation({
       .withIndex("by_checkAt", (q) => q.lte("checkAt", at))
       .take(ICON_SWEEP_BATCH);
     if (due.length === 0) return;
-    const [draft, live] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-    const used = new Set<string | null | undefined>([draft, live].flatMap((r) => pageOf(r).sections.flatMap((s) => s.projects.map((p) => p.icon))));
-    const waiting = await ctx.db
-      .query("communityApplications")
-      .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
-      .collect();
-    for (const application of waiting) used.add(application.icon);
+    const [{ draft, live }, activeApps] = await Promise.all([loadPages(ctx), ctx.db.query("communityApplications").collect()]);
+    const used = new Set<string | null | undefined>([draft, live].flatMap((p) => p.sections.flatMap((s) => s.projects.map((proj) => proj.icon))));
+    for (const application of activeApps) used.add(application.icon);
     for (const icon of due) {
       if (used.has(icon.hash)) await ctx.db.patch(icon._id, { checkAt: at + ICON_RECHECK_SECS });
       else await ctx.db.delete(icon._id);
@@ -784,15 +1051,9 @@ function differences(project: Project, typed: Fields): Fields {
  * wants one within 3 seconds, and brings its card up to date. With an upload, `saveIcon` updates
  * the card after its first try, so the card isn't posted twice at once. */
 async function afterSent(ctx: MutationCtx, application: Id<"communityApplications">, icon: Upload | null): Promise<void> {
-  if (icon === null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: application });
+  if (icon === null) await ctx.scheduler.runAfter(0, internal.community.syncCard, { id: String(application) });
   else await ctx.scheduler.runAfter(0, internal.community.saveIcon, { target: { application }, url: icon.url, size: icon.size, placeholder: icon.placeholder, attempt: 0 });
 }
-
-const waitingOf = (ctx: QueryCtx, discordUserId: string) =>
-  ctx.db
-    .query("communityApplications")
-    .withIndex("by_user_status", (q) => q.eq("discordUserId", discordUserId).eq("status", "pending"))
-    .collect();
 
 /** A new project, or a change to the sender's own project (`projectId`). */
 export const apply = internalMutation({
@@ -808,7 +1069,13 @@ export const apply = internalMutation({
     icon: v.union(upload, v.null()),
   },
   handler: async (ctx, a): Promise<Applied | Refused> => {
-    const live = pageOf(await row(ctx, "live"));
+    const [{ draft, live }, allPending] = await Promise.all([
+      loadPages(ctx),
+      ctx.db
+        .query("communityApplications")
+        .withIndex("by_status_createdAt", (q) => q.eq("status", "pending"))
+        .collect(),
+    ]);
     const project = a.projectId === null ? null : (findProject(live, a.projectId)?.project ?? null);
     if (a.projectId !== null) {
       if (!project) return { ok: false, refused: "gone" };
@@ -817,9 +1084,10 @@ export const apply = internalMutation({
       return { ok: false, refused: "closed" };
     }
 
+    let typed: { name: string; description: string; url: string; kind: Kind };
     let fields: Fields;
     try {
-      const typed = {
+      typed = {
         name: cleanLine(a.name, MAX_LINE, "name"),
         description: cleanDescription(a.description),
         url: cleanLink(a.url),
@@ -834,9 +1102,39 @@ export const apply = internalMutation({
       return iconNote === null ? { ok: false, refused: "unchanged" } : { ok: false, invalid: iconNote };
     }
 
-    const waiting = await waitingOf(ctx, a.discordUserId);
+    const waiting = allPending.filter((w) => w.discordUserId === a.discordUserId);
     // A second change to the same project replaces the first while it waits.
     const replaced = project ? (waiting.find((w) => w.projectId === project.id) ?? null) : null;
+
+    // Prevent duplicate new-project submissions or colliding links across live, draft, and pending.
+    const liveIds = new Set<string>();
+    const candidates: DuplicateCandidate[] = [];
+    for (const s of live.sections) {
+      for (const p of s.projects) {
+        liveIds.add(p.id);
+        candidates.push({ id: p.id, name: p.name, url: p.url, discordUserId: p.makerDiscordId, status: "live" });
+      }
+    }
+    for (const s of draft.sections) {
+      for (const p of s.projects) {
+        if (liveIds.has(p.id)) continue;
+        candidates.push({ id: p.id, name: p.name, url: p.url, discordUserId: p.makerDiscordId, status: "draft" });
+      }
+    }
+    for (const w of allPending) {
+      if (replaced && w._id === replaced._id) continue;
+      if (w.projectId === undefined && w.fields.name && w.fields.url) {
+        candidates.push({ name: w.fields.name, url: w.fields.url, discordUserId: w.discordUserId, status: "pending" });
+      }
+    }
+    if (!project) {
+      const dup = findDuplicateNewProject({ name: typed.name, url: typed.url, discordUserId: a.discordUserId }, candidates);
+      if (dup !== null) return { ok: false, invalid: dup };
+    } else if (fields.url !== undefined) {
+      const dup = findDuplicateEditUrl(project.id, fields.url, candidates);
+      if (dup !== null) return { ok: false, invalid: dup };
+    }
+
     if (!replaced && waiting.length >= MAX_WAITING) return { ok: false, refused: "too_many" };
     if (!(await rateLimits.check(ctx, "communityApply", {})).ok) return { ok: false, refused: "busy" };
     if (!(await rateLimits.limit(ctx, "communityApplyUser", { key: a.discordUserId })).ok) return { ok: false, refused: "busy_user" };
@@ -846,7 +1144,7 @@ export const apply = internalMutation({
     const next = {
       discordUserId: a.discordUserId,
       discordUsername: a.discordUsername,
-      ...(project ? { projectId: project.id } : {}),
+      ...(project ? { projectId: project.id, projectName: project.name, was: snapshotOf(project) } : { projectName: typed.name }),
       fields,
       ...(iconNote === null ? {} : { iconNote }),
       status: "pending" as const,
@@ -873,7 +1171,12 @@ export const addMore = internalMutation({
   handler: async (ctx, a): Promise<{ ok: true; iconNote: string | null } | Refused> => {
     const id = ctx.db.normalizeId("communityApplications", a.applicationId);
     const application = id === null ? null : await ctx.db.get(id);
-    if (!application || application.discordUserId !== a.discordUserId) return { ok: false, refused: "not_yours" };
+    if (!application) {
+      const archived = await logOf(ctx, a.applicationId);
+      if (archived && archived.discordUserId === a.discordUserId) return { ok: false, refused: "decided" };
+      return { ok: false, refused: "not_yours" };
+    }
+    if (application.discordUserId !== a.discordUserId) return { ok: false, refused: "not_yours" };
     if (application.status !== "pending") return { ok: false, refused: "decided" };
 
     let typed: Fields;
@@ -889,7 +1192,8 @@ export const addMore = internalMutation({
     // Each picture is stored until the sweep finds it unused, so sending them shares the
     // student's hourly allowance with sending projects.
     if (a.icon !== null && !(await rateLimits.limit(ctx, "communityApplyUser", { key: a.discordUserId })).ok) return { ok: false, refused: "busy_user" };
-    const project = application.projectId === undefined ? null : (findProject(pageOf(await row(ctx, "live")), application.projectId)?.project ?? null);
+    const { live } = await loadLivePage(ctx);
+    const project = application.projectId === undefined ? null : (findProject(live, application.projectId)?.project ?? null);
     const fields: Fields = { ...application.fields, ...typed };
     // A change keeps only what differs from the live project.
     if (project) for (const key of ["maker", "sourceUrl"] as const) if (fields[key] === project[key]) delete fields[key];
@@ -907,33 +1211,73 @@ export const addMore = internalMutation({
 export const mine = internalQuery({
   args: { discordUserId: v.string() },
   handler: async (ctx, { discordUserId }): Promise<Mine> => {
-    const live = pageOf(await row(ctx, "live"));
-    const all = live.sections.flatMap((s) => s.projects);
     const since = now() - SHOWN_SECS;
-    const rows: Doc<"communityApplications">[] = [];
-    for (const status of ["pending", "approved", "declined"] as const) {
-      const found = await ctx.db
+    const [{ live }, pending, approvedActive, declinedLegacy, archivedLogs] = await Promise.all([
+      loadLivePage(ctx),
+      ctx.db
         .query("communityApplications")
-        .withIndex("by_user_status", (q) => q.eq("discordUserId", discordUserId).eq("status", status))
+        .withIndex("by_user_status", (q) => q.eq("discordUserId", discordUserId).eq("status", "pending"))
         .order("desc")
-        .take(10);
-      rows.push(...found.filter((a) => status === "pending" || (a.decidedAt ?? a.updatedAt) >= since));
+        .take(10),
+      ctx.db
+        .query("communityApplications")
+        .withIndex("by_user_status", (q) => q.eq("discordUserId", discordUserId).eq("status", "approved"))
+        .order("desc")
+        .take(10),
+      ctx.db
+        .query("communityApplications")
+        .withIndex("by_user_status", (q) => q.eq("discordUserId", discordUserId).eq("status", "declined"))
+        .order("desc")
+        .take(10),
+      ctx.db
+        .query("communityApplicationLogs")
+        .withIndex("by_user_decidedAt", (q) => q.eq("discordUserId", discordUserId).gte("decidedAt", since))
+        .order("desc")
+        .take(10),
+    ]);
+    const all = live.sections.flatMap((s) => s.projects);
+    const seen = new Set<string>();
+    const combined: Array<{
+      id: string;
+      name: string;
+      change: boolean;
+      status: "pending" | "approved" | "declined";
+      reason: string | null;
+      iconNote: string | null;
+      createdAt: number;
+    }> = [];
+    for (const a of [...pending, ...[...approvedActive, ...declinedLegacy].filter((x) => (x.decidedAt ?? x.updatedAt) >= since)]) {
+      seen.add(String(a._id));
+      combined.push({
+        id: String(a._id),
+        name: a.fields.name ?? a.projectName ?? all.find((p) => p.id === a.projectId)?.name ?? "Your project",
+        change: a.projectId !== undefined,
+        status: a.status,
+        reason: a.reason ?? null,
+        iconNote: a.iconNote ?? null,
+        createdAt: a.createdAt,
+      });
+    }
+    for (const entry of archivedLogs) {
+      if (seen.has(entry.applicationId)) continue;
+      combined.push({
+        id: entry.applicationId,
+        name: entry.fields.name ?? entry.projectName ?? all.find((p) => p.id === entry.projectId)?.name ?? "Your project",
+        change: entry.action === "edit",
+        status: entry.status,
+        reason: entry.reason ?? null,
+        iconNote: entry.iconNote ?? null,
+        createdAt: entry.createdAt,
+      });
     }
     return {
       open: live.apply.open,
-      waiting: rows.filter((a) => a.status === "pending").length,
+      waiting: pending.length,
       projects: all.filter((p) => p.makerDiscordId === discordUserId).map(({ id, name, description, url, kind }) => ({ id, name, description, url, kind })),
-      applications: rows
+      applications: combined
         .sort((x, y) => y.createdAt - x.createdAt)
         .slice(0, 10)
-        .map((a) => ({
-          id: a._id,
-          name: a.fields.name ?? all.find((p) => p.id === a.projectId)?.name ?? "Your project",
-          change: a.projectId !== undefined,
-          status: a.status,
-          reason: a.reason ?? null,
-          iconNote: a.iconNote ?? null,
-        })),
+        .map(({ createdAt: _createdAt, ...rest }) => rest),
     };
   },
 });
@@ -942,6 +1286,56 @@ export const mine = internalQuery({
 // the draft only; students see it after Publish.
 
 type Application = Doc<"communityApplications">;
+type ApplicationLog = Doc<"communityApplicationLogs">;
+
+const logOf = (ctx: QueryCtx, applicationId: string): Promise<ApplicationLog | null> =>
+  ctx.db
+    .query("communityApplicationLogs")
+    .withIndex("by_applicationId", (q) => q.eq("applicationId", applicationId))
+    .unique();
+
+/** Moves an application out of the active `communityApplications` queue into
+ * `communityApplicationLogs` (idempotent on `applicationId`). */
+async function archiveApplication(
+  ctx: MutationCtx,
+  a: Application,
+  extra: {
+    status: "approved" | "declined";
+    reason?: string;
+    decidedAt: number;
+    publishedAt?: number;
+    projectId?: string;
+    projectName: string;
+    was?: Snapshot;
+  },
+): Promise<void> {
+  const appId = String(a._id);
+  const existing = await logOf(ctx, appId);
+  if (!existing) {
+    await ctx.db.insert("communityApplicationLogs", {
+      applicationId: appId,
+      action: a.projectId === undefined ? "new" : "edit",
+      discordUserId: a.discordUserId,
+      discordUsername: a.discordUsername,
+      projectId: extra.projectId ?? a.addedProjectId ?? a.projectId,
+      projectName: extra.projectName,
+      fields: a.fields,
+      was: extra.was ?? a.was,
+      icon: a.icon,
+      tint: a.tint,
+      iconNote: a.iconNote,
+      status: extra.status,
+      reason: extra.reason ?? a.reason,
+      notified: a.notified,
+      channelId: a.channelId,
+      messageId: a.messageId,
+      createdAt: a.createdAt,
+      decidedAt: extra.decidedAt,
+      publishedAt: extra.publishedAt,
+    });
+  }
+  await ctx.db.delete(a._id);
+}
 
 /** Where the review cards go and which role approved makers receive. */
 async function communityDiscord(ctx: QueryCtx): Promise<{ guildId: string | null; channelId: string | null; roleId: string | null }> {
@@ -991,26 +1385,72 @@ function iconBase(): string | null {
   return base === "" ? null : base;
 }
 
-async function viewOf(ctx: QueryCtx, a: Application): Promise<ReviewView> {
-  const [draftRow, liveRow] = await Promise.all([row(ctx, "draft"), row(ctx, "live")]);
-  const draft = pageOf(draftRow ?? liveRow);
-  const was = a.projectId === undefined ? null : (findProject(draft, a.projectId)?.project ?? null);
+type ReviewRecord =
+  | {
+      source: "queue";
+      id: string;
+      action: "new" | "edit";
+      projectId: string | undefined;
+      addedProjectId: string | undefined;
+      fields: Fields;
+      was: Snapshot | undefined;
+      icon: string | undefined;
+      iconNote: string | undefined;
+      status: "pending" | "approved" | "declined";
+      reason: string | undefined;
+      notified: boolean | undefined;
+      discordUserId: string;
+      discordUsername: string;
+      channelId: string | undefined;
+      messageId: string | undefined;
+      publishedAt: undefined;
+    }
+  | {
+      source: "log";
+      id: string;
+      action: "new" | "edit";
+      projectId: string | undefined;
+      addedProjectId: string | undefined;
+      fields: Fields;
+      was: Snapshot | undefined;
+      icon: string | undefined;
+      iconNote: string | undefined;
+      status: "approved" | "declined";
+      reason: string | undefined;
+      notified: boolean | undefined;
+      discordUserId: string;
+      discordUsername: string;
+      channelId: string | undefined;
+      messageId: string | undefined;
+      publishedAt: number | undefined;
+    };
+
+async function viewOf(ctx: QueryCtx, r: ReviewRecord): Promise<ReviewView> {
+  const { draft, draftRow, live } = await loadPages(ctx);
+  const draftTarget = r.projectId === undefined ? null : (findProject(draft, r.projectId)?.project ?? null);
+  // While pending, compare against the current draft (and detect removal). Once decided, keep the
+  // pre-edit snapshot so approving an edit doesn't overwrite `Was:` with the new value.
+  const was = r.action === "new" ? null : r.status === "pending" ? draftTarget : (r.was ?? draftTarget);
   const base = iconBase();
-  const added = a.status === "approved" ? (a.addedProjectId ?? a.projectId) : undefined;
+  const added = r.status === "approved" ? (r.addedProjectId ?? r.projectId) : undefined;
   return {
-    id: a._id,
-    status: a.status,
-    discordUserId: a.discordUserId,
-    discordUsername: a.discordUsername,
-    fields: a.fields,
-    target: a.projectId === undefined ? { kind: "new" } : was ? { kind: "change", was } : { kind: "gone" },
-    iconUrl: a.icon !== undefined && base !== null ? `${base}/community/icons/${a.icon}` : null,
-    iconNote: a.iconNote ?? null,
-    reason: a.reason ?? null,
-    notified: a.notified ?? null,
+    id: r.id,
+    status: r.status,
+    discordUserId: r.discordUserId,
+    discordUsername: r.discordUsername,
+    fields: r.fields,
+    target: r.action === "new" ? { kind: "new" } : was ? { kind: "change", was } : { kind: "gone" },
+    iconUrl: r.icon !== undefined && base !== null ? `${base}/community/icons/${r.icon}` : null,
+    iconNote: r.iconNote ?? null,
+    reason: r.reason ?? null,
+    notified: r.notified ?? null,
     approved:
       added !== undefined && findProject(draft, added)
-        ? { projectId: added, revision: draftRow?.revision ?? 0, publishable: unpublished(draft, pageOf(liveRow)).length > 0 }
+        ? {
+            projectId: added,
+            revision: draftRow?.revision ?? 0,
+            publishable: r.publishedAt === undefined && unpublished(draft, live).length > 0,
+          }
         : null,
   };
 }
@@ -1020,24 +1460,76 @@ async function applicationOf(ctx: QueryCtx, id: string): Promise<Application | n
   return normalized === null ? null : await ctx.db.get(normalized);
 }
 
+async function lookupReviewRecord(ctx: QueryCtx, id: string): Promise<ReviewRecord | null> {
+  const a = await applicationOf(ctx, id);
+  if (a) {
+    return {
+      source: "queue",
+      id: String(a._id),
+      action: a.projectId === undefined ? "new" : "edit",
+      projectId: a.projectId,
+      addedProjectId: a.addedProjectId,
+      fields: a.fields,
+      was: a.was,
+      icon: a.icon,
+      iconNote: a.iconNote,
+      status: a.status,
+      reason: a.reason,
+      notified: a.notified,
+      discordUserId: a.discordUserId,
+      discordUsername: a.discordUsername,
+      channelId: a.channelId,
+      messageId: a.messageId,
+      publishedAt: undefined,
+    };
+  }
+  const entry = await logOf(ctx, id);
+  if (!entry) return null;
+  return {
+    source: "log",
+    id: entry.applicationId,
+    action: entry.action,
+    projectId: entry.projectId,
+    addedProjectId: entry.action === "new" ? entry.projectId : undefined,
+    fields: entry.fields,
+    was: entry.was,
+    icon: entry.icon,
+    iconNote: entry.iconNote,
+    status: entry.status,
+    reason: entry.reason,
+    notified: entry.notified,
+    discordUserId: entry.discordUserId,
+    discordUsername: entry.discordUsername,
+    channelId: entry.channelId,
+    messageId: entry.messageId,
+    publishedAt: entry.publishedAt,
+  };
+}
+
 /** One application as its card shows it, where cards go, and where its own card is. */
 export const review = internalQuery({
   args: { id: v.string() },
   handler: async (ctx, { id }): Promise<{ view: ReviewView; channelId: string | null; card: { channelId: string; messageId: string } | null } | null> => {
-    const a = await applicationOf(ctx, id);
-    if (!a) return null;
+    const r = await lookupReviewRecord(ctx, id);
+    if (!r) return null;
     return {
-      view: await viewOf(ctx, a),
+      view: await viewOf(ctx, r),
       channelId: await communityChannel(ctx),
-      card: a.channelId !== undefined && a.messageId !== undefined ? { channelId: a.channelId, messageId: a.messageId } : null,
+      card: r.channelId !== undefined && r.messageId !== undefined ? { channelId: r.channelId, messageId: r.messageId } : null,
     };
   },
 });
 
 export const recordCard = internalMutation({
-  args: { id: v.id("communityApplications"), channelId: v.string(), messageId: v.string() },
+  args: { id: v.string(), channelId: v.string(), messageId: v.string() },
   handler: async (ctx, { id, channelId, messageId }): Promise<void> => {
-    if (await ctx.db.get(id)) await ctx.db.patch(id, { channelId, messageId });
+    const a = await applicationOf(ctx, id);
+    if (a) {
+      await ctx.db.patch(a._id, { channelId, messageId });
+      return;
+    }
+    const entry = await logOf(ctx, id);
+    if (entry) await ctx.db.patch(entry._id, { channelId, messageId });
   },
 });
 
@@ -1046,7 +1538,7 @@ export const recordCard = internalMutation({
  * shortcut: a failed call is logged, not retried (the next change to the application tries again,
  * and the panel's Waiting list shows it meanwhile); add retries if cards go missing. */
 export const syncCard = internalAction({
-  args: { id: v.id("communityApplications") },
+  args: { id: v.string() },
   handler: async (ctx, { id }): Promise<void> => {
     if (!(process.env.DISCORD_BOT_TOKEN ?? "").trim()) return;
     const found = await ctx.runQuery(internal.community.review, { id });
@@ -1073,20 +1565,28 @@ export type Decided = { ok: true } | { ok: false; reason: "decided" | "full" | "
 
 /** Approves or declines a waiting application, once: a second click finds it decided. A new
  * project goes to the end of the draft's last section as a card in theme colours; a change writes
- * only its own parts into the draft, so the owner's edits to other parts stay. */
+ * only its own parts into the draft, so the owner's edits to other parts stay. Declined
+ * applications move immediately to `communityApplicationLogs`; approved ones move on Publish. */
 export const decide = internalMutation({
   args: { id: v.string(), decision: v.union(v.literal("approved"), v.literal("declined")), reason: v.optional(v.string()) },
   handler: async (ctx, { id, decision, reason }): Promise<Decided> => {
     const a = await applicationOf(ctx, id);
-    if (!a) return { ok: false, reason: "not_found" };
+    if (!a) {
+      return (await logOf(ctx, id)) ? { ok: false, reason: "decided" } : { ok: false, reason: "not_found" };
+    }
     if (a.status !== "pending") return { ok: false, reason: "decided" };
     const cleanReason = decision === "declined" && reason !== undefined && reason.trim() !== "" ? cleanLine(reason, MAX_REASON, "reason") : undefined;
+    const { draft } = await loadPages(ctx);
     let projectId = a.projectId;
+    let projectName = a.projectName ?? a.fields.name;
+    let was = a.was;
     if (decision === "approved") {
-      const draft = pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live")));
       const icon = a.icon === undefined ? {} : { icon: a.icon, tint: a.tint ?? null };
       if (projectId !== undefined) {
-        if (!findProject(draft, projectId)) return { ok: false, reason: "gone" };
+        const existing = findProject(draft, projectId)?.project;
+        if (!existing) return { ok: false, reason: "gone" };
+        was = was ?? snapshotOf(existing);
+        projectName = projectName ?? existing.name;
         const target = projectId;
         await editDraft(ctx, (p) => patchProject(p, target, { ...a.fields, ...icon }));
       } else {
@@ -1096,6 +1596,7 @@ export const decide = internalMutation({
           return badRequest("That application is missing a part.");
         }
         projectId = await freshId(ctx);
+        projectName = name;
         const project: Project = {
           id: projectId,
           name,
@@ -1117,13 +1618,34 @@ export const decide = internalMutation({
       }
     }
     const at = now();
-    const added = decision === "approved" && a.projectId === undefined ? projectId : undefined;
-    await ctx.db.patch(a._id, { status: decision, reason: cleanReason, decidedAt: at, updatedAt: at, addedProjectId: added });
-    await ctx.scheduler.runAfter(0, internal.community.tellStudent, { id: a._id });
+    const appIdStr = String(a._id);
+    if (decision === "declined") {
+      const targetProj = projectId ? findProject(draft, projectId)?.project : undefined;
+      await archiveApplication(ctx, a, {
+        status: "declined",
+        reason: cleanReason,
+        decidedAt: at,
+        projectId,
+        projectName: projectName ?? targetProj?.name ?? "Project",
+        was: was ?? (targetProj ? snapshotOf(targetProj) : undefined),
+      });
+    } else {
+      const added = a.projectId === undefined ? projectId : undefined;
+      await ctx.db.patch(a._id, {
+        status: "approved",
+        reason: undefined,
+        decidedAt: at,
+        updatedAt: at,
+        addedProjectId: added,
+        ...(projectName === undefined ? {} : { projectName }),
+        ...(was === undefined ? {} : { was }),
+      });
+    }
+    await ctx.scheduler.runAfter(0, internal.community.tellStudent, { id: appIdStr });
     if (decision === "approved") {
       await ctx.scheduler.runAfter(0, internal.community.grantMakerRole, { discordUserId: a.discordUserId });
     }
-    log({}, `community: application ${a._id} ${decision}${projectId === undefined ? "" : `, project ${projectId}`}`);
+    log({}, `community: application ${appIdStr} ${decision}${projectId === undefined ? "" : `, project ${projectId}`}`);
     return { ok: true };
   },
 });
@@ -1152,19 +1674,21 @@ export const grantMakerRole = internalAction({
 export const approvedMakerTargets = internalQuery({
   args: {},
   handler: async (ctx): Promise<{ guildId: string | null; roleId: string | null; discordUserIds: string[] }> => {
-    const [{ guildId, roleId }, draftRow, liveRow, approvedApps] = await Promise.all([
+    const [{ guildId, roleId }, { draft, live }, approvedApps, approvedLogs] = await Promise.all([
       communityDiscord(ctx),
-      row(ctx, "draft"),
-      row(ctx, "live"),
+      loadPages(ctx),
       ctx.db
         .query("communityApplications")
         .withIndex("by_status_createdAt", (q) => q.eq("status", "approved"))
         .collect(),
+      ctx.db
+        .query("communityApplicationLogs")
+        .withIndex("by_status_decidedAt", (q) => q.eq("status", "approved"))
+        .collect(),
     ]);
-    const pages = [pageOf(liveRow), pageOf(draftRow)];
     const hiddenProjects = new Set<string>();
     const makers = new Set<string>();
-    for (const p of pages) {
+    for (const p of [live, draft]) {
       for (const s of p.sections) {
         for (const proj of s.projects) {
           if (proj.hidden) hiddenProjects.add(proj.id);
@@ -1176,6 +1700,10 @@ export const approvedMakerTargets = internalQuery({
       const targetId = app.addedProjectId ?? app.projectId;
       if (targetId && hiddenProjects.has(targetId)) continue;
       if (isDiscordSnowflake(app.discordUserId)) makers.add(app.discordUserId);
+    }
+    for (const entry of approvedLogs) {
+      if (entry.projectId && hiddenProjects.has(entry.projectId)) continue;
+      if (isDiscordSnowflake(entry.discordUserId)) makers.add(entry.discordUserId);
     }
     return { guildId, roleId, discordUserIds: [...makers].sort() };
   },
@@ -1221,10 +1749,17 @@ export const backfillMakerRoles = internalAction({
 });
 
 export const recordNotified = internalMutation({
-  args: { id: v.id("communityApplications"), notified: v.boolean() },
+  args: { id: v.string(), notified: v.boolean() },
   handler: async (ctx, { id, notified }): Promise<void> => {
-    if (!(await ctx.db.get(id))) return;
-    await ctx.db.patch(id, { notified });
+    const a = await applicationOf(ctx, id);
+    if (a) {
+      await ctx.db.patch(a._id, { notified });
+      await ctx.scheduler.runAfter(0, internal.community.syncCard, { id });
+      return;
+    }
+    const entry = await logOf(ctx, id);
+    if (!entry) return;
+    await ctx.db.patch(entry._id, { notified });
     await ctx.scheduler.runAfter(0, internal.community.syncCard, { id });
   },
 });
@@ -1232,7 +1767,7 @@ export const recordNotified = internalMutation({
 /** Messages the student how it went, then redraws the card. Closed messages are no failure: the
  * card says so, and /project shows the same status and reason. */
 export const tellStudent = internalAction({
-  args: { id: v.id("communityApplications") },
+  args: { id: v.string() },
   handler: async (ctx, { id }): Promise<void> => {
     const found = await ctx.runQuery(internal.community.review, { id });
     const content = found ? decisionMessage(found.view) : null;
@@ -1251,9 +1786,10 @@ export const editApplication = internalMutation({
   args: { id: v.string(), name: v.string(), maker: v.string(), description: v.string(), url: v.string(), sourceUrl: v.string() },
   handler: async (ctx, e): Promise<Edited> => {
     const a = await applicationOf(ctx, e.id);
-    if (!a) return { ok: false, reason: "not_found" };
+    if (!a) return (await logOf(ctx, e.id)) ? { ok: false, reason: "decided" } : { ok: false, reason: "not_found" };
     if (a.status !== "pending") return { ok: false, reason: "decided" };
-    const was = a.projectId === undefined ? null : (findProject(pageOf((await row(ctx, "draft")) ?? (await row(ctx, "live"))), a.projectId)?.project ?? null);
+    const { draft } = await loadPages(ctx);
+    const was = a.projectId === undefined ? null : (findProject(draft, a.projectId)?.project ?? null);
     if (a.projectId !== undefined && !was) return { ok: false, reason: "gone" };
     let fields: Fields;
     try {
@@ -1268,15 +1804,25 @@ export const editApplication = internalMutation({
     } catch (err) {
       return invalid(err);
     }
-    await ctx.db.patch(a._id, { fields, updatedAt: now() });
+    await ctx.db.patch(a._id, {
+      fields,
+      ...(was ? { projectName: was.name } : fields.name ? { projectName: fields.name } : {}),
+      updatedAt: now(),
+    });
     log({}, `community: application ${a._id} edited by the owner`);
     return { ok: true };
   },
 });
 
-/** Part of the 15-minute sweep: decided applications go 30 days after the decision, when /project
- * stops showing them. Waiting ones stay. */
+/** Part of the 15-minute sweep: archived application logs go 30 days after the decision, when
+ * /project stops showing them. Active queue rows wait until published/declined. */
 export async function sweepApplications(ctx: MutationCtx, at: number, batch: number): Promise<void> {
+  const staleLogs = await ctx.db
+    .query("communityApplicationLogs")
+    .withIndex("by_decidedAt", (q) => q.lte("decidedAt", at - SHOWN_SECS))
+    .take(batch);
+  for (const entry of staleLogs) await ctx.db.delete(entry._id);
+  // Also prune any legacy decided rows still sitting in `communityApplications` past 30 days.
   for (const status of ["approved", "declined"] as const) {
     const stale = await ctx.db
       .query("communityApplications")
@@ -1285,3 +1831,91 @@ export async function sweepApplications(ctx: MutationCtx, at: number, batch: num
     for (const a of stale) await ctx.db.delete(a._id);
   }
 }
+
+/** One-shot idempotent migration:
+ * 1. Moves embedded `communityPages.sections[].projects` into flat `communityProjects` rows and
+ *    strips `projects` from `communityPages`.
+ * 2. Moves decided/published `communityApplications` rows into `communityApplicationLogs` so
+ *    `communityApplications` stays a pure active queue.
+ * 3. Backfills `projectName` / `was` on any remaining pending edit rows. */
+export const migrateCommunityTables = internalMutation({
+  args: {},
+  handler: async (
+    ctx,
+  ): Promise<{ projectsMigrated: number; pagesStripped: number; logsArchived: number; pendingUpdated: number; pendingKept: number }> => {
+    const at = now();
+    const { draft, draftRow, live, liveRow, projectRows, legacy } = await loadPages(ctx);
+
+    let projectsMigrated = 0;
+    let pagesStripped = 0;
+    if (legacy) {
+      await syncProjects(ctx, projectRows, live, draft, at);
+      projectsMigrated = (await ctx.db.query("communityProjects").collect()).length;
+    }
+    for (const pageRow of [draftRow, liveRow]) {
+      if (!pageRow) continue;
+      if (pageRow.sections.some((s) => s.projects !== undefined)) {
+        const meta = pageMetaOf(pageOf(pageRow));
+        await ctx.db.patch(pageRow._id, meta);
+        pagesStripped++;
+      }
+    }
+
+    const updatedProjects = await ctx.db.query("communityProjects").collect();
+    const projectById = new Map(updatedProjects.map((p) => [p.projectId, p]));
+    const allApps = await ctx.db.query("communityApplications").collect();
+    const hasUnpublished = unpublished(draft, live).length > 0;
+
+    let logsArchived = 0;
+    let pendingUpdated = 0;
+    let pendingKept = 0;
+    for (const a of allApps) {
+      if (a.status === "pending") {
+        pendingKept++;
+        if (a.projectName === undefined || (a.projectId !== undefined && a.was === undefined)) {
+          const target = a.projectId ? findProject(draft, a.projectId)?.project : undefined;
+          const nextName = a.projectName ?? a.fields.name ?? target?.name;
+          const nextWas = a.was ?? (target ? snapshotOf(target) : undefined);
+          await ctx.db.patch(a._id, {
+            ...(nextName === undefined ? {} : { projectName: nextName }),
+            ...(nextWas === undefined ? {} : { was: nextWas }),
+          });
+          pendingUpdated++;
+        }
+        continue;
+      }
+      if (a.status === "declined") {
+        const targetId = a.projectId;
+        const proj = targetId ? projectById.get(targetId) : undefined;
+        await archiveApplication(ctx, a, {
+          status: "declined",
+          decidedAt: a.decidedAt ?? a.updatedAt,
+          projectId: targetId,
+          projectName: a.projectName ?? a.fields.name ?? proj?.name ?? "Project",
+        });
+        logsArchived++;
+        continue;
+      }
+      // Approved: archive if already published (or project was removed / no draft changes left).
+      const targetId = a.addedProjectId ?? a.projectId;
+      const proj = targetId ? projectById.get(targetId) : undefined;
+      const stillUnpublished = hasUnpublished && proj !== undefined && (!proj.published || proj.draft !== undefined);
+      if (!stillUnpublished) {
+        await archiveApplication(ctx, a, {
+          status: "approved",
+          decidedAt: a.decidedAt ?? a.updatedAt,
+          publishedAt: a.decidedAt ?? a.updatedAt,
+          projectId: targetId,
+          projectName: a.projectName ?? a.fields.name ?? proj?.name ?? "Project",
+        });
+        logsArchived++;
+      }
+    }
+
+    log(
+      {},
+      `community: migration complete (projects=${projectsMigrated}, pagesStripped=${pagesStripped}, logsArchived=${logsArchived}, pendingKept=${pendingKept})`,
+    );
+    return { projectsMigrated, pagesStripped, logsArchived, pendingUpdated, pendingKept };
+  },
+});

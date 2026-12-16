@@ -731,7 +731,7 @@
                   {/if}
                   <div class="grow" style="min-width: 0;">
                     <div class="row nowrap">
-                      <strong class="truncate">{app.fields.name ?? `Update to ${app.projectId}`}</strong>
+                      <strong class="truncate">{app.fields.name ?? app.projectName ?? `Update to ${app.projectId}`}</strong>
                       <span class="pill square {app.projectId ? 'info' : 'ok'}">{app.projectId ? "Edit" : "New"}</span>
                       {#if app.fields.kind}<span class="pill square neutral">{app.fields.kind}</span>{/if}
                     </div>
@@ -779,7 +779,7 @@
                 <tbody>
                   {#each data.recentApplications as a (a.id)}
                     <tr>
-                      <td><strong>{a.fields.name ?? a.projectId ?? "—"}</strong></td>
+                      <td><strong>{a.fields.name ?? a.projectName ?? a.projectId ?? "—"}</strong></td>
                       <td class="muted">{a.discordUsername}</td>
                       <td>
                         <span class="pill {a.status === 'approved' ? 'ok' : 'danger'}">{a.status}</span>

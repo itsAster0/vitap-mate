@@ -494,7 +494,7 @@ describe("icons", () => {
     await t.run(async (ctx) => {
       const [draft, live] = await ctx.db.query("communityPages").collect();
       const mark = (r: Doc<"communityPages">, icons: (string | null)[], hidden: boolean[] = []) =>
-        ctx.db.patch(r._id, { sections: r.sections.map((s) => ({ ...s, projects: s.projects.map((p, i) => ({ ...p, icon: icons[i] ?? null, hidden: hidden[i] ?? false })) })) });
+        ctx.db.patch(r._id, { sections: r.sections.map((s) => ({ ...s, projects: (s.projects ?? []).map((p, i) => ({ ...p, icon: icons[i] ?? null, hidden: hidden[i] ?? false })) })) });
       await mark(draft, [inDraft]);
       await mark(live, [inLive, inHidden], [false, true]);
     });
@@ -652,6 +652,8 @@ describe("applying from Discord", () => {
     };
   };
   const applications = () => t.run((ctx) => ctx.db.query("communityApplications").collect());
+  const applicationLogs = () => t.run((ctx) => ctx.db.query("communityApplicationLogs").collect());
+  const projectRows = () => t.run((ctx) => ctx.db.query("communityProjects").collect());
   const openApplications = () => t.mutation(internal.community.edit, { change: { op: "applyOpen", open: true } });
   const decide = (status: "approved" | "declined", reason?: string) =>
     t.run(async (ctx) => {
@@ -735,12 +737,12 @@ describe("applying from Discord", () => {
     expect(res.data.content).toContain("Alice K");
     expect(res.data.components[0].components[0]).toMatchObject({ type: 2, label: "Add more", custom_id: `prj:more:${stored._id}` });
 
-    const marked = await send(form({ name: "Block*Finder <@&1>" }, "prj:form", ALICE, "__Alice__"));
+    const marked = await send(form({ name: "Block*Finder <@&1>", url: "marked.example" }, "prj:form", ALICE, "__Alice__"));
     expect(marked.data.content).toContain("Block\\*Finder");
     expect(marked.data.content).toContain("\\_\\_Alice\\_\\_");
     expect(marked.data.allowed_mentions).toEqual({ parse: [] });
 
-    const plain = await send(form({ name: "Second" }, "prj:form", BOB, null));
+    const plain = await send(form({ name: "Second", url: "second.example" }, "prj:form", BOB, null));
     expect(plain.data.content).toContain("bob");
     expect((await applications()).find((a) => a.discordUserId === BOB)?.fields.maker).toBe("bob");
   });
@@ -766,7 +768,7 @@ describe("applying from Discord", () => {
     expect(await scheduledIcons()).toEqual([]);
 
     // A renamed text file has no picture size.
-    const text = await send(form({ name: "Other", icon: { width: null, height: null } }));
+    const text = await send(form({ name: "Other", url: "other.example", icon: { width: null, height: null } }));
     expect(text.data.content).toContain("The logo must be a PNG, JPG or WebP image");
   });
 
@@ -828,9 +830,9 @@ describe("applying from Discord", () => {
 
   it("holds two waiting applications per student, 5 an hour per student and 60 an hour in all", async () => {
     await openApplications();
-    await send(form({ name: "One" }));
-    await send(form({ name: "Two" }));
-    const third = (await send(form({ name: "Three" }))).data.content;
+    await send(form({ name: "One", url: "one.example" }));
+    await send(form({ name: "Two", url: "two.example" }));
+    const third = (await send(form({ name: "Three", url: "three.example" }))).data.content;
     expect(third).toMatch(/^You already have 2 projects waiting\. Please wait until we've looked at them\.\n/);
     expect(third).toContain("Name: Three");
     expect(await applications()).toHaveLength(2);
@@ -844,11 +846,11 @@ describe("applying from Discord", () => {
 
     await decide("declined");
     for (const name of ["Three", "Four", "Five"]) {
-      await send(form({ name }));
+      await send(form({ name, url: `${name.toLowerCase()}.example` }));
       await decide("declined");
     }
     expect(await applications()).toHaveLength(5);
-    const sixth = await send(form({ name: "Six" }));
+    const sixth = await send(form({ name: "Six", url: "six.example" }));
     expect(sixth.data.content).toMatch(/try again/i);
     expect(sixth.data.content).toContain("Name: Six");
     expect(await applications()).toHaveLength(5);
@@ -870,9 +872,9 @@ describe("applying from Discord", () => {
 
   it("takes at most 60 applications an hour from everyone", async () => {
     await openApplications();
-    for (let i = 0; i < 60; i++) await send(form({ name: `P${i}` }, "prj:form", String(300000000000000100n + BigInt(i))));
+    for (let i = 0; i < 60; i++) await send(form({ name: `P${i}`, url: `p${i}.example` }, "prj:form", String(300000000000000100n + BigInt(i))));
     expect(await applications()).toHaveLength(60);
-    const last = await send(form({ name: "Last" }, "prj:form", BOB));
+    const last = await send(form({ name: "Last", url: "last.example" }, "prj:form", BOB));
     expect(last.data.content).toMatch(/try again/i);
     expect(await applications()).toHaveLength(60);
   }, 60_000);
@@ -1039,12 +1041,12 @@ describe("applying from Discord", () => {
       await t.mutation(internal.admin.setDiscordConfigMut, { guildId: GUILD, communityChannelId: REVIEW, communityRoleId: MAKER_ROLE });
       await openApplications();
 
-      const approvedId = await applied({ name: "Approved App" }, ALICE);
+      const approvedId = await applied({ name: "Approved App", url: "approved-app.example" }, ALICE);
       await approve(approvedId);
       await settle();
       expect(posts.some((p) => p.method === "PUT" && p.path === `/guilds/${GUILD}/members/${ALICE}/roles/${MAKER_ROLE}`)).toBe(true);
 
-      const declinedId = await applied({ name: "Declined App" }, BOB);
+      const declinedId = await applied({ name: "Declined App", url: "declined-app.example" }, BOB);
       await decline(declinedId, "Not ready yet");
       await settle();
       expect(posts.some((p) => p.method === "PUT" && p.path === `/guilds/${GUILD}/members/${BOB}/roles/${MAKER_ROLE}`)).toBe(false);
@@ -1165,7 +1167,8 @@ describe("applying from Discord", () => {
         "Block Finder wasn't accepted this time. Reason: Please add a source code link. You can change it and send it again with /project.",
         "Second wasn't accepted this time. You can change it and send it again with /project.",
       ]);
-      expect((await applications()).map((a) => [a.status, a.reason])).toEqual([
+      expect(await applications()).toEqual([]);
+      expect((await applicationLogs()).map((a) => [a.status, a.reason])).toEqual([
         ["declined", "Please add a source code link."],
         ["declined", undefined],
       ]);
@@ -1249,7 +1252,8 @@ describe("applying from Discord", () => {
       expect(JSON.stringify(res.data.embeds)).toContain("no longer on the page");
       expect((await applications())[0].status).toBe("pending");
       await decline(id);
-      expect((await applications())[0].status).toBe("declined");
+      expect(await applications()).toEqual([]);
+      expect((await applicationLogs())[0].status).toBe("declined");
     });
 
     it("notes on the card when the student can't be messaged, and /project still says why", async () => {
@@ -1258,7 +1262,8 @@ describe("applying from Discord", () => {
       fail[`POST /channels/${DM}/messages`] = 403;
       await decline(id, "Not for students");
       await settle();
-      expect((await applications())[0]).toMatchObject({ status: "declined", notified: false });
+      expect(await applications()).toEqual([]);
+      expect((await applicationLogs())[0]).toMatchObject({ status: "declined", notified: false });
       expect(JSON.stringify(lastCard())).toContain("Couldn't message them");
       expect(posts.filter((p) => p.method === "POST" && p.path.startsWith("/channels/") && p.path !== `/channels/${REVIEW}/messages` && p.path !== `/channels/${DM}/messages`)).toEqual([]);
       expect((await send(command("project"))).data.content).toContain("Not accepted: Not for students");
@@ -1296,24 +1301,186 @@ describe("applying from Discord", () => {
       expect((await send(click("cp:nope", OWNER))).data.content).toBe("Manage Community projects in the Admin Dashboard.");
     });
 
-    it("deletes decided applications 30 days after the decision and never waiting ones", async () => {
+    it("deletes decided application logs 30 days after the decision and never waiting ones", async () => {
       await openApplications();
-      const old = await applied({ name: "Old" }, BOB);
+      const old = await applied({ name: "Old", url: "old.example" }, BOB);
       advance(40 * 24 * 3600);
       await t.mutation(internal.sweeps.quarter, {});
       expect(await applications()).toHaveLength(1);
       await decline(old);
       await send(form());
       const waiting = (await applications()).find((a) => a.status === "pending")!;
+      expect(await applications()).toHaveLength(1);
+      expect(await applicationLogs()).toHaveLength(1);
       advance(30 * 24 * 3600 - 1);
       await t.mutation(internal.sweeps.quarter, {});
-      expect(await applications()).toHaveLength(2);
+      expect(await applications()).toHaveLength(1);
+      expect(await applicationLogs()).toHaveLength(1);
       advance(1);
       await t.mutation(internal.sweeps.quarter, {});
       expect((await applications()).map((a) => a._id)).toEqual([waiting._id]);
+      expect(await applicationLogs()).toEqual([]);
       advance(400 * 24 * 3600);
       await t.mutation(internal.sweeps.quarter, {});
       expect((await applications()).map((a) => a._id)).toEqual([waiting._id]);
+    });
+
+    it("preserves the pre-edit Was value on the Discord card after approving an edit and moves approved rows to logs on publish", async () => {
+      await seedOwn();
+      const same = { name: "Project a", description: "Does something useful.", url: "a.example", kind: "app" };
+      await send(form({ ...same, url: "a.example/v1" }, "prj:form:a"));
+      await settle();
+      const [pending] = await applications();
+      expect(pending.projectName).toBe("Project a");
+      expect(pending.was?.url).toBe("https://a.example/");
+
+      const approvedCard = await approve(String(pending._id));
+      await settle();
+      const fields = (approvedCard.data.embeds[0].fields as Array<{ name: string; value: string }>);
+      const linkField = fields.find((f) => f.name === "Link")!;
+      expect(linkField.value).toContain("https://a.example/v1");
+      expect(linkField.value).toContain("Was: https://a.example/");
+      // Before publish, live project row keeps top-level live url and stages v1 under `draft`.
+      const [rowBefore] = await projectRows();
+      expect(rowBefore).toMatchObject({ projectId: "a", url: "https://a.example/", published: true, draft: { url: "https://a.example/v1" } });
+
+      // Publishing flattens `communityProjects` and moves the approved application into `communityApplicationLogs`.
+      const { draftRevision } = await t.query(internal.community.adminView, {});
+      expect(await t.mutation(internal.community.publish, { revision: draftRevision, card: String(pending._id) })).toEqual({ ok: true });
+      await settle();
+      expect(await applications()).toEqual([]);
+      expect(await applicationLogs()).toHaveLength(1);
+      expect((await applicationLogs())[0]).toMatchObject({
+        applicationId: String(pending._id),
+        action: "edit",
+        projectId: "a",
+        projectName: "Project a",
+        status: "approved",
+        was: { url: "https://a.example/" },
+      });
+      const [rowAfter] = await projectRows();
+      expect(rowAfter).toMatchObject({ projectId: "a", url: "https://a.example/v1", published: true });
+      expect(rowAfter.draft).toBeUndefined();
+
+      // Hand-editing top-level fields on `communityProjects` immediately reflects on `community:page`.
+      await t.run(async (ctx) => {
+        await ctx.db.patch(rowAfter._id, { url: "https://a.example/" });
+      });
+      expect((await t.query(api.community.page, {})).sections[0].projects[0].url).toBe("https://a.example/");
+    });
+
+    it("blocks duplicate new-project submissions while allowing distinct projects on shared hosts", async () => {
+      await seedOwn();
+      // Same student + same name as live project -> refused with guidance to edit.
+      const dupName = await send(form({ name: "project   a", url: "different-app.vercel.app" }));
+      expect(dupName.data.content).toContain("Pick Change Project a in /project");
+
+      // Same student + same single-project origin (like Rohith's /v1 vs /) -> refused.
+      const dupOrigin = await send(form({ name: "Renamed", url: "a.example/v2" }));
+      expect(dupOrigin.data.content).toContain("Pick Change Project a in /project");
+
+      // Different student + exact same URL (ignoring trailing slash & utm) -> refused.
+      const otherDupUrl = await send(form({ name: "Copycat", url: "a.example/?utm_source=test" }, "prj:form", BOB));
+      expect(otherDupUrl.data.content).toContain("already listed or waiting");
+
+      // Same student CAN submit two distinct projects on a multi-project host like github.io.
+      const gh1 = await send(form({ name: "App One", url: "alice.github.io/one" }));
+      expect(gh1.data.content).toMatch(/^Got it!/);
+      const gh2 = await send(form({ name: "App Two", url: "alice.github.io/two" }));
+      expect(gh2.data.content).toMatch(/^Got it!/);
+      expect(await applications()).toHaveLength(2);
+    });
+
+    it("migrates legacy embedded communityPages and decided communityApplications idempotently", async () => {
+      await t.run(async (ctx) => {
+        const livePage = {
+          ...emptyPage(),
+          apply: { ...emptyPage().apply, open: true },
+          sections: [{ id: "main", title: null, projects: [project("P1", { makerDiscordId: ALICE, url: "https://p1.example/" })] }],
+        };
+        const draftPage = {
+          ...livePage,
+          sections: [
+            {
+              id: "main",
+              title: null,
+              projects: [
+                project("P1", { makerDiscordId: ALICE, url: "https://p1.example/v2" }),
+                project("P2", { makerDiscordId: BOB, url: "https://p2.example/" }),
+              ],
+            },
+          ],
+        };
+        await ctx.db.insert("communityPages", { key: "live", revision: 1, ...livePage, updatedAt: 1 });
+        await ctx.db.insert("communityPages", { key: "draft", revision: 2, ...draftPage, updatedAt: 2 });
+        // Historical approved edit (already superseded/done on P1? Wait: P1 has draft diff, so stays unpublished;
+        // add a declined row and an approved row for an old removed test project that must archive).
+        await ctx.db.insert("communityApplications", {
+          discordUserId: ALICE,
+          discordUsername: "alice",
+          addedProjectId: "OLDTEST1",
+          fields: { name: "Old Test", url: "https://old.example/" },
+          status: "approved",
+          decidedAt: 100,
+          createdAt: 90,
+          updatedAt: 100,
+        });
+        await ctx.db.insert("communityApplications", {
+          discordUserId: BOB,
+          discordUsername: "bob",
+          fields: { name: "Declined App", url: "https://dec.example/" },
+          status: "declined",
+          reason: "Duplicate",
+          decidedAt: 110,
+          createdAt: 105,
+          updatedAt: 110,
+        });
+        await ctx.db.insert("communityApplications", {
+          discordUserId: ALICE,
+          discordUsername: "alice",
+          projectId: "P1",
+          fields: {},
+          status: "pending",
+          createdAt: 120,
+          updatedAt: 120,
+        });
+      });
+
+      const first = await t.mutation(internal.community.migrateCommunityTables, {});
+      expect(first).toEqual({
+        projectsMigrated: 2,
+        pagesStripped: 2,
+        logsArchived: 2,
+        pendingUpdated: 1,
+        pendingKept: 1,
+      });
+
+      // communityPages no longer embeds projects; communityProjects holds flat rows.
+      const pages = await t.run((ctx) => ctx.db.query("communityPages").collect());
+      for (const p of pages) expect(p.sections[0].projects).toBeUndefined();
+      const rows = await projectRows();
+      expect(rows.find((r) => r.projectId === "P1")).toMatchObject({ published: true, url: "https://p1.example/", draft: { url: "https://p1.example/v2" } });
+      expect(rows.find((r) => r.projectId === "P2")).toMatchObject({ published: false, url: "https://p2.example/" });
+
+      // Pending row got projectName & was backfilled; decided rows moved to communityApplicationLogs.
+      const remaining = await applications();
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0]).toMatchObject({ projectId: "P1", projectName: "Project P1", status: "pending" });
+      expect(remaining[0].was?.url).toBe("https://p1.example/v2");
+      expect(await applicationLogs()).toHaveLength(2);
+
+      // Live query still serves P1 cleanly.
+      expect((await t.query(api.community.page, {})).sections[0].projects.map((p) => [p.id, p.url])).toEqual([["P1", "https://p1.example/"]]);
+
+      // Second run is a complete no-op.
+      const second = await t.mutation(internal.community.migrateCommunityTables, {});
+      expect(second).toEqual({
+        projectsMigrated: 0,
+        pagesStripped: 0,
+        logsArchived: 0,
+        pendingUpdated: 0,
+        pendingKept: 1,
+      });
     });
   });
 

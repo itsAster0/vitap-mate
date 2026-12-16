@@ -11,7 +11,7 @@ import updatesJson from "../guides/updates.json";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { type ActionCtx, type QueryCtx, action, internalMutation, internalQuery, query } from "./_generated/server";
-import { type BackfillRolesResult, change as communityChange, pageOf, voteCounts } from "./community";
+import { type BackfillRolesResult, change as communityChange, loadPages, voteCounts } from "./community";
 import { INVITE_ONLY_FLAG, readAccessFlagsSnapshot } from "./lib/access";
 import { keyOf, unlinkPhone } from "./lib/accounts";
 import { ADMIN_CODE_TTL_SECS, requireAdmin } from "./lib/adminAuth";
@@ -499,15 +499,8 @@ export const community = query({
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const at = now();
-    const [draftRow, liveRow, counts, clickTotals, clickDaily30, pendingApps, approvedApps, declinedApps] = await Promise.all([
-      ctx.db
-        .query("communityPages")
-        .withIndex("by_key", (q) => q.eq("key", "draft"))
-        .unique(),
-      ctx.db
-        .query("communityPages")
-        .withIndex("by_key", (q) => q.eq("key", "live"))
-        .unique(),
+    const [{ draft, draftRow, live, liveRow }, counts, clickTotals, clickDaily30, pendingApps, approvedApps, recentLogs] = await Promise.all([
+      loadPages(ctx),
       voteCounts(ctx),
       ctx.db.query("communityClickTotals").collect(),
       ctx.db
@@ -525,14 +518,12 @@ export const community = query({
         .order("desc")
         .take(10),
       ctx.db
-        .query("communityApplications")
-        .withIndex("by_status_decidedAt", (q) => q.eq("status", "declined"))
+        .query("communityApplicationLogs")
+        .withIndex("by_decidedAt")
         .order("desc")
-        .take(10),
+        .take(15),
     ]);
 
-    const draft = pageOf(draftRow ?? liveRow);
-    const live = pageOf(liveRow);
     const preview = draftRow?.preview && draftRow.preview.expiresAt > at ? draftRow.preview : null;
     const base = publicBase();
     const day7Cutoff = istDay(at - 6 * 86_400);
@@ -567,12 +558,18 @@ export const community = query({
       s.daily.sort((a, b) => a.day.localeCompare(b.day));
     }
 
+    const projectNames = new Map<string, string>();
+    for (const p of [...live.sections, ...draft.sections].flatMap((s) => s.projects)) {
+      projectNames.set(p.id, p.name);
+    }
+
     const formatApp = (a: (typeof pendingApps)[number]) => ({
       id: String(a._id),
       discordUserId: a.discordUserId,
       discordUsername: a.discordUsername,
       projectId: a.projectId ?? null,
       addedProjectId: a.addedProjectId ?? null,
+      projectName: a.projectName ?? a.fields.name ?? (a.projectId ? (projectNames.get(a.projectId) ?? null) : null),
       fields: a.fields,
       icon: a.icon ?? null,
       tint: a.tint ?? null,
@@ -584,10 +581,27 @@ export const community = query({
       decidedAt: a.decidedAt ?? null,
     });
 
-    const recentDecided = [...approvedApps, ...declinedApps]
-      .sort((a, b) => (b.decidedAt ?? b.updatedAt) - (a.decidedAt ?? a.updatedAt))
-      .slice(0, 15)
-      .map(formatApp);
+    const formatLog = (entry: (typeof recentLogs)[number]) => ({
+      id: entry.applicationId,
+      discordUserId: entry.discordUserId,
+      discordUsername: entry.discordUsername,
+      projectId: entry.action === "edit" ? (entry.projectId ?? null) : null,
+      addedProjectId: entry.action === "new" ? (entry.projectId ?? null) : null,
+      projectName: entry.projectName,
+      fields: entry.fields,
+      icon: entry.icon ?? null,
+      tint: entry.tint ?? null,
+      iconNote: entry.iconNote ?? null,
+      status: entry.status,
+      reason: entry.reason ?? null,
+      notified: entry.notified ?? null,
+      createdAt: entry.createdAt,
+      decidedAt: entry.decidedAt,
+    });
+
+    const recentDecided = [...approvedApps.map(formatApp), ...recentLogs.map(formatLog)]
+      .sort((a, b) => (b.decidedAt ?? b.createdAt) - (a.decidedAt ?? a.createdAt))
+      .slice(0, 15);
 
     return {
       draft,

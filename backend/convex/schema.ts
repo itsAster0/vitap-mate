@@ -72,7 +72,40 @@ export const communityProject = v.object({
   /** Never sent to phones. */
   makerDiscordId: v.string(),
 });
-/** The page fields shared by the `draft` and `live` rows of `communityPages`. */
+export const communityProjectDraft = v.object({
+  name: v.optional(v.string()),
+  maker: v.optional(v.string()),
+  description: v.optional(v.string()),
+  kind: v.optional(communityKind),
+  url: v.optional(v.string()),
+  sourceUrl: v.optional(v.union(v.string(), v.null())),
+  sectionId: v.optional(v.string()),
+  order: v.optional(v.number()),
+  size: v.optional(v.union(v.literal("wide"), v.literal("card"))),
+  color: v.optional(v.union(v.literal("theme"), v.literal("icon"))),
+  icon: v.optional(v.union(v.string(), v.null())),
+  tint: v.optional(v.union(v.string(), v.null())),
+  until: v.optional(v.union(v.number(), v.null())),
+});
+export const communityApplicationFields = v.object({
+  name: v.optional(v.string()),
+  maker: v.optional(v.string()),
+  description: v.optional(v.string()),
+  kind: v.optional(communityKind),
+  url: v.optional(v.string()),
+  sourceUrl: v.optional(v.string()),
+});
+export const communityApplicationSnapshot = v.object({
+  name: v.string(),
+  maker: v.string(),
+  description: v.string(),
+  kind: communityKind,
+  url: v.string(),
+  sourceUrl: v.union(v.string(), v.null()),
+});
+/** The page fields shared by the `draft` and `live` rows of `communityPages`.
+ * Projects live in `communityProjects`; `sections[].projects` is optional only for legacy rows
+ * before migration. */
 export const communityPageFields = {
   title: v.string(),
   showOnMore: v.boolean(),
@@ -84,7 +117,7 @@ export const communityPageFields = {
       title: v.union(v.string(), v.null()),
       sort: v.optional(v.union(v.literal("manual"), v.literal("popular"), v.literal("upvotes"))),
       sortDir: v.optional(v.union(v.literal("desc"), v.literal("asc"))),
-      projects: v.array(communityProject),
+      projects: v.optional(v.array(communityProject)),
     }),
   ),
 };
@@ -490,6 +523,36 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
+  /** One row per Community project, flat and directly editable by hand. Top-level fields are live
+   * once `published` is true; `draft` holds staged changes waiting for Publish. */
+  communityProjects: defineTable({
+    projectId: v.string(),
+    name: v.string(),
+    maker: v.string(),
+    description: v.string(),
+    kind: communityKind,
+    url: v.string(),
+    sourceUrl: v.union(v.string(), v.null()),
+    sectionId: v.string(),
+    order: v.number(),
+    size: v.union(v.literal("wide"), v.literal("card")),
+    color: v.union(v.literal("theme"), v.literal("icon")),
+    icon: v.union(v.string(), v.null()),
+    tint: v.union(v.string(), v.null()),
+    until: v.union(v.number(), v.null()),
+    hidden: v.boolean(),
+    /** Never sent to phones. */
+    makerDiscordId: v.string(),
+    /** False for newly added/approved projects still in draft; true once published. */
+    published: v.boolean(),
+    /** Optional staged edits waiting for Publish; cleared on Publish. */
+    draft: v.optional(communityProjectDraft),
+    updatedAt: v.number(),
+  })
+    .index("by_projectId", ["projectId"])
+    .index("by_published", ["published"])
+    .index("by_makerDiscordId", ["makerDiscordId"]),
+
   /** Community project pictures, named by the first 32 hex characters of their SHA-256. The
    * sweep reads rows whose `checkAt` is due, then keeps the ones the page still uses. */
   communityIcons: defineTable({
@@ -502,22 +565,19 @@ export default defineSchema({
     .index("by_hash", ["hash"])
     .index("by_checkAt", ["checkAt"]),
 
-  /** A student's request, from Discord, to add a project to the Community page or to change one
-   * of theirs (`projectId`). A change holds only the fields that differ from the live page. */
+  /** Active review queue for Discord project requests: pending applications, plus approved ones
+   * waiting for Publish. Declined and published applications move to `communityApplicationLogs`. */
   communityApplications: defineTable({
     discordUserId: v.string(),
     discordUsername: v.string(),
     projectId: v.optional(v.string()),
     /** The project an approved new application became. */
     addedProjectId: v.optional(v.string()),
-    fields: v.object({
-      name: v.optional(v.string()),
-      maker: v.optional(v.string()),
-      description: v.optional(v.string()),
-      kind: v.optional(communityKind),
-      url: v.optional(v.string()),
-      sourceUrl: v.optional(v.string()),
-    }),
+    /** Target project's name at submission time (so icon/link-only edits stay readable). */
+    projectName: v.optional(v.string()),
+    fields: communityApplicationFields,
+    /** Snapshot of the target project before an edit is applied (keeps Discord `Was:` accurate). */
+    was: v.optional(communityApplicationSnapshot),
     icon: v.optional(v.string()),
     tint: v.optional(v.string()),
     /** Why the picture sent was not used, in words for the student. */
@@ -534,6 +594,35 @@ export default defineSchema({
   })
     .index("by_user_status", ["discordUserId", "status"])
     .index("by_status_createdAt", ["status", "createdAt"])
+    .index("by_status_decidedAt", ["status", "decidedAt"]),
+
+  /** Append-only history of decided/published Community applications, swept after 30 days.
+   * Kept separate from `communityProjects` and `communityApplications` so the main tables stay lean. */
+  communityApplicationLogs: defineTable({
+    /** Original `communityApplications` id string (for Discord card redraws & button checks). */
+    applicationId: v.string(),
+    action: v.union(v.literal("new"), v.literal("edit")),
+    discordUserId: v.string(),
+    discordUsername: v.string(),
+    projectId: v.optional(v.string()),
+    projectName: v.string(),
+    fields: communityApplicationFields,
+    was: v.optional(communityApplicationSnapshot),
+    icon: v.optional(v.string()),
+    tint: v.optional(v.string()),
+    iconNote: v.optional(v.string()),
+    status: v.union(v.literal("approved"), v.literal("declined")),
+    reason: v.optional(v.string()),
+    notified: v.optional(v.boolean()),
+    channelId: v.optional(v.string()),
+    messageId: v.optional(v.string()),
+    createdAt: v.number(),
+    decidedAt: v.number(),
+    publishedAt: v.optional(v.number()),
+  })
+    .index("by_applicationId", ["applicationId"])
+    .index("by_user_decidedAt", ["discordUserId", "decidedAt"])
+    .index("by_decidedAt", ["decidedAt"])
     .index("by_status_decidedAt", ["status", "decidedAt"]),
 
   /** One student's upvote on a Community project, keyed by verified account (`regno`). */
