@@ -60,12 +60,12 @@ fun Onboarding(onDone: () -> Unit) {
                 InsightsSetting()
                 host.HostSettingRow(CustomRow.CLASS_MODE)
                 LiveUpdatesSetting()
-                // Check for changes signs in while the app is closed, so OTP auto-fill comes first.
+                // Check for changes runs in the background, so OTP auto-fill comes first.
                 if (!AppStore.view.account.demo) {
-                    ListGroup("OTP auto-fill", footer = "Fills in VTOP's login OTP for you, so the app can check for changes while it's closed.") { OtpAutofillSetting() }
+                    ListGroup("OTP auto-fill", footer = "Fills in VTOP's login OTP for you, so the app can check for changes in the background on your phone.") { OtpAutofillSetting() }
                 }
                 if (AppStore.view.features.vitianBackup && AppStore.view.vitian.available && !AppStore.view.account.demo) {
-                    ListGroup("Backup session", footer = "Stays signed in longer so attendance, timetable, marks, and exams keep refreshing without VTOP OTP prompts.") {
+                    ListGroup("Backup session", footer = "Stays signed in longer on your phone so attendance, timetable, marks, and exams keep refreshing without VTOP OTP prompts.") {
                         VitianBackupSetting { vitianSheet = true }
                     }
                 }

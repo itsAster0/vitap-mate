@@ -667,7 +667,7 @@ fn live_updates(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
     }
     rows.push(section(
         "On your lock screen",
-        Some("On the lock screen and in the status bar, from what the app has saved."),
+        Some("On the lock screen and in the status bar, using data saved on your phone."),
     ));
     rows.push(switch(
         item(
@@ -778,7 +778,7 @@ fn developer(rows: &mut Vec<SettingRow>, s: &Settings, host: &SettingsHost) {
             SettingIcon::RefreshCw,
             "Run background sync now",
             if s.background_sync {
-                "Once, in the background, as a scheduled run would"
+                "Once, in the background on this phone, as a scheduled run would"
             } else {
                 "Turn on Check for changes in Settings first"
             },

@@ -49,7 +49,7 @@ Requires an ARM phone running Android 9 (API 28) or newer.
 
 ### Widgets, notifications & Android features
 
-- **Change inbox & background sync**: periodic background sync (`3 h`, `6 h`, `12 h` or `Daily`) with per-category Android notification channels, and a **Changes** inbox with urgent spotlights and before → after pills across attendance, marks, timetable, exams, grades, outings, course files and calendar.
+- **Change inbox & background sync**: periodic on-device background sync (`3 h`, `6 h`, `12 h` or `Daily`) with per-category Android notification channels, and a **Changes** inbox with urgent spotlights and before → after pills across attendance, marks, timetable, exams, grades, outings, course files and calendar.
 - **OTP auto-fill**: reads VTOP's sign-in codes (both 6-digit and alphanumeric/symbol codes) either from your college Gmail using your own Google Cloud OAuth key (**Recommended**) or through a guided 3-step mail forwarding address.
 - **Four home-screen & lock-screen widgets**: **Timetable**, **Attendance** (most at-risk courses first), **Exams** (next paper countdown) and **Mess menu** (meal on now or next), plus launcher shortcuts and five selectable app icons.
 - **Live updates (Android 16+)**: ongoing lock-screen and status-bar progress for your current class, exam-day countdowns (with venue and seat) and outing request status, with red/amber attendance risk styling on Android 17.

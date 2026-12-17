@@ -229,7 +229,7 @@ private fun Setup(connecting: Connecting) {
         }
     }
     Text(
-        "Reads VTOP's OTP mail straight from your college Gmail through your own Google Cloud project, so no one else holds access. About 10 minutes, once; a computer makes steps 1–6 easier.",
+        "Reads VTOP's OTP mail directly on your phone from your college Gmail through your own Google Cloud project, so no one else holds access. About 10 minutes, once; a computer makes steps 1–6 easier.",
         style = MaterialTheme.typography.bodyMedium,
         color = scheme.onSurfaceVariant,
     )

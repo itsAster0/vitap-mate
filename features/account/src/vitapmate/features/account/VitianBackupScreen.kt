@@ -331,7 +331,7 @@ private fun VitianHero(vitian: VitianBackup, modifier: Modifier = Modifier) {
             }
             Text(title, style = MaterialTheme.typography.headlineSmallEmphasized, color = scheme.onSurface)
             Text(
-                "Uses a long-lived VITian session when VTOP expires, so daily refreshes don't keep asking for OTP.",
+                "Uses a long-lived VITian session saved on your phone when VTOP expires, so daily refreshes don't keep asking for OTP.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = tones.accentTone.onSubtle,
             )

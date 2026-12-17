@@ -40,8 +40,8 @@ fun syncPaused(syncAvailable: Boolean): String? = AppStore.view.syncPaused?.take
 private fun syncSummary(available: Boolean, on: Boolean, paused: String?): String = when {
     !available -> "Set up OTP auto-fill first"
     paused != null -> "Paused: $paused"
-    on -> Settings.current.syncHours.let { h -> "Checks VTOP every ${if (h == 1) "hour" else "$h hours"} and notifies you of changes" }
-    else -> "Check VTOP in the background and notify you of updates"
+    on -> Settings.current.syncHours.let { h -> "Checks VTOP in the background on your phone every ${if (h == 1) "hour" else "$h hours"} and notifies you of changes" }
+    else -> "Check VTOP in the background on your phone and notify you of updates"
 }
 
 @Composable

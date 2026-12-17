@@ -136,7 +136,7 @@ fun ClassModeSetting() {
         if (on && !granted) allow() else scope.launch { ClassMode.refresh(context, "classmode.settings") }
         scope.logAction("settings.class_mode", "ui.settings", "class mode ${if (on) "on" else "off"}")
     }
-    ListGroup("In class", footer = "Uses your saved timetable and exam schedule. Android may switch it on or off a few minutes late.") {
+    ListGroup("In class", footer = "Uses the timetable and exam schedule saved on your phone. Android may switch it on or off a few minutes late.") {
         GroupItem(
             "Silence during classes and exams",
             "settings.class_mode",

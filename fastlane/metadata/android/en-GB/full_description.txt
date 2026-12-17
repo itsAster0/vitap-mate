@@ -19,7 +19,7 @@ CAMPUS
 • Biometric shows when you went in and out on any day.
 
 AROUND THE APP
-• The bell lists what changed on VTOP. Background sync checks every few hours and notifies you when something changes.
+• The bell lists what changed on VTOP. Background sync checks VTOP in the background on your phone every few hours and notifies you when something changes.
 • OTP auto-fill reads VTOP's sign-in code from your Gmail or a forwarding address.
 • A home-screen widget with your next class and today's timetable.
 • On Android 16 and later, the current class and your outing requests show on the lock screen.

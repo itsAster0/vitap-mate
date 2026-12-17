@@ -54,7 +54,7 @@
       "title": "Around the app",
       "items": [
         "Everything stays saved on your phone, so pages open without a connection.",
-        "The bell next to the round button with your initial lists what changed on VTOP. Background sync checks every few hours and sends a notification when something changes.",
+        "The bell next to the round button with your initial lists what changed on VTOP. Background sync checks VTOP in the background on your phone every few hours and notifies you when something changes.",
         {
           "text": "The bell also tells you when an outing is decided, a course gets new files or the academic calendar changes.",
           "since": 3001010
