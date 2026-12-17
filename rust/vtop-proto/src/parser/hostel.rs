@@ -11,6 +11,7 @@ use super::html::{
     normalize_header,
 };
 use super::word_text;
+use crate::dates::{day_number, days_in_month, iso_date, parse_iso_date, parse_month_prefix_ci};
 use crate::types::{
     GeneralOutingData, GeneralOutingRecord, OutingApplyResult, OutingCancelResult, OutingOption,
     OutingStudent, WeekendOutingData, WeekendOutingRecord,
@@ -58,17 +59,21 @@ fn leave_page(html: &str, now_unix: u64) -> GeneralOutingData {
         .map(request_rows)
         .unwrap_or_default()
         .into_iter()
-        .map(|row| GeneralOutingRecord {
-            serial: row.serial(),
-            place: row.cell("place of visit"),
-            purpose: row.cell("purpose of visit"),
-            from_date: date_part(&row.cell("from date")),
-            from_time: row.cell("from time"),
-            to_date: date_part(&row.cell("to date")),
-            to_time: row.cell("to time"),
-            status: row.cell("status"),
-            pass_id: row.pass_id,
-            cancel_id: row.cancel_id,
+        .map(|row| {
+            let (from_date, from_time) = date_and_time(&row, "from date", "from time", "from");
+            let (to_date, to_time) = date_and_time(&row, "to date", "to time", "to");
+            GeneralOutingRecord {
+                serial: row.serial(),
+                place: row.cell("place of visit"),
+                purpose: row.cell("purpose of visit"),
+                from_date,
+                from_time,
+                to_date,
+                to_time,
+                status: row.cell("status"),
+                pass_id: row.pass_id,
+                cancel_id: row.cancel_id,
+            }
         })
         .collect();
 
@@ -99,7 +104,7 @@ pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
             place: row.cell("place of visit"),
             purpose: row.cell("purpose of visit"),
             time_slot: row.cell("time"),
-            date: date_part(&row.cell("date")),
+            date: normalize_date(&row.cell("date")),
             status: row.cell("status"),
             pass_id: row.pass_id,
             cancel_id: row.cancel_id,
@@ -130,7 +135,7 @@ pub fn parse_weekend_outing(html: &str, now_unix: u64) -> WeekendOutingData {
 /// Approval" statuses are not errors) is passed on when present.
 pub fn parse_apply_response(html: &str, requests_before: usize) -> OutingApplyResult {
     let table = booking_table(html);
-    let success = input_value(html, "success");
+    let success = non_null_input(html, "success");
     let error = notice(html, table.map(|t| (t.start, t.end)));
     let requests_now = table.map(request_rows).map_or(0, |rows| rows.len());
 
@@ -323,9 +328,9 @@ fn student(html: &str) -> Option<OutingStudent> {
 /// VTOP's message about the form: the `jsonBom` input it raises as an error
 /// popup (e.g. "You are eligible to fill this form from Tuesday 12:00AM to
 /// Friday 11:59PM"), else a red form-level span, else the vacation page's
-/// `.locked-banner` (shown in place of the form while it is shut).
+/// `.locked-banner` / `.lv-locked` (shown in place of the form while it is shut).
 fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
-    let popup = input_value(html, "jsonBom");
+    let popup = non_null_input(html, "jsonBom");
     if !popup.is_empty() {
         return popup;
     }
@@ -355,15 +360,21 @@ fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
     if found.is_empty()
         && let Some(banner) = find_first(html, |tag, attrs| {
             tag.eq_ignore_ascii_case("div")
-                && attrs
-                    .get("class")
-                    .is_some_and(|class| class.split_whitespace().any(|c| c == "locked-banner"))
+                && attrs.get("class").is_some_and(|class| {
+                    class
+                        .split_whitespace()
+                        .any(|c| c == "locked-banner" || c == "lv-locked")
+                })
         })
     {
         let mut parts = Vec::new();
         for_each_descendant(
             banner.inner,
-            |tag, _| tag.eq_ignore_ascii_case("h3") || tag.eq_ignore_ascii_case("p"),
+            |tag, _| {
+                tag.eq_ignore_ascii_case("h2")
+                    || tag.eq_ignore_ascii_case("h3")
+                    || tag.eq_ignore_ascii_case("p")
+            },
             |el| {
                 let text = word_text(el.inner);
                 if !text.is_empty() {
@@ -378,6 +389,15 @@ fn notice(html: &str, booking_range: Option<(usize, usize)>) -> String {
         };
     }
     found
+}
+
+fn non_null_input(html: &str, id: &str) -> String {
+    let value = input_value(html, id);
+    if value.eq_ignore_ascii_case("null") {
+        String::new()
+    } else {
+        value
+    }
 }
 
 fn input_value(html: &str, id: &str) -> String {
@@ -454,10 +474,103 @@ fn hours(html: &str, id: &str, default: std::ops::RangeInclusive<u8>) -> Vec<u8>
             hours.push(hour);
         }
     });
-    if hours.is_empty() {
-        default.collect()
+    if !hours.is_empty() {
+        return hours;
+    }
+    fill_hours(html, id).unwrap_or_else(|| default.collect())
+}
+
+/// Reads `fillHours("id", from, to)` (single or double quotes) when VTOP
+/// populates `<select id="...">` from script instead of server-rendered options.
+fn fill_hours(html: &str, id: &str) -> Option<Vec<u8>> {
+    let rest = [format!("fillHours(\"{id}\""), format!("fillHours('{id}'")]
+        .iter()
+        .find_map(|marker| html.split_once(marker).map(|(_, rest)| rest))?;
+    let args = rest.split(')').next()?;
+    let mut nums = args.split(',').skip(1).filter_map(|part| {
+        part.trim()
+            .trim_matches(|c| c == '\'' || c == '"')
+            .parse::<u8>()
+            .ok()
+    });
+    let from = nums.next()?;
+    let to = nums.next()?;
+    (from <= to && to < 24).then(|| (from..=to).collect())
+}
+
+/// Reads a row's date and time from either VTOP's legacy split columns
+/// (`From Date` + `From Time`) or the combined `From` / `To` column
+/// (`"16 May 2026, 06:00 AM"`, `"05 Mar 2026, null"`).
+fn date_and_time(
+    row: &RequestRow,
+    date_header: &str,
+    time_header: &str,
+    combined_header: &str,
+) -> (String, String) {
+    let date = row.cell(date_header);
+    let time = row.cell(time_header);
+    if !date.is_empty() || !time.is_empty() {
+        return (normalize_date(&date), clean_time(&time));
+    }
+    let combined = row.cell(combined_header);
+    if combined.is_empty() {
+        return (String::new(), String::new());
+    }
+    if let Some((raw_date, raw_time)) = combined.split_once(',') {
+        return (normalize_date(raw_date), clean_time(raw_time));
+    }
+    let words: Vec<&str> = combined.split_whitespace().collect();
+    if let [d, m, y, rest @ ..] = words.as_slice()
+        && !rest.is_empty()
+        && let Some(iso) = parse_dmy_tokens(d, m, y)
+    {
+        return (iso, clean_time(&rest.join(" ")));
+    }
+    (normalize_date(&combined), String::new())
+}
+
+/// Normalizes VTOP's outing dates to `YYYY-MM-DD`:
+/// `2026-05-16 00:00:00.0` or `16 May 2026` or `16-May-2026` → `2026-05-16`.
+fn normalize_date(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") || trimmed == "-" {
+        return String::new();
+    }
+    if let Some(day) = parse_iso_date(trimmed) {
+        return iso_date(day);
+    }
+    let parts: Vec<&str> = trimmed
+        .split(|c: char| c.is_whitespace() || c == '-')
+        .filter(|part| !part.is_empty())
+        .collect();
+    if let [d, m, y] = parts.as_slice()
+        && let Some(iso) = parse_dmy_tokens(d, m, y)
+    {
+        return iso;
+    }
+    date_part(trimmed)
+}
+
+fn parse_dmy_tokens(day: &str, month: &str, year: &str) -> Option<String> {
+    let day: i64 = day.parse().ok()?;
+    let month = i64::from(parse_month_prefix_ci(month)?);
+    let year: i64 = year.parse().ok()?;
+    if !(1900..=2999).contains(&year) {
+        return None;
+    }
+    let max_day = days_in_month(year, month)?;
+    if !(1..=max_day).contains(&day) {
+        return None;
+    }
+    Some(iso_date(day_number(day, month, year)))
+}
+
+fn clean_time(value: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("null") || trimmed == "-" {
+        String::new()
     } else {
-        hours
+        trimmed.to_string()
     }
 }
 
@@ -873,5 +986,122 @@ mod tests {
                 assert!(!parse_cancel_response(&html, "L1").cancelled);
             }
         }
+    }
+
+    #[test]
+    fn reads_redesigned_general_and_vacation_pages() {
+        let general = r##"
+            <form id="outingForm">
+              <input type="hidden" id="success" value="null" />
+              <input type="hidden" id="jsonBom" value="null" />
+              <input value="23ABC4567" id="regNo" name="regNo" readonly />
+              <input value="A STUDENT" id="name" name="name" readonly />
+              <input value="2024751891" id="applicationNo" name="applicationNo" readonly />
+              <input value="MALE" id="gender" name="gender" readonly />
+              <input value="MH-2" id="hostelBlock" name="hostelBlock" readonly />
+              <input value="911" id="roomNo" name="roomNo" readonly />
+              <input id="placeOfVisit" maxlength="20" />
+              <input id="purposeOfVisit" maxlength="20" />
+              <select id="outTimeHr"><option value="">HH</option></select>
+              <select id="inTimeHr"><option value="">HH</option></select>
+            </form>
+            <table id="BookingRequests">
+              <thead><tr>
+                <th>S.No</th><th>Registration number</th><th>Place of visit</th>
+                <th>Purpose of visit</th><th>From</th><th>To</th>
+                <th>Action</th><th>Status</th><th>Out pass</th>
+              </tr></thead>
+              <tbody>
+                <tr class="st-wait">
+                  <td>1</td><td>23ABC4567</td><td>Home</td><td>summer vacation</td>
+                  <td>16 May 2026, 06:00 AM</td><td>16 Jul 2026, 08:00 PM</td>
+                  <td></td>
+                  <td><span><span class="pill wait">Waiting for warden</span></span></td>
+                  <td></td>
+                </tr>
+                <tr class="st-ok">
+                  <td>2</td><td>23ABC4567</td><td>Tadepalligudem </td><td>General visit</td>
+                  <td>26 Feb 2026, 06:00 AM</td><td>05 Mar 2026, null</td>
+                  <td></td>
+                  <td><span><span class="pill ok">Approved</span></span></td>
+                  <td><span><a href="javascript:void(0);"
+                    onclick="vtopDownload(this.getAttribute('data-url'))"
+                    data-url="/vtop/hostel/downloadLeavePass/L24640467644">Download</a></span></td>
+                </tr>
+              </tbody>
+            </table>
+            <script>
+              function fillHours(id, from, to) {}
+              fillHours("outTimeHr", 7, 21);
+              fillHours("inTimeHr", 8, 19);
+              $("#outDate").datepicker({ dateFormat: 'dd-M-yy', minDate: 0, maxDate: 30 });
+              maxDate.setDate(maxDate.getDate() + 15);
+            </script>"##;
+        let data = parse_general_outing(general, 42);
+        assert!(data.student.is_some());
+        assert_eq!(data.notice, "");
+        assert_eq!(data.out_hours, (7..=21).collect::<Vec<_>>());
+        assert_eq!(data.in_hours, (8..=19).collect::<Vec<_>>());
+        assert_eq!((data.max_days_ahead, data.max_days_away), (30, 15));
+        assert_eq!(data.records.len(), 2);
+        assert_eq!(data.records[0].from_date, "2026-05-16");
+        assert_eq!(data.records[0].from_time, "06:00 AM");
+        assert_eq!(data.records[0].to_date, "2026-07-16");
+        assert_eq!(data.records[0].to_time, "08:00 PM");
+        assert_eq!(data.records[0].status, "Waiting for warden");
+        assert_eq!(data.records[1].from_date, "2026-02-26");
+        assert_eq!(data.records[1].from_time, "06:00 AM");
+        assert_eq!(data.records[1].to_date, "2026-03-05");
+        assert_eq!(data.records[1].to_time, "");
+        assert_eq!(data.records[1].status, "Approved");
+        assert_eq!(data.records[1].pass_id, "L24640467644");
+        assert!(!parse_apply_response(general, 2).applied);
+
+        let vacation = r##"
+            <form id="outingForm">
+              <input type="hidden" id="maxAllowed" value="19" />
+              <input value="23ABC4567" id="regNo" readonly />
+              <select id="outTimeHr"><option value="">HH</option></select>
+              <select id="inTimeHr"><option value="">HH</option></select>
+            </form>
+            <table id="BookingRequests">
+              <thead><tr>
+                <th>S.No</th><th>Registration number</th><th>Place of visit</th>
+                <th>Purpose of visit</th><th>From</th><th>To</th>
+                <th>Action</th><th>Status</th><th>Out pass</th>
+              </tr></thead>
+              <tbody>
+                <tr class="st-ok">
+                  <td>1</td><td>23ABC4567</td><td>Guntur</td><td>Winter holidays</td>
+                  <td>18 Dec 2026, 09:30 AM</td><td>06 Jan 2027, 08:00 PM</td>
+                  <td></td>
+                  <td><span><span class="pill ok">Approved</span></span></td>
+                  <td><a data-url="/vtop/hostel/downloadLeavePass/L26203952015">Download</a></td>
+                </tr>
+              </tbody>
+            </table>
+            <script>
+              fillHours("outTimeHr", 6, 22);
+              fillHours("inTimeHr", 6, 20);
+              $("#outDate").datepicker({ dateFormat: 'dd-M-yy', minDate: MIN_FROM, maxDate: VACATION_END });
+            </script>"##;
+        let data = parse_vacation_outing(vacation, 99);
+        assert!(data.student.is_some());
+        assert_eq!((data.max_days_ahead, data.max_days_away), (0, 19));
+        assert_eq!(data.records.len(), 1);
+        assert_eq!(data.records[0].from_date, "2026-12-18");
+        assert_eq!(data.records[0].from_time, "09:30 AM");
+        assert_eq!(data.records[0].to_date, "2027-01-06");
+        assert_eq!(data.records[0].to_time, "08:00 PM");
+        assert_eq!(data.records[0].pass_id, "L26203952015");
+
+        let locked = r#"<div class="lv-locked"><h2>Vacation requests are closed</h2>
+            <p>You are not eligible right now.</p></div>"#;
+        let data = parse_vacation_outing(locked, 0);
+        assert!(data.student.is_none());
+        assert_eq!(
+            data.notice,
+            "Vacation requests are closed You are not eligible right now."
+        );
     }
 }
