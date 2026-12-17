@@ -165,8 +165,8 @@
   "releases": [
     {
       "version": "26.12.4",
-      "code": 26121701,
-      "summary": "26.12.4 adds zoom to outing passes, upgrades Faculty search with fuzzy matching and highlights, fixes the CGPA Planner, and stops false room/venue change alerts.",
+      "code": 26121702,
+      "summary": "26.12.4 adds zoom to outing passes, upgrades Faculty search with fuzzy matching and highlights, fixes general and vacation outings after VTOP's UI update, fixes the CGPA Planner, and stops false room/venue change alerts.",
       "sections": [
         {
           "title": "Improved",
@@ -178,6 +178,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Fixed general and vacation outing dates, times, and form limits after VTOP redesigned the hostel leave pages.",
             "Fixed the CGPA Planner so you can delete all courses (including the last one), start with an empty list, and toggle current-semester courses with one tap.",
             "Scoped the Grades semester picker to the Semester tab so History and Planner no longer show a mismatched semester header.",
             "Fixed false timetable room and exam venue change alerts caused by spacing or block-name formatting differences."

@@ -1,0 +1,4 @@
+• Outing passes opened from Outing can now be pinched, double-tapped, panned, and re-centred, with smoother zooming in Docs too.
+• Faculty search now handles typos, initials, and any word order, with Community-style match highlights.
+• Fixed general and vacation outing dates, times, and form limits after VTOP's UI update.
+• Fixed the CGPA Planner, scoped the Grades semester picker, and stopped false room/venue change alerts.
