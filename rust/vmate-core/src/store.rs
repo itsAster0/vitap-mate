@@ -85,6 +85,12 @@ impl Core {
             }
             _ => {}
         }
+        match self.shared.fs.remove_dir_all(&self.at("packs/kv")) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                warn!(%error, "script kv store not removed");
+            }
+            _ => {}
+        }
         self.shared.decoded.forget(&self.dir);
         if files.contains(&changes::FILE) {
             self.push_unseen();

@@ -1,0 +1,1167 @@
+// An icon is a name in a script, so a table of them has to import most of what it lists.
+@file:Suppress("WildcardImport")
+
+package vitapmate.ui
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.pager.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.*
+import kotlin.math.abs
+import kotlin.math.round
+import kotlin.math.roundToLong
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import vitapmate.core.ButtonStyle
+import vitapmate.core.ChartKind
+import vitapmate.core.CourseKind
+import vitapmate.core.FacultyMember
+import vitapmate.core.Field
+import vitapmate.core.Gap
+import vitapmate.core.HeroMood
+import vitapmate.core.IconButtonStyle
+import vitapmate.core.InputKind
+import vitapmate.core.NativeSlotKind
+import vitapmate.core.PageId
+import vitapmate.core.TextStyle as ScriptTextStyle
+import vitapmate.core.Tone as ScriptTone
+import vitapmate.core.UiAction
+import vitapmate.core.UiAlign
+import vitapmate.core.UiEvent
+import vitapmate.core.UiNodeKind
+import vitapmate.core.UiPhase
+import vitapmate.core.UiSlot
+import vitapmate.data.PageState
+import vitapmate.data.UiElement
+import vitapmate.data.UiTreeState
+import vitapmate.data.coreFlow
+import vitapmate.data.istDay
+import vitapmate.data.istMinute
+import vitapmate.data.orNull
+import vitapmate.data.rememberPage
+import vitapmate.ui.system.ActionPhase
+import vitapmate.ui.system.IconActionKind
+import vitapmate.ui.system.isReducedMotion
+
+/** What the nodes of one screen share. */
+@Stable
+private class ScriptHost(val screenId: String, val send: (UiEvent) -> Unit, val semesterPicker: @Composable () -> Unit) {
+    /** The pagers on screen by key, for the choices and week strips that follow their swipe. */
+    val pagers = mutableStateMapOf<String, LinkedPager>()
+
+    fun press(action: UiAction?): (() -> Unit)? = action?.let { { send(UiEvent.Action(it)) } }
+}
+
+@Stable
+private class LinkedPager(val state: PagerState, val pages: List<String>) {
+    val shown: String? get() = pages.getOrNull(state.targetPage)
+
+    val position: Float get() = state.currentPage + state.currentPageOffsetFraction
+
+    suspend fun show(page: String) {
+        val to = pages.indexOf(page)
+        if (to >= 0) state.animateScrollToPage(to)
+    }
+}
+
+/** Where a node is drawn, which a script does not say. */
+@Immutable
+private data class Place(
+    /** Something around it keeps it off the screen's edge. */
+    val inset: Boolean = false,
+    /** Something around it scrolls, so nothing in it may. */
+    val scrolls: Boolean = false,
+    /** On a card, where a block needs another fill to show. */
+    val onCard: Boolean = false,
+    /** As wide as what is in it: the end of a row, or a centred column. */
+    val hugs: Boolean = false,
+)
+
+private val LocalScript = staticCompositionLocalOf<ScriptHost> { error("no script screen") }
+
+private val LocalPlace = compositionLocalOf { Place() }
+
+/** False on the pages of a pager beside the one shown. */
+private val LocalOnPage = compositionLocalOf { true }
+
+/**
+ * Draws a scripted screen's [tree] with the app's own components. [onEvent] gets what the student
+ * does; [semesterPicker] fills the slot of that name, which is the shell's. Every sibling is keyed
+ * by its node's key, so its scroll, focus and animations follow it.
+ */
+@Composable
+fun ScriptRenderer(
+    tree: UiTreeState,
+    screenId: String,
+    onEvent: (UiEvent) -> Unit,
+    modifier: Modifier = Modifier,
+    semesterPicker: @Composable () -> Unit = {},
+) {
+    val root = tree.root ?: return
+    val event by rememberUpdatedState(onEvent)
+    val picker by rememberUpdatedState(semesterPicker)
+    val host = remember(screenId) { ScriptHost(screenId, { event(it) }, { picker() }) }
+    CompositionLocalProvider(LocalScript provides host) { Node(root, modifier.fillMaxSize()) }
+}
+
+/** What a scripted page shows while it loads: nothing for a moment, as most are there at once, then a skeleton. */
+@Composable
+fun ScriptSkeleton(modifier: Modifier = Modifier) {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(Motion.SLOW.toLong())
+        late = true
+    }
+    AnimatedVisibility(late, modifier, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec())) {
+        SkeletonList(Modifier.padding(Space.page))
+    }
+}
+
+@Composable
+private fun Node(element: UiElement, modifier: Modifier = Modifier) {
+    val host = LocalScript.current
+    val key = element.node.key
+    val kind = element.node.kind
+    val place = LocalPlace.current
+    val tag = "${host.screenId}.${key.ifEmpty { element.id.toString() }}"
+    val tagged = if (key.isEmpty()) modifier else modifier.testTag(tag)
+    if (place.inset || kind.placesItsOwn) {
+        Draw(element, kind, tagged, tag, host)
+    } else {
+        At(place.copy(inset = true)) {
+            Draw(element, kind, tagged.padding(start = Space.sm, top = Space.xs, end = Space.sm), tag, host)
+        }
+    }
+}
+
+@Composable
+private fun At(place: Place, content: @Composable () -> Unit) = CompositionLocalProvider(LocalPlace provides place, content = content)
+
+/** Keeps itself or its children off the screen's edge, or has nothing at the edge. */
+private val UiNodeKind.placesItsOwn: Boolean
+    get() = when (this) {
+        is UiNodeKind.Page, is UiNodeKind.Column, is UiNodeKind.LazyList, is UiNodeKind.Pager, is UiNodeKind.Reveal,
+        is UiNodeKind.ListGroup, is UiNodeKind.NativeSlot, is UiNodeKind.Sheet, is UiNodeKind.Dialog,
+        -> true
+        else -> false
+    }
+
+/** Looks wrong stretched over a column. */
+private val UiNodeKind.hugsContent: Boolean
+    get() = when (this) {
+        is UiNodeKind.Icon, is UiNodeKind.Badge, is UiNodeKind.StatusChip, is UiNodeKind.KindChip, is UiNodeKind.ChoiceChip,
+        is UiNodeKind.IconButton, is UiNodeKind.Toggle, is UiNodeKind.Pips, is UiNodeKind.Countdown, is UiNodeKind.UpdatedLine,
+        -> true
+        is UiNodeKind.Button -> small
+        else -> false
+    }
+
+/** Scrolls by itself, or wants all the height there is. */
+private val UiElement.fillsHeight: Boolean
+    get() = node.grow || node.kind is UiNodeKind.LazyList || (node.kind is UiNodeKind.Column && children.any { it.fillsHeight })
+
+private fun UiElement.keyAt(index: Int): String = node.key.ifEmpty { "#$index" }
+
+private val UiElement.content: List<UiElement> get() = slot(UiSlot.CONTENT)
+
+/** The nodes of [slot] as a composable slot, null when there are none. */
+private fun UiElement.slotOrNull(slot: UiSlot): (@Composable () -> Unit)? {
+    val nodes = slot(slot).ifEmpty { return null }
+    return { At(LocalPlace.current.copy(inset = true, hugs = slot != UiSlot.BELOW)) { nodes.forEachIndexed { i, node -> key(node.keyAt(i)) { Node(node) } } } }
+}
+
+@Composable
+private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: String, host: ScriptHost) {
+    when (kind) {
+        is UiNodeKind.Page -> ScriptPage(element, kind, modifier, tag)
+        is UiNodeKind.LazyList -> ScriptList(element, kind, modifier)
+        is UiNodeKind.Column -> ScriptColumn(element, kind, modifier)
+        is UiNodeKind.Row -> ScriptRow(element, kind, modifier)
+        is UiNodeKind.Pager -> ScriptPager(element, kind, modifier, host)
+        is UiNodeKind.Reveal -> ScriptReveal(element, kind, modifier)
+        is UiNodeKind.SectionCard -> {
+            val press = host.press(kind.onPress)
+            SectionCard(
+                if (press == null) modifier else modifier.tappable(press, kind.title, Role.Button, pressedScale = 0.99f),
+                kind.title,
+                kind.subtitle,
+                element.slotOrNull(UiSlot.TRAILING),
+            ) { At(LocalPlace.current.copy(onCard = true, hugs = false)) { Stack(element.content) } }
+        }
+        is UiNodeKind.SectionHeader -> SectionHeader(kind.title, modifier, element.slotOrNull(UiSlot.TRAILING))
+        is UiNodeKind.ListGroup -> ListGroup(kind.title, modifier, kind.footer, kind.titleEnd) {
+            At(LocalPlace.current.copy(inset = true, onCard = true, hugs = false)) {
+                element.content.forEachIndexed { i, child ->
+                    key(child.keyAt(i)) {
+                        if (child.node.kind is UiNodeKind.GroupItem) Node(child) else GroupSegment { Node(child) }
+                    }
+                }
+            }
+        }
+        is UiNodeKind.Segmented -> Column(modifier) {
+            kind.title?.let { SectionTitle(it) }
+            val fill = if (LocalPlace.current.onCard) MaterialTheme.colorScheme.surfaceContainerHigh else AppTheme.colors.card
+            Segmented {
+                At(LocalPlace.current.copy(onCard = true, hugs = false)) {
+                    element.content.forEachIndexed { i, child -> key(child.keyAt(i)) { Segment(color = fill) { Node(child, Modifier.fillMaxWidth()) } } }
+                }
+            }
+        }
+
+        is UiNodeKind.Text -> ScriptText(kind, modifier)
+        is UiNodeKind.RollingText -> RollingText(kind.text, modifier, kind.style.of(kind.emphasized).nums(), kind.tone.textColor())
+        is UiNodeKind.Icon -> if (kind.circle) {
+            Box(modifier.described(kind.label)) { IconCircle(iconNamed(kind.icon), (kind.tone ?: ScriptTone.NEUTRAL).tone()) }
+        } else {
+            Icon(iconNamed(kind.icon), kind.label, modifier.size(16.dp), tint = kind.tone.textColor())
+        }
+        is UiNodeKind.Badge -> ToneBadge(kind.label, modifier, kind.tone.tone(), kind.icon?.let(::iconNamed), kind.solid)
+        is UiNodeKind.StatusChip -> StatusChip(kind.label, kind.tone.tone(), modifier, kind.icon?.let(::iconNamed), kind.solid)
+        is UiNodeKind.KindChip -> KindChip(kind.course == CourseKind.LAB, modifier, project = kind.course == CourseKind.PROJECT)
+        is UiNodeKind.StatTile -> StatTile(kind.value, kind.label, modifier, kind.tone?.tone(), kind.icon?.let(::iconNamed))
+        is UiNodeKind.Tile -> Tile(
+            kind.title, tag, iconNamed(kind.icon), AppTheme.shapes.tile, kind.text, kind.primary, modifier, host.press(kind.onPress),
+        )
+        is UiNodeKind.GroupItem -> Box(modifier) {
+            GroupItem(
+                kind.title,
+                tag,
+                kind.icon?.let(::iconNamed),
+                kind.supporting,
+                !kind.disabled,
+                host.press(kind.onPress),
+                groupItemEnd(element, kind),
+                kind.tone?.tone(),
+                kind.on,
+                element.slotOrNull(UiSlot.BELOW),
+                kind.highlight,
+                lead = element.slotOrNull(UiSlot.LEAD),
+            )
+        }
+        is UiNodeKind.InfoRow -> ScriptInfoRow(kind, modifier, host)
+        is UiNodeKind.FieldRow -> FieldRow(Field(kind.label, kind.value, kind.value, kind.secret), modifier)
+        is UiNodeKind.TimelineItem -> Box(modifier) { TimelineItem(kind.title, tag, kind.at, kind.supporting, kind.failed) }
+        is UiNodeKind.Callout -> Callout(iconNamed(kind.icon), kind.tone.tone(), kind.text, modifier, kind.title) { element.slotOrNull(UiSlot.BELOW)?.invoke() }
+        is UiNodeKind.Hero -> ScriptHero(element, kind, modifier)
+        is UiNodeKind.EmptyState -> EmptyState(iconNamed(kind.icon), kind.title, modifier, kind.message, element.slotOrNull(UiSlot.BELOW))
+        is UiNodeKind.UpdatedLine -> when (val at = kind.updatedAt) {
+            null -> UpdatedFooter(modifier)
+            else -> UpdatedLine(at, kind.refreshing, modifier)
+        }
+
+        is UiNodeKind.Button -> ScriptButton(kind, modifier, host)
+        is UiNodeKind.IconButton -> IconAction(
+            iconNamed(kind.icon),
+            host.press(kind.onPress).takeUnless { kind.disabled },
+            kind.label,
+            modifier,
+            when (kind.style) {
+                IconButtonStyle.PLAIN -> IconActionKind.Plain
+                IconButtonStyle.TONAL -> IconActionKind.Tonal
+                IconButtonStyle.OUTLINE -> IconActionKind.Outline
+                IconButtonStyle.FILLED -> IconActionKind.Filled
+            },
+        )
+        is UiNodeKind.ChoiceChip -> ChoiceChip(
+            kind.selected, { host.send(UiEvent.Action(kind.onPress)) }, kind.label, modifier, kind.icon?.let(::iconNamed), !kind.disabled,
+        )
+        is UiNodeKind.ConnectedChoice -> ScriptChoice(kind, modifier, tag, host)
+        is UiNodeKind.Toggle -> AppSwitch(kind.on, { host.send(UiEvent.Toggle(kind.onChange, it)) }, modifier.described(kind.label), !kind.disabled)
+        is UiNodeKind.Slider -> ScriptSlider(kind, modifier, host)
+        is UiNodeKind.Stepper -> Stepper(
+            kind.label, kind.value, { host.send(UiEvent.Number(kind.onChange, it.toDouble())) }, tag, modifier, kind.min, kind.max,
+        )
+        is UiNodeKind.TextField -> ScriptTextField(kind, modifier, host)
+        is UiNodeKind.DayPicker -> ScriptDayPicker(kind, modifier, tag, host)
+        is UiNodeKind.SlideToConfirm -> SlideToConfirm(
+            kind.label, kind.confirmed, { host.send(UiEvent.Action(kind.onConfirm)) }, modifier, kind.confirmedLabel ?: "Confirmed", !kind.disabled,
+        )
+
+        is UiNodeKind.Sheet -> ScriptSheet(element, kind, tag, host)
+        is UiNodeKind.Dialog -> AppDialog(
+            onDismiss = { host.send(UiEvent.Action(kind.onDismiss)) },
+            title = kind.title,
+            confirm = kind.confirm,
+            onConfirm = { host.send(UiEvent.Action(kind.onConfirm)) },
+            modifier = modifier,
+            icon = kind.icon?.let(::iconNamed),
+            danger = kind.danger,
+            confirmEnabled = !kind.confirmDisabled,
+            dismiss = kind.dismiss ?: "Cancel",
+        ) { At(Place(inset = true, scrolls = true, onCard = true)) { Stack(element.content) } }
+        is UiNodeKind.NativeSlot -> NativeSlot(kind, modifier, host)
+
+        is UiNodeKind.ProgressBar -> ProgressBar(
+            kind.value.toFloat().coerceIn(0f, 1f), kind.tone.tone().base, modifier.described(kind.label), threshold = kind.threshold?.toFloat(), marker = kind.marker?.toFloat(),
+        )
+        is UiNodeKind.Pips -> Pips(kind.filled.toInt(), kind.total.toInt(), modifier)
+        is UiNodeKind.SpanBar -> ScriptSpanBar(kind, modifier)
+        is UiNodeKind.MonthGrid -> ScriptMonthGrid(kind, modifier, tag, host)
+        is UiNodeKind.WeekStrip -> ScriptWeekStrip(kind, modifier, tag, host)
+        is UiNodeKind.Countdown -> Countdown(kind.atMs, kind.ends, modifier) { host.press(kind.onReached)?.invoke() }
+        is UiNodeKind.Chart -> ScriptChart(kind, modifier)
+        is UiNodeKind.Draw -> ScriptDrawing(kind, modifier, host)
+    }
+}
+
+// Structure and paging -------------------------------------------------------------------------------
+
+/** [children] one under another; each as wide as the column, unless its parent [hugs][Place.hugs] them. */
+@Composable
+private fun ColumnScope.Stack(children: List<UiElement>) {
+    val hugs = LocalPlace.current.hugs
+    children.forEachIndexed { i, child ->
+        key(child.keyAt(i)) {
+            val modifier = if (child.node.grow) Modifier.weight(1f) else Modifier
+            Node(child, if (hugs || child.node.kind.hugsContent) modifier else modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ScriptColumn(element: UiElement, kind: UiNodeKind.Column, modifier: Modifier) {
+    val place = LocalPlace.current
+    Column(
+        modifier,
+        Arrangement.spacedBy(kind.gap.dp),
+        when (kind.align) {
+            UiAlign.START -> Alignment.Start
+            UiAlign.CENTER -> Alignment.CenterHorizontally
+            UiAlign.END -> Alignment.End
+        },
+    ) { At(place.copy(hugs = place.hugs || kind.align != UiAlign.START)) { Stack(element.content) } }
+}
+
+@Composable
+private fun ScriptRow(element: UiElement, kind: UiNodeKind.Row, modifier: Modifier) {
+    val place = LocalPlace.current
+    val children = element.content
+    val gap = Arrangement.spacedBy(kind.gap.dp)
+    val align = when (kind.align) {
+        UiAlign.START -> Alignment.Top
+        UiAlign.CENTER -> Alignment.CenterVertically
+        UiAlign.END -> Alignment.Bottom
+    }
+    // The room a growing child gets is its own to fill; the others are as wide as what is in them.
+    val cell: @Composable (Int, UiElement, Modifier) -> Unit = { i, child, weight ->
+        key(child.keyAt(i)) { At(place.copy(inset = true, hugs = !child.node.grow)) { Node(child, if (child.node.grow) weight else Modifier) } }
+    }
+    if (kind.wrap) {
+        FlowRow(modifier, gap, gap, align) { children.forEachIndexed { i, child -> cell(i, child, Modifier.weight(1f)) } }
+        return
+    }
+    // Tiles side by side are as high as the highest.
+    val tiles = children.isNotEmpty() && children.all { it.node.kind is UiNodeKind.Tile || it.node.kind is UiNodeKind.StatTile }
+    Row(if (tiles) modifier.height(IntrinsicSize.Max) else modifier, gap, align) {
+        children.forEachIndexed { i, child -> cell(i, child, if (tiles) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)) }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ScriptList(element: UiElement, kind: UiNodeKind.LazyList, modifier: Modifier) {
+    val place = LocalPlace.current
+    val rows = element.content
+    if (place.scrolls) {
+        // A list in something that scrolls has no height to scroll in.
+        Column(modifier, Arrangement.spacedBy(kind.gap.dp)) { Stack(rows) }
+        return
+    }
+    val state = rememberLazyListState()
+    if (LocalOnPage.current) ScrollToTopOnReselect(state)
+    At(place.copy(inset = true, scrolls = true, hugs = false)) {
+        LazyColumn(
+            modifier,
+            state,
+            contentPadding = PaddingValues(
+                start = Space.sm,
+                top = Space.xs,
+                end = Space.sm,
+                bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg,
+            ),
+            verticalArrangement = Arrangement.spacedBy(kind.gap.dp),
+        ) {
+            rows.forEachIndexed { i, row ->
+                val header = row.node.kind as? UiNodeKind.SectionHeader
+                if (header?.sticky == true) {
+                    stickyHeader(row.keyAt(i), "sticky") { Node(row, Modifier.fillMaxWidth().background(AppTheme.colors.background)) }
+                } else {
+                    item(row.keyAt(i), row.node.kind::class) { Node(row, Modifier.animateItem().fillMaxWidth()) }
+                }
+            }
+        }
+    }
+}
+
+/** The app's page a script may follow, by its name there. */
+private fun pageNamed(name: String): PageId? = when (name) {
+    "attendance" -> PageId.Attendance
+    "timetable" -> PageId.Timetable
+    "calendar" -> PageId.Calendar
+    "marks" -> PageId.Marks
+    "exams" -> PageId.Exams
+    "grades" -> PageId.Grades
+    "grade_history" -> PageId.GradeHistory
+    "profile" -> PageId.Profile
+    "faculty" -> PageId.Faculty
+    "biometric" -> PageId.Biometric
+    "coursepage" -> PageId.CoursePage
+    else -> null
+}
+
+@Composable
+private fun ScriptPage(element: UiElement, kind: UiNodeKind.Page, modifier: Modifier, tag: String) {
+    val host = LocalScript.current
+    val place = LocalPlace.current
+    val page = remember(kind.page) { kind.page?.let(::pageNamed) }
+    val content = element.content
+    val empty = content.singleOrNull()?.takeIf { it.node.kind is UiNodeKind.EmptyState }
+    val body = @Composable {
+        when {
+            content.isEmpty() -> if (page != null) ScriptSkeleton()
+            content.any { it.fillsHeight } -> Column(Modifier.fillMaxSize()) {
+                val only = content.singleOrNull()
+                if (only == null) Stack(content) else key(only.keyAt(0)) { Node(only, Modifier.fillMaxSize()) }
+            }
+            else -> {
+                val scroll = rememberScrollState()
+                if (LocalOnPage.current) ScrollToTopOnReselect(scroll)
+                At(place.copy(scrolls = true)) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg),
+                        Arrangement.spacedBy(Space.md),
+                    ) { Stack(content) }
+                }
+            }
+        }
+    }
+    val actions = element.slot(UiSlot.TRAILING)
+    Column(modifier) {
+        // shortcut: the top bar is the shell's and takes a feature's actions before its screen is drawn; move these there once a script page needs them.
+        if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm).testTag("$tag.actions"), Arrangement.End, Alignment.CenterVertically) {
+            At(place.copy(inset = true, hugs = true)) { actions.forEachIndexed { i, action -> key(action.keyAt(i)) { Node(action) } } }
+        }
+        if (page == null) {
+            PageScaffold(
+                remember { PageState.Ready(Unit, 0) },
+                onRefresh = {
+                    host.send(UiEvent.Refresh)
+                    // Nobody says when the script is done, so the spinner only shows that it was told.
+                    delay(Motion.LINGER.toLong())
+                },
+                isEmpty = { empty != null },
+                empty = { empty?.let { Node(it) } },
+                modifier = Modifier.weight(1f),
+                pullToRefresh = kind.pullToRefresh,
+            ) { CompositionLocalProvider(LocalUpdated provides null) { body() } }
+        } else {
+            val handle = rememberPage<Any>(page)
+            PageScaffold(
+                handle.state,
+                onRefresh = {
+                    // The script follows the page by itself: this makes it join the refresh below.
+                    host.send(UiEvent.Refresh)
+                    handle.refresh("pull")
+                },
+                isEmpty = { empty != null },
+                empty = { empty?.let { Node(it) } },
+                modifier = Modifier.weight(1f),
+                pullToRefresh = kind.pullToRefresh,
+            ) { body() }
+        }
+    }
+}
+
+@Composable
+private fun ScriptPager(element: UiElement, kind: UiNodeKind.Pager, modifier: Modifier, host: ScriptHost) {
+    val pages = element.content.ifEmpty { return }
+    val keys = pages.mapIndexed { i, page -> page.keyAt(i) }
+    val pager = rememberSyncedPager(keys, kind.selected) { page -> kind.onSelect?.let { host.send(UiEvent.Select(it, page)) } }
+    LaunchedEffect(kind.selected, keys) {
+        val to = keys.indexOf(kind.selected)
+        // While it moves it is on its way there after a tap, or under a finger, whose page is sent when it settles.
+        if (to >= 0 && to != pager.currentPage && !pager.isScrollInProgress) pager.animateScrollToPage(to)
+    }
+    val name = element.node.key
+    DisposableEffect(host, name, pager, keys) {
+        val link = LinkedPager(pager, keys)
+        if (name.isNotEmpty()) host.pagers[name] = link
+        onDispose { if (host.pagers[name] === link) host.pagers.remove(name) }
+    }
+    val onPage = LocalOnPage.current
+    HorizontalPager(pager, modifier, key = { keys.getOrElse(it) { _ -> "#$it" } }, verticalAlignment = Alignment.Top) { i ->
+        val page = pages.getOrNull(i) ?: return@HorizontalPager
+        CompositionLocalProvider(LocalOnPage provides (onPage && pager.currentPage == i)) {
+            Node(page, if (element.node.grow) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun ScriptReveal(element: UiElement, kind: UiNodeKind.Reveal, modifier: Modifier) {
+    val motion = MaterialTheme.motionScheme
+    // A script stops sending the children as it closes; the last ones stay while it folds.
+    val kept = remember { arrayOf(emptyList<UiElement>()) }
+    if (element.content.isNotEmpty()) kept[0] = element.content
+    AnimatedVisibility(
+        kind.open,
+        modifier,
+        enter = expandVertically(motion.defaultSpatialSpec()) + fadeIn(motion.defaultEffectsSpec()),
+        exit = shrinkVertically(motion.fastSpatialSpec()) + fadeOut(motion.fastEffectsSpec()),
+    ) { Column { Stack(kept[0]) } }
+}
+
+// Data display ---------------------------------------------------------------------------------------
+
+@Composable
+private fun ScriptText(kind: UiNodeKind.Text, modifier: Modifier) {
+    val style = kind.style.of(kind.emphasized).nums()
+    val color = kind.tone.textColor()
+    val lines = kind.maxLines?.toInt()?.coerceAtLeast(1) ?: Int.MAX_VALUE
+    val align = when (kind.align) {
+        UiAlign.START -> TextAlign.Start
+        UiAlign.CENTER -> TextAlign.Center
+        UiAlign.END -> TextAlign.End
+    }
+    val query = kind.highlight
+    if (query.isNullOrEmpty()) {
+        Text(kind.text, modifier, color, style = style, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    } else {
+        HighlightedText(kind.text, query, style.copy(textAlign = align), color, modifier, maxLines = lines)
+    }
+}
+
+private fun groupItemEnd(element: UiElement, kind: UiNodeKind.GroupItem): (@Composable () -> Unit)? {
+    val slot = element.slotOrNull(UiSlot.TRAILING)
+    if (slot == null && kind.value == null && !kind.chevron) return null
+    return {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            kind.value?.let { TrailingValue(it) }
+            slot?.invoke()
+            if (kind.chevron) Chevron()
+        }
+    }
+}
+
+@Composable
+private fun ScriptInfoRow(kind: UiNodeKind.InfoRow, modifier: Modifier, host: ScriptHost) {
+    val press = host.press(kind.onPress)
+    // InfoRow takes a tap only beside its copy button.
+    val tapped = if (press != null && kind.copy == null) modifier.tappable(press, kind.label, Role.Button) else modifier
+    InfoRow(iconNamed(kind.icon), kind.tone.tone(), kind.copy, tapped, press) {
+        kind.label?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Text(kind.text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScriptHero(element: UiElement, kind: UiNodeKind.Hero, modifier: Modifier) {
+    val tones = AppTheme.tones
+    val tone = when (kind.mood) {
+        HeroMood.CALM -> null
+        HeroMood.LIVE -> tones.accentTone
+        HeroMood.CELEBRATE -> tones.success
+        HeroMood.CAUTION -> tones.warning
+        HeroMood.URGENT -> tones.danger
+    }
+    val color = tone?.onSubtle ?: MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier.fillMaxWidth().clip(AppTheme.shapes.extraLarge).background(tone?.subtle ?: AppTheme.colors.card)
+            .then(if (tone == null) Modifier else Modifier.heroCookie())
+            .padding(Space.lg + Space.xs),
+        Arrangement.spacedBy(Space.xs),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides color) {
+            Text(kind.title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmallEmphasized.nums(), color = color)
+            kind.subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium.nums(), color = color.copy(alpha = 0.8f)) }
+            At(LocalPlace.current.copy(onCard = true, hugs = false)) { Stack(element.content) }
+        }
+    }
+}
+
+// Controls and forms ---------------------------------------------------------------------------------
+
+@Composable
+private fun ScriptButton(kind: UiNodeKind.Button, modifier: Modifier, host: ScriptHost) {
+    val press = host.press(kind.onPress).takeUnless { kind.disabled }
+    val size = if (kind.small) ButtonSize.Sm else ButtonSize.Md
+    val icon = kind.icon?.let(::iconNamed)
+    val phase = when (kind.phase) {
+        UiPhase.IDLE -> ActionPhase.Idle
+        UiPhase.BUSY -> ActionPhase.Busy
+        UiPhase.DONE -> ActionPhase.Done
+    }
+    if (phase != ActionPhase.Idle) {
+        ActionButton(phase, press, kind.label, modifier, kind.busyLabel ?: "Working…", kind.doneLabel ?: "Done", size, icon)
+        return
+    }
+    val variant = when (kind.style) {
+        ButtonStyle.PRIMARY -> ButtonVariant.Primary
+        ButtonStyle.TONAL -> ButtonVariant.Tonal
+        ButtonStyle.OUTLINE -> ButtonVariant.Outline
+        ButtonStyle.GHOST -> ButtonVariant.Ghost
+        ButtonStyle.DANGER -> ButtonVariant.Danger
+    }
+    Button(press, modifier, variant, size, icon) { Text(kind.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+
+@Composable
+private fun ScriptChoice(kind: UiNodeKind.ConnectedChoice, modifier: Modifier, tag: String, host: ScriptHost) {
+    val scope = rememberCoroutineScope()
+    val link = kind.pager?.let { host.pagers[it] }?.takeIf { linked -> linked.pages == kind.options.map { it.id } }
+    // The pager knows first: the script hears of a swipe only once it has settled.
+    val shown = link?.shown ?: kind.selected
+    val selected = kind.options.firstOrNull { it.id == shown } ?: kind.options.firstOrNull() ?: return
+    ConnectedChoice(
+        kind.options,
+        selected,
+        onSelect = { option ->
+            if (link != null) scope.launch { link.show(option.id) }
+            host.send(UiEvent.Select(kind.onSelect, option.id))
+        },
+        tag = tag,
+        key = { it.id },
+        label = { it.label },
+        modifier = modifier,
+        icon = if (kind.options.all { it.icon != null }) ({ iconNamed(it.icon.orEmpty()) }) else null,
+        iconOnly = kind.iconOnly,
+        labelOnSelected = kind.labelOnSelected,
+        badge = { it.badge.toInt() },
+        position = link?.let { { it.position } },
+    )
+}
+
+@Composable
+private fun ScriptSlider(kind: UiNodeKind.Slider, modifier: Modifier, host: ScriptHost) {
+    // The script hears of it only when the finger lifts, and answers after: until then this is the value.
+    var held by remember { mutableStateOf<Float?>(null) }
+    var lifted by remember { mutableStateOf(false) }
+    if (lifted) {
+        LaunchedEffect(kind.value) {
+            if (held?.toDouble()?.let { abs(it - kind.value) < 1e-3 } != true) delay(Motion.LINGER.toLong())
+            held = null
+            lifted = false
+        }
+    }
+    val min = kind.min.toFloat()
+    val max = kind.max.toFloat().coerceAtLeast(min + 1e-3f)
+    AppSlider(
+        (held ?: kind.value.toFloat()).coerceIn(min, max),
+        { at ->
+            lifted = false
+            held = kind.step?.takeIf { it > 0 }?.let { (kind.min + round((at - kind.min) / it) * it).toFloat() } ?: at
+        },
+        modifier.described(kind.label),
+        min..max,
+        !kind.disabled,
+        {
+            held?.let { host.send(UiEvent.Number(kind.onChange, it.toDouble().coerceIn(kind.min, kind.max))) }
+            lifted = true
+        },
+    )
+}
+
+@Composable
+private fun ScriptTextField(kind: UiNodeKind.TextField, modifier: Modifier, host: ScriptHost) {
+    val state = rememberSyncedTextFieldState(kind.value) { host.send(UiEvent.Text(kind.onChange, it)) }
+    Column(modifier) {
+        OutlinedTextField(
+            state,
+            Modifier.fillMaxWidth(),
+            enabled = !kind.disabled,
+            label = { Text(kind.label) },
+            placeholder = kind.placeholder?.let { { Text(it) } },
+            isError = kind.error != null,
+            inputTransformation = kind.maxChars?.let { InputTransformation.maxLengthTrim(it.toInt()) },
+            keyboardOptions = when (kind.input) {
+                InputKind.TEXT -> KeyboardOptions(KeyboardCapitalization.Sentences)
+                InputKind.NUMBER -> KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                InputKind.EMAIL -> KeyboardOptions(keyboardType = KeyboardType.Email)
+                InputKind.PHONE -> KeyboardOptions(keyboardType = KeyboardType.Phone)
+                InputKind.SEARCH -> KeyboardOptions(imeAction = ImeAction.Search)
+            },
+            lineLimits = if (kind.multiline) TextFieldLineLimits.MultiLine(minHeightInLines = 3) else TextFieldLineLimits.SingleLine,
+        )
+        FieldError(kind.error)
+    }
+}
+
+@Composable
+private fun ScriptDayPicker(kind: UiNodeKind.DayPicker, modifier: Modifier, tag: String, host: ScriptHost) {
+    var open by remember { mutableStateOf(false) }
+    Column(modifier) {
+        FieldLabel(kind.label)
+        PickerField(Lucide.Calendar, kind.day?.let { formatDay(it, "EEE, d MMM yyyy") } ?: "Pick a day", kind.error != null, { open = true }, Modifier.fillMaxWidth())
+        FieldError(kind.error)
+    }
+    if (open) {
+        val today = istDay(rememberNow().value)
+        DayPicker(kind.day ?: today, kind.first..kind.last.coerceAtLeast(kind.first), { open = false }, setButton = Modifier.testTag("$tag.set")) {
+            open = false
+            host.send(UiEvent.Number(kind.onPick, it.toDouble()))
+        }
+    }
+}
+
+// Overlays and native slots --------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ScriptSheet(element: UiElement, kind: UiNodeKind.Sheet, tag: String, host: ScriptHost) {
+    AppSheet({ host.send(UiEvent.Action(kind.onDismiss)) }, tag, rememberAppSheetState(kind.halfStop)) {
+        kind.title?.let {
+            Text(it, Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.md).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        }
+        if (element.content.any { it.fillsHeight }) {
+            At(Place(inset = true)) { Stack(element.content) }
+        } else {
+            At(Place(inset = true, scrolls = true)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.xl),
+                    Arrangement.spacedBy(Space.md),
+                ) { Stack(element.content) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NativeSlot(kind: UiNodeKind.NativeSlot, modifier: Modifier, host: ScriptHost) {
+    // The script places these but is not told when they close.
+    var closed by remember(kind) { mutableStateOf(false) }
+    when (kind.slot) {
+        NativeSlotKind.SEMESTER_PICKER -> Box(modifier) { host.semesterPicker() }
+        NativeSlotKind.INSIGHTS_HINT -> InsightsHint(modifier)
+        NativeSlotKind.INVITE_ONLY -> InviteOnlyView(modifier)
+        NativeSlotKind.DOWNLOAD_FOLDER -> if (!closed) DownloadFolderDialog({ closed = true })
+        NativeSlotKind.FACULTY_SHEET -> kind.arg?.takeUnless { closed }?.let { id ->
+            val member by produceState<FacultyMember?>(null, id) {
+                val saved = orNull { coreFlow("${host.screenId}.faculty") { core, flow -> core.cachedFaculty(flow) } }
+                // Not in the saved list: the sheet gets the rest by the id.
+                value = saved?.entries?.firstOrNull { it.empId == id } ?: FacultyMember(id, "Faculty", "", "", "", null, null)
+            }
+            member?.let { FacultyDetailSheet(it, "ui.${host.screenId}", { closed = true }) }
+        }
+    }
+}
+
+// Drawn at the display's rate ------------------------------------------------------------------------
+
+@Composable
+private fun ScriptSpanBar(kind: UiNodeKind.SpanBar, modifier: Modifier) {
+    val spans = kind.spans.map { TrackSpan(it.from.toFloat(), it.to.toFloat(), it.tone.tone(), it.fill.toFloat().coerceIn(0f, 1f)) }
+    val from = kind.from.toFloat()
+    val to = kind.to.toFloat()
+    // End to end from the start, as a course's weights: only this bar shows how far each is filled.
+    val joined = spans.indices.all { abs(spans[it].from - (if (it == 0) from else spans[it - 1].to)) < 1e-3f }
+    when {
+        kind.clock -> SpanBar(spans, from, to, modifier.described(kind.label), istMinute(rememberNow().value).toFloat())
+        joined -> SegmentedBar(spans.map { it.copy(from = it.from - from, to = it.to - from) }, to - from, modifier.described(kind.label))
+        else -> SpanBar(spans, from, to, modifier.described(kind.label))
+    }
+}
+
+@Composable
+private fun ScriptMonthGrid(kind: UiNodeKind.MonthGrid, modifier: Modifier, tag: String, host: ScriptHost) {
+    val cells = kind.cells.associateBy { it.day }
+    val days = List(daysInMonth(kind.first)) { i ->
+        val cell = cells[kind.first + i]
+        MonthDay(kind.first + i, cell?.tone?.tone(), label = cell?.label.orEmpty())
+    }
+    MonthGrid(days, istDay(rememberNow().value), kind.selected, kind.onSelect?.let { { day -> host.send(UiEvent.Number(it, day.toDouble())) } }, tag, modifier)
+}
+
+@Composable
+private fun ScriptWeekStrip(kind: UiNodeKind.WeekStrip, modifier: Modifier, tag: String, host: ScriptHost) {
+    if (kind.days.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    val link = kind.pager?.let { host.pagers[it] }?.takeIf { linked -> linked.pages == kind.days.map { it.day.toString() } }
+    WeekStrip(
+        kind.days.map { WeekDay(it.day, it.count.toInt(), it.marked) },
+        istDay(rememberNow().value),
+        link?.shown?.toIntOrNull() ?: kind.selected,
+        onSelect = { day ->
+            if (link != null) scope.launch { link.show(day.toString()) }
+            host.send(UiEvent.Number(kind.onSelect, day.toDouble()))
+        },
+        tag = tag,
+        modifier = modifier,
+        position = link?.let { { it.position } },
+    )
+}
+
+@Composable
+private fun ScriptChart(kind: UiNodeKind.Chart, modifier: Modifier) {
+    if (kind.points.isEmpty()) return
+    val points = kind.points.map { ChartEntry(it.label, it.value, it.tone.tone()) }
+    when (kind.chart) {
+        ChartKind.LINE -> LineChart(points, Double::short, modifier, kind.min, kind.max, animate = !isReducedMotion(), description = kind.label)
+        ChartKind.BARS -> BarChart(points, Double::short, modifier, kind.min, kind.max, animate = !isReducedMotion(), description = kind.label)
+        ChartKind.STACK -> StackedBar(points, modifier, kind.label)
+    }
+}
+
+/** At most two decimals, and none that say nothing: "8.25", "9". */
+private fun Double.short(): String {
+    val hundredths = (this * 100).roundToLong()
+    return if (hundredths % 100 == 0L) "${hundredths / 100}" else "${hundredths / 100.0}"
+}
+
+@Composable
+private fun ScriptDrawing(kind: UiNodeKind.Draw, modifier: Modifier, host: ScriptHost) {
+    val motion = MaterialTheme.motionScheme
+    val touches = remember { MutableInteractionSource() }
+    val pressed by touches.collectIsPressedAsState()
+    val press by animateFloatAsState(if (pressed) 1f else 0f, motion.fastSpatialSpec())
+    val progress by animateFloatAsState(kind.progress.toFloat(), motion.slowSpatialSpec())
+    val action = host.press(kind.onPress)
+    DrawRecipeCanvas(
+        kind.recipe,
+        (if (action == null) modifier else modifier.tappable(action, kind.label, Role.Button, interaction = touches))
+            .fillMaxWidth().aspectRatio(kind.aspect.toFloat().coerceAtLeast(0.1f)).described(kind.label),
+        press,
+        progress,
+        isReducedMotion(),
+    )
+}
+
+// Tokens ---------------------------------------------------------------------------------------------
+
+private fun Modifier.described(label: String?): Modifier = if (label == null) this else semantics { contentDescription = label }
+
+private val Gap.dp: Dp
+    get() = when (this) {
+        Gap.NONE -> 0.dp
+        Gap.XS -> Space.xs
+        Gap.SM -> Space.sm
+        Gap.MD -> Space.md
+        Gap.LG -> Space.lg
+        Gap.XL -> Space.xl
+        Gap.XXL -> Space.xxl
+    }
+
+@Composable
+private fun ScriptTone.tone(): Tone = when (this) {
+    ScriptTone.NEUTRAL -> neutralTone
+    ScriptTone.ACCENT -> AppTheme.tones.accentTone
+    ScriptTone.SUCCESS -> AppTheme.tones.success
+    ScriptTone.WARNING -> AppTheme.tones.warning
+    ScriptTone.DANGER -> AppTheme.tones.danger
+    ScriptTone.LAB -> AppTheme.tones.lab
+}
+
+@Composable
+private fun ScriptTone?.textColor(): Color = when (this) {
+    null -> LocalContentColor.current
+    ScriptTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    else -> tone().base
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScriptTextStyle.of(emphasized: Boolean): TextStyle = with(MaterialTheme.typography) {
+    when (this@of) {
+        ScriptTextStyle.DISPLAY_LARGE -> if (emphasized) displayLargeEmphasized else displayLarge
+        ScriptTextStyle.DISPLAY_MEDIUM -> if (emphasized) displayMediumEmphasized else displayMedium
+        ScriptTextStyle.DISPLAY_SMALL -> if (emphasized) displaySmallEmphasized else displaySmall
+        ScriptTextStyle.HEADLINE_LARGE -> if (emphasized) headlineLargeEmphasized else headlineLarge
+        ScriptTextStyle.HEADLINE_MEDIUM -> if (emphasized) headlineMediumEmphasized else headlineMedium
+        ScriptTextStyle.HEADLINE_SMALL -> if (emphasized) headlineSmallEmphasized else headlineSmall
+        ScriptTextStyle.TITLE_LARGE -> if (emphasized) titleLargeEmphasized else titleLarge
+        ScriptTextStyle.TITLE_MEDIUM -> if (emphasized) titleMediumEmphasized else titleMedium
+        ScriptTextStyle.TITLE_SMALL -> if (emphasized) titleSmallEmphasized else titleSmall
+        ScriptTextStyle.BODY_LARGE -> if (emphasized) bodyLargeEmphasized else bodyLarge
+        ScriptTextStyle.BODY_MEDIUM -> if (emphasized) bodyMediumEmphasized else bodyMedium
+        ScriptTextStyle.BODY_SMALL -> if (emphasized) bodySmallEmphasized else bodySmall
+        ScriptTextStyle.LABEL_LARGE -> if (emphasized) labelLargeEmphasized else labelLarge
+        ScriptTextStyle.LABEL_MEDIUM -> if (emphasized) labelMediumEmphasized else labelMedium
+        ScriptTextStyle.LABEL_SMALL -> if (emphasized) labelSmallEmphasized else labelSmall
+    }
+}
+
+/** A Lucide icon by its name there. The library has no such list; one missing here is a plain dot. */
+private fun iconNamed(name: String): ImageVector = when (name) {
+    "arrow-down" -> Lucide.ArrowDown
+    "arrow-down-right" -> Lucide.ArrowDownRight
+    "arrow-left" -> Lucide.ArrowLeft
+    "arrow-left-right" -> Lucide.ArrowLeftRight
+    "arrow-right" -> Lucide.ArrowRight
+    "arrow-up" -> Lucide.ArrowUp
+    "arrow-up-down" -> Lucide.ArrowUpDown
+    "arrow-up-right" -> Lucide.ArrowUpRight
+    "at-sign" -> Lucide.AtSign
+    "award" -> Lucide.Award
+    "badge-check" -> Lucide.BadgeCheck
+    "ban" -> Lucide.Ban
+    "banknote" -> Lucide.Banknote
+    "bed" -> Lucide.Bed
+    "bed-double" -> Lucide.BedDouble
+    "bell" -> Lucide.Bell
+    "bell-off" -> Lucide.BellOff
+    "bell-ring" -> Lucide.BellRing
+    "book" -> Lucide.Book
+    "book-open" -> Lucide.BookOpen
+    "book-open-check" -> Lucide.BookOpenCheck
+    "book-open-text" -> Lucide.BookOpenText
+    "book-x" -> Lucide.BookX
+    "bookmark" -> Lucide.Bookmark
+    "bookmark-plus" -> Lucide.BookmarkPlus
+    "bot" -> Lucide.Bot
+    "briefcase" -> Lucide.Briefcase
+    "bug" -> Lucide.Bug
+    "building" -> Lucide.Building
+    "building-2" -> Lucide.Building2
+    "bus" -> Lucide.Bus
+    "cake" -> Lucide.Cake
+    "calculator" -> Lucide.Calculator
+    "calendar" -> Lucide.Calendar
+    "calendar-check" -> Lucide.CalendarCheck
+    "calendar-clock" -> Lucide.CalendarClock
+    "calendar-days" -> Lucide.CalendarDays
+    "calendar-minus" -> Lucide.CalendarMinus
+    "calendar-off" -> Lucide.CalendarOff
+    "calendar-plus" -> Lucide.CalendarPlus
+    "calendar-range" -> Lucide.CalendarRange
+    "calendar-x" -> Lucide.CalendarX
+    "camera" -> Lucide.Camera
+    "car" -> Lucide.Car
+    "chart-column" -> Lucide.ChartColumn
+    "chart-line" -> Lucide.ChartLine
+    "chart-pie" -> Lucide.ChartPie
+    "check" -> Lucide.Check
+    "check-check" -> Lucide.CheckCheck
+    "chevron-down" -> Lucide.ChevronDown
+    "chevron-left" -> Lucide.ChevronLeft
+    "chevron-right" -> Lucide.ChevronRight
+    "chevron-up" -> Lucide.ChevronUp
+    "chevrons-down" -> Lucide.ChevronsDown
+    "chevrons-up-down" -> Lucide.ChevronsUpDown
+    "circle" -> Lucide.Circle
+    "circle-alert" -> Lucide.CircleAlert
+    "circle-check" -> Lucide.CircleCheck
+    "circle-dot" -> Lucide.CircleDot
+    "circle-minus" -> Lucide.CircleMinus
+    "circle-pause" -> Lucide.CirclePause
+    "circle-user" -> Lucide.CircleUser
+    "circle-x" -> Lucide.CircleX
+    "clipboard" -> Lucide.Clipboard
+    "clipboard-list" -> Lucide.ClipboardList
+    "clock" -> Lucide.Clock
+    "cloud" -> Lucide.Cloud
+    "cloud-download" -> Lucide.CloudDownload
+    "cloud-off" -> Lucide.CloudOff
+    "cloud-rain" -> Lucide.CloudRain
+    "code-xml" -> Lucide.CodeXml
+    "coffee" -> Lucide.Coffee
+    "columns-3" -> Lucide.Columns3
+    "construction" -> Lucide.Construction
+    "contact" -> Lucide.Contact
+    "cookie" -> Lucide.Cookie
+    "copy" -> Lucide.Copy
+    "crown" -> Lucide.Crown
+    "database" -> Lucide.Database
+    "door-open" -> Lucide.DoorOpen
+    "dot" -> Lucide.Dot
+    "download" -> Lucide.Download
+    "dumbbell" -> Lucide.Dumbbell
+    "ellipsis" -> Lucide.Ellipsis
+    "ellipsis-vertical" -> Lucide.EllipsisVertical
+    "external-link" -> Lucide.ExternalLink
+    "eye" -> Lucide.Eye
+    "eye-off" -> Lucide.EyeOff
+    "file" -> Lucide.File
+    "file-braces" -> Lucide.FileBraces
+    "file-code" -> Lucide.FileCode
+    "file-plus" -> Lucide.FilePlus
+    "file-spreadsheet" -> Lucide.FileSpreadsheet
+    "file-text" -> Lucide.FileText
+    "file-x" -> Lucide.FileX
+    "files" -> Lucide.Files
+    "fingerprint-pattern" -> Lucide.FingerprintPattern
+    "flag" -> Lucide.Flag
+    "flame" -> Lucide.Flame
+    "flask-conical" -> Lucide.FlaskConical
+    "folder-archive" -> Lucide.FolderArchive
+    "folder-down" -> Lucide.FolderDown
+    "folder-open" -> Lucide.FolderOpen
+    "footprints" -> Lucide.Footprints
+    "forward" -> Lucide.Forward
+    "funnel" -> Lucide.Funnel
+    "gauge" -> Lucide.Gauge
+    "gift" -> Lucide.Gift
+    "github" -> Lucide.Github
+    "globe" -> Lucide.Globe
+    "graduation-cap" -> Lucide.GraduationCap
+    "grip-vertical" -> Lucide.GripVertical
+    "hash" -> Lucide.Hash
+    "heart" -> Lucide.Heart
+    "history" -> Lucide.History
+    "hourglass" -> Lucide.Hourglass
+    "house" -> Lucide.House
+    "id-card" -> Lucide.IdCard
+    "image" -> Lucide.Image
+    "image-plus" -> Lucide.ImagePlus
+    "inbox" -> Lucide.Inbox
+    "indian-rupee" -> Lucide.IndianRupee
+    "info" -> Lucide.Info
+    "instagram" -> Lucide.Instagram
+    "key-round" -> Lucide.KeyRound
+    "key-square" -> Lucide.KeySquare
+    "keyboard" -> Lucide.Keyboard
+    "languages" -> Lucide.Languages
+    "laptop" -> Lucide.Laptop
+    "layers" -> Lucide.Layers
+    "layout-grid" -> Lucide.LayoutGrid
+    "leaf" -> Lucide.Leaf
+    "library" -> Lucide.Library
+    "lightbulb" -> Lucide.Lightbulb
+    "link" -> Lucide.Link
+    "list" -> Lucide.List
+    "list-todo" -> Lucide.ListTodo
+    "locate-fixed" -> Lucide.LocateFixed
+    "lock" -> Lucide.Lock
+    "lock-keyhole" -> Lucide.LockKeyhole
+    "log-in" -> Lucide.LogIn
+    "log-out" -> Lucide.LogOut
+    "luggage" -> Lucide.Luggage
+    "mail" -> Lucide.Mail
+    "mail-check" -> Lucide.MailCheck
+    "map-pin" -> Lucide.MapPin
+    "medal" -> Lucide.Medal
+    "megaphone" -> Lucide.Megaphone
+    "message-circle" -> Lucide.MessageCircle
+    "message-square" -> Lucide.MessageSquare
+    "message-square-text" -> Lucide.MessageSquareText
+    "microscope" -> Lucide.Microscope
+    "minimize-2" -> Lucide.Minimize2
+    "minus" -> Lucide.Minus
+    "monitor" -> Lucide.Monitor
+    "moon" -> Lucide.Moon
+    "music" -> Lucide.Music
+    "network" -> Lucide.Network
+    "notebook-pen" -> Lucide.NotebookPen
+    "package" -> Lucide.Package
+    "palette" -> Lucide.Palette
+    "panel-bottom" -> Lucide.PanelBottom
+    "paperclip" -> Lucide.Paperclip
+    "party-popper" -> Lucide.PartyPopper
+    "pause" -> Lucide.Pause
+    "pen-line" -> Lucide.PenLine
+    "pencil" -> Lucide.Pencil
+    "pencil-line" -> Lucide.PencilLine
+    "percent" -> Lucide.Percent
+    "phone" -> Lucide.Phone
+    "pin" -> Lucide.Pin
+    "pizza" -> Lucide.Pizza
+    "plane" -> Lucide.Plane
+    "play" -> Lucide.Play
+    "plus" -> Lucide.Plus
+    "pointer" -> Lucide.Pointer
+    "presentation" -> Lucide.Presentation
+    "printer" -> Lucide.Printer
+    "puzzle" -> Lucide.Puzzle
+    "qr-code" -> Lucide.QrCode
+    "radio" -> Lucide.Radio
+    "receipt" -> Lucide.Receipt
+    "refresh-ccw" -> Lucide.RefreshCcw
+    "refresh-cw" -> Lucide.RefreshCw
+    "repeat" -> Lucide.Repeat
+    "reply" -> Lucide.Reply
+    "rocket" -> Lucide.Rocket
+    "rotate-ccw" -> Lucide.RotateCcw
+    "rotate-cw" -> Lucide.RotateCw
+    "route" -> Lucide.Route
+    "save" -> Lucide.Save
+    "scale" -> Lucide.Scale
+    "scan" -> Lucide.Scan
+    "scan-face" -> Lucide.ScanFace
+    "school" -> Lucide.School
+    "search" -> Lucide.Search
+    "send-horizontal" -> Lucide.SendHorizontal
+    "server" -> Lucide.Server
+    "server-crash" -> Lucide.ServerCrash
+    "settings" -> Lucide.Settings
+    "shapes" -> Lucide.Shapes
+    "share" -> Lucide.Share
+    "share-2" -> Lucide.Share2
+    "sheet" -> Lucide.Sheet
+    "shield" -> Lucide.Shield
+    "shield-check" -> Lucide.ShieldCheck
+    "shield-x" -> Lucide.ShieldX
+    "sigma" -> Lucide.Sigma
+    "signature" -> Lucide.Signature
+    "sliders-horizontal" -> Lucide.SlidersHorizontal
+    "smartphone" -> Lucide.Smartphone
+    "smile" -> Lucide.Smile
+    "snowflake" -> Lucide.Snowflake
+    "soup" -> Lucide.Soup
+    "sparkles" -> Lucide.Sparkles
+    "split" -> Lucide.Split
+    "square-activity" -> Lucide.SquareActivity
+    "square-check-big" -> Lucide.SquareCheckBig
+    "star" -> Lucide.Star
+    "stethoscope" -> Lucide.Stethoscope
+    "sun" -> Lucide.Sun
+    "sun-medium" -> Lucide.SunMedium
+    "sun-moon" -> Lucide.SunMoon
+    "sunrise" -> Lucide.Sunrise
+    "sunset" -> Lucide.Sunset
+    "tag" -> Lucide.Tag
+    "target" -> Lucide.Target
+    "thermometer" -> Lucide.Thermometer
+    "thumbs-down" -> Lucide.ThumbsDown
+    "thumbs-up" -> Lucide.ThumbsUp
+    "ticket" -> Lucide.Ticket
+    "timer" -> Lucide.Timer
+    "timer-off" -> Lucide.TimerOff
+    "trash" -> Lucide.Trash
+    "trash-2" -> Lucide.Trash2
+    "trending-down" -> Lucide.TrendingDown
+    "trending-up" -> Lucide.TrendingUp
+    "triangle-alert" -> Lucide.TriangleAlert
+    "trophy" -> Lucide.Trophy
+    "umbrella" -> Lucide.Umbrella
+    "undo-2" -> Lucide.Undo2
+    "unlink" -> Lucide.Unlink
+    "unplug" -> Lucide.Unplug
+    "user" -> Lucide.User
+    "user-check" -> Lucide.UserCheck
+    "user-plus" -> Lucide.UserPlus
+    "user-round" -> Lucide.UserRound
+    "user-x" -> Lucide.UserX
+    "users" -> Lucide.Users
+    "utensils" -> Lucide.Utensils
+    "utensils-crossed" -> Lucide.UtensilsCrossed
+    "vibrate" -> Lucide.Vibrate
+    "volleyball" -> Lucide.Volleyball
+    "wallet" -> Lucide.Wallet
+    "wallpaper" -> Lucide.Wallpaper
+    "wand-sparkles" -> Lucide.WandSparkles
+    "wifi" -> Lucide.Wifi
+    "wrench" -> Lucide.Wrench
+    "x" -> Lucide.X
+    "zap" -> Lucide.Zap
+    "zoom-in" -> Lucide.ZoomIn
+    else -> Lucide.Dot
+}

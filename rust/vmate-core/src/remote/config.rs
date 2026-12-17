@@ -23,7 +23,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracing::{info, warn};
-use vtop_client::client::Hop;
+use vtop_client::client::{Hop, HopResponse};
 
 use crate::obs::mint_flow_id;
 use crate::remote::backend::{Backend, Kind, auth};
@@ -101,7 +101,8 @@ pub(crate) struct State {
     dismissed: BTreeMap<String, u32>,
     /// Developer preview standing in for the real config, enforced like it.
     preview: Option<ConfigPreviewKind>,
-    /// Supplied by the pack manager after boot or a swap. Survives config refreshes and expiry.
+    /// Supplied by the pack manager after boot or a swap, or read from its kept state before that
+    /// ([`Core::kept_pack_version`]). Survives config refreshes and expiry.
     active_pack_version: Option<u32>,
     /// What is enforced and shown.
     view: ClientConfigView,
@@ -161,21 +162,32 @@ fn paused_error(paused: PausedScope) -> CoreError {
 }
 
 /// Clone only the advertisement so the pack manager can stage it without holding config locks.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "OTA staging consumes this hook")
-)]
 pub(crate) fn advertised_script_pack(core: &Core) -> Option<PackAdvertisement> {
     core.config_state().wire.as_ref()?.script_pack.clone()
 }
 
 /// Apply the running version after activation or rollback, even when the config is unchanged.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "pack activation consumes this hook")
-)]
 pub(crate) fn reevaluate_for_pack(core: &Core, active_pack_version: u32) {
     core.update_config(|state| state.active_pack_version = Some(active_pack_version));
+}
+
+/// The body, refused past `max` bytes.
+pub(crate) async fn read_capped(response: &mut HopResponse, max: usize) -> Result<Vec<u8>, String> {
+    let too_large = || format!("answer over {max} bytes");
+    if response
+        .content_length()
+        .is_some_and(|len| len > max as u64)
+    {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        if bytes.len().saturating_add(chunk.len()) > max {
+            return Err(too_large());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 /// Loads `client_config.json` on `Core::open`, evaluates it for this build and pushes it to the
@@ -248,6 +260,14 @@ impl Core {
         }
     }
 
+    /// The running pack's version for `wire`'s `belowPack` switches while the engine has not opened
+    /// to say it; None when nothing needs it.
+    fn pack_version_for(&self, wire: &WireClientConfig) -> Option<u32> {
+        let needed = wire.kill_switches.iter().any(|ks| ks.below_pack.is_some())
+            && self.config_state().active_pack_version.is_none();
+        needed.then(|| self.kept_pack_version()).flatten()
+    }
+
     /// Takes the kept rules for the configured server into memory (a new generation).
     fn reload_config(&self, want_watch: bool) -> Option<ActiveWatch> {
         let server = self.configured_server();
@@ -261,8 +281,10 @@ impl Core {
             self.read_config()
         };
         let wire = stored.wire_for(server.as_deref()).cloned();
+        let pack = wire.as_ref().and_then(|wire| self.pack_version_for(wire));
         let mut old = None;
         self.update_config(|state| {
+            state.active_pack_version = state.active_pack_version.or(pack);
             state.generation = state.generation.wrapping_add(1);
             state.fetched_at = if wire.is_some() { stored.fetched_at } else { 0 };
             state.wire = wire;
@@ -309,7 +331,10 @@ impl Core {
         }
         let now = self.config_now();
         let server = auth::normalize_server(server);
-        let _file = self
+        let pack = self.pack_version_for(&wire);
+        // Background sync's `GET /v1/config` stays short: it leaves the pack for the next live one.
+        let sync_pack = matches!(source, Source::Convex) && wire.script_pack.is_some();
+        let file = self
             .shared
             .locks
             .config
@@ -340,12 +365,21 @@ impl Core {
                 stale = true;
                 return;
             }
+            state.active_pack_version = state.active_pack_version.or(pack);
             state.fetched_at = now;
             state.wire = Some(wire);
             state.dismissed = dismissed;
         });
-        if !stale && !same_wire {
+        drop(file);
+        if stale {
+            return;
+        }
+        if !same_wire {
             info!("client config updated");
+        }
+        // Also for an unchanged config: an earlier download may have failed.
+        if sync_pack && let Some(core) = self.me.get().and_then(Weak::upgrade) {
+            core.spawn_script_sync();
         }
     }
 
@@ -442,30 +476,13 @@ impl Core {
             304 => self.touch_config(generation, server),
             200 => {
                 let etag = response.header("ETag").map(str::to_owned);
-                if response
-                    .content_length()
-                    .is_some_and(|len| len > MAX_BYTES as u64)
-                {
-                    warn!("client config too large: keeping the kept one");
-                    return;
-                }
-                let mut bytes = Vec::new();
-                loop {
-                    match response.chunk().await {
-                        Ok(Some(chunk)) => {
-                            if bytes.len().saturating_add(chunk.len()) > MAX_BYTES {
-                                warn!("client config too large: keeping the kept one");
-                                return;
-                            }
-                            bytes.extend_from_slice(&chunk);
-                        }
-                        Ok(None) => break,
-                        Err(error) => {
-                            info!(%error, "client config cut short: keeping the kept one");
-                            return;
-                        }
+                let bytes = match read_capped(&mut response, MAX_BYTES).await {
+                    Ok(bytes) => bytes,
+                    Err(error) => {
+                        warn!(%error, "client config not read: keeping the kept one");
+                        return;
                     }
-                }
+                };
                 let wire = serde_json::from_slice::<Value>(&bytes)
                     .ok()
                     .and_then(WireClientConfig::parse_value);

@@ -67,7 +67,12 @@ fn store_library(lua: &Lua, store: Rc<RefCell<ScriptKvStore>>) -> Result<Table> 
         lua.create_function(move |lua, key: String| {
             let store = reader.try_borrow().map_err(Error::external)?;
             match store.entries.get(&key) {
-                Some(value) => lua.to_value(value),
+                Some(value) => lua.to_value_with(
+                    value,
+                    mlua::SerializeOptions::new()
+                        .serialize_none_to_null(false)
+                        .set_array_metatable(false),
+                ),
                 None => Ok(Value::Nil),
             }
         })?,

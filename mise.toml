@@ -159,6 +159,24 @@ cargo test -p vmate-script
 cargo test -p vmate-domain
 '''
 
+[tasks.pack-build]
+description = "Build the deterministic script pack (build/pack.tar.gz) and print its SHA-256, size and unsigned manifest (--verify: read it back within the app's limits)"
+usage = '''
+flag "--out <path>" help="Where to write the archive (default: build/pack.tar.gz)"
+flag "--manifest-out <path>" help="Also write the unsigned manifest JSON"
+flag "--verify" help="Read the archive back and check its file and size limits"
+'''
+run = 'python3 scripts/tools/pack_build.py ${usage_out:+--out "$usage_out"} ${usage_manifest_out:+--manifest-out "$usage_manifest_out"} ${usage_verify:+--verify}'
+
+[tasks.script-watch]
+description = "Rebuild the script pack on every .luau or pack.toml save and push it to the debug app's packs/dev_override/ (the running emulator, or --serial / $ANDROID_SERIAL)"
+usage = '''
+flag "--serial <serial>" help="The device to push to (default: $ANDROID_SERIAL, else the one running emulator)"
+flag "--once" help="Build and push once, then stop"
+flag "--no-push" help="Only build, without a device"
+'''
+run = 'python3 scripts/tools/script_watch.py ${usage_serial:+--serial "$usage_serial"} ${usage_once:+--once} ${usage_no_push:+--no-push}'
+
 [tasks.fuzz]
 description = "Fuzz the VTOP parsers for a minute (nightly, cargo-fuzz): no input may panic; a crash lands in rust/vtop-proto/fuzz/artifacts"
 dir = "rust/vtop-proto/fuzz"

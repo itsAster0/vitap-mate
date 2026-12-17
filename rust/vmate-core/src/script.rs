@@ -43,22 +43,134 @@ pub fn script_engine_probe() -> Result<String, CoreError> {
     ))
 }
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
-use vmate_domain::pack_state::PackStatusView;
+use sha2::{Digest, Sha256};
+use tracing::{info, warn};
+use vmate_domain::pack_state::{
+    self, MAX_ARCHIVE_BYTES, PackAdvertisement, PackState, PackStatusView, SlotMeta, StagePlan,
+};
 use vmate_domain::ui_ir::{ScreenMeta, ThemeMeta, ThemeParamVal, ThemeRecipe};
 use vmate_script::{ScriptClock, TracingSink, ui};
+use vtop_client::client::Hop;
 
-use crate::Core;
-use crate::pack::{KeyRing, LoadedPack, PackManager};
+use crate::obs::mint_flow_id;
+use crate::pack::{
+    KeyRing, LoadedPack, PackError, PackManager, StageOutcome, decode_pack_archive, parse_pack_toml,
+};
+use crate::remote::config::{advertised_script_pack, read_capped, reevaluate_for_pack};
 use crate::script_runtime::ScreenRuntime;
+use crate::{Core, traced};
 
 pub(crate) const EMBEDDED_PACK: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/embedded_pack.tar.gz"));
+/// [`PackManager`]'s state file and its read cap.
+const PACK_STATE: &str = "packs/state.json";
+const MAX_STATE_BYTES: usize = 64 * 1024;
+/// The whole download. A pack is about 100 KB, and the next config update tries again.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(20);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// The lazily opened [`Engine`]. A failed open (a full disk) is not kept, so the next use tries
+/// again.
+///
+/// Locks: `ota` is an async serializer (Level 1). `opening` and `Engine::switching` are file locks
+/// (Level 3): they may nest `PackManager::writer` and then `Shared::client_config`. `ready` is a
+/// leaf, so a memory warning or a tap never waits on the disk.
+#[derive(Default)]
 pub(crate) struct ScriptEngine {
-    pub(crate) packs: Arc<PackManager>,
+    opening: Mutex<()>,
+    ready: Mutex<Option<Arc<Engine>>>,
+    /// One download at a time, and the last advertisement whose archive was refused: downloading
+    /// the same one again cannot help.
+    ota: futures::lock::Mutex<Option<PackAdvertisement>>,
+}
+
+pub(crate) struct Engine {
+    pub(crate) packs: PackManager,
     pub(crate) screens: ScreenRuntime,
+    /// Keeps a change of pack, the kill-switches it lifts and the order to swap in one order.
+    switching: Mutex<()>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Engine {
+    /// Runs `change`; when it left another pack running, applies that version's `belowPack`
+    /// switches and swaps the mounted screens. A failed `change` may have switched too.
+    pub(crate) fn switch<T>(
+        &self,
+        core: &Core,
+        change: impl FnOnce(&PackManager) -> Result<T, PackError>,
+    ) -> Result<T, PackError> {
+        let _turn = lock(&self.switching);
+        let before = self.packs.active();
+        let result = change(&self.packs);
+        let after = self.packs.active();
+        if !Arc::ptr_eq(&before, &after) {
+            info!(version = after.meta.version, slot = ?after.slot, "script pack switched");
+            reevaluate_for_pack(core, after.meta.version);
+            self.screens.swap();
+        }
+        result
+    }
+
+    /// `pack` drew a screen. A full disk must not take that screen down: the next one tries again.
+    pub(crate) fn rendered(&self, pack: &Arc<LoadedPack>) {
+        let _turn = lock(&self.switching);
+        if Arc::ptr_eq(&self.packs.active(), pack)
+            && let Err(error) = self.packs.mark_healthy()
+        {
+            warn!(%error, "script pack health not saved");
+        }
+    }
+
+    /// `failed` could not run: leaves it when it is still on trial. Returns the pack running now
+    /// when that is another one. A confirmed pack stays, as one bad screen is not a bad pack.
+    pub(crate) fn recover(&self, core: &Core, failed: &Arc<LoadedPack>) -> Option<Arc<LoadedPack>> {
+        let rolled_back = self.switch(core, |packs| {
+            // The status view is the manager's only word on health; embedded is never pending.
+            if Arc::ptr_eq(&packs.active(), failed)
+                && packs.status().health_label.starts_with("Pending")
+            {
+                packs.report_fatal_error()?;
+            }
+            Ok(())
+        });
+        if let Err(error) = rolled_back {
+            warn!(%error, "script pack rollback not saved");
+        }
+        Some(self.packs.active()).filter(|active| !Arc::ptr_eq(active, failed))
+    }
+}
+
+/// The keys an OTA pack may be signed with. None is provisioned in the baseline build, so it never
+/// downloads one.
+fn ota_keys() -> KeyRing {
+    #[cfg(test)]
+    let keys = script_ota_tests::keys();
+    #[cfg(not(test))]
+    let keys = KeyRing::new();
+    keys
+}
+
+/// What [`PackManager`] makes of [`EMBEDDED_PACK`].
+fn embedded_meta() -> Option<&'static SlotMeta> {
+    static META: OnceLock<Option<SlotMeta>> = OnceLock::new();
+    META.get_or_init(|| {
+        let files = decode_pack_archive(EMBEDDED_PACK).ok()?;
+        let toml = parse_pack_toml(std::str::from_utf8(files.get("pack.toml")?).ok()?).ok()?;
+        Some(SlotMeta {
+            version: toml.version,
+            api: toml.api,
+            sha256: hex::encode(Sha256::digest(EMBEDDED_PACK)),
+            installed_at_ms: 0,
+        })
+    })
+    .as_ref()
 }
 
 pub(crate) fn error(reason: impl ToString) -> CoreError {
@@ -93,29 +205,179 @@ impl LoadedPack {
 }
 
 impl Core {
+    fn script_cell(&self) -> Result<&ScriptEngine, PackError> {
+        self.scripts
+            .get_or_init(|| Ok(ScriptEngine::default()))
+            .as_ref()
+            .map_err(|reason| PackError::Io(std::io::Error::other(reason.clone())))
+    }
+
+    /// The engine if something already opened it.
+    pub(crate) fn opened_scripts(&self) -> Option<Arc<Engine>> {
+        lock(&self.scripts.get()?.as_ref().ok()?.ready).clone()
+    }
+
     // Like the other synchronous cache APIs, call these queries off the UI thread.
     // Even opening the pack consumes a pending OTA boot attempt, so defer it until first use.
-    pub(crate) fn script_engine(&self) -> Result<&ScriptEngine, CoreError> {
-        self.scripts
-            .get_or_init(|| {
-                let packs = PackManager::open(
-                    self.shared.fs.clone(),
-                    &self.dir,
-                    &self.cache,
-                    EMBEDDED_PACK,
-                    // No OTA signing key is provisioned in the baseline build.
-                    KeyRing::new(),
-                    SCRIPT_ENGINE_API,
-                    SCRIPT_ENGINE_VERSION,
-                )
-                .map_err(|e| e.to_string())?;
-                Ok(ScriptEngine {
-                    packs: Arc::new(packs),
-                    screens: ScreenRuntime::start().map_err(|e| e.to_string())?,
-                })
+    pub(crate) fn script_engine(&self) -> Result<Arc<Engine>, CoreError> {
+        self.open_scripts().map_err(error)
+    }
+
+    fn open_scripts(&self) -> Result<Arc<Engine>, PackError> {
+        let cell = self.script_cell()?;
+        if let Some(engine) = self.opened_scripts() {
+            return Ok(engine);
+        }
+        let _opening = lock(&cell.opening);
+        if let Some(engine) = self.opened_scripts() {
+            return Ok(engine);
+        }
+        // First, as a failure after the packs opened would spend a boot attempt on each retry.
+        let screens = ScreenRuntime::start()?;
+        let packs = PackManager::open(
+            self.shared.fs.clone(),
+            &self.dir,
+            &self.cache,
+            EMBEDDED_PACK,
+            ota_keys(),
+            SCRIPT_ENGINE_API,
+            SCRIPT_ENGINE_VERSION,
+        )?;
+        reevaluate_for_pack(self, packs.active().meta.version);
+        let engine = Arc::new(Engine {
+            packs,
+            screens,
+            switching: Mutex::default(),
+        });
+        *lock(&cell.ready) = Some(engine.clone());
+        Ok(engine)
+    }
+
+    /// The kept pack state; before the engine opened, as opening it would leave it. Reading it
+    /// spends no boot attempt, so an app that never shows a script screen can't fail a good pack.
+    fn kept_packs(&self, embedded: &SlotMeta) -> PackState {
+        let state = self
+            .shared
+            .fs
+            .read_capped_with_stamp(&self.dir.join(PACK_STATE), MAX_STATE_BYTES)
+            .ok()
+            .and_then(|(bytes, _)| String::from_utf8(bytes).ok())
+            .map_or_else(PackState::default, |json| {
+                PackState::from_json_or_default(&json)
+            });
+        if self.opened_scripts().is_some() {
+            state
+        } else {
+            pack_state::on_boot(state, embedded).0
+        }
+    }
+
+    /// The version the engine would open with, for `belowPack` switches before anything opens it.
+    pub(crate) fn kept_pack_version(&self) -> Option<u32> {
+        let embedded = embedded_meta()?;
+        Some(self.kept_packs(embedded).status_view(embedded).version)
+    }
+
+    fn wants_pack(&self, ad: &PackAdvertisement) -> bool {
+        let Some(embedded) = embedded_meta() else {
+            return false;
+        };
+        let plan = pack_state::plan_ota_stage(
+            &self.kept_packs(embedded),
+            ad,
+            embedded,
+            SCRIPT_ENGINE_API,
+            SCRIPT_ENGINE_VERSION,
+            &self.registration().0,
+        );
+        info!(version = ad.version, ?plan, "script pack advertised");
+        matches!(plan, StagePlan::Stage { .. })
+    }
+
+    /// Downloads, checks and switches to the advertised script pack, unless this phone has or
+    /// refused it already. Callers queue, so the last one sees the newest advertisement.
+    pub async fn sync_script_pack(&self, flow: String) -> Result<(), CoreError> {
+        traced("sync_script_pack", &flow, async {
+            if ota_keys().is_empty() {
+                return Ok(());
+            }
+            let mut refused = self.script_cell().map_err(error)?.ota.lock().await;
+            let Some(ad) = advertised_script_pack(self)
+                .filter(|ad| refused.as_ref() != Some(ad) && self.wants_pack(ad))
+            else {
+                return Ok(());
+            };
+            let Some(bytes) = self.download_pack(&ad).await? else {
+                return Ok(());
+            };
+            // Withdrawn or replaced meanwhile.
+            if advertised_script_pack(self).as_ref() != Some(&ad) {
+                return Ok(());
+            }
+            match self.apply_staged_pack_bytes(&ad, &bytes) {
+                Ok(outcome) => info!(version = ad.version, ?outcome, "script pack staged"),
+                Err(failed) => {
+                    if !matches!(failed, PackError::Io(_)) {
+                        *refused = Some(ad);
+                    }
+                    return Err(error(failed));
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// [`Core::sync_script_pack`] in the background.
+    pub(crate) fn spawn_script_sync(self: Arc<Self>) {
+        let flow = mint_flow_id("script.ota");
+        let runtime = self.shared.runtime.clone();
+        runtime
+            .spawn(&flow.clone(), async move {
+                // `traced` logs a failure, and the next config update tries again.
+                drop(self.sync_script_pack(flow).await);
             })
-            .as_ref()
-            .map_err(error)
+            .detach();
+    }
+
+    /// The archive, with no auth, cookies or regno; None without a network (host tests).
+    async fn download_pack(&self, ad: &PackAdvertisement) -> Result<Option<Vec<u8>>, CoreError> {
+        let Some(transport) = self.shared.http.clone() else {
+            return Ok(None);
+        };
+        let hop = Hop {
+            method: "GET".to_owned(),
+            url: ad.url.clone(),
+            headers: Vec::new(),
+            body: Vec::new(),
+            timeout: DOWNLOAD_TIMEOUT,
+            connect_timeout: CONNECT_TIMEOUT,
+            download_to: None,
+            retry: true,
+        };
+        let mut response = transport.send(hop).await.map_err(error)?;
+        if response.status != 200 {
+            return Err(error(format!("script pack: HTTP {}", response.status)));
+        }
+        let size = ad.archive_bytes.min(MAX_ARCHIVE_BYTES) as usize;
+        let bytes = read_capped(&mut response, size).await.map_err(error)?;
+        if bytes.len() != size {
+            return Err(error("script pack cut short"));
+        }
+        Ok(Some(bytes))
+    }
+
+    /// Checks `bytes` against `ad` and switches to them: kill-switches and mounted screens follow.
+    pub(crate) fn apply_staged_pack_bytes(
+        &self,
+        ad: &PackAdvertisement,
+        bytes: &[u8],
+    ) -> Result<StageOutcome, PackError> {
+        let install_id = self.registration().0;
+        let now_ms = self.shared.runtime.now_ms();
+        self.open_scripts()?.switch(self, |packs| {
+            packs.stage_and_activate(ad, bytes, &install_id, now_ms)
+        })
     }
 
     fn catalog_vm(&self, pack: &LoadedPack) -> Result<Vm, CoreError> {
@@ -130,21 +392,29 @@ impl Core {
         .map_err(error)
     }
 
+    /// `list` of the running pack. One on trial that can't even list itself is left for the last
+    /// good one, as no screen of it would ever mount to fail.
+    fn catalog<T>(
+        &self,
+        list: impl Fn(&Vm, &LoadedPack) -> Result<Vec<T>, CoreError>,
+    ) -> Result<Vec<T>, CoreError> {
+        let engine = self.script_engine()?;
+        let mut pack = engine.packs.active();
+        loop {
+            match self.catalog_vm(&pack).and_then(|vm| list(&vm, &pack)) {
+                Ok(found) => return Ok(found),
+                Err(error) => pack = engine.recover(self, &pack).ok_or(error)?,
+            }
+        }
+    }
+
     pub fn list_script_screens(&self) -> Vec<ScreenMeta> {
-        self.script_engine()
-            .and_then(|engine| {
-                let pack = engine.packs.active();
-                ui::list_screen_meta(&self.catalog_vm(&pack)?, pack.paths("screen_")).map_err(error)
-            })
+        self.catalog(|vm, pack| ui::list_screen_meta(vm, pack.paths("screen_")).map_err(error))
             .unwrap_or_default()
     }
 
     pub fn list_script_themes(&self) -> Vec<ThemeMeta> {
-        self.script_engine()
-            .and_then(|engine| {
-                let pack = engine.packs.active();
-                ui::list_theme_meta(&self.catalog_vm(&pack)?, pack.paths("theme_")).map_err(error)
-            })
+        self.catalog(|vm, pack| ui::list_theme_meta(vm, pack.paths("theme_")).map_err(error))
             .unwrap_or_default()
     }
 
@@ -174,8 +444,11 @@ impl Core {
 
     pub fn set_script_safe_mode(&self, enabled: bool) -> Result<PackStatusView, CoreError> {
         self.script_engine()?
-            .packs
-            .set_safe_mode(enabled)
+            .switch(self, |packs| packs.set_safe_mode(enabled))
             .map_err(error)
     }
 }
+
+#[cfg(test)]
+#[path = "script_ota_tests.rs"]
+mod script_ota_tests;

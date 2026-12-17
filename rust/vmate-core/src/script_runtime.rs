@@ -2,7 +2,9 @@
 //! enqueue work, so a frame and its effects finish before the next event runs.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
@@ -11,13 +13,17 @@ use std::thread;
 use serde_json::{Value, json};
 use vmate_domain::policy::page_state::{PageActivity, PageId, PageSnapshot, PageStatus};
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::ui_ir::{HostEffect, Kv, ScriptUiError, UiEvent, UiFrame};
+use vmate_domain::ui_ir::{HostEffect, Kv as Param, ScreenMeta, ScriptUiError, UiEvent, UiFrame};
 use vmate_script::ui::{ScreenCtx, ScreenHost, ScriptKvStore};
 use vtop_client::types::MarksData;
 
+use crate::obs::mint_flow_id;
 use crate::pack::LoadedPack;
-use crate::script::{UiClock, error};
+use crate::script::{Engine, UiClock, error};
 use crate::{Core, PageListener, PageWatch};
+
+/// [`ScriptKvStore`]'s own limit, for reading its file.
+const MAX_STORE_BYTES: usize = 256 * 1024;
 
 pub trait UiListener: Send + Sync {
     fn on_frame(&self, frame: UiFrame);
@@ -43,10 +49,37 @@ struct Mount {
     item: Option<String>,
     listener: Arc<dyn UiListener>,
     core: Arc<Core>,
+    engine: Arc<Engine>,
     pack: Arc<LoadedPack>,
 }
 
 impl Mount {
+    /// Takes the running pack; false when this mount is on it already, or it has no such screen
+    /// (one on screen then stays on its old pack).
+    fn adopt(&mut self) -> bool {
+        let pack = self.engine.packs.active();
+        if Arc::ptr_eq(&pack, &self.pack) {
+            return false;
+        }
+        let Ok(path) = pack.entry(&format!("screen_{}", self.screen)) else {
+            return false;
+        };
+        self.path = path.to_owned();
+        self.pack = pack;
+        true
+    }
+
+    /// The script failed. A pack on trial is left for the last good one, whose `Swap` draws this
+    /// screen again; otherwise the student hears it.
+    fn fault(&self, trace: String) {
+        let next = self.engine.recover(&self.core, &self.pack);
+        let redrawn =
+            next.is_some_and(|pack| pack.entry(&format!("screen_{}", self.screen)).is_ok());
+        if !redrawn {
+            self.failed(trace);
+        }
+    }
+
     fn failed(&self, trace: String) {
         let error = ScriptUiError {
             mount_id: self.id,
@@ -63,6 +96,8 @@ enum Command {
     Update(u64, Update),
     Unmount(u64),
     Semester(String),
+    /// Another pack runs now: every screen moves to it with its state.
+    Swap,
     Trim,
 }
 
@@ -76,53 +111,133 @@ enum Update {
     },
 }
 
+/// A mounted screen: drawing, or what it needs to draw once a pack that can arrives.
+enum Slot {
+    Up(Box<Screen>),
+    Down(Resume),
+}
+
+/// What a screen keeps from one pack to the next.
+struct Resume {
+    state: Option<String>,
+    kv: Rc<Kv>,
+    visible: bool,
+    offset: u32,
+}
+
+impl Slot {
+    /// Draws a screen that is down with its mount's pack.
+    fn open(&mut self, mount: &Mount, flow: String) {
+        let Self::Down(resume) = self else { return };
+        match Screen::open(mount, resume, flow) {
+            Ok(screen) => {
+                screen.kv.save(&mount.core);
+                *self = Self::Up(Box::new(screen));
+                mount.engine.rendered(&mount.pack);
+            }
+            Err(trace) => {
+                // What a failing pack stored must not trip the one that takes over.
+                resume.kv.revert();
+                mount.fault(trace);
+            }
+        }
+    }
+
+    /// Runs `work` on a screen that is up.
+    fn run(&mut self, mount: &Mount, work: impl FnOnce(&mut Screen) -> Result<(), String>) {
+        if let Self::Up(screen) = self {
+            let done = work(screen);
+            screen.kv.save(&mount.core);
+            if let Err(trace) = done {
+                mount.fault(trace);
+            }
+        }
+    }
+}
+
+fn work(commands: mpsc::Receiver<Command>) {
+    let mut screens = BTreeMap::<u64, (Mount, Slot)>::new();
+    for command in commands {
+        match command {
+            Command::Mount(mut mount, flow) => {
+                // Packs may have switched since the call.
+                mount.adopt();
+                // Two mounts of one screen share its store, or each would undo the other's.
+                let shared = screens.values().find_map(|(other, slot)| {
+                    (other.screen == mount.screen).then(|| match slot {
+                        Slot::Up(screen) => screen.kv.clone(),
+                        Slot::Down(resume) => resume.kv.clone(),
+                    })
+                });
+                let mut slot = Slot::Down(Resume {
+                    state: None,
+                    kv: shared.unwrap_or_else(|| Rc::new(Kv::open(&mount.core, &mount.screen))),
+                    visible: true,
+                    offset: 0,
+                });
+                slot.open(&mount, flow);
+                screens.insert(mount.id, (mount, slot));
+            }
+            Command::Update(id, update) => match (screens.get_mut(&id), update) {
+                (Some((_, Slot::Down(resume))), Update::Visible(on)) => resume.visible = on,
+                (Some((mount, slot)), update) => {
+                    slot.run(mount, |screen| screen.update(mount, update));
+                }
+                (None, _) => {}
+            },
+            Command::Unmount(id) => {
+                screens.remove(&id);
+            }
+            Command::Semester(flow) => {
+                for (mount, slot) in screens.values_mut() {
+                    slot.run(mount, |screen| {
+                        screen.subscribe(mount, flow.clone());
+                        screen.redraw_if_visible(mount)
+                    });
+                }
+            }
+            Command::Swap => {
+                let flow = mint_flow_id("script.swap");
+                for (mount, slot) in screens.values_mut() {
+                    if !mount.adopt() {
+                        continue;
+                    }
+                    if let Slot::Up(screen) = slot {
+                        *slot = Slot::Down(screen.resume());
+                    }
+                    slot.open(mount, flow.clone());
+                }
+            }
+            Command::Trim => {
+                for (mount, slot) in screens.values_mut() {
+                    slot.run(mount, Screen::trim);
+                }
+            }
+        }
+    }
+}
+
 impl ScreenRuntime {
-    pub(crate) fn start() -> std::io::Result<Self> {
+    pub(crate) fn start() -> io::Result<Self> {
         let (tx, rx) = mpsc::channel();
         thread::Builder::new()
             .name("vmate-screens".into())
-            .spawn(move || {
-                let mut screens = BTreeMap::new();
-                for command in rx {
-                    match command {
-                        Command::Mount(mount, flow) => match Screen::open(&mount, flow) {
-                            Ok(screen) => {
-                                screens.insert(mount.id, (mount, screen));
-                            }
-                            Err(trace) => mount.failed(trace),
-                        },
-                        Command::Update(id, update) => {
-                            if let Some((mount, screen)) = screens.get_mut(&id)
-                                && let Err(trace) = screen.update(mount, update)
-                            {
-                                mount.failed(trace);
-                            }
-                        }
-                        Command::Unmount(id) => {
-                            screens.remove(&id);
-                        }
-                        Command::Semester(flow) => {
-                            for (mount, screen) in screens.values_mut() {
-                                screen.subscribe(mount, flow.clone());
-                                if let Err(trace) = screen.redraw_if_visible(mount) {
-                                    mount.failed(trace);
-                                }
-                            }
-                        }
-                        Command::Trim => {
-                            for (mount, screen) in screens.values_mut() {
-                                if let Err(trace) = screen.trim() {
-                                    mount.failed(trace);
-                                }
-                            }
-                        }
-                    }
-                }
-            })?;
+            .spawn(move || work(rx))?;
         Ok(Self {
             next: AtomicU64::new(1),
             tx,
         })
+    }
+
+    /// Moves every mounted screen to the running pack.
+    pub(crate) fn swap(&self) {
+        self.post(Command::Swap);
+    }
+
+    fn post(&self, command: Command) {
+        if self.tx.send(command).is_err() {
+            tracing::warn!("script UI worker stopped");
+        }
     }
 }
 
@@ -131,7 +246,7 @@ impl Core {
         self: &Arc<Self>,
         flow: String,
         screen_id: String,
-        params: Vec<Kv>,
+        params: Vec<Param>,
         listener: Arc<dyn UiListener>,
     ) -> Result<u64, CoreError> {
         let engine = self.script_engine()?;
@@ -152,6 +267,7 @@ impl Core {
                 .map(|p| p.value),
             listener,
             core: self.clone(),
+            engine: engine.clone(),
             pack,
         };
         engine
@@ -164,10 +280,8 @@ impl Core {
 
     // A memory warning, semester pick or stale event must never start the engine.
     fn post(&self, command: Command) {
-        if let Some(Ok(engine)) = self.scripts.get()
-            && engine.screens.tx.send(command).is_err()
-        {
-            tracing::warn!("script UI worker stopped");
+        if let Some(engine) = self.opened_scripts() {
+            engine.screens.post(command);
         }
     }
 
@@ -215,6 +329,82 @@ impl PageListener for MarksListener {
     }
 }
 
+/// A script's `store.*`, kept in `packs/kv/<screen id>.json`. Only the worker thread touches it,
+/// so no lock is held across the disk write.
+struct Kv {
+    store: Rc<RefCell<ScriptKvStore>>,
+    /// The snapshot last read or saved.
+    saved: RefCell<String>,
+    /// None keeps it in memory: the demo preview writes nothing, and a file that could not be read
+    /// must not be replaced by an empty store.
+    file: Option<PathBuf>,
+}
+
+impl Kv {
+    fn open(core: &Core, screen: &str) -> Self {
+        let path = core.dir.join("packs/kv").join(format!("{screen}.json"));
+        let (text, file) = if core.is_demo_preview() {
+            (None, None)
+        } else {
+            match core
+                .shared
+                .fs
+                .read_capped_with_stamp(&path, MAX_STORE_BYTES)
+            {
+                Ok((bytes, _)) => (String::from_utf8(bytes).ok(), Some(path)),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+                    ) =>
+                {
+                    (None, Some(path))
+                }
+                Err(error) => {
+                    tracing::warn!(%error, screen, "script store not read");
+                    (None, None)
+                }
+            }
+        };
+        let store = text
+            .and_then(|text| ScriptKvStore::load(&text).ok())
+            .unwrap_or_default();
+        Self {
+            saved: RefCell::new(store.snapshot().unwrap_or_default()),
+            store: Rc::new(RefCell::new(store)),
+            file,
+        }
+    }
+
+    /// Saves what changed. A failed write is tried again after the screen's next command.
+    fn save(&self, core: &Core) {
+        let Ok(now) = self.store.borrow().snapshot() else {
+            return;
+        };
+        if now == *self.saved.borrow() {
+            return;
+        }
+        if let Some(file) = &self.file {
+            let fs = &core.shared.fs;
+            let written = file
+                .parent()
+                .map_or(Ok(()), |dir| fs.create_dir_all(dir))
+                .and_then(|()| fs.write_atomic(file, now.as_bytes()));
+            if let Err(error) = written {
+                tracing::warn!(%error, "script store not saved");
+                return;
+            }
+        }
+        self.saved.replace(now);
+    }
+
+    /// Back to what was last saved.
+    fn revert(&self) {
+        let saved = ScriptKvStore::load(&self.saved.borrow()).unwrap_or_default();
+        self.store.replace(saved);
+    }
+}
+
 enum VmState {
     Running(ScreenHost),
     Saved(String),
@@ -222,7 +412,7 @@ enum VmState {
 
 struct Screen {
     vm: VmState,
-    store: Rc<RefCell<ScriptKvStore>>,
+    kv: Rc<Kv>,
     ctx: ScreenCtx,
     visible: bool,
     marks: Option<Arc<PageWatch>>,
@@ -270,63 +460,86 @@ fn marks_page(core: &Core, semester: Option<&str>, status: Option<PageStatus>) -
     json!({"status": "ready", "updated_at": data.update_time, "refreshing": refreshing, "data": data})
 }
 
-fn host(mount: &Mount, store: &Rc<RefCell<ScriptKvStore>>) -> Result<ScreenHost, String> {
-    ScreenHost::from_pack(
-        mount.pack.source.clone(),
-        UiClock(mount.core.schedule.runtime.clock().clone()),
-        Some(store.clone()),
-    )
-    .map_err(|e| e.to_string())
+/// The screen in a new VM: from `state`, without `init` and its side effects, or from the start
+/// when there is none or this pack can't read it.
+fn boot(
+    mount: &Mount,
+    kv: &Kv,
+    state: Option<&str>,
+    ctx: &ScreenCtx,
+) -> Result<(ScreenHost, ScreenMeta), String> {
+    let host = || {
+        ScreenHost::from_pack(
+            mount.pack.source.clone(),
+            UiClock(mount.core.schedule.runtime.clock().clone()),
+            Some(kv.store.clone()),
+        )
+        .map_err(|e| e.to_string())
+    };
+    if let Some(state) = state {
+        let mut host = host()?;
+        match host.mount_with_state(mount.id, &mount.path, state, ctx) {
+            Ok((meta, _)) => return Ok((host, meta)),
+            Err(_) => tracing::warn!(screen = mount.screen, "script state not restored"),
+        }
+    }
+    let mut host = host()?;
+    let (meta, _) = host
+        .mount(mount.id, &mount.path, ctx)
+        .map_err(|e| e.to_string())?;
+    Ok((host, meta))
 }
 
 impl Screen {
-    fn open(mount: &Mount, flow: String) -> Result<Self, String> {
-        let store = Rc::default();
-        let mut host = host(mount, &store)?;
+    fn open(mount: &Mount, resume: &Resume, flow: String) -> Result<Self, String> {
         let mut ctx = ScreenCtx {
             item: mount.item.clone(),
             semester: mount.core.selected_semester(),
             ..ScreenCtx::default()
         };
         context(&mount.core, &mut ctx);
-        let (meta, _) = host
-            .mount(mount.id, &mount.path, &ctx)
-            .map_err(|e| e.to_string())?;
+        // Before `init`, which may store what the page shows. Which pages a screen declares is
+        // known only once it is mounted.
+        let marks = marks_page(&mount.core, ctx.semester.as_deref(), None);
+        ctx.pages.insert("marks".into(), marks);
+        let (mut host, meta) = boot(mount, &resume.kv, resume.state.as_deref(), &ctx)?;
         if meta.id != mount.screen {
             return Err("Screen metadata does not match the pack entry".into());
         }
         let pages = host.pages().map_err(|e| e.to_string())?;
-        for page in pages {
-            if page != "marks" {
-                return Err(format!("Unsupported script page: {page}"));
-            }
-            ctx.pages.insert(
-                page.clone(),
-                marks_page(&mount.core, ctx.semester.as_deref(), None),
-            );
+        if let Some(page) = pages.iter().find(|page| *page != "marks") {
+            return Err(format!("Unsupported script page: {page}"));
         }
-        if !ctx.pages.is_empty() {
+        if pages.is_empty() {
+            ctx.pages.clear();
             host.update_ctx(&ctx).map_err(|e| e.to_string())?;
         }
         let frame = host.resync();
         let mut screen = Self {
             vm: VmState::Running(host),
-            store,
+            kv: resume.kv.clone(),
             ctx,
-            visible: true,
+            visible: resume.visible,
             marks: None,
-            offset: 0,
+            offset: resume.offset,
         };
-        screen.subscribe(mount, flow);
         screen.frame(mount, frame)?;
-        // A full disk must not take down a screen that just rendered: the next mount tries again.
-        if let Some(Ok(engine)) = mount.core.scripts.get()
-            && Arc::ptr_eq(&engine.packs.active(), &mount.pack)
-            && let Err(error) = engine.packs.mark_healthy()
-        {
-            tracing::warn!(%error, "script pack health not saved");
-        }
+        screen.subscribe(mount, flow);
         Ok(screen)
+    }
+
+    /// What carries over to another pack's VM.
+    fn resume(&self) -> Resume {
+        let (state, drawn) = match &self.vm {
+            VmState::Running(host) => (host.export_state_json().ok(), host.resync().rev),
+            VmState::Saved(state) => (Some(state.clone()), 0),
+        };
+        Resume {
+            state,
+            kv: self.kv.clone(),
+            visible: self.visible,
+            offset: self.offset.saturating_add(drawn),
+        }
     }
 
     fn subscribe(&mut self, mount: &Mount, flow: String) {
@@ -337,21 +550,19 @@ impl Screen {
         if let Some(page) = self.ctx.pages.get_mut("marks") {
             *page = marks_page(&mount.core, self.ctx.semester.as_deref(), None);
             // Without a picked semester the watch answers Failed, not an endless Loading.
-            if let Some(Ok(engine)) = mount.core.scripts.get() {
-                let listener = MarksListener {
-                    tx: engine.screens.tx.clone(),
-                    id: mount.id,
-                    semester: self.ctx.semester.clone(),
-                };
-                let watch = mount.core.clone().page_watch(
-                    flow,
-                    PageId::Marks,
-                    String::new(),
-                    Arc::new(listener),
-                );
-                watch.shown(self.visible);
-                self.marks = Some(watch);
-            }
+            let listener = MarksListener {
+                tx: mount.engine.screens.tx.clone(),
+                id: mount.id,
+                semester: self.ctx.semester.clone(),
+            };
+            let watch = mount.core.clone().page_watch(
+                flow,
+                PageId::Marks,
+                String::new(),
+                Arc::new(listener),
+            );
+            watch.shown(self.visible);
+            self.marks = Some(watch);
         }
     }
 
@@ -386,11 +597,7 @@ impl Screen {
     fn running(&mut self, mount: &Mount) -> Result<(&mut ScreenHost, bool), String> {
         let mut restored = false;
         if let VmState::Saved(state) = &self.vm {
-            let mut host = host(mount, &self.store)?;
-            // remount_with_state requires a live mount. Its fresh-VM counterpart
-            // restores without calling init (and replaying its side effects).
-            host.mount_with_state(mount.id, &mount.path, state, &self.ctx)
-                .map_err(|e| e.to_string())?;
+            let (host, _) = boot(mount, &self.kv, Some(state), &self.ctx)?;
             self.vm = VmState::Running(host);
             restored = true;
         }
@@ -496,7 +703,7 @@ impl Screen {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::pack::{decode_pack_archive, encode_pack_archive};
     use crate::runtime::ManualClock;
@@ -533,7 +740,7 @@ mod tests {
         let path = dir.to_string_lossy().into_owned();
         let core = Core::open("test".into(), path.clone(), path, crate::Shared::default()).unwrap();
         core.trim_memory();
-        assert!(core.scripts.get().is_none());
+        assert!(core.opened_scripts().is_none());
         assert!(!dir.join("packs").exists());
         let files = decode_pack_archive(EMBEDDED_PACK).unwrap();
         assert!(!files.keys().any(|key| key.ends_with(".d.luau")));
@@ -550,7 +757,7 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    fn seed(core: &Core) {
+    pub(crate) fn seed(core: &Core) {
         let semesters = SemesterData {
             semesters: ["A", "B"]
                 .into_iter()
@@ -568,7 +775,7 @@ mod tests {
         core.select_semester("pick".into(), "A".into()).unwrap();
     }
 
-    fn save_marks(core: &Core, semester: &str, course: &str) {
+    pub(crate) fn save_marks(core: &Core, semester: &str, course: &str) {
         let data = MarksData {
             records: vec![MarksRecord {
                 serial: "1".into(),
@@ -588,7 +795,7 @@ mod tests {
             .unwrap();
     }
 
-    fn shows(frame: &UiFrame, key: &str) -> bool {
+    pub(crate) fn shows(frame: &UiFrame, key: &str) -> bool {
         frame
             .ops
             .iter()
@@ -596,7 +803,9 @@ mod tests {
     }
 
     /// Opens Marks; its frames, checked as they arrive.
-    fn open_marks(core: &Arc<Core>) -> (u64, mpsc::Receiver<Result<UiFrame, ScriptUiError>>) {
+    pub(crate) fn open_marks(
+        core: &Arc<Core>,
+    ) -> (u64, mpsc::Receiver<Result<UiFrame, ScriptUiError>>) {
         let (tx, rx) = mpsc::channel();
         let id = core
             .mount_screen(
@@ -609,7 +818,7 @@ mod tests {
         (id, rx)
     }
 
-    fn next(rx: &mpsc::Receiver<Result<UiFrame, ScriptUiError>>, id: u64) -> UiFrame {
+    pub(crate) fn next(rx: &mpsc::Receiver<Result<UiFrame, ScriptUiError>>, id: u64) -> UiFrame {
         let frame = rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap()
@@ -619,7 +828,7 @@ mod tests {
         frame
     }
 
-    fn expanded(frame: &UiFrame) -> bool {
+    pub(crate) fn expanded(frame: &UiFrame) -> bool {
         frame.ops.iter().any(|op| matches!(op, UiOp::Put {node, ..} if matches!(node.kind, UiNodeKind::Reveal {open: true, ..})))
     }
 

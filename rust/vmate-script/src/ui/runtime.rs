@@ -28,7 +28,12 @@ pub struct ScreenCtx {
 }
 
 fn script_value(lua: &Lua, value: &impl Serialize) -> Result<Value> {
-    lua.to_value_with(value, SerializeOptions::new().serialize_none_to_null(false))
+    lua.to_value_with(
+        value,
+        SerializeOptions::new()
+            .serialize_none_to_null(false)
+            .set_array_metatable(false),
+    )
 }
 
 fn import(vm: &Vm, path: &str) -> Result<Table> {
@@ -123,7 +128,7 @@ fn state_value(lua: &Lua, state: &Json) -> Result<Value> {
     if state.is_null() {
         Ok(Value::Nil)
     } else {
-        lua.to_value(state)
+        script_value(lua, state)
     }
 }
 
