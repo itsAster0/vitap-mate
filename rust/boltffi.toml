@@ -21,4 +21,4 @@ output = "../app/jniLibs"
 
 [targets.android.link]
 export_c_symbols = false
-extra_args = ["-landroid", "-Wl,--icf=all", "-Wl,-s", "-Wl,-z,max-page-size=16384"]
+extra_args = ["-landroid", "-lc++_static", "-lc++abi", "-Wl,--icf=all", "-Wl,-s", "-Wl,-z,max-page-size=16384"]

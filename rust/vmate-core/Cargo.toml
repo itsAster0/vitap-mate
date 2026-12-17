@@ -15,6 +15,7 @@ proof = ["dep:vtop-proof"]
 convex-client = { path = "../convex-client" }
 vitian-proto = { path = "../vitian-proto" }
 vmate-domain = { path = "../vmate-domain" }
+vmate-script = { path = "../vmate-script" }
 vtop-analytics = { path = "../vtop-analytics" }
 vtop-client = { path = "../vtop-client" }
 vmate-shared = { path = "../vmate-shared" }

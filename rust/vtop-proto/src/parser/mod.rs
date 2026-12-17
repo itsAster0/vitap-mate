@@ -13,7 +13,7 @@ pub mod faculty;
 pub mod grade_history;
 pub mod grades;
 pub mod hostel;
-pub(crate) mod html;
+pub mod html;
 pub mod marks;
 pub mod mentor;
 pub mod page;

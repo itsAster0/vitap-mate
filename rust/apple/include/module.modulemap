@@ -1,4 +1,5 @@
 module VmateFfi {
     header "vmate-ffi.h"
+    link "c++"
     export *
 }

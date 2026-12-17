@@ -1,0 +1,712 @@
+//! Pure A/B script pack policy. The host verifies archives and persists transitions atomically.
+
+use serde::{Deserialize, Serialize};
+
+pub const PACK_STATE_SCHEMA: u8 = 1;
+pub const MAX_QUARANTINED: usize = 16;
+pub const MAX_PENDING_BOOT_ATTEMPTS: u8 = 2;
+pub const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024;
+pub const MAX_ARCHIVE_FILES: usize = 256;
+pub const MAX_ARCHIVE_FILE_BYTES: usize = 256 * 1024;
+
+// The embedded slot has no persisted metadata. Keep this in step with scripts/pack.toml.
+const EMBEDDED_PACK_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlotId {
+    Embedded,
+    A,
+    B,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlotMeta {
+    pub version: u32,
+    pub api: u32,
+    pub sha256: String,
+    pub installed_at_ms: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlotHealth {
+    Confirmed,
+    Pending { boot_attempts: u8, fallback: SlotId },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackState {
+    pub schema: u8,
+    pub active: SlotId,
+    pub health: SlotHealth,
+    pub slot_a: Option<SlotMeta>,
+    pub slot_b: Option<SlotMeta>,
+    pub quarantined: Vec<String>,
+    pub safe_mode: bool,
+}
+
+impl Default for PackState {
+    fn default() -> Self {
+        Self {
+            schema: PACK_STATE_SCHEMA,
+            active: SlotId::Embedded,
+            health: SlotHealth::Confirmed,
+            slot_a: None,
+            slot_b: None,
+            quarantined: Vec::new(),
+            safe_mode: false,
+        }
+    }
+}
+
+/// Verify the signature over the original manifest bytes before trusting these fields.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackManifest {
+    pub schema: u8,
+    pub pack_id: String,
+    pub version: u32,
+    pub api: u32,
+    pub min_engine: u32,
+    pub max_engine: Option<u32>,
+    pub archive_sha256: String,
+    pub archive_bytes: u64,
+    pub key_id: String,
+    pub published_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackAdvertisement {
+    pub version: u32,
+    pub api: u32,
+    pub min_engine: u32,
+    pub archive_sha256: String,
+    pub archive_bytes: u64,
+    pub url: String,
+    pub manifest_json: String,
+    pub signature_b64: String,
+    pub rollout_pct: u8,
+    pub pinned_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct PackStatusView {
+    pub active_slot: String,
+    pub version: u32,
+    pub sha256_short: String,
+    pub health_label: String,
+    pub quarantined_count: u32,
+    pub safe_mode: bool,
+}
+
+impl PackState {
+    pub fn from_json_or_default(json: &str) -> Self {
+        match serde_json::from_str::<Self>(json) {
+            Ok(state)
+                if state.schema == PACK_STATE_SCHEMA
+                    && state.quarantined.len() <= MAX_QUARANTINED =>
+            {
+                state
+            }
+            _ => Self::default(),
+        }
+    }
+
+    fn ota_meta(&self, slot: SlotId) -> Option<&SlotMeta> {
+        match slot {
+            SlotId::Embedded => None,
+            SlotId::A => self.slot_a.as_ref(),
+            SlotId::B => self.slot_b.as_ref(),
+        }
+    }
+
+    fn usable_slot(&self, slot: SlotId, embedded: &SlotMeta) -> SlotId {
+        match self.ota_meta(slot) {
+            Some(meta)
+                if meta.version >= embedded.version && !self.quarantined.contains(&meta.sha256) =>
+            {
+                slot
+            }
+            _ => SlotId::Embedded,
+        }
+    }
+
+    pub fn status_view(&self, embedded: &SlotMeta) -> PackStatusView {
+        let slot = if self.safe_mode {
+            SlotId::Embedded
+        } else {
+            self.usable_slot(self.active, embedded)
+        };
+        let meta = self.ota_meta(slot).unwrap_or(embedded);
+        let health_label = match (slot, self.health) {
+            (SlotId::Embedded, _) | (_, SlotHealth::Confirmed) => "Confirmed".to_owned(),
+            (_, SlotHealth::Pending { boot_attempts, .. }) => format!("Pending ({boot_attempts})"),
+        };
+        PackStatusView {
+            active_slot: format!("{slot:?}"),
+            version: meta.version,
+            sha256_short: meta.sha256.chars().take(12).collect(),
+            health_label,
+            quarantined_count: self.quarantined.len() as u32,
+            safe_mode: self.safe_mode,
+        }
+    }
+
+    fn rollback(&mut self, failed_sha256: &str, fallback: SlotId, embedded: &SlotMeta) -> SlotId {
+        self.quarantined.retain(|sha| sha != failed_sha256);
+        self.quarantined.push(failed_sha256.to_owned());
+        let excess = self.quarantined.len().saturating_sub(MAX_QUARANTINED);
+        self.quarantined.drain(..excess);
+        self.active = self.usable_slot(fallback, embedded);
+        self.health = SlotHealth::Confirmed;
+        self.active
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BootOutcome {
+    Ready { slot: SlotId },
+    ArmedPending { slot: SlotId, attempt: u8 },
+    RolledBack { failed_sha256: String, to: SlotId },
+}
+
+/// Persist an armed attempt before starting the VM so a process crash consumes one attempt.
+pub fn on_boot(mut state: PackState, embedded: &SlotMeta) -> (PackState, BootOutcome) {
+    if state.safe_mode {
+        return (
+            state,
+            BootOutcome::Ready {
+                slot: SlotId::Embedded,
+            },
+        );
+    }
+    let slot = state.usable_slot(state.active, embedded);
+    if slot == SlotId::Embedded {
+        match state.active {
+            SlotId::A => state.slot_a = None,
+            SlotId::B => state.slot_b = None,
+            SlotId::Embedded => {}
+        }
+        state.active = slot;
+        state.health = SlotHealth::Confirmed;
+    }
+    let outcome = match state.health {
+        SlotHealth::Confirmed => BootOutcome::Ready { slot },
+        SlotHealth::Pending {
+            boot_attempts,
+            fallback,
+        } if boot_attempts >= MAX_PENDING_BOOT_ATTEMPTS => {
+            let failed_sha256 = state.ota_meta(slot).unwrap_or(embedded).sha256.clone();
+            let to = state.rollback(&failed_sha256, fallback, embedded);
+            BootOutcome::RolledBack { failed_sha256, to }
+        }
+        SlotHealth::Pending {
+            boot_attempts,
+            fallback,
+        } => {
+            let attempt = boot_attempts + 1;
+            state.health = SlotHealth::Pending {
+                boot_attempts: attempt,
+                fallback,
+            };
+            BootOutcome::ArmedPending { slot, attempt }
+        }
+    };
+    (state, outcome)
+}
+
+pub fn on_healthy_run(mut state: PackState) -> (PackState, bool) {
+    // A successful embedded run in safe mode proves nothing about a suspended OTA pack.
+    let changed = !state.safe_mode && matches!(state.health, SlotHealth::Pending { .. });
+    if changed {
+        state.health = SlotHealth::Confirmed;
+    }
+    (state, changed)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RollbackOutcome {
+    RolledBack {
+        failed_sha256: String,
+        to: SlotId,
+    },
+    EnteredSafeMode,
+    /// The embedded VM itself failed. Stop retrying and leave native recovery available.
+    Stop,
+}
+
+pub fn on_fatal_runtime_error(
+    mut state: PackState,
+    embedded: &SlotMeta,
+) -> (PackState, RollbackOutcome) {
+    if state.safe_mode || state.active == SlotId::Embedded {
+        return (enter_safe_mode(state), RollbackOutcome::Stop);
+    }
+    if let SlotHealth::Pending { fallback, .. } = state.health
+        && let Some(meta) = state.ota_meta(state.active)
+    {
+        let failed_sha256 = meta.sha256.clone();
+        let to = state.rollback(&failed_sha256, fallback, embedded);
+        return (state, RollbackOutcome::RolledBack { failed_sha256, to });
+    }
+    (enter_safe_mode(state), RollbackOutcome::EnteredSafeMode)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SkipReason {
+    IncompatibleApi,
+    EngineTooOld,
+    ArchiveTooLarge,
+    Quarantined,
+    AlreadyActive,
+    BelowEmbedded,
+    NotNewer,
+    OutsideRollout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StagePlan {
+    Skip(SkipReason),
+    Stage { target_slot: SlotId },
+}
+
+/// FNV-1a over UTF-8 installation ID followed by the four little-endian version bytes.
+pub fn rollout_bucket(install_id: &str, version: u32) -> u8 {
+    let hash = install_id
+        .bytes()
+        .chain(version.to_le_bytes())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    (hash % 100) as u8
+}
+
+pub fn plan_ota_stage(
+    state: &PackState,
+    ad: &PackAdvertisement,
+    embedded: &SlotMeta,
+    engine_api: u32,
+    engine_version: u32,
+    install_id: &str,
+) -> StagePlan {
+    let active = state.ota_meta(state.active).unwrap_or(embedded);
+    let reason = if ad.api != engine_api {
+        SkipReason::IncompatibleApi
+    } else if ad.min_engine > engine_version {
+        SkipReason::EngineTooOld
+    } else if ad.archive_bytes > MAX_ARCHIVE_BYTES {
+        SkipReason::ArchiveTooLarge
+    } else if state.quarantined.contains(&ad.archive_sha256) {
+        SkipReason::Quarantined
+    } else if ad.archive_sha256 == active.sha256 {
+        SkipReason::AlreadyActive
+    } else if ad.version < embedded.version {
+        SkipReason::BelowEmbedded
+    } else if ad.version <= active.version && ad.pinned_sha256.as_ref() != Some(&ad.archive_sha256)
+    {
+        SkipReason::NotNewer
+    } else if rollout_bucket(install_id, ad.version) >= ad.rollout_pct {
+        SkipReason::OutsideRollout
+    } else {
+        let target_slot = match state.active {
+            SlotId::Embedded | SlotId::B => SlotId::A,
+            SlotId::A => SlotId::B,
+        };
+        return StagePlan::Stage { target_slot };
+    };
+    StagePlan::Skip(reason)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackTransitionError {
+    EmbeddedSlot,
+    ActiveSlot,
+}
+
+pub fn activate_staged(
+    mut state: PackState,
+    target_slot: SlotId,
+    meta: SlotMeta,
+) -> Result<PackState, PackTransitionError> {
+    let previous = state
+        .ota_meta(state.active)
+        .map_or(EMBEDDED_PACK_VERSION, |m| m.version);
+    if meta.version > previous {
+        state.safe_mode = false;
+    }
+    match target_slot {
+        SlotId::Embedded => return Err(PackTransitionError::EmbeddedSlot),
+        slot if slot == state.active => return Err(PackTransitionError::ActiveSlot),
+        SlotId::A => state.slot_a = Some(meta),
+        SlotId::B => state.slot_b = Some(meta),
+    }
+    state.health = SlotHealth::Pending {
+        boot_attempts: 0,
+        fallback: state.active,
+    };
+    state.active = target_slot;
+    Ok(state)
+}
+
+pub fn enter_safe_mode(mut state: PackState) -> PackState {
+    state.safe_mode = true;
+    state
+}
+
+pub fn exit_safe_mode(mut state: PackState) -> PackState {
+    state.safe_mode = false;
+    state
+}
+
+/// A switch without a pack threshold remains in force regardless of the installed pack.
+pub fn kill_switch_blocked(below_pack: Option<u32>, active_version: u32) -> bool {
+    below_pack.is_none_or(|threshold| active_version < threshold)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    fn meta(version: u32) -> SlotMeta {
+        SlotMeta {
+            version,
+            api: 0,
+            sha256: format!("{version:064x}"),
+            installed_at_ms: 100,
+        }
+    }
+
+    fn ad(version: u32) -> PackAdvertisement {
+        PackAdvertisement {
+            version,
+            api: 0,
+            min_engine: 1,
+            archive_sha256: meta(version).sha256,
+            archive_bytes: MAX_ARCHIVE_BYTES,
+            url: "https://example.com/pack".into(),
+            manifest_json: "{}".into(),
+            signature_b64: String::new(),
+            rollout_pct: 100,
+            pinned_sha256: None,
+        }
+    }
+
+    fn plan(state: &PackState, ad: &PackAdvertisement) -> StagePlan {
+        plan_ota_stage(state, ad, &meta(1), 0, 1, "install")
+    }
+
+    fn pending() -> PackState {
+        activate_staged(PackState::default(), SlotId::A, meta(2)).unwrap()
+    }
+
+    #[test]
+    fn state_round_trips_and_bad_storage_recovers() {
+        let state = enter_safe_mode(pending());
+        let saved = serde_json::to_string(&state).unwrap();
+        assert_eq!(PackState::from_json_or_default(&saved), state);
+        let mut invalid = state;
+        invalid.schema += 1;
+        for json in [
+            "",
+            "{",
+            "null",
+            "{}",
+            &serde_json::to_string(&invalid).unwrap(),
+        ] {
+            assert_eq!(PackState::from_json_or_default(json), PackState::default());
+        }
+    }
+
+    #[test]
+    fn wire_payloads_round_trip() {
+        let manifest = PackManifest {
+            schema: 1,
+            pack_id: "vitapmate.core".into(),
+            version: 2,
+            api: 0,
+            min_engine: 1,
+            max_engine: None,
+            archive_sha256: meta(2).sha256,
+            archive_bytes: MAX_ARCHIVE_BYTES,
+            key_id: "test".into(),
+            published_at: 10,
+        };
+        let mut advertised = ad(2);
+        advertised.manifest_json = serde_json::to_string(&manifest).unwrap();
+        let wire = serde_json::to_value(&advertised).unwrap();
+        assert_eq!(wire["archiveSha256"], manifest.archive_sha256);
+        let parsed: PackAdvertisement = serde_json::from_value(wire).unwrap();
+        assert_eq!(parsed, advertised);
+        assert_eq!(
+            serde_json::from_str::<PackManifest>(&parsed.manifest_json).unwrap(),
+            manifest
+        );
+    }
+
+    #[test]
+    fn two_failed_boots_restore_the_confirmed_slot_and_quarantine_fifo() {
+        let embedded = meta(1);
+        let (mut state, changed) = on_healthy_run(pending());
+        assert!(changed);
+        assert!(!on_healthy_run(state.clone()).1);
+        for version in 3..=21 {
+            state = activate_staged(state, SlotId::B, meta(version)).unwrap();
+            for attempt in 1..=2 {
+                let (armed, outcome) = on_boot(state, &embedded);
+                assert_eq!(
+                    outcome,
+                    BootOutcome::ArmedPending {
+                        slot: SlotId::B,
+                        attempt
+                    }
+                );
+                state = PackState::from_json_or_default(&serde_json::to_string(&armed).unwrap());
+            }
+            let (back, outcome) = on_boot(state, &embedded);
+            assert_eq!(
+                outcome,
+                BootOutcome::RolledBack {
+                    failed_sha256: meta(version).sha256,
+                    to: SlotId::A
+                }
+            );
+            assert_eq!(back.active, SlotId::A);
+            assert_eq!(back.health, SlotHealth::Confirmed);
+            assert_eq!(
+                plan(&back, &ad(version)),
+                StagePlan::Skip(SkipReason::Quarantined)
+            );
+            state = back;
+        }
+        assert_eq!(state.quarantined.len(), MAX_QUARANTINED);
+        assert_eq!(
+            state.quarantined,
+            (6..=21).map(|v| meta(v).sha256).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn upgrade_or_missing_slot_promotes_embedded_without_forgetting_quarantine() {
+        for slot_a in [Some(meta(2)), None] {
+            let state = PackState {
+                slot_a,
+                quarantined: vec![meta(4).sha256],
+                ..pending()
+            };
+            let (next, outcome) = on_boot(state, &meta(3));
+            assert_eq!(
+                outcome,
+                BootOutcome::Ready {
+                    slot: SlotId::Embedded
+                }
+            );
+            assert_eq!(
+                next,
+                PackState {
+                    quarantined: vec![meta(4).sha256],
+                    ..PackState::default()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn fatal_pending_rollback_checks_fallback_and_stops_after_embedded_failure() {
+        for slot_a in [Some(meta(2)), None, Some(meta(4))] {
+            let state = PackState {
+                active: SlotId::A,
+                slot_a,
+                ..PackState::default()
+            };
+            let state = activate_staged(state, SlotId::B, meta(4)).unwrap();
+            let (back, result) = on_fatal_runtime_error(state, &meta(3));
+            assert_eq!(
+                result,
+                RollbackOutcome::RolledBack {
+                    failed_sha256: meta(4).sha256,
+                    to: SlotId::Embedded
+                }
+            );
+            assert_eq!(back.quarantined, vec![meta(4).sha256]);
+            let (stopped, result) = on_fatal_runtime_error(back, &meta(3));
+            assert_eq!(result, RollbackOutcome::Stop);
+            assert!(stopped.safe_mode);
+            assert_eq!(
+                on_fatal_runtime_error(stopped.clone(), &meta(3)),
+                (stopped, RollbackOutcome::Stop)
+            );
+        }
+    }
+
+    #[test]
+    fn safe_mode_suspends_pending_attempts_and_health_confirmation() {
+        let safe = enter_safe_mode(pending());
+        let embedded = meta(1);
+        assert_eq!(
+            on_boot(safe.clone(), &embedded),
+            (
+                safe.clone(),
+                BootOutcome::Ready {
+                    slot: SlotId::Embedded
+                }
+            )
+        );
+        assert_eq!(on_healthy_run(safe.clone()), (safe.clone(), false));
+        let view = safe.status_view(&embedded);
+        assert_eq!(view.active_slot, "Embedded");
+        assert_eq!(view.version, embedded.version);
+        assert_eq!(view.sha256_short.len(), 12);
+        assert!(view.safe_mode);
+        assert_eq!(exit_safe_mode(safe), pending());
+        let (confirmed, _) = on_healthy_run(pending());
+        let (safe, outcome) = on_fatal_runtime_error(confirmed, &embedded);
+        assert_eq!(outcome, RollbackOutcome::EnteredSafeMode);
+        assert!(safe.safe_mode);
+        assert_eq!(
+            on_fatal_runtime_error(safe, &embedded).1,
+            RollbackOutcome::Stop
+        );
+    }
+
+    #[test]
+    fn activation_protects_active_and_embedded_and_only_upgrades_leave_safe_mode() {
+        let version = include_str!("../../../scripts/pack.toml")
+            .lines()
+            .find_map(|line| line.strip_prefix("version = "))
+            .unwrap();
+        assert_eq!(version, EMBEDDED_PACK_VERSION.to_string());
+        let safe = enter_safe_mode(PackState::default());
+        assert!(
+            activate_staged(safe.clone(), SlotId::A, meta(1))
+                .unwrap()
+                .safe_mode
+        );
+        let active = activate_staged(safe, SlotId::A, meta(2)).unwrap();
+        assert_eq!(active, pending());
+        assert_eq!(
+            activate_staged(active.clone(), SlotId::Embedded, meta(3)),
+            Err(PackTransitionError::EmbeddedSlot)
+        );
+        assert_eq!(
+            activate_staged(active.clone(), SlotId::A, meta(3)),
+            Err(PackTransitionError::ActiveSlot)
+        );
+        let safe = enter_safe_mode(on_healthy_run(active).0);
+        for version in 1..=3 {
+            let next = activate_staged(safe.clone(), SlotId::B, meta(version)).unwrap();
+            assert_eq!(next.safe_mode, version <= 2);
+            assert_eq!(next.slot_a, safe.slot_a);
+            assert_eq!(
+                next.health,
+                SlotHealth::Pending {
+                    boot_attempts: 0,
+                    fallback: SlotId::A
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn pinned_downgrade_only_bypasses_monotonicity() {
+        let (mut state, _) = on_healthy_run(pending());
+        let mut candidate = ad(1);
+        candidate.pinned_sha256 = Some(meta(3).sha256);
+        assert_eq!(
+            plan(&state, &candidate),
+            StagePlan::Skip(SkipReason::NotNewer)
+        );
+        candidate.pinned_sha256 = Some(candidate.archive_sha256.clone());
+        assert_eq!(
+            plan(&state, &candidate),
+            StagePlan::Stage {
+                target_slot: SlotId::B
+            }
+        );
+        candidate.version = 0;
+        assert_eq!(
+            plan(&state, &candidate),
+            StagePlan::Skip(SkipReason::BelowEmbedded)
+        );
+        candidate.version = 1;
+        state.quarantined.push(candidate.archive_sha256.clone());
+        assert_eq!(
+            plan(&state, &candidate),
+            StagePlan::Skip(SkipReason::Quarantined)
+        );
+    }
+
+    #[test]
+    fn incompatible_oversized_or_active_ads_are_skipped() {
+        let state = PackState::default();
+        for (candidate, reason) in [
+            (
+                PackAdvertisement { api: 1, ..ad(2) },
+                SkipReason::IncompatibleApi,
+            ),
+            (
+                PackAdvertisement {
+                    min_engine: 2,
+                    ..ad(2)
+                },
+                SkipReason::EngineTooOld,
+            ),
+            (
+                PackAdvertisement {
+                    archive_bytes: MAX_ARCHIVE_BYTES + 1,
+                    ..ad(2)
+                },
+                SkipReason::ArchiveTooLarge,
+            ),
+            (ad(1), SkipReason::AlreadyActive),
+        ] {
+            assert_eq!(plan(&state, &candidate), StagePlan::Skip(reason));
+        }
+    }
+
+    #[test]
+    fn stable_buckets_and_inclusive_unpause_threshold() {
+        assert_eq!(rollout_bucket("install", 1), 33);
+        assert_eq!(rollout_bucket("install", 2), 54);
+        assert!(kill_switch_blocked(None, 10));
+        assert!(kill_switch_blocked(Some(5), 4));
+        assert!(!kill_switch_blocked(Some(5), 5));
+        assert!(!kill_switch_blocked(Some(5), 6));
+    }
+
+    proptest! {
+        #[test]
+        fn staging_preserves_the_active_slot(
+            active in prop_oneof![Just(SlotId::Embedded), Just(SlotId::A), Just(SlotId::B)],
+            version in 3..=u32::MAX,
+        ) {
+            let state = PackState {
+                active,
+                slot_a: Some(meta(2)),
+                slot_b: Some(meta(2)),
+                ..PackState::default()
+            };
+            let target_slot = if active == SlotId::A { SlotId::B } else { SlotId::A };
+            let expected = StagePlan::Stage { target_slot };
+            prop_assert_eq!(plan(&state, &ad(version)), expected);
+            prop_assert_ne!(target_slot, state.active);
+            let next = activate_staged(state.clone(), target_slot, meta(version)).unwrap();
+            prop_assert_eq!(next.ota_meta(active), state.ota_meta(active));
+            prop_assert_eq!(next.active, target_slot);
+        }
+
+        #[test]
+        fn rollout_is_stable_and_strict(install in ".*", version in 2..=u32::MAX) {
+            let bucket = rollout_bucket(&install, version);
+            prop_assert!(bucket < 100);
+            prop_assert_eq!(rollout_bucket(&install, version), bucket);
+            let mut candidate = ad(version);
+            for pct in [0, bucket, bucket + 1, 100] {
+                candidate.rollout_pct = pct;
+                let plan = plan_ota_stage(&PackState::default(), &candidate, &meta(1), 0, 1, &install);
+                prop_assert_eq!(matches!(plan, StagePlan::Stage { .. }), pct > bucket);
+            }
+        }
+    }
+}

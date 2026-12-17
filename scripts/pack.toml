@@ -1,0 +1,8 @@
+id = "vitapmate.core"
+version = 1
+api = 0
+min_engine = 1
+
+[capabilities]
+
+[entries]

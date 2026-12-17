@@ -1,0 +1,1125 @@
+--!strict
+-- The vitapmate script engine, `api = 0`. Internal until real screens have proved every primitive;
+-- only then does it freeze as `api = 1`.
+--
+-- Every script runs in a sandbox: no files, sockets, `require`, `os`, `debug` or `print`. A pack's
+-- `pack.toml` lists its entry points and capabilities; what it does not ask for is nil here.
+--
+-- UI is semantic. There is no dp, no hex colour and no offset: ask for a `Tone`, a `Gap` or a
+-- `TextStyle`, and the student's theme decides the rest. Nothing calls a script per frame: motion is
+-- described once and runs natively.
+--
+-- The names match `rust/vmate-domain/src/ui_ir.rs`. The engine refuses a misspelt prop when it renders;
+-- the type checker lets an extra one through, so render a screen before you ship it.
+--
+-- Check scripts with Luau's new type solver: the old one takes `tone = "accent"` for any string.
+
+-- Host libraries ---------------------------------------------------------------------------------
+
+export type HtmlAttrs = { [string]: string }
+
+--- One matched element. `inner` is its inner HTML, for another `html` call.
+export type HtmlElement = { attrs: HtmlAttrs, inner: string }
+
+--- One table row. `cells` are inner HTML; `is_th_only` marks a header row.
+export type HtmlRow = { attrs: HtmlAttrs, cells: { string }, is_th_only: boolean }
+
+--- VTOP's HTML, scanned without building a DOM. Attribute names are in lower case, values decoded.
+declare html: {
+	--- The outer tables. Call it on a table's `inner` for those inside it.
+	tables: (src: string) -> { HtmlElement },
+	--- Rows with data cells, header rows left out.
+	rows: (src: string) -> { HtmlRow },
+	--- Every row, header rows too.
+	rows_all: (src: string) -> { HtmlRow },
+	--- The first `tag` in `src`.
+	find_first: (src: string, tag: string) -> HtmlElement?,
+	--- Every `tag` in `src` in order, not those inside another match.
+	find_all: (src: string, tag: string) -> { HtmlElement },
+	--- Text with every run of whitespace as one space.
+	word_text: (src: string) -> string,
+	--- Text with tabs and newlines dropped and inner spaces kept.
+	compact_text: (src: string) -> string,
+	--- The first piece of text that is not empty.
+	first_text: (src: string) -> string?,
+	--- A header cell in lower case, without a trailing `.` or `:`.
+	normalize_header: (src: string) -> string,
+	--- The column (from 1) of the first normalized header equal to one of `exact`, else holding one
+	--- of `contains`. Find columns by name: VTOP moves them.
+	find_header: (headers: { string }, exact: { string }, contains: { string }?) -> number?,
+	decode_entities: (src: string) -> string,
+	--- The arguments of the first call to `name` in inline script.
+	js_call_args: (src: string, name: string) -> { string }?,
+	--- The value of `var name = "..."` in inline script.
+	js_var: (src: string, name: string) -> string?,
+}
+
+--- Dates and the clock. A day is a whole number, days since 1970-01-01 in India; a minute counts
+--- from midnight there. The clock is the app's, so tests can set it.
+declare time: {
+	now_ms: () -> number,
+	now_secs: () -> number,
+	ist_today: () -> number,
+	--- Day and minute at `unix_ms`, or now.
+	ist_day_and_minute: (unix_ms: number?) -> (number, number),
+	ist_unix_ms: (day: number, minute: number) -> number,
+	--- Raises on a date that does not exist.
+	day_number: (day: number, month: number, year: number) -> number,
+	--- Year, month, day.
+	civil_date: (day: number) -> (number, number, number),
+	--- `YYYY-MM-DD`.
+	iso_date: (day: number) -> string,
+	--- A `YYYY-MM-DD`, with anything after it ignored.
+	parse_iso: (text: string) -> number?,
+	--- 1 for Monday to 7 for Sunday.
+	weekday: (day: number) -> number,
+	days_in_month: (year: number, month: number) -> number?,
+	--- 1 to 12, from the first three letters.
+	parse_month: (name: string) -> number?,
+	--- An HTTP date, which some VTOP forms want.
+	http_date: (unix_secs: number) -> string,
+}
+
+declare text: {
+	url_encode: (text: string) -> string,
+	--- `name=value&...` as a browser encodes a form, from `{ name, value }` pairs in order.
+	form_encode: (pairs: { { string } }) -> string,
+	base64_decode: (text: string) -> string,
+	sha256_hex: (bytes: string) -> string,
+	collapse_ws: (text: string) -> string,
+}
+
+declare json: {
+	--- Raises past 8 MiB or 64 levels.
+	encode: (value: any) -> string,
+	decode: (text: string) -> any,
+}
+
+--- Structured logs; the flow id and account are added for you. Never log a student's data, or
+--- anything that came out of a login page.
+declare log: {
+	debug: (message: string, fields: { [string]: any }?) -> (),
+	info: (message: string, fields: { [string]: any }?) -> (),
+	warn: (message: string, fields: { [string]: any }?) -> (),
+}
+
+--- Needs the `captcha` capability; nil without it.
+declare captcha: {
+	--- Reads the CAPTCHA in a `data:image/...;base64,` URL, on the phone. The text, or nil and why.
+	solve: (data_url: string) -> (string?, string?),
+}
+
+--- A small store of this script's own, as JSON, written as one: 256 KiB in all. For what a script
+--- worked out, not for VTOP pages (the app saves those) or settings (see `setting`).
+declare store: {
+	get: (key: string) -> any,
+	--- Raises when full. nil removes the key.
+	set: (key: string, value: any) -> (),
+	keys: () -> { string },
+}
+
+--- Another module of this pack by its path, as `import("shared/attendance")`. It runs once; the table
+--- it returns is frozen. Raises on a cycle or a path outside the pack.
+declare function import(path: string): any
+
+-- Fetching pages ---------------------------------------------------------------------------------
+
+--- A password, token or code that stays in Rust. A script can put one in a form and nothing else: it
+--- has no text, and logging it or encoding it as JSON raises.
+declare extern type SecretHandle with
+end
+
+--- What a form field can hold. Numbers are sent as whole when they are.
+export type FormValue = string | number | boolean | SecretHandle
+
+--- `{ name, value }` pairs, sent in this order.
+export type Form = { { FormValue } }
+
+--- One answer. Redirects are not followed: a 3xx comes back with its `location`. Cookies are kept by
+--- the host and never shown.
+export type HttpResponse = {
+	status: number,
+	url: string,
+	location: string?,
+	body: string,
+}
+
+export type RequestOptions = {
+	--- Sent as `multipart/form-data`.
+	multipart: boolean?,
+}
+
+--- A signed-in read of VTOP. Each request waits for its answer. A lost session, an outage page and a
+--- dead connection never come back as an answer: the host ends the fetch and may start it again.
+export type VtopReadCtx = {
+	semester: string?,
+	--- The page's own arguments, as `args` names them.
+	args: { [string]: string },
+	now_secs: number,
+	csrf: SecretHandle,
+	regno: SecretHandle,
+	--- `path` starts with `/vtop/`; the host adds the rest.
+	get: (self: VtopReadCtx, path: string) -> HttpResponse,
+	--- For pages VTOP only serves to a POST. Never for something that changes VTOP.
+	post: (self: VtopReadCtx, path: string, form: Form, options: RequestOptions?) -> HttpResponse,
+}
+
+export type ChangeKind =
+	"attendance"
+	| "marks"
+	| "timetable"
+	| "exams"
+	| "grades"
+	| "outing"
+	| "files"
+	| "calendar"
+
+--- The value that moved, drawn as "78% to 73%".
+export type ChangeDelta = {
+	--- nil when the value is new.
+	before: string?,
+	after: string,
+	--- Which value it is, as "CAT-2", or what the move means, as "Below 75%".
+	label: string?,
+	tone: "neutral" | "positive" | "warning" | "danger",
+}
+
+--- One change for the inbox and notifications. The host adds its id, time and semester.
+export type ChangeDraft = {
+	kind: ChangeKind,
+	title: string,
+	body: string,
+	--- As "CSE4007.theory", to open that course.
+	course_key: string?,
+	--- Bad news the student should act on.
+	urgent: boolean?,
+	delta: ChangeDelta?,
+}
+
+export type VtopPageSpec<T> = {
+	--- Its name everywhere: saved files, queues, logs. Never rename one that has shipped.
+	name: string,
+	--- For the student: "Waiting for Marks to finish".
+	title: string,
+	--- Names of `ctx.args`. Each set of values is saved on its own.
+	args: { string }?,
+	--- One copy for all semesters. Otherwise each has its own.
+	any_semester: boolean?,
+	--- Raise it when `parse` returns another shape: older saved pages are then parsed again.
+	version: number,
+	--- Fetches, and returns the HTML to save.
+	fetch: (ctx: VtopReadCtx) -> string | { string },
+	--- Reads the HTML, saved or fresh, into plain data. No requests.
+	parse: (raw: any, args: { [string]: string }) -> T,
+	--- True when there is nothing yet, so a saved page is not replaced by VTOP's empty one.
+	is_empty: ((data: T) -> boolean)?,
+	--- What changed, for the inbox. Not called for the first fetch. Annotate both parameters.
+	diff: ((before: T, after: T) -> { ChangeDraft })?,
+}
+
+--- A page of VTOP, fetched, saved, watched and checked for changes by the app.
+declare function vtop_page<T>(spec: VtopPageSpec<T>): VtopPageSpec<T>
+
+--- Signing in to VTOP. The password and codes are handles throughout.
+export type AuthCtx = {
+	username: SecretHandle,
+	password: SecretHandle,
+	now_secs: number,
+	get: (self: AuthCtx, path: string) -> HttpResponse,
+	post: (self: AuthCtx, path: string, form: Form, options: RequestOptions?) -> HttpResponse,
+	--- Turns a token read from a page into a handle. Do it at once.
+	seal: (self: AuthCtx, text: string) -> SecretHandle,
+	--- Shows the code sheet, or lets auto-fill answer. Waits; nil when the student gives up.
+	ask_otp: (self: AuthCtx, prompt: { message: string, issued_at: number }) -> SecretHandle?,
+}
+
+export type AuthOutcome =
+	{ type: "signed_in", csrf: SecretHandle, regno: SecretHandle }
+	--- VTOP refused the password: the app stops trying and asks for it.
+	| { type: "bad_password", message: string }
+	--- Tried again with a new CAPTCHA.
+	| { type: "captcha_refused" }
+	| { type: "cancelled" }
+	| { type: "failed", message: string }
+
+export type AuthFlowSpec = {
+	name: string,
+	run: (ctx: AuthCtx) -> AuthOutcome,
+}
+
+--- Needs the `auth` capability.
+declare function auth_flow(spec: AuthFlowSpec): AuthFlowSpec
+
+--- VITian, the backup source. The host signs in, encrypts each call and decrypts its answer.
+export type VitianCtx = {
+	semester: string?,
+	args: { [string]: string },
+	now_secs: number,
+	call: (self: VitianCtx, endpoint: string, body: { [string]: any }?) -> any,
+}
+
+export type VitianSourceSpec<T> = {
+	--- The `vtop_page` it stands in for, whose data it returns.
+	page: string,
+	--- nil when VITian does not have it.
+	fetch: (ctx: VitianCtx) -> T?,
+}
+
+declare function vitian_source<T>(spec: VitianSourceSpec<T>): VitianSourceSpec<T>
+
+--- A public page. There is no account here, so nothing of the student's can be sent.
+export type PublicCtx = {
+	args: { [string]: string },
+	now_secs: number,
+	--- `https` only, and only to hosts in the pack's `hosts` capability.
+	get: (self: PublicCtx, url: string) -> HttpResponse,
+}
+
+export type PublicSourceSpec<T> = {
+	name: string,
+	title: string,
+	args: { string }?,
+	version: number,
+	--- How long a copy stays fresh.
+	max_age_hours: number,
+	fetch: (ctx: PublicCtx) -> string | { string },
+	parse: (raw: any, args: { [string]: string }) -> T,
+}
+
+declare function public_source<T>(spec: PublicSourceSpec<T>): PublicSourceSpec<T>
+
+-- Screens ----------------------------------------------------------------------------------------
+
+--- A colour role. `accent` is live or selected, `lab` sets labs apart from theory, the others are
+--- states. Design: `AppTheme.tones`.
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "lab"
+
+--- A step of the spacing scale. Design: `Space`.
+export type Gap = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "xxl"
+
+--- A Material 3 type role. Design: `MaterialTheme.typography`.
+export type TextStyle =
+	"display_large"
+	| "display_medium"
+	| "display_small"
+	| "headline_large"
+	| "headline_medium"
+	| "headline_small"
+	| "title_large"
+	| "title_medium"
+	| "title_small"
+	| "body_large"
+	| "body_medium"
+	| "body_small"
+	| "label_large"
+	| "label_medium"
+	| "label_small"
+
+export type Align = "start" | "center" | "end"
+
+--- A Lucide icon in kebab case, as "book-open". One the app does not have draws a plain dot.
+export type Icon = string
+
+--- What an interaction sends to `update`: a name, with `arg` for which item. A plain string is a name.
+export type Action = string | { name: string, arg: string? }
+
+export type Kv = { key: string, value: string }
+
+--- What a page of data is doing. `T` is what the page's `parse` returns.
+export type PageView<T> =
+	{ status: "loading" }
+	| { status: "ready", data: T, updated_at: number, refreshing: boolean }
+	| { status: "failed", message: string }
+
+export type ScreenCtx = {
+	--- What a detail screen was opened for.
+	item: string?,
+	--- The semester the student picked.
+	semester: string?,
+	--- When this render began. For a clock that runs, use `ui.countdown` or a `clock` span bar.
+	now_ms: number,
+	today: number,
+	--- Every page in `pages`, by name.
+	pages: { [string]: PageView<any> },
+	--- The script's settings, by key, defaults filled in.
+	settings: { [string]: any },
+	--- The student wants worked-out numbers and advice, not only what VTOP says.
+	insights: boolean,
+	--- The demo account: nothing can be sent.
+	demo: boolean,
+}
+
+--- What the student did. `action` is the node's own, always with its `name`.
+export type UiEvent =
+	{ type: "action", action: { name: string, arg: string? } }
+	| { type: "text", action: { name: string, arg: string? }, value: string }
+	--- A slider, stepper or day.
+	| { type: "number", action: { name: string, arg: string? }, value: number }
+	| { type: "toggle", action: { name: string, arg: string? }, on: boolean }
+	--- A choice, by its id, or a pager's page, by its key.
+	| { type: "select", action: { name: string, arg: string? }, id: string }
+	--- Pulled to refresh on a `ui.page` that names no page.
+	| { type: "refresh" }
+	--- An effect with this `id` ended. `error` can be shown as it is.
+	| { type: "effect_done", id: string, ok: boolean, error: string? }
+
+export type HapticStyle = "tick" | "confirm" | "reject" | "threshold" | "long_press" | "open"
+
+export type SettingValue =
+	{ type: "bool", on: boolean }
+	| { type: "number", value: number }
+	| { type: "text", value: string }
+
+--- What a screen asks of the host, which may refuse it or ask the student first.
+export type Effect =
+	{ type: "refresh_page", page: string, args: { Kv }? }
+	--- Follows a page that `pages` does not name, as one for a picked item.
+	| { type: "watch_page", page: string, args: { Kv }? }
+	| { type: "unwatch_page", page: string, args: { Kv }? }
+	| { type: "set_setting", key: string, value: SettingValue }
+	| { type: "open_detail", screen: string, item: string, title: string }
+	| { type: "open_route", route: string }
+	--- `https`, `mailto` and `tel` only.
+	| { type: "open_url", url: string }
+	| { type: "copy", text: string }
+	| { type: "toast", title: string, message: string?, tone: Tone? }
+	| { type: "haptic", style: HapticStyle }
+	--- Changes something on VTOP. The host shows `summary` and sends it only if the student confirms.
+	--- `effect_done` comes once VTOP has answered: show the result then, never before.
+	| {
+		type: "propose_write",
+		id: string,
+		write: string,
+		title: string,
+		summary: { Kv },
+		fields: { Kv },
+	}
+	--- Saves a VTOP file to the student's download folder.
+	| { type: "download_file", id: string, path: string, name: string }
+
+--- One node of the tree, made by `ui`. Opaque: build it again, never change it.
+declare extern type UiNode with
+end
+
+--- `false` is skipped, so `late and ui.badge({ ... })` reads well.
+export type Children = { UiNode | false }
+
+export type ScreenGroup = "academics" | "campus" | "tools" | "hidden"
+
+export type ScreenSpec<S> = {
+	--- Its route, settings key and log source. Never rename one that has shipped.
+	id: string,
+	title: string,
+	icon: Icon,
+	--- Its list in More; `hidden` is opened only by its route.
+	group: ScreenGroup,
+	order: number?,
+	--- Opens for one item, in `ctx.item`.
+	detail: boolean?,
+	--- Draws its own bars and insets, and is never a tab.
+	full_screen: boolean?,
+	--- Pages followed while the screen is open. Each change renders again.
+	pages: { string }?,
+	--- The first state. Keep it to plain data: it is saved when the app is closed or the pack updated.
+	init: (ctx: ScreenCtx) -> S,
+	--- The next state, and what to ask of the host: `return state, nil` for nothing.
+	update: (state: S, event: UiEvent, ctx: ScreenCtx) -> (S, { Effect }?),
+	--- The screen for a state. Within 4 ms: work heavy data out in the page's `parse`.
+	view: (state: S, ctx: ScreenCtx) -> UiNode,
+}
+
+declare function screen<S>(spec: ScreenSpec<S>): ScreenSpec<S>
+
+export type WidgetCtx = {
+	now_ms: number,
+	today: number,
+	pages: { [string]: PageView<any> },
+	settings: { [string]: any },
+}
+
+export type WidgetRow = { title: string, supporting: string?, at: string?, tone: Tone? }
+
+--- A home-screen widget. The launcher draws it, so it is a short summary and not `ui` nodes.
+export type WidgetView = {
+	title: string,
+	--- One large figure.
+	value: string?,
+	rows: { WidgetRow }?,
+	--- In place of rows when there are none.
+	empty: string?,
+	--- Opened by a tap.
+	route: string?,
+	--- When to draw it again, if no page changes first.
+	next_ms: number?,
+}
+
+export type WidgetSpec = {
+	id: string,
+	title: string,
+	pages: { string },
+	view: (ctx: WidgetCtx) -> WidgetView,
+}
+
+declare function widget(spec: WidgetSpec): WidgetSpec
+
+--- A live card on the lock screen. The system runs its clock.
+export type LiveCardView = {
+	title: string,
+	text: string,
+	icon: Icon,
+	tone: Tone?,
+	--- The progress runs between these.
+	from_ms: number,
+	to_ms: number,
+	route: string?,
+}
+
+export type LiveCardSpec = {
+	id: string,
+	title: string,
+	pages: { string },
+	--- nil takes the card down. Called at `to_ms`, and when a page changes.
+	view: (ctx: WidgetCtx) -> LiveCardView?,
+}
+
+declare function live_card(spec: LiveCardSpec): LiveCardSpec
+
+-- Settings ---------------------------------------------------------------------------------------
+
+declare extern type Setting with
+end
+
+--- One row each in Settings, as the app's own rows look. `key` is how it is saved: never rename one
+--- that has shipped. Settings read before the first frame (theme, size) are the app's and not here.
+declare setting: {
+	bool: (spec: { key: string, title: string, note: string?, icon: Icon?, default: boolean }) -> Setting,
+	number: (
+		spec: {
+			key: string,
+			title: string,
+			note: string?,
+			icon: Icon?,
+			default: number,
+			min: number,
+			max: number,
+			step: number?,
+			unit: string?,
+		}
+	) -> Setting,
+	choice: (
+		spec: {
+			key: string,
+			title: string,
+			note: string?,
+			icon: Icon?,
+			default: string,
+			options: { { id: string, label: string } },
+		}
+	) -> Setting,
+	--- Not for passwords or tokens: settings are saved as plain text.
+	text: (
+		spec: {
+			key: string,
+			title: string,
+			note: string?,
+			icon: Icon?,
+			default: string,
+			max_chars: number?,
+		}
+	) -> Setting,
+}
+
+--- What `settings.luau` returns.
+export type SettingGroups = { { title: string?, footer: string?, items: { Setting } } }
+
+-- UI ---------------------------------------------------------------------------------------------
+
+--- Props every node takes.
+export type NodeProps = {
+	--- Which sibling this is, between renders: its scroll, focus and animation follow the key.
+	--- Required, not empty and unique for every child of a `lazy_list` or `pager`, and for any
+	--- siblings made in a loop. Use an id of the data, never its position.
+	key: string?,
+	--- Takes the room its siblings leave.
+	grow: boolean?,
+}
+
+export type PageProps = NodeProps & {
+	--- A page in the screen's `pages` to follow.
+	page: string?,
+	pull_to_refresh: boolean?,
+	--- Buttons of the top bar.
+	trailing: Children?,
+}
+export type LazyListProps = NodeProps & { gap: Gap? }
+export type ColumnProps = NodeProps & { gap: Gap?, align: Align? }
+export type RowProps = NodeProps & { gap: Gap?, align: Align?, wrap: boolean? }
+export type SectionCardProps = NodeProps & {
+	title: string?,
+	subtitle: string?,
+	on_press: Action?,
+	trailing: UiNode?,
+}
+export type SectionHeaderProps = NodeProps & {
+	title: string,
+	--- Stays on top while its section scrolls. Only as a direct child of a `lazy_list`.
+	sticky: boolean?,
+	trailing: UiNode?,
+}
+export type ListGroupProps = NodeProps & {
+	title: string?,
+	--- A short note at the title's end, as a count.
+	title_end: string?,
+	footer: string?,
+}
+export type SegmentedProps = NodeProps & { title: string? }
+export type PagerProps = NodeProps & {
+	--- The key of the page shown.
+	selected: string,
+	on_select: Action?,
+}
+export type RevealProps = NodeProps & { open: boolean }
+
+export type TextProps = NodeProps & {
+	text: string,
+	style: TextStyle?,
+	--- `neutral` is muted.
+	tone: Tone?,
+	emphasized: boolean?,
+	align: Align?,
+	max_lines: number?,
+	--- A search to mark in the text.
+	highlight: string?,
+}
+export type RollingTextProps = NodeProps & {
+	text: string,
+	style: TextStyle?,
+	tone: Tone?,
+	emphasized: boolean?,
+}
+export type IconProps = NodeProps & {
+	icon: Icon,
+	tone: Tone?,
+	circle: boolean?,
+	--- Read out. Leave it out for decoration.
+	label: string?,
+}
+export type BadgeProps = NodeProps & { label: string, tone: Tone?, icon: Icon?, solid: boolean? }
+export type KindChipProps = NodeProps & { course: "theory" | "lab" | "project" }
+export type StatTileProps = NodeProps & { value: string, label: string, tone: Tone?, icon: Icon? }
+export type TileProps = NodeProps & {
+	title: string,
+	text: string,
+	icon: Icon,
+	primary: boolean?,
+	on_press: Action?,
+}
+export type GroupItemProps = NodeProps & {
+	title: string,
+	supporting: string?,
+	icon: Icon?,
+	tone: Tone?,
+	--- A short value at its end.
+	value: string?,
+	chevron: boolean?,
+	--- Lights the icon, for a row whose setting is on.
+	on: boolean?,
+	highlight: boolean?,
+	disabled: boolean?,
+	on_press: Action?,
+	--- In place of the icon.
+	lead: UiNode?,
+	trailing: UiNode?,
+	below: UiNode?,
+}
+export type InfoRowProps = NodeProps & {
+	icon: Icon,
+	text: string,
+	label: string?,
+	tone: Tone?,
+	--- What its copy button copies. Without it there is no button.
+	copy: string?,
+	on_press: Action?,
+}
+export type FieldRowProps = NodeProps & {
+	label: string,
+	value: string,
+	--- Masked until tapped.
+	secret: boolean?,
+}
+export type TimelineItemProps = NodeProps & {
+	title: string,
+	at: string,
+	supporting: string?,
+	failed: boolean?,
+}
+export type CalloutProps = NodeProps & {
+	icon: Icon,
+	text: string,
+	title: string?,
+	tone: Tone?,
+	below: UiNode?,
+}
+export type HeroProps = NodeProps & {
+	title: string,
+	subtitle: string?,
+	mood: ("calm" | "live" | "celebrate" | "caution" | "urgent")?,
+}
+export type EmptyStateProps = NodeProps & {
+	icon: Icon,
+	title: string,
+	message: string?,
+	below: UiNode?,
+}
+export type UpdatedLineProps = NodeProps & {
+	--- Unix seconds. Without it, the age of the page that `ui.page` follows.
+	updated_at: number?,
+	refreshing: boolean?,
+}
+
+export type ButtonProps = NodeProps & {
+	label: string,
+	style: ("primary" | "tonal" | "outline" | "ghost" | "danger")?,
+	icon: Icon?,
+	small: boolean?,
+	disabled: boolean?,
+	--- What its action is doing. Set `busy` while an effect runs and `done` only once it has worked.
+	phase: ("idle" | "busy" | "done")?,
+	busy_label: string?,
+	done_label: string?,
+	on_press: Action,
+}
+export type IconButtonProps = NodeProps & {
+	icon: Icon,
+	--- Read out.
+	label: string,
+	style: ("plain" | "tonal" | "outline" | "filled")?,
+	disabled: boolean?,
+	on_press: Action,
+}
+export type ChoiceChipProps = NodeProps & {
+	label: string,
+	selected: boolean,
+	icon: Icon?,
+	disabled: boolean?,
+	on_press: Action,
+}
+export type ChoiceOption = { id: string, label: string, icon: Icon?, badge: number? }
+export type ConnectedChoiceProps = NodeProps & {
+	options: { ChoiceOption },
+	selected: string,
+	icon_only: boolean?,
+	--- Only the selected button shows its label when they do not all fit.
+	label_on_selected: boolean?,
+	--- The key of a `ui.pager` whose swipe the pill follows.
+	pager: string?,
+	on_select: Action,
+}
+export type ToggleProps = NodeProps & {
+	--- Read out.
+	label: string,
+	on: boolean,
+	disabled: boolean?,
+	on_change: Action,
+}
+export type SliderProps = NodeProps & {
+	--- Read out.
+	label: string,
+	value: number,
+	min: number,
+	max: number,
+	step: number?,
+	disabled: boolean?,
+	--- Sent once, when the finger lifts.
+	on_change: Action,
+}
+export type StepperProps = NodeProps & {
+	label: string,
+	value: number,
+	min: number,
+	max: number,
+	on_change: Action,
+}
+export type TextFieldProps = NodeProps & {
+	label: string,
+	--- Keep what `on_change` sends and give it back here.
+	value: string,
+	placeholder: string?,
+	--- There is no password kind: use the app's own sign-in.
+	input: ("text" | "number" | "email" | "phone" | "search")?,
+	multiline: boolean?,
+	error: string?,
+	max_chars: number?,
+	disabled: boolean?,
+	on_change: Action,
+}
+export type DayPickerProps = NodeProps & {
+	label: string,
+	day: number?,
+	--- The first and last day that can be picked.
+	first: number,
+	last: number,
+	error: string?,
+	on_pick: Action,
+}
+export type SlideToConfirmProps = NodeProps & {
+	label: string,
+	confirmed_label: string?,
+	confirmed: boolean?,
+	disabled: boolean?,
+	on_confirm: Action,
+}
+
+export type SheetProps = NodeProps & {
+	title: string?,
+	--- Also stops half way up.
+	half_stop: boolean?,
+	on_dismiss: Action,
+}
+export type DialogProps = NodeProps & {
+	title: string,
+	confirm: string,
+	dismiss: string?,
+	icon: Icon?,
+	danger: boolean?,
+	confirm_disabled: boolean?,
+	on_confirm: Action,
+	on_dismiss: Action,
+}
+export type NativeSlotProps = NodeProps & {
+	slot: "semester_picker" | "insights_hint" | "invite_only" | "download_folder" | "faculty_sheet",
+	--- For `faculty_sheet`, the employee id.
+	arg: string?,
+}
+
+export type ProgressBarProps = NodeProps & {
+	--- 0 to 1, as are `threshold` (a tick to clear, as 75%) and `marker` (where it was before).
+	value: number,
+	tone: Tone?,
+	threshold: number?,
+	marker: number?,
+	--- Read out.
+	label: string?,
+}
+export type PipsProps = NodeProps & { filled: number, total: number }
+export type BarSpan = { from: number, to: number, fill: number?, tone: Tone? }
+export type SpanBarProps = NodeProps & {
+	spans: { BarSpan },
+	--- The ends of the track, in the spans' own units.
+	from: number,
+	to: number,
+	--- The track is today in minutes since midnight: marks the time now and fills up to it.
+	clock: boolean?,
+	--- Read out.
+	label: string?,
+}
+export type MonthCell = { day: number, tone: Tone?, label: string? }
+export type MonthGridProps = NodeProps & {
+	--- The month's first day.
+	first: number,
+	--- Only days with something to show.
+	cells: { MonthCell },
+	selected: number?,
+	on_select: Action?,
+}
+export type WeekCell = { day: number, count: number?, marked: boolean? }
+export type WeekStripProps = NodeProps & {
+	days: { WeekCell },
+	selected: number,
+	--- As in `connected_choice`.
+	pager: string?,
+	on_select: Action,
+}
+export type CountdownProps = NodeProps & {
+	at_ms: number,
+	--- "until it ends", not "until it starts".
+	ends: boolean?,
+	--- Sent once, on reaching it.
+	on_reached: Action?,
+}
+export type ChartPoint = { label: string, value: number, tone: Tone? }
+export type ChartProps = NodeProps & {
+	chart: "line" | "bars" | "stack",
+	points: { ChartPoint },
+	--- The axis's ends. Without them it fits the points.
+	min: number?,
+	max: number?,
+	--- Read out in place of the values.
+	label: string?,
+}
+
+--- The nodes. Each comment names the component of `design/src/vitapmate/ui/` that draws it.
+declare ui: {
+	-- Structure and paging
+
+	--- The root of a screen. Follows `page`: a skeleton while loading, the problem when nothing is
+	--- saved, a toast when a refresh fails. Design: `PageScaffold`.
+	page: (props: PageProps, children: Children) -> UiNode,
+	--- A scrolling list that only builds what is on screen and clears the nav bar. Every child needs a
+	--- key. Design: `LazyColumn`.
+	lazy_list: (props: LazyListProps, children: Children) -> UiNode,
+	--- Design: `Column`.
+	column: (props: ColumnProps, children: Children) -> UiNode,
+	--- Design: `Row`, or `FlowRow` with `wrap`.
+	row: (props: RowProps, children: Children) -> UiNode,
+	--- Design: `SectionCard`.
+	section_card: (props: SectionCardProps, children: Children) -> UiNode,
+	--- Design: `SectionHeader`.
+	section_header: (props: SectionHeaderProps) -> UiNode,
+	--- Rows in one rounded group, as in Settings. Design: `ListGroup`.
+	list_group: (props: ListGroupProps, children: Children) -> UiNode,
+	--- Blocks of any content in one rounded group. Design: `Segmented`, `Segment`, `SectionTitle`.
+	segmented: (props: SegmentedProps, children: Children) -> UiNode,
+	--- One child a page, each with a key, swiped natively. Name it in a `connected_choice` or
+	--- `week_strip` and their pill follows the finger. Design: `rememberSyncedPager`.
+	pager: (props: PagerProps, children: Children) -> UiNode,
+	--- Folds its children away while not open. Design: `AnimatedVisibility` on the theme's motion.
+	reveal: (props: RevealProps, children: Children) -> UiNode,
+
+	-- Data display
+
+	--- Design: `Text`, or `HighlightedText` with `highlight`.
+	text: (props: TextProps) -> UiNode,
+	--- Digits that roll to a new value. Design: `RollingText`.
+	rolling_text: (props: RollingTextProps) -> UiNode,
+	--- Design: `Icon`, or `IconCircle` with `circle`.
+	icon: (props: IconProps) -> UiNode,
+	--- A small pill of text. Design: `ToneBadge`.
+	badge: (props: BadgeProps) -> UiNode,
+	--- A state, as "Approved". Design: `StatusChip`.
+	status_chip: (props: BadgeProps) -> UiNode,
+	--- Theory, lab or project. Design: `KindChip`.
+	kind_chip: (props: KindChipProps) -> UiNode,
+	--- One figure and what it is. Design: `StatTile`.
+	stat_tile: (props: StatTileProps) -> UiNode,
+	--- A large tile to tap, two to a row. Design: `Tile`.
+	tile: (props: TileProps) -> UiNode,
+	--- A row of a `list_group`. Design: `GroupItem`, `TrailingValue`, `Chevron`.
+	group_item: (props: GroupItemProps) -> UiNode,
+	--- A fact with an icon. Design: `InfoRow`.
+	info_row: (props: InfoRowProps) -> UiNode,
+	--- A label and its value; a long press copies it. Design: `FieldRow`.
+	field_row: (props: FieldRowProps) -> UiNode,
+	--- One step of a history. Design: `TimelineItem`.
+	timeline_item: (props: TimelineItemProps) -> UiNode,
+	--- A quiet tinted note. Design: `Callout`.
+	callout: (props: CalloutProps) -> UiNode,
+	--- The header of a screen, with the theme's watermark behind it. Design: `Modifier.heroCookie`.
+	hero: (props: HeroProps, children: Children?) -> UiNode,
+	--- Nothing to show, and why. Design: `EmptyState`.
+	empty_state: (props: EmptyStateProps) -> UiNode,
+	--- "Updated 5 min ago". Design: `UpdatedLine`, `UpdatedFooter`.
+	updated_line: (props: UpdatedLineProps) -> UiNode,
+
+	-- Controls and forms
+
+	--- Design: `Button`, or `ActionButton` while `phase` is not `idle`.
+	button: (props: ButtonProps) -> UiNode,
+	--- Design: `IconAction`.
+	icon_button: (props: IconButtonProps) -> UiNode,
+	--- A filter that is on or off. Design: `ChoiceChip`.
+	choice_chip: (props: ChoiceChipProps) -> UiNode,
+	--- One of two to five, side by side. Sends `select`. Design: `ConnectedChoice`.
+	connected_choice: (props: ConnectedChoiceProps) -> UiNode,
+	--- Sends `toggle`. Design: `AppSwitch`.
+	toggle: (props: ToggleProps) -> UiNode,
+	--- Sends `number`. Design: `AppSlider`.
+	slider: (props: SliderProps) -> UiNode,
+	--- Minus, a whole number, plus. Sends `number`. Design: `Stepper` of the attendance calculator.
+	stepper: (props: StepperProps) -> UiNode,
+	--- Sends `text`. Design: `OutlinedTextField` on `rememberSyncedTextFieldState`.
+	text_field: (props: TextFieldProps) -> UiNode,
+	--- A field that opens a calendar. Sends `number`, a day. Design: `PickerField` and `DayPicker`.
+	day_picker: (props: DayPickerProps) -> UiNode,
+	--- For what cannot be undone. Design: `SlideToConfirm`.
+	slide_to_confirm: (props: SlideToConfirmProps) -> UiNode,
+
+	-- Overlays and native slots
+
+	--- Open while it is in the tree: on `on_dismiss`, leave it out. Design: `AppSheet`.
+	sheet: (props: SheetProps, children: Children) -> UiNode,
+	--- Open while it is in the tree. Design: `AppDialog`.
+	dialog: (props: DialogProps, children: Children?) -> UiNode,
+	--- A part the app owns; the script only places it. Design: `SemesterPicker`, `InsightsHint`,
+	--- `InviteOnlyView`, `DownloadFolderDialog`, `FacultySheet`.
+	native_slot: (props: NativeSlotProps) -> UiNode,
+
+	-- Drawn and animated natively at the display's rate
+
+	--- Design: `ProgressBar`, and `AttendanceLine` with `threshold` or `marker`.
+	progress_bar: (props: ProgressBarProps) -> UiNode,
+	--- A few of a few, as 2 of 5. Design: `Pips`.
+	pips: (props: PipsProps) -> UiNode,
+	--- Spans along one track: a day's classes or a course's weights. Design: `DayBar`, `WeightBar`.
+	span_bar: (props: SpanBarProps) -> UiNode,
+	--- Sends `number`, a day. Design: `MonthGrid`.
+	month_grid: (props: MonthGridProps) -> UiNode,
+	--- Sends `number`, a day. Design: `WeekStrip`.
+	week_strip: (props: WeekStripProps) -> UiNode,
+	--- Ticks by itself. Design: `Countdown`.
+	countdown: (props: CountdownProps) -> UiNode,
+	--- Design: `GpaTrend` for `line` and `GradeMix` for `stack`.
+	chart: (props: ChartProps) -> UiNode,
+	--- A drawing of your own. Design: `Modifier.drawWithCache`.
+	draw: (props: DrawProps) -> UiNode,
+}
+
+-- Drawing and themes -----------------------------------------------------------------------------
+
+--- A colour role of the theme in use.
+export type DrawColor =
+	"primary"
+	| "on_primary"
+	| "accent"
+	| "success"
+	| "warning"
+	| "danger"
+	| "lab"
+	| "surface"
+	| "card"
+	| "on_surface"
+	| "muted"
+	| "outline"
+	| "shadow"
+
+--- 0 to 1 across and down the canvas.
+export type DrawPoint = { x: number, y: number }
+
+--- What drives an animation from 0 to 1.
+export type AnimSource =
+	--- Once every `period_ms`, over and over. Stands still when the student has motion reduced.
+	{ type: "time", period_ms: number }
+	--- The finger down on the surface, on the theme's spring.
+	| { type: "press" }
+	--- The node's `progress`, or the control's own.
+	| { type: "progress" }
+	--- A slider of the theme, over its range.
+	| { type: "param", key: string }
+
+--- Moves one property between `from` and `to`. Worked out natively each frame, never in Lua.
+export type DrawAnim = {
+	--- `alpha` times the layer's own; `translate_x` and `translate_y` in canvases; `scale`; `rotate` in
+	--- degrees; `trim`, how much of a line or path is drawn. One animation each.
+	prop: "alpha" | "translate_x" | "translate_y" | "scale" | "rotate" | "trim",
+	source: AnimSource,
+	from: number,
+	to: number,
+	--- `ping_pong` and `sine` go there and back.
+	curve: ("linear" | "ease_out" | "ping_pong" | "sine")?,
+	--- Added to the source, 0 to 1, so layers do not move as one.
+	phase: number?,
+}
+
+--- Paint for every layer.
+export type DrawPaint = {
+	--- `primary` when left out.
+	color: DrawColor?,
+	--- 0 to 1; 1 when left out.
+	alpha: number?,
+	--- Draws the outline. Without it the shape is filled; a line or open path is then `thin`.
+	stroke: ("hairline" | "thin" | "medium" | "bold")?,
+	anims: { DrawAnim }?,
+}
+
+declare extern type DrawLayer with
+end
+
+--- Layers back to front: at most 64, and 512 points over all of them.
+export type DrawRecipe = { layers: { DrawLayer } }
+
+export type DrawProps = NodeProps & {
+	recipe: DrawRecipe,
+	--- How many times as wide as it is high. It fills its parent's width.
+	aspect: number,
+	--- What `progress` animations read. The app animates to a new one.
+	progress: number?,
+	--- Read out. Leave it out for decoration.
+	label: string?,
+	on_press: Action?,
+}
+
+--- Shapes. Positions, widths and heights are 0 to 1 of the canvas. Radii, `corner` and `size` are 0
+--- to 1 of its shorter side. Angles are degrees clockwise.
+declare draw: {
+	line: (shape: DrawPaint & { from: DrawPoint, to: DrawPoint }) -> DrawLayer,
+	rect: (shape: DrawPaint & { x: number, y: number, w: number, h: number, corner: number? }) -> DrawLayer,
+	circle: (shape: DrawPaint & { x: number, y: number, r: number }) -> DrawLayer,
+	--- `smooth` curves through the points. Each costs one of the 512.
+	path: (shape: DrawPaint & { points: { DrawPoint }, closed: boolean?, smooth: boolean? }) -> DrawLayer,
+	--- A square grid, `columns` dots across. Costs `columns`.
+	dot_grid: (shape: DrawPaint & { columns: number, r: number }) -> DrawLayer,
+	--- `count` parallel lines, evenly over the canvas. Costs `count`.
+	lines: (shape: DrawPaint & { count: number, angle: number? }) -> DrawLayer,
+	--- Fills the canvas along `angle`, or out from the centre when `radial`. Two stops or more; they
+	--- bring their own colours.
+	gradient: (
+		shape: {
+			stops: { { at: number, color: DrawColor, alpha: number? } },
+			angle: number?,
+			radial: boolean?,
+			alpha: number?,
+			anims: { DrawAnim }?,
+		}
+	) -> DrawLayer,
+	--- Dots placed by `seed`. They drift `dx`, `dy` canvases a second and wrap. Costs `count`.
+	particles: (
+		shape: DrawPaint & { count: number, seed: number, r: number, dx: number?, dy: number? }
+	) -> DrawLayer,
+	--- A watermark in the theme's font, centred on `x`, `y`.
+	text_mark: (
+		shape: DrawPaint & { text: string, x: number, y: number, size: number, angle: number? }
+	) -> DrawLayer,
+}
+
+--- A colour a palette grows from: its hue in degrees (27 red, 142 green, 265 blue) and how vivid, 0 to
+--- 1. The app makes light and dark schemes from it, so text stays readable.
+export type ThemeSeed = { hue: number, chroma: number }
+
+--- What a theme can draw behind. Design: `SurfaceRole`, the nav bar and `BadgeRole.Watermark`.
+export type ThemeSurfaceRole =
+	"card"
+	| "panel"
+	| "tile"
+	| "tile_primary"
+	| "chip"
+	| "dialog"
+	| "sheet"
+	| "toast"
+	| "top_bar"
+	| "input"
+	| "nav_bar"
+	| "watermark"
+
+--- The look as data. The scales multiply the app's own, 1 when left out, and are clamped.
+export type ThemeRecipe = {
+	--- Without it the student keeps their palette.
+	seed: ThemeSeed?,
+	--- For what is live or selected. Without it, the seed's.
+	accent: ThemeSeed?,
+	font: ("sans" | "mono" | "serif")?,
+	motion: ("expressive" | "fluid" | "snappy" | "gentle")?,
+	corner_scale: number?,
+	border_scale: number?,
+	shadow_scale: number?,
+	density_scale: number?,
+	surfaces: { { role: ThemeSurfaceRole, recipe: DrawRecipe } }?,
+	--- Over the whole app; touches pass through.
+	atmosphere: DrawRecipe?,
+}
+
+export type ThemeSpec = {
+	--- Never rename one that has shipped.
+	id: string,
+	title: string,
+	tagline: string?,
+	badge: string?,
+	--- Sliders in Theme Studio. Bind one with a `param` animation to move it live.
+	params: {
+		{ key: string, label: string, default_value: number, min: number, max: number, unit: string? }
+	}?,
+	--- Called when the theme is picked and when a slider is let go, with each param's value.
+	recipe: (params: { [string]: number }) -> ThemeRecipe,
+}
+
+--- Design: `ThemePack`, `DesignPreset`.
+declare function theme(spec: ThemeSpec): ThemeSpec

@@ -9,9 +9,12 @@
 
 use std::borrow::Cow;
 
+pub use super::page::extract_javascript_var as js_var;
+pub use first_text_node as first_text;
+
 /// A tag-only token produced by [`Tags`].
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Tag<'a> {
+pub enum Tag<'a> {
     Start {
         name: &'a str,
         attrs: Attrs<'a>,
@@ -31,18 +34,18 @@ pub(crate) enum Tag<'a> {
 
 /// Raw attribute slice of an HTML start tag, parsed lazily on lookup.
 #[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Attrs<'a> {
+pub struct Attrs<'a> {
     raw: &'a str,
 }
 
 impl<'a> Attrs<'a> {
     #[inline]
-    pub(crate) const fn new(raw: &'a str) -> Self {
+    pub const fn new(raw: &'a str) -> Self {
         Self { raw }
     }
 
     #[inline]
-    pub(crate) fn iter(self) -> AttrIter<'a> {
+    pub fn iter(self) -> AttrIter<'a> {
         AttrIter {
             raw: self.raw,
             bytes: self.raw.as_bytes(),
@@ -53,7 +56,7 @@ impl<'a> Attrs<'a> {
     /// Raw (undecoded) value of the first attribute whose name matches `name`
     /// ASCII case-insensitively.
     #[inline]
-    pub(crate) fn get_raw(self, name: &str) -> Option<&'a str> {
+    pub fn get_raw(self, name: &str) -> Option<&'a str> {
         if self.raw.is_empty() {
             return None;
         }
@@ -65,24 +68,24 @@ impl<'a> Attrs<'a> {
     /// Entity-decoded value of the first attribute matching `name` ASCII
     /// case-insensitively. Borrows without allocating when no `&` is present.
     #[inline]
-    pub(crate) fn get(self, name: &str) -> Option<Cow<'a, str>> {
+    pub fn get(self, name: &str) -> Option<Cow<'a, str>> {
         self.get_raw(name).map(decode_entities)
     }
 
     #[inline]
-    pub(crate) fn has(self, name: &str) -> bool {
+    pub fn has(self, name: &str) -> bool {
         self.get_raw(name).is_some()
     }
 
     #[inline]
-    pub(crate) fn eq_attr(self, name: &str, value: &str) -> bool {
+    pub fn eq_attr(self, name: &str, value: &str) -> bool {
         self.get(name).as_deref() == Some(value)
     }
 
     /// True if the `class` attribute contains the exact whitespace-delimited
     /// token `class`.
     #[inline]
-    pub(crate) fn has_class(self, class: &str) -> bool {
+    pub fn has_class(self, class: &str) -> bool {
         let Some(raw) = self.get_raw("class") else {
             return false;
         };
@@ -96,7 +99,7 @@ impl<'a> Attrs<'a> {
 
     /// True if the `class` attribute contains every token in `classes`.
     #[inline]
-    pub(crate) fn has_all_classes(self, classes: &[&str]) -> bool {
+    pub fn has_all_classes(self, classes: &[&str]) -> bool {
         let Some(val) = self.get("class") else {
             return false;
         };
@@ -107,7 +110,7 @@ impl<'a> Attrs<'a> {
 }
 
 /// Iterator over `(name, raw_value)` pairs inside [`Attrs`].
-pub(crate) struct AttrIter<'a> {
+pub struct AttrIter<'a> {
     raw: &'a str,
     bytes: &'a [u8],
     pos: usize,
@@ -119,7 +122,7 @@ impl<'a> Iterator for AttrIter<'a> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         while let Some(&b) = self.bytes.get(self.pos) {
-            if is_html_space_byte(b) || b == b'/' {
+            if is_html_space_byte(b) || matches!(b, b'/' | b'=' | b'>') {
                 self.pos += 1;
             } else {
                 break;
@@ -136,10 +139,6 @@ impl<'a> Iterator for AttrIter<'a> {
             self.pos += 1;
         }
         let name = self.raw.get(name_start..self.pos)?;
-        if name.is_empty() {
-            self.pos += 1;
-            return self.next();
-        }
 
         while let Some(&b) = self.bytes.get(self.pos) {
             if is_html_space_byte(b) {
@@ -194,11 +193,11 @@ impl<'a> Iterator for AttrIter<'a> {
 /// Matched HTML element: tag name, raw attributes, inner HTML slice, and byte
 /// offsets within the slice that was scanned.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Element<'a> {
-    pub(crate) attrs: Attrs<'a>,
-    pub(crate) inner: &'a str,
-    pub(crate) start: usize,
-    pub(crate) end: usize,
+pub struct Element<'a> {
+    pub attrs: Attrs<'a>,
+    pub inner: &'a str,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// Low-level shared markup scanner state used by both [`Tags`] and [`Tokens`].
@@ -419,13 +418,13 @@ impl<'a> Cursor<'a> {
 
 /// Fast tag-only streaming scanner: jumps directly from `<` to `<` without
 /// allocating or yielding text nodes.
-pub(crate) struct Tags<'a> {
+pub struct Tags<'a> {
     cur: Cursor<'a>,
 }
 
 impl<'a> Tags<'a> {
     #[inline]
-    pub(crate) const fn new(src: &'a str) -> Self {
+    pub const fn new(src: &'a str) -> Self {
         Self {
             cur: Cursor::new(src, 0),
         }
@@ -784,7 +783,7 @@ fn is_p_implicit_end_closer(name: &str) -> bool {
 /// Visits matching elements in document order, skipping each matched element's
 /// body after yielding it (fast single-pass for non-nested matches).
 #[inline]
-pub(crate) fn for_each_element<'a>(
+pub fn for_each_element<'a>(
     html: &'a str,
     mut pred: impl FnMut(&'a str, Attrs<'a>) -> bool,
     mut f: impl FnMut(Element<'a>),
@@ -814,7 +813,7 @@ pub(crate) fn for_each_element<'a>(
 
 /// Like [`for_each_element`], stopping early when `f` returns `false`.
 #[inline]
-pub(crate) fn for_each_element_while<'a>(
+pub fn for_each_element_while<'a>(
     html: &'a str,
     mut pred: impl FnMut(&'a str, Attrs<'a>) -> bool,
     mut f: impl FnMut(Element<'a>) -> bool,
@@ -848,7 +847,7 @@ pub(crate) fn for_each_element_while<'a>(
 /// bodies (needed when a matching element can contain another matching element,
 /// such as nested `<span>`s or nested `<table>`s).
 #[inline]
-pub(crate) fn for_each_descendant<'a>(
+pub fn for_each_descendant<'a>(
     html: &'a str,
     mut pred: impl FnMut(&'a str, Attrs<'a>) -> bool,
     mut f: impl FnMut(Element<'a>),
@@ -876,7 +875,7 @@ pub(crate) fn for_each_descendant<'a>(
 
 /// Returns the first element matching `pred`.
 #[inline]
-pub(crate) fn find_first<'a>(
+pub fn find_first<'a>(
     html: &'a str,
     mut pred: impl FnMut(&'a str, Attrs<'a>) -> bool,
 ) -> Option<Element<'a>> {
@@ -900,6 +899,56 @@ pub(crate) fn find_first<'a>(
         }
     }
     None
+}
+
+/// Non-overlapping matches in document order, like [`for_each_element`].
+pub fn find_all<'a>(
+    html: &'a str,
+    pred: impl FnMut(&'a str, Attrs<'a>) -> bool,
+) -> Vec<Element<'a>> {
+    let mut matches = Vec::new();
+    for_each_element(html, pred, |element| matches.push(element));
+    matches
+}
+
+/// Outer tables. Call again on a table's inner HTML for nested tables.
+pub fn tables(html: &str) -> Vec<Element<'_>> {
+    find_all(html, |name, _| is_table(name))
+}
+
+/// A table row with its cells' inner HTML, including any nested markup.
+pub struct Row<'a> {
+    pub attrs: Attrs<'a>,
+    pub cells: Vec<&'a str>,
+    pub is_th_only: bool,
+}
+
+/// Rows containing data cells, omitting header cells.
+pub fn rows(html: &str) -> Vec<Row<'_>> {
+    let mut rows = Vec::new();
+    for_each_row_cells(html, |attrs, cells| {
+        if !cells.is_empty() {
+            rows.push(Row {
+                attrs,
+                cells: cells.to_vec(),
+                is_th_only: false,
+            });
+        }
+    });
+    rows
+}
+
+/// All rows, including headers.
+pub fn rows_all(html: &str) -> Vec<Row<'_>> {
+    let mut rows = Vec::new();
+    for_each_row_all_cells(html, |attrs, cells, is_th_only| {
+        rows.push(Row {
+            attrs,
+            cells: cells.to_vec(),
+            is_th_only,
+        });
+    });
+    rows
 }
 
 /// Small stack-backed cell buffer avoiding heap allocation for all normal
@@ -959,10 +1008,7 @@ impl<'a> CellBuf<'a> {
 /// cells and no `<td>` cells). Nested `<table>`s stay intact inside their
 /// enclosing cell slice.
 #[inline]
-pub(crate) fn for_each_row_all_cells<'a>(
-    html: &'a str,
-    mut f: impl FnMut(Attrs<'a>, &[&'a str], bool),
-) {
+pub fn for_each_row_all_cells<'a>(html: &'a str, mut f: impl FnMut(Attrs<'a>, &[&'a str], bool)) {
     let mut cells = CellBuf::new();
     let mut in_row = false;
     let mut row_attrs = Attrs::default();
@@ -1088,7 +1134,7 @@ pub(crate) fn for_each_row_all_cells<'a>(
 
 /// Normalizes a table header cell's HTML into a lower-cased, whitespace-collapsed
 /// string with trailing `.` and `:` stripped (e.g. `"Sl.No."` -> `"sl.no"`).
-pub(crate) fn normalize_header(raw_html: &str) -> String {
+pub fn normalize_header(raw_html: &str) -> String {
     let text = word_text_cow(raw_html);
     text.trim()
         .trim_end_matches(['.', ':'])
@@ -1098,7 +1144,7 @@ pub(crate) fn normalize_header(raw_html: &str) -> String {
 
 /// Finds a column index in normalized `headers` by trying `exact` matches first,
 /// then `contains` substring matches.
-pub(crate) fn find_header(headers: &[String], exact: &[&str], contains: &[&str]) -> Option<usize> {
+pub fn find_header(headers: &[String], exact: &[&str], contains: &[&str]) -> Option<usize> {
     if let Some(pos) = headers
         .iter()
         .position(|h| exact.iter().any(|alias| h == alias))
@@ -1114,7 +1160,7 @@ pub(crate) fn find_header(headers: &[String], exact: &[&str], contains: &[&str])
 /// `processViewAttendanceDetail('AP2026271','22BCE0000','C1','ETH')`,
 /// decoding HTML entities first and respecting single/double quotes so commas
 /// elsewhere in the attribute or HTML never shift arguments.
-pub(crate) fn js_call_args(text: &str, fn_name: &str) -> Option<Vec<String>> {
+pub fn js_call_args(text: &str, fn_name: &str) -> Option<Vec<String>> {
     let decoded = decode_entities(text);
     let needle_owned;
     let needle = if fn_name.ends_with('(') {
@@ -1171,7 +1217,7 @@ pub(crate) fn js_call_args(text: &str, fn_name: &str) -> Option<Vec<String>> {
 /// table depth 0 (nested `<table>`s inside a `<td>` stay intact inside that
 /// `<td>`'s slice). Zero heap allocations for rows up to 24 cells.
 #[inline]
-pub(crate) fn for_each_row_cells<'a>(html: &'a str, mut f: impl FnMut(Attrs<'a>, &[&'a str])) {
+pub fn for_each_row_cells<'a>(html: &'a str, mut f: impl FnMut(Attrs<'a>, &[&'a str])) {
     let mut cells = CellBuf::new();
     let mut in_row = false;
     let mut row_attrs = Attrs::default();
@@ -1284,7 +1330,7 @@ pub(crate) fn for_each_row_cells<'a>(html: &'a str, mut f: impl FnMut(Attrs<'a>,
 /// Decodes HTML character references in `input`. Returns `Cow::Borrowed`
 /// without allocating when no `&` is present.
 #[inline]
-pub(crate) fn decode_entities(input: &str) -> Cow<'_, str> {
+pub fn decode_entities(input: &str) -> Cow<'_, str> {
     if !input.contains('&') {
         return Cow::Borrowed(input);
     }
@@ -1437,7 +1483,7 @@ pub(crate) fn small_uint_string(n: usize) -> String {
 /// The inner HTML's text with ends trimmed and every `\t` and `\n` removed
 /// (inner spaces are preserved), borrowing without allocating when clean.
 #[inline]
-pub(crate) fn compact_text_cow(inner_html: &str) -> Cow<'_, str> {
+pub fn compact_text_cow(inner_html: &str) -> Cow<'_, str> {
     let trimmed = inner_html.trim();
     let bytes = trimmed.as_bytes();
     let mut has_tab_nl = false;
@@ -1475,7 +1521,7 @@ fn strip_tab_nl(s: &str) -> String {
 /// The inner HTML's text with ends trimmed and every `\t` and `\n` removed
 /// (inner spaces are preserved).
 #[inline]
-pub(crate) fn compact_text(inner_html: &str) -> String {
+pub fn compact_text(inner_html: &str) -> String {
     compact_text_cow(inner_html).into_owned()
 }
 
@@ -1617,7 +1663,7 @@ pub(crate) fn compact_cell(cell: Option<&&str>) -> String {
 /// The inner HTML's text with all whitespace runs collapsed to one space,
 /// borrowing without allocating when already clean ASCII.
 #[inline]
-pub(crate) fn word_text_cow(inner_html: &str) -> Cow<'_, str> {
+pub fn word_text_cow(inner_html: &str) -> Cow<'_, str> {
     let trimmed = inner_html.trim();
     let bytes = trimmed.as_bytes();
     if bytes.is_empty() {
@@ -1635,7 +1681,7 @@ pub(crate) fn word_text_cow(inner_html: &str) -> Cow<'_, str> {
 /// The inner HTML's text with all whitespace runs collapsed to one space
 /// (matching `element.text().flat_map(str::split_whitespace).join(" ")`).
 #[inline]
-pub(crate) fn word_text(inner_html: &str) -> String {
+pub fn word_text(inner_html: &str) -> String {
     word_text_cow(inner_html).into_owned()
 }
 
@@ -1721,7 +1767,7 @@ pub(crate) fn last_word(inner_html: &str) -> String {
 
 /// First decoded text node inside `inner_html`, or `None` if empty.
 #[inline]
-pub(crate) fn first_text_node(inner_html: &str) -> Option<String> {
+pub fn first_text_node(inner_html: &str) -> Option<String> {
     if inner_html.is_empty() {
         return None;
     }
@@ -1736,7 +1782,7 @@ pub(crate) fn first_text_node(inner_html: &str) -> Option<String> {
 /// Collapses runs of whitespace in a plain string (no tags/entities) to a
 /// single space.
 #[inline]
-pub(crate) fn collapse_whitespace(s: &str) -> String {
+pub fn collapse_whitespace(s: &str) -> String {
     if is_single_spaced_ascii(s.as_bytes()) {
         return s.to_owned();
     }
@@ -1856,6 +1902,8 @@ mod tests {
         assert!(el.attrs.has("readonly"));
         assert!(el.attrs.has("DISABLED"));
         assert_eq!(el.attrs.get("value").as_deref(), Some("ok"));
+        let malformed = format!("{} id=ok", "=".repeat(100_000));
+        assert_eq!(Attrs::new(&malformed).get_raw("id"), Some("ok"));
     }
 
     #[test]

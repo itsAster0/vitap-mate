@@ -554,3 +554,8 @@ pub fn pair_code(text: String) -> Option<String> {
 pub fn vtop_intermediate_ca() -> String {
     vmate_core::vtop_intermediate_ca()
 }
+
+#[boltffi::export]
+pub fn script_engine_probe() -> Result<String, CoreError> {
+    vmate_core::script_engine_probe()
+}

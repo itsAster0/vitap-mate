@@ -55,6 +55,12 @@ run = [
   # nightly in rust/rust-toolchain.toml, as for every other build.
   "rustup target add aarch64-linux-android armv7-linux-androideabi",
   '''
+  NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/ndk/* 2>/dev/null | sort -V | tail -n 1)}}"
+  NDK_BIN="$(ls -d "$NDK_ROOT"/toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -n 1)"
+  export CXX_aarch64_linux_android="${CXX_aarch64_linux_android:-$NDK_BIN/aarch64-linux-android28-clang++}"
+  export CXX_armv7_linux_androideabi="${CXX_armv7_linux_androideabi:-$NDK_BIN/armv7a-linux-androideabi28-clang++}"
+  export CXXSTDLIB_aarch64_linux_android="${CXXSTDLIB_aarch64_linux_android:-c++_static}"
+  export CXXSTDLIB_armv7_linux_androideabi="${CXXSTDLIB_armv7_linux_androideabi:-c++_static}"
   CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
   CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-Zfmt-debug=shallow" \
     boltffi pack android --release --deny-skipped \
@@ -78,6 +84,10 @@ run = [
   # run `mise run rust-android` before testing on 32-bit Android or building a release.
   "rustup target add aarch64-linux-android",
   '''
+  NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-$(ls -d "${ANDROID_HOME:-$HOME/Library/Android/sdk}"/ndk/* 2>/dev/null | sort -V | tail -n 1)}}"
+  NDK_BIN="$(ls -d "$NDK_ROOT"/toolchains/llvm/prebuilt/*/bin 2>/dev/null | head -n 1)"
+  export CXX_aarch64_linux_android="${CXX_aarch64_linux_android:-$NDK_BIN/aarch64-linux-android28-clang++}"
+  export CXXSTDLIB_aarch64_linux_android="${CXXSTDLIB_aarch64_linux_android:-c++_static}"
   CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
     boltffi --overlay boltffi.dev.toml pack android --release --deny-skipped
@@ -126,6 +136,28 @@ run = [
   "cargo test --workspace",
   "cargo deny check",
 ]
+
+[tasks.script-check]
+description = "Analyze Luau scripts when luau-lsp or luau-analyze is installed and test the script engine and pack policy"
+run = '''
+set -eu
+if command -v luau-lsp >/dev/null 2>&1; then
+  luau_files=$(find scripts -name '*.luau' ! -name '*.d.luau')
+  if [ -n "$luau_files" ]; then
+    # shellcheck disable=SC2086
+    luau-lsp analyze --definitions=@vmate=scripts/engine.d.luau $luau_files
+  else
+    luau-lsp analyze scripts/engine.d.luau
+  fi
+elif command -v luau-analyze >/dev/null 2>&1; then
+  luau-analyze scripts/
+else
+  echo "Skipping Luau analysis (neither luau-lsp nor luau-analyze is installed)"
+fi
+cd rust
+cargo test -p vmate-script
+cargo test -p vmate-domain
+'''
 
 [tasks.fuzz]
 description = "Fuzz the VTOP parsers for a minute (nightly, cargo-fuzz): no input may panic; a crash lands in rust/vtop-proto/fuzz/artifacts"

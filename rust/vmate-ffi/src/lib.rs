@@ -47,7 +47,7 @@ pub use tools::{
     DevAction, DevOutcome, DocAction, DownloadAction, activity_save, attendance_threshold,
     biometric_backoff_secs, default_server, gmail_parse_client, log_event, obs_init,
     otp_clipboard_candidate, otp_code_is_valid, otp_code_max_len, otp_lifetime_secs, pair_code,
-    vtop_intermediate_ca,
+    script_engine_probe, vtop_intermediate_ca,
 };
 
 boltffi::scaffolding!();
