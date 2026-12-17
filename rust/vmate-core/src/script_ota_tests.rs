@@ -11,7 +11,8 @@ use ed25519_dalek::{Signer, SigningKey};
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 use vmate_domain::pack_state::{PackManifest, SlotId};
-use vmate_domain::ui_ir::{ScriptUiError, UiAction, UiEvent, UiFrame};
+use vmate_domain::policy::settings_rows::SettingChange;
+use vmate_domain::ui_ir::{ScriptUiError, UiAction, UiEvent, UiFrame, UiNodeKind, UiOp};
 use vtop_client::client::{HopFuture, HopResponse, Transport};
 
 use super::*;
@@ -19,6 +20,7 @@ use crate::Shared;
 use crate::pack::encode_pack_archive;
 use crate::remote::backend::{Backend, Kind, OnUpdate};
 use crate::runtime::{ManualClock, Runtime};
+use crate::script_runtime::page_names;
 use crate::script_runtime::tests::{expanded, next, open_marks, seed, shows};
 use crate::store::fs::InMemoryFs;
 use convex_client::{CallError, Served};
@@ -171,6 +173,51 @@ fn seed_assessed(core: &Core) {
         .unwrap();
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn dev_override_swaps_a_mounted_screen_and_preserves_state() {
+    let fs = Arc::new(InMemoryFs::new());
+    let core = boot(&fs);
+    seed_assessed(&core);
+    let (id, rx) = open_marks(&core);
+    next(&rx, id);
+    tap(&core, id, "A.theory");
+    let opened = settled_after_tap(&core, &rx, id);
+    assert!(expanded(&opened));
+    let file = core.at("packs/dev_override/pack.tar.gz");
+    let (_, bytes) = retitled(2);
+    fs.write_raw(&file, &bytes);
+    // No call to the engine: an idle mounted screen must notice the new file itself.
+    let swapped = next(&rx, id);
+    assert!(swapped.rev > opened.rev && swapped.base_rev == 0);
+    assert!(expanded(&swapped) && shows(&swapped, "A.theory"));
+    assert_eq!(status(&core), is("Dev override", 2, "Unsigned"));
+    let engine = core.script_engine().unwrap();
+    let active = engine.active();
+    assert_eq!(engine.packs.active().meta.version, 1);
+
+    // Identical bytes, a broken module and a damaged archive all keep the same VM.
+    let (_, broken) = pack(3, |_| "return (".into());
+    for replacement in [&bytes[..], &broken, b"not a pack"] {
+        fs.write_raw(&file, replacement);
+        engine.follow_dev_override(&core);
+        assert!(Arc::ptr_eq(&active, &engine.active()));
+        assert_eq!(settled(&core, &rx, id), swapped);
+    }
+
+    // A developer can edit the screen without bumping pack.toml.
+    let (_, changed) = pack(2, |text| format!("-- edit\n{text}"));
+    fs.write_raw(&file, &changed);
+    engine.follow_dev_override(&core);
+    let edited = next(&rx, id);
+    assert!(edited.rev > swapped.rev && expanded(&edited));
+    core.shared.fs.remove_file(&file).unwrap();
+    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    let back = next(&rx, id);
+    assert!(back.rev > edited.rev && expanded(&back));
+    close(&core, id, &rx);
+}
+
 #[test]
 fn ota_lifecycle_activates_swaps_confirms_and_rolls_back_to_the_last_good_slot() {
     let fs = Arc::new(InMemoryFs::new());
@@ -197,7 +244,11 @@ fn ota_lifecycle_activates_swaps_confirms_and_rolls_back_to_the_last_good_slot()
     assert_eq!(settled(&core, &rx, id), swapped);
     // Drawing it confirmed the slot.
     assert_eq!(status(&core), is("A", 2, "Confirmed"));
-    assert_eq!(core.list_script_screens()[0].title, "Marks v2");
+    assert!(
+        core.list_script_screens()
+            .iter()
+            .any(|screen| screen.id == "marks" && screen.title == "Marks v2")
+    );
 
     // v3 can't draw: straight back to A, not the embedded pack, with nothing lost and no error.
     set_config(&core, below(3), None);
@@ -268,7 +319,11 @@ fn ota_pack_that_cannot_list_its_screens_is_rolled_back() {
     let (ad, bytes) = pack(2, |text| format!("error(\"boom\")\n{text}"));
     core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
     assert_eq!(status(&core), is("A", 2, "Pending (0)"));
-    assert_eq!(core.list_script_screens()[0].id, "marks");
+    assert!(
+        core.list_script_screens()
+            .iter()
+            .any(|screen| screen.id == "marks")
+    );
     assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
     assert_eq!(core.script_pack_status().quarantined_count, 1);
 }
@@ -543,4 +598,189 @@ fn oversized_and_withdrawn_packs_are_not_activated() {
     set_config(&core, json!([]), None);
     core.schedule.runtime.step_all();
     assert_eq!(core.kept_pack_version(), Some(1));
+}
+
+/// What the demo account gets.
+const DEMO: &str = include_str!("../../../backend/guides/demo.json");
+
+/// A pack whose Marks screen follows every page by every name a script may use, and writes down
+/// what it sees of each.
+fn every_page() -> (PackAdvertisement, Vec<u8>) {
+    let names: Vec<&str> = page_names().collect();
+    let names = serde_json::to_string(&names).unwrap();
+    let screen = format!(
+        r#"--!strict
+local NAMES: {{ string }} = json.decode([=[{names}]=])
+return screen({{
+	id = "marks", title = "Marks", icon = "chart-column", group = "academics",
+	pages = NAMES,
+	init = function(_ctx: ScreenCtx): {{}} return {{}} end,
+	update = function(state: {{}}, _event: UiEvent, _ctx: ScreenCtx): ({{}}, {{ Effect }}?) return state, nil end,
+	view = function(_state: {{}}, ctx: ScreenCtx): UiNode
+		local rows: {{ UiNode | false }} = {{
+			ui.text({{ key = "skips", text = tostring(ctx.settings.show_skip_advice) }}),
+			ui.text({{ key = "demo", text = tostring(ctx.demo) }}),
+		}}
+		for _, name in NAMES do
+			local page = ctx.pages[name]
+			local at = if page.status == "ready" then tostring(page.data.update_time) else "none"
+			table.insert(rows, ui.text({{ key = name, text = `{{page.status}} {{at}}` }}))
+		end
+		return ui.column({{}}, rows)
+	end,
+}})
+"#
+    );
+    pack(2, |_| screen.clone())
+}
+
+/// What a whole frame of [`every_page`]'s screen shows, by key.
+fn lines(frame: UiFrame) -> BTreeMap<String, String> {
+    assert_eq!(frame.base_rev, 0);
+    let texts = frame.ops.into_iter().filter_map(|op| match op {
+        UiOp::Put { node, .. } => match node.kind {
+            UiNodeKind::Text { text, .. } => Some((node.key, text)),
+            _ => None,
+        },
+        _ => None,
+    });
+    texts.collect()
+}
+
+/// [`lines`] as of now, with all the screen was told so far taken in. Its first frame must have
+/// been read already.
+fn lines_now(
+    core: &Core,
+    rx: &mpsc::Receiver<Result<UiFrame, ScriptUiError>>,
+    id: u64,
+) -> BTreeMap<String, String> {
+    core.resync_screen(id);
+    loop {
+        let frame = next(rx, id);
+        if frame.base_rev == 0 {
+            return lines(frame);
+        }
+    }
+}
+
+#[track_caller]
+fn assert_pages(lines: &BTreeMap<String, String>, want: &str) {
+    for name in page_names() {
+        assert_eq!(lines[name], want, "{name}");
+    }
+}
+
+/// Every page of the demo, as of `at`, saved where the app keeps the student's own.
+fn save_every_page(core: &Core, at: u64) {
+    let today = vtop_analytics::records::ist_day(NOW_MS);
+    let biometric = format!("biometric/{today}.json");
+    let demo: Value = serde_json::from_str(DEMO).unwrap();
+    for (key, file) in [
+        ("marks@AP2026272", "A/marks.json"),
+        ("attendance@AP2026272", "A/attendance.json"),
+        ("timetable@AP2026272", "A/timetable.json"),
+        ("academic_calendar@AP2026272", "A/calendar.json"),
+        ("exam_schedule@AP2026272", "A/exam_schedule.json"),
+        ("grades@AP2026272", "A/grades.json"),
+        ("course_page_courses@AP2026272", "A/course_page.json"),
+        ("grade_history", "grade_history.json"),
+        ("faculty_directory", "faculty.json"),
+        ("profile", "profile.json"),
+        ("mentor", "mentor.json"),
+        ("general_outing", "outing_general.json"),
+        ("weekend_outing", "outing_weekend.json"),
+        ("vacation_outing", "outing_vacation.json"),
+        ("biometric?date=18/11/2026", biometric.as_str()),
+    ] {
+        let mut page = demo["pages"][key].clone();
+        page["update_time"] = json!(at);
+        let file = core.at(format!("pages/{file}"));
+        core.shared
+            .fs
+            .create_dir_all(file.parent().unwrap())
+            .unwrap();
+        let bytes = serde_json::to_vec(&page).unwrap();
+        core.shared.fs.write_atomic(&file, &bytes).unwrap();
+    }
+}
+
+#[test]
+fn script_screen_reads_and_watches_every_page_from_the_cache() {
+    let core = boot(&Arc::new(InMemoryFs::new()));
+    seed(&core);
+    save_every_page(&core, 100);
+    let (ad, bytes) = every_page();
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    let (id, rx) = open_marks(&core);
+    // The saved copies are there from the first frame, before any watch answered.
+    let first = lines(next(&rx, id));
+    assert_pages(&first, "ready 100");
+    assert_eq!((&*first["skips"], &*first["demo"]), ("false", "false"));
+    lines_now(&core, &rx, id);
+    core.schedule.runtime.step_all();
+    assert_pages(&lines_now(&core, &rx, id), "ready 100");
+
+    save_every_page(&core, 200);
+    core.send_ui_event("pull".into(), id, UiEvent::Refresh);
+    lines_now(&core, &rx, id);
+    core.schedule.runtime.step_all();
+    assert_pages(&lines_now(&core, &rx, id), "ready 200");
+
+    // Skip advice needs Insights on too.
+    let skips = |change| {
+        core.settings.set(change);
+        lines_now(&core, &rx, id)["skips"].clone()
+    };
+    assert_eq!(
+        skips(SettingChange::ShowSkipAdvice { value: true }),
+        "false"
+    );
+    assert_eq!(
+        skips(SettingChange::CalculatedInsights { value: true }),
+        "true"
+    );
+
+    // The profile's watch is done, but it saved no mentor: not an endless Loading.
+    let mentor = core.at("pages/mentor.json");
+    core.shared.fs.remove_file(&mentor).unwrap();
+    core.send_ui_event("pull".into(), id, UiEvent::Refresh);
+    lines_now(&core, &rx, id);
+    core.schedule.runtime.step_all();
+    let left = lines_now(&core, &rx, id);
+    assert_eq!(
+        (&*left["mentor"], &*left["profile"]),
+        ("failed none", "ready 200")
+    );
+    close(&core, id, &rx);
+}
+
+#[test]
+fn script_screen_fills_every_page_from_the_demo_account() {
+    let fs = Arc::new(InMemoryFs::new());
+    let core = boot(&fs);
+    let preview = core.open_demo_preview("demo", DEMO.as_bytes().to_vec());
+    futures::executor::block_on(preview).unwrap();
+    let (ad, bytes) = every_page();
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    let (id, rx) = open_marks(&core);
+    assert_pages(&lines(next(&rx, id)), "loading none");
+    lines_now(&core, &rx, id);
+    core.schedule.runtime.step_all();
+    let shown = lines_now(&core, &rx, id);
+    assert_eq!(shown["demo"], "true");
+    for name in page_names() {
+        assert!(
+            shown[name].starts_with("ready 1"),
+            "{name}: {}",
+            shown[name]
+        );
+    }
+    close(&core, id, &rx);
+    // The preview stays in memory.
+    for file in ["profile.json", "mentor.json", "AP2026272/marks.json"] {
+        assert!(
+            fs.read_raw(format!("data/pages/{file}")).is_none(),
+            "{file}"
+        );
+    }
 }

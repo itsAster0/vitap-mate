@@ -36,3 +36,4 @@ pub mod server;
 pub mod shell;
 pub mod ui_ir;
 pub mod vitian;
+pub mod widget_ir;

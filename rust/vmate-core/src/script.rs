@@ -77,7 +77,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 ///
 /// Locks: `ota` is an async serializer (Level 1). `opening` and `Engine::switching` are file locks
 /// (Level 3): they may nest `PackManager::writer` and then `Shared::client_config`. `ready` is a
-/// leaf, so a memory warning or a tap never waits on the disk.
+/// leaf, so a memory warning or a tap never waits on the disk. So is [`dev_override`]'s lock.
 #[derive(Default)]
 pub(crate) struct ScriptEngine {
     opening: Mutex<()>,
@@ -88,8 +88,10 @@ pub(crate) struct ScriptEngine {
 }
 
 pub(crate) struct Engine {
-    pub(crate) packs: PackManager,
+    packs: PackManager,
     pub(crate) screens: ScreenRuntime,
+    #[cfg(debug_assertions)]
+    dev: dev_override::DevOverride,
     /// Keeps a change of pack, the kill-switches it lifts and the order to swap in one order.
     switching: Mutex<()>,
 }
@@ -99,6 +101,15 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Engine {
+    /// The pack everything runs from.
+    pub(crate) fn active(&self) -> Arc<LoadedPack> {
+        #[cfg(debug_assertions)]
+        if let Some(pack) = self.dev_pack() {
+            return pack;
+        }
+        self.packs.active()
+    }
+
     /// Runs `change`; when it left another pack running, applies that version's `belowPack`
     /// switches and swaps the mounted screens. A failed `change` may have switched too.
     pub(crate) fn switch<T>(
@@ -107,15 +118,22 @@ impl Engine {
         change: impl FnOnce(&PackManager) -> Result<T, PackError>,
     ) -> Result<T, PackError> {
         let _turn = lock(&self.switching);
-        let before = self.packs.active();
+        let (before, ran) = (self.packs.active(), self.active());
         let result = change(&self.packs);
         let after = self.packs.active();
         if !Arc::ptr_eq(&before, &after) {
             info!(version = after.meta.version, slot = ?after.slot, "script pack switched");
             reevaluate_for_pack(core, after.meta.version);
+        }
+        if !Arc::ptr_eq(&ran, &self.active()) {
             self.screens.swap();
         }
         result
+    }
+
+    #[cfg(not(debug_assertions))]
+    fn status(&self) -> PackStatusView {
+        self.packs.status()
     }
 
     /// `pack` drew a screen. A full disk must not take that screen down: the next one tries again.
@@ -143,7 +161,7 @@ impl Engine {
         if let Err(error) = rolled_back {
             warn!(%error, "script pack rollback not saved");
         }
-        Some(self.packs.active()).filter(|active| !Arc::ptr_eq(active, failed))
+        Some(self.active()).filter(|active| !Arc::ptr_eq(active, failed))
     }
 }
 
@@ -220,7 +238,10 @@ impl Core {
     // Like the other synchronous cache APIs, call these queries off the UI thread.
     // Even opening the pack consumes a pending OTA boot attempt, so defer it until first use.
     pub(crate) fn script_engine(&self) -> Result<Arc<Engine>, CoreError> {
-        self.open_scripts().map_err(error)
+        let engine = self.open_scripts().map_err(error)?;
+        #[cfg(debug_assertions)]
+        engine.follow_dev_override(self);
+        Ok(engine)
     }
 
     fn open_scripts(&self) -> Result<Arc<Engine>, PackError> {
@@ -247,6 +268,8 @@ impl Core {
         let engine = Arc::new(Engine {
             packs,
             screens,
+            #[cfg(debug_assertions)]
+            dev: dev_override::DevOverride::default(),
             switching: Mutex::default(),
         });
         *lock(&cell.ready) = Some(engine.clone());
@@ -399,7 +422,7 @@ impl Core {
         list: impl Fn(&Vm, &LoadedPack) -> Result<Vec<T>, CoreError>,
     ) -> Result<Vec<T>, CoreError> {
         let engine = self.script_engine()?;
-        let mut pack = engine.packs.active();
+        let mut pack = engine.active();
         loop {
             match self.catalog_vm(&pack).and_then(|vm| list(&vm, &pack)) {
                 Ok(found) => return Ok(found),
@@ -423,14 +446,14 @@ impl Core {
         theme_id: String,
         params: Vec<ThemeParamVal>,
     ) -> Result<ThemeRecipe, CoreError> {
-        let pack = self.script_engine()?.packs.active();
+        let pack = self.script_engine()?.active();
         let path = pack.entry(&format!("theme_{theme_id}"))?;
         ui::build_theme(&self.catalog_vm(&pack)?, path, &params).map_err(error)
     }
 
     pub fn script_pack_status(&self) -> PackStatusView {
         match self.script_engine() {
-            Ok(engine) => engine.packs.status(),
+            Ok(engine) => engine.status(),
             Err(_) => PackStatusView {
                 active_slot: "Unavailable".into(),
                 version: 0,
@@ -446,6 +469,148 @@ impl Core {
         self.script_engine()?
             .switch(self, |packs| packs.set_safe_mode(enabled))
             .map_err(error)
+    }
+}
+
+/// `packs/dev_override/pack.tar.gz` of `mise run script-watch`: an unsigned pack that runs in place
+/// of the signed ones, replaced while screens are open. Debug builds only: a release build has no
+/// path to unsigned scripts.
+#[cfg(debug_assertions)]
+mod dev_override {
+    use vmate_domain::pack_state::SlotId;
+
+    use super::*;
+    use crate::pack::to_pack_source;
+    use crate::store::fs::FileStamp;
+
+    const FILE: &str = "packs/dev_override/pack.tar.gz";
+
+    #[derive(Default)]
+    pub(super) struct DevOverride(Mutex<Override>);
+
+    #[derive(Default)]
+    struct Override {
+        /// The file last read, a refused one too: it is read again only once replaced.
+        seen: Option<FileStamp>,
+        pack: Option<Arc<LoadedPack>>,
+    }
+
+    /// `bytes` as a pack, with every check of a signed one but the signature. Nothing of it runs.
+    fn load(core: &Core, bytes: &[u8], id: &str, sha256: String) -> Result<LoadedPack, PackError> {
+        let files = decode_pack_archive(bytes)?;
+        let raw = files.get("pack.toml").ok_or(PackError::Toml)?;
+        let toml = parse_pack_toml(std::str::from_utf8(raw).map_err(|_| PackError::Toml)?)?;
+        if toml.id != id || toml.api != SCRIPT_ENGINE_API || toml.min_engine > SCRIPT_ENGINE_VERSION
+        {
+            return Err(PackError::Incompatible);
+        }
+        let source = to_pack_source(&files)?;
+        if toml.entries.values().any(|path| source.get(path).is_none()) {
+            return Err(PackError::Toml);
+        }
+        let mut room = VmProfile::SmokeTest.memory_limit();
+        for path in source.paths() {
+            let module = source.get(path).ok_or(PackError::Archive)?;
+            let compiled = Vm::compile_to_bytecode(module)
+                .map_err(|error| PackError::Module(format!("{path}: {error}")))?;
+            room = room
+                .checked_sub(compiled.as_bytes().len())
+                .ok_or(PackError::Limit)?;
+        }
+        Ok(LoadedPack {
+            // Never asked: the manager knows nothing of this pack, so it is neither confirmed nor
+            // rolled back.
+            slot: SlotId::Embedded,
+            bytecode_dir: core.cache.join("bytecode/dev_override"),
+            meta: SlotMeta {
+                version: toml.version,
+                api: toml.api,
+                sha256,
+                installed_at_ms: 0,
+            },
+            toml,
+            source,
+        })
+    }
+
+    impl Engine {
+        /// The override, unless safe mode asks for the app's own pack.
+        pub(super) fn dev_pack(&self) -> Option<Arc<LoadedPack>> {
+            let pack = lock(&self.dev.0).pack.clone()?;
+            (!self.packs.status().safe_mode).then_some(pack)
+        }
+
+        pub(super) fn status(&self) -> PackStatusView {
+            let status = self.packs.status();
+            match self.dev_pack() {
+                Some(pack) => PackStatusView {
+                    active_slot: "Dev override".into(),
+                    version: pack.meta.version,
+                    sha256_short: pack.meta.sha256.chars().take(12).collect(),
+                    health_label: "Unsigned".into(),
+                    ..status
+                },
+                None => status,
+            }
+        }
+
+        /// Takes a new override and moves the mounted screens to it, or back once it is gone. One
+        /// that does not load changes nothing. An unchanged file costs a `stat`.
+        pub(crate) fn follow_dev_override(&self, core: &Core) {
+            let (fs, file) = (&core.shared.fs, core.dir.join(FILE));
+            let stamp = match fs.stat(&file) {
+                Ok(stamp) => Some(stamp),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return,
+            };
+            if stamp == lock(&self.dev.0).seen {
+                return;
+            }
+            let _turn = lock(&self.switching);
+            // Another caller may have loaded this file while we waited.
+            if stamp == lock(&self.dev.0).seen {
+                return;
+            }
+            let before = self.active();
+            let pack = match fs.read_capped_with_stamp(&file, MAX_ARCHIVE_BYTES as usize) {
+                Ok((bytes, stamp)) => {
+                    let sha256 = hex::encode(Sha256::digest(&bytes));
+                    {
+                        let mut dev = lock(&self.dev.0);
+                        dev.seen = Some(stamp);
+                        if dev
+                            .pack
+                            .as_ref()
+                            .is_some_and(|old| old.meta.sha256 == sha256)
+                        {
+                            return;
+                        }
+                    }
+                    match load(core, &bytes, &self.packs.active().toml.id, sha256) {
+                        Ok(pack) => Some(Arc::new(pack)),
+                        Err(error) => {
+                            warn!(%error, "dev script pack not loaded");
+                            return;
+                        }
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    lock(&self.dev.0).seen = None;
+                    None
+                }
+                Err(error) => {
+                    lock(&self.dev.0).seen = stamp;
+                    warn!(%error, "dev script pack not read");
+                    return;
+                }
+            };
+            lock(&self.dev.0).pack = pack;
+            let after = self.active();
+            if !Arc::ptr_eq(&before, &after) {
+                info!(sha256 = after.meta.sha256, "dev script pack switched");
+                self.screens.swap();
+            }
+        }
     }
 }
 

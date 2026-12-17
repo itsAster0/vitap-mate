@@ -47,7 +47,7 @@ private typealias LayerPainter = DrawScope.(alpha: Float, trim: Float) -> Unit
  * a frame of an animation only draws them again, with no recomposition. [pressProgress],
  * [scrollProgress] (a node's or control's own progress) and [params] (theme sliders, each 0 to 1 of
  * its range) drive the animations bound to them. With [reducedMotion], and while the app is in the
- * background, time stands still.
+ * background, time stands still. [strength] multiplies every layer's alpha.
  */
 @Composable
 fun DrawRecipeCanvas(
@@ -57,7 +57,19 @@ fun DrawRecipeCanvas(
     scrollProgress: Float = 0f,
     reducedMotion: Boolean = false,
     params: Map<String, Float> = emptyMap(),
-) {
+    strength: Float = 1f,
+) = Spacer(modifier.clipToBounds().drawRecipe(recipe, pressProgress, scrollProgress, reducedMotion, params, strength))
+
+/** [DrawRecipeCanvas] behind what this draws, as a surface's fill, at its size and unclipped. */
+@Composable
+fun Modifier.drawRecipe(
+    recipe: DrawRecipe,
+    pressProgress: Float = 0f,
+    scrollProgress: Float = 0f,
+    reducedMotion: Boolean = false,
+    params: Map<String, Float> = emptyMap(),
+    strength: Float = 1f,
+): Modifier {
     val colors = drawColors()
     val font = MaterialTheme.typography.displayLarge.fontFamily
     val measurer = rememberTextMeasurer()
@@ -65,33 +77,32 @@ fun DrawRecipeCanvas(
     val press = rememberUpdatedState(pressProgress)
     val progress = rememberUpdatedState(scrollProgress)
     val knobs = rememberUpdatedState(params)
-    Spacer(
-        modifier.clipToBounds().drawWithCache {
-            val layers = recipe.layers.map { layer ->
-                Triple(layer, pivotOf(layer.op, size), painterOf(layer, colors, time) { text, style -> measurer.measure(text, style.copy(fontFamily = font)) })
-            }
-            onDrawBehind {
-                layers.forEach { (layer, pivot, paint) ->
-                    fun at(prop: AnimProp, still: Float): Float {
-                        val anim = layer.anims.firstOrNull { it.prop == prop } ?: return still
-                        return anim.valueAt(time, press, progress, knobs)
-                    }
-                    val alpha = (layer.alpha.toFloat() * at(AnimProp.ALPHA, 1f)).coerceIn(0f, 1f)
-                    if (alpha <= 0f) return@forEach
-                    val trim = at(AnimProp.TRIM, 1f).coerceIn(0f, 1f)
-                    if (layer.anims.all { it.prop == AnimProp.ALPHA || it.prop == AnimProp.TRIM }) {
-                        paint(alpha, trim)
-                    } else {
-                        withTransform({
-                            translate(at(AnimProp.TRANSLATE_X, 0f) * size.width, at(AnimProp.TRANSLATE_Y, 0f) * size.height)
-                            rotate(at(AnimProp.ROTATE, 0f), pivot)
-                            scale(at(AnimProp.SCALE, 1f), pivot)
-                        }) { paint(alpha, trim) }
-                    }
+    val gain = rememberUpdatedState(strength)
+    return drawWithCache {
+        val layers = recipe.layers.map { layer ->
+            Triple(layer, pivotOf(layer.op, size), painterOf(layer, colors, time) { text, style -> measurer.measure(text, style.copy(fontFamily = font)) })
+        }
+        onDrawBehind {
+            layers.forEach { (layer, pivot, paint) ->
+                fun at(prop: AnimProp, still: Float): Float {
+                    val anim = layer.anims.firstOrNull { it.prop == prop } ?: return still
+                    return anim.valueAt(time, press, progress, knobs)
+                }
+                val alpha = (layer.alpha.toFloat() * at(AnimProp.ALPHA, 1f) * gain.value).coerceIn(0f, 1f)
+                if (alpha <= 0f) return@forEach
+                val trim = at(AnimProp.TRIM, 1f).coerceIn(0f, 1f)
+                if (layer.anims.all { it.prop == AnimProp.ALPHA || it.prop == AnimProp.TRIM }) {
+                    paint(alpha, trim)
+                } else {
+                    withTransform({
+                        translate(at(AnimProp.TRANSLATE_X, 0f) * size.width, at(AnimProp.TRANSLATE_Y, 0f) * size.height)
+                        rotate(at(AnimProp.ROTATE, 0f), pivot)
+                        scale(at(AnimProp.SCALE, 1f), pivot)
+                    }) { paint(alpha, trim) }
                 }
             }
-        },
-    )
+        }
+    }
 }
 
 /** The theme's colour for each [DrawColor]. */

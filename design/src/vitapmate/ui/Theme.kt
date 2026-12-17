@@ -108,11 +108,14 @@ fun AppTheme(
     fontRes: Int = 0,
     designConfig: DesignConfig = DesignConfig.Default,
     registry: ThemeRegistry = ThemeRegistry.Default,
+    script: WornTheme? = ScriptThemes.worn,
     content: @Composable () -> Unit,
 ) {
     val baseFont = rememberFont(fontRes)
-    val resolved = remember(designConfig, registry, baseFont) { resolveDesign(designConfig, registry, baseFont) }
-    val clean = resolved.config
+    val own = remember(designConfig, registry, baseFont) { resolveDesign(designConfig, registry, baseFont) }
+    val clean = own.config
+    // A theme built for an earlier choice waits until the shell has built the one for this.
+    val worn = script?.takeIf { registry.scriptBase(clean)?.config == it.base }
     val customSeed = clean.customSeedArgb?.let(::Color)
     val themePalette = remember(clean.paletteId, registry) { registry.palette(clean.paletteId) }
 
@@ -120,7 +123,7 @@ fun AppTheme(
     val dynamicWallpaper = if (wantsWallpaper) rememberDynamicWallpaperScheme(dark, pureBlack) else null
     val chosen = palette ?: Palette.Default
 
-    val (scheme, appPalette) = remember(dark, chosen, pureBlack, dynamicWallpaper, customSeed, themePalette) {
+    val ownColors = remember(dark, chosen, pureBlack, dynamicWallpaper, customSeed, themePalette) {
         when {
             customSeed != null -> seededColorScheme(customSeed, dark, pureBlack)
             themePalette != null -> themePalette.resolve(dark, pureBlack)
@@ -131,6 +134,16 @@ fun AppTheme(
             }
         }
     }
+    // Keyed on the seeds and not the recipe, so a slider that moves only drawings keeps every colour.
+    val painter = worn?.recipe?.takeIf { worn.paints(clean) }
+    val colors = remember(painter?.seed, painter?.accent, ownColors, dark, pureBlack) {
+        painter?.colors(dark, ownColors.first, ownColors.second, pureBlack) ?: ownColors
+    }
+    val scriptTheme = remember(worn?.recipe, colors) { worn?.recipe?.toScriptTheme(colors) }
+    val resolved = remember(own, worn, scriptTheme, baseFont) {
+        if (worn != null && scriptTheme != null) worn.dress(own, scriptTheme, baseFont) else own
+    }
+    val (scheme, appPalette) = scriptTheme?.run { scheme to tones } ?: colors
 
     val type = remember(resolved.fontFamily) { AppType(resolved.fontFamily) }
     val typography = remember(resolved.fontFamily) { appTypography(resolved.fontFamily) }

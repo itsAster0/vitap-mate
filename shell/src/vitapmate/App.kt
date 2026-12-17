@@ -123,6 +123,7 @@ fun App() {
         LocalOpenUpdateUrl provides { url -> host.openUpdateUrl(url) },
         LocalUser provides user,
     ) {
+        ScriptThemeHost()
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).tagsAsResourceIds()) {
             if (showUpdateRequired) {
                 val effectiveRemote = remoteUpdate.takeIf { !host.updateBlocked }
