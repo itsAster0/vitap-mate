@@ -20,6 +20,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -35,6 +36,10 @@ import vitapmate.data.attempt
 import vitapmate.data.orNull
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
+import vitapmate.ui.ZoomRecenter
+import vitapmate.ui.rememberZoom
+import vitapmate.ui.zoomGestures
+import vitapmate.ui.zoomed
 
 /** Platform-neutral open PDF document (implemented by `PdfViewAndroid.kt` and `PdfViewIos.kt`). */
 internal interface PdfDocument {
@@ -58,7 +63,7 @@ internal fun PdfDocumentView(doc: Doc, embedded: Boolean, onFailed: (Throwable) 
             snapshotFlow { list.firstVisibleItemIndex to zoom.scale }.debounce(500).collect { (page, scale) -> Docs.saveView(doc.id, page, scale) }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().zoomGestures(zoom, list = true).testTag("docs.viewer.pdf")) {
+    BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().zoomGestures(zoom, list = true).testTag("docs.viewer.pdf")) {
         // Pages render at 1.5× the screen width, sharp enough up to about 2× zoom.
         val px = with(LocalDensity.current) { (maxWidth.toPx() * 1.5f).toInt().coerceAtMost(2400) }
         LazyColumn(
@@ -76,6 +81,6 @@ internal fun PdfDocumentView(doc: Doc, embedded: Boolean, onFailed: (Throwable) 
                 }
             }
         }
-        if (!embedded) Recenter(zoom)
+        if (!embedded) ZoomRecenter(zoom, "docs.viewer.recenter")
     }
 }

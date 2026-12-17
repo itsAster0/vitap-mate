@@ -20,6 +20,7 @@ import vitapmate.ui.system.SurfaceRole
 val neutralTone: Tone
     @Composable get() = AppTheme.colors.run { Tone(mutedForeground, secondary, mutedForeground) }
 
+/** A small pill of text. [highlights] marks the parts of [label] that a search matched. */
 @Composable
 fun ToneBadge(
     label: String,
@@ -27,6 +28,7 @@ fun ToneBadge(
     tone: Tone = neutralTone,
     icon: ImageVector? = null,
     solid: Boolean = false,
+    highlights: List<IntRange> = emptyList(),
 ) {
     val fg = if (solid) AppTheme.colors.background else tone.onSubtle
     val design = AppTheme.design
@@ -44,7 +46,12 @@ fun ToneBadge(
                 Icon(it, null, Modifier.size(11.dp), tint = fg)
                 Spacer(Modifier.width(4.dp))
             }
-            Text(label, style = numStyle(10.5.sp, FontWeight.W700, fg, 1.3.em, 0.4.sp))
+            val style = numStyle(10.5.sp, FontWeight.W700, fg, 1.3.em, 0.4.sp)
+            if (highlights.isEmpty()) {
+                Text(label, style = style)
+            } else {
+                HighlightedText(label, highlights, style, fg, highlightWeight = FontWeight.W700)
+            }
         }
     }
 }

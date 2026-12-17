@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +41,7 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
 import vitapmate.ui.DiscordIcon
+import vitapmate.ui.HighlightedText
 import vitapmate.ui.readableOn
 import vitapmate.ui.rememberProjectPicture
 import vitapmate.ui.system.BadgeRole
@@ -353,10 +353,7 @@ internal fun WideCard(
 /** Who made the project, and its site when that is what the search matched. */
 @Composable
 private fun MatchedMaker(project: CommunityProject, query: String, modifier: Modifier) {
-    val (text, ranges) = remember(project, query) {
-        val (line, matches) = makerHighlight(project.maker, project.host, query)
-        AnnotatedString(line) to matches
-    }
+    val (text, ranges) = remember(project, query) { makerHighlight(project.maker, project.host, query) }
     HighlightedText(
         text,
         ranges,

@@ -18,7 +18,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.FileX
-import com.composables.icons.lucide.LocateFixed
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.X
@@ -40,7 +39,10 @@ import vitapmate.ui.EmptyView
 import vitapmate.ui.IconAction
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
-import vitapmate.ui.system.IconActionKind
+import vitapmate.ui.ZoomRecenter
+import vitapmate.ui.rememberZoom
+import vitapmate.ui.zoomGestures
+import vitapmate.ui.zoomed
 
 @Composable
 internal fun DocViewer(id: String) {
@@ -92,7 +94,7 @@ private fun ImageView(doc: Doc, embedded: Boolean, onFailed: (Throwable) -> Unit
     val zoom = rememberZoom()
     Box(Modifier.fillMaxSize().zoomGestures(zoom, list = false).testTag("docs.viewer.image"), Alignment.Center) {
         image?.let { Image(it, null, Modifier.fillMaxSize().zoomed(zoom)) } ?: Loading()
-        if (!embedded) Recenter(zoom)
+        if (!embedded) ZoomRecenter(zoom, "docs.viewer.recenter")
     }
 }
 
@@ -190,15 +192,6 @@ private fun ViewerSearch(query: String, onChange: (String) -> Unit) {
         shape = AppTheme.shapes.pill,
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
     )
-}
-
-@Composable
-internal fun androidx.compose.foundation.layout.BoxScope.Recenter(zoom: ZoomState) {
-    if (zoom.scale > 1.01f) {
-        IconAction(zoom::reset, "Re-centre", Modifier.align(Alignment.BottomEnd).padding(Space.md).testTag("docs.viewer.recenter"), kind = IconActionKind.Tonal) {
-            Icon(Lucide.LocateFixed, "Re-centre")
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

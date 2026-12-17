@@ -195,6 +195,9 @@ impl FacultyDetail {
 
 /// Resolves a timetable or attendance faculty label (e.g. `"KANKANALA SRINIVAS - SENSE"`,
 /// `"70123 - Dr. Asha Rao - SCOPE"`, or `"Asha Rao"`) to the best matching directory entry.
+///
+/// A name that is only close (a typo, a cut-off word) must be close to one person alone, and not
+/// to someone of another school.
 pub fn match_faculty_entry<'a>(
     query: &str,
     entries: &'a [FacultyDirectoryEntry],
@@ -209,12 +212,13 @@ pub fn match_faculty_entry<'a>(
         return None;
     }
 
-    let mut src_sorted = parsed.words.clone();
-    src_sorted.sort_unstable();
-    let src_joined = src_sorted.concat();
+    let src_joined = parsed.words.concat();
+    let src_sorted = sorted_join(&parsed.words);
 
     // Lower score is better: (tier, distance, school_mismatch)
     let mut best: Option<((u8, usize, u8), &'a FacultyDirectoryEntry)> = None;
+    let mut closest: Option<(usize, Vec<String>, &'a FacultyDirectoryEntry)> = None;
+    let mut closest_is_shared = false;
 
     for entry in entries {
         let tgt_words = clean_words(&entry.name);
@@ -228,38 +232,51 @@ pub fn match_faculty_entry<'a>(
             _ => 0,
         };
 
-        let mut tgt_sorted = tgt_words.clone();
-        tgt_sorted.sort_unstable();
-        let tgt_joined = tgt_sorted.concat();
+        let candidate_score =
+            if src_joined == tgt_words.concat() || src_sorted == sorted_join(&tgt_words) {
+                Some((0, 0, school_mismatch))
+            } else if words_subset_match(&parsed.words, &tgt_words) {
+                Some((
+                    1,
+                    parsed.words.len().abs_diff(tgt_words.len()),
+                    school_mismatch,
+                ))
+            } else if initial_expanded_match(&parsed.words, &tgt_words) {
+                Some((
+                    2,
+                    parsed.words.len().abs_diff(tgt_words.len()),
+                    school_mismatch,
+                ))
+            } else {
+                None
+            };
 
-        let candidate_score = if src_joined == tgt_joined {
-            Some((0, 0, school_mismatch))
-        } else if words_subset_match(&parsed.words, &tgt_words) {
-            Some((
-                1,
-                parsed.words.len().abs_diff(tgt_words.len()),
-                school_mismatch,
-            ))
-        } else if initial_expanded_match(&parsed.words, &tgt_words) {
-            Some((
-                2,
-                parsed.words.len().abs_diff(tgt_words.len()),
-                school_mismatch,
-            ))
-        } else {
-            let max_dist = if src_joined.len() > 10 { 2 } else { 1 };
-            let dist = levenshtein(&src_joined, &tgt_joined);
-            (dist <= max_dist && src_joined.len() >= 4).then_some((3, dist, school_mismatch))
-        };
-
-        if let Some(score) = candidate_score
-            && best.is_none_or(|(best_score, _)| score < best_score)
+        if let Some(score) = candidate_score {
+            if best.is_none_or(|(best_score, _)| score < best_score) {
+                best = Some((score, entry));
+            }
+        } else if best.is_none()
+            && school_mismatch == 0
+            && let Some(score) = close_match(&parsed.words, &tgt_words)
         {
-            best = Some((score, entry));
+            match &closest {
+                Some((least, _, _)) if score > *least => {}
+                Some((least, words, _)) if score == *least => {
+                    closest_is_shared |= *words != tgt_words;
+                }
+                _ => {
+                    closest = Some((score, tgt_words, entry));
+                    closest_is_shared = false;
+                }
+            }
         }
     }
 
-    best.map(|(_, entry)| entry)
+    best.map(|(_, entry)| entry).or_else(|| {
+        closest
+            .filter(|_| !closest_is_shared)
+            .map(|(_, _, entry)| entry)
+    })
 }
 
 /// Builds a [`FacultyLookup`] for a faculty string given the cached directory and an
@@ -398,28 +415,136 @@ fn initial_expanded_match(a: &[String], b: &[String]) -> bool {
     has_full_match
 }
 
-fn levenshtein(a: &str, b: &str) -> usize {
-    let b_bytes = b.as_bytes();
-    let a_bytes = a.as_bytes();
-    let mut prev: Vec<usize> = (0..=a_bytes.len()).collect();
-    let mut curr = vec![0; a_bytes.len() + 1];
-
-    for (i, &bc) in b_bytes.iter().enumerate() {
-        if let Some(first) = curr.first_mut() {
-            *first = i + 1;
+/// The words in alphabetical order as one string, with lone initials in a row taken as one word:
+/// "P.K. Rao", "P K Rao" and "Rao PK" are the same.
+fn sorted_join(words: &[String]) -> String {
+    let mut glued: Vec<String> = Vec::with_capacity(words.len());
+    let mut after_initial = false;
+    for word in words {
+        let initial = word.len() == 1;
+        match glued.last_mut() {
+            Some(last) if initial && after_initial => last.push_str(word),
+            _ => glued.push(word.clone()),
         }
-        for (j, &ac) in a_bytes.iter().enumerate() {
-            let cost = usize::from(ac != bc);
-            let sub = prev.get(j).copied().unwrap_or(0) + cost;
-            let ins = prev.get(j + 1).copied().unwrap_or(0) + 1;
-            let del = curr.get(j).copied().unwrap_or(0) + 1;
-            if let Some(slot) = curr.get_mut(j + 1) {
-                *slot = sub.min(ins).min(del);
-            }
-        }
-        std::mem::swap(&mut prev, &mut curr);
+        after_initial = initial;
     }
-    prev.last().copied().unwrap_or(0)
+    glued.sort_unstable();
+    glued.concat()
+}
+
+/// How far a label's name is from an entry's, or `None` if they may be two people's names.
+/// Each word of the shorter one needs its own word in the other: the same one, a misspelling of it
+/// ([`is_misspelling`]), or its initial ("pk" stands for two words).
+fn close_match(label: &[String], entry: &[String]) -> Option<usize> {
+    let (shorter, longer) = if label.len() <= entry.len() {
+        (label, entry)
+    } else {
+        (entry, label)
+    };
+    let (joined_label, joined_entry) = (label.concat(), entry.concat());
+    // Only a long label is cut off, at its end. "S Karthik" isn't a cut "S Karthikeyan".
+    let cut = label
+        .last()
+        .filter(|word| word.len() >= 2 && joined_label.len() >= 15);
+    let is_cut = |a: &str, b: &str| {
+        cut.is_some_and(|cut| (a == cut && b.starts_with(a)) || (b == cut && a.starts_with(b)))
+    };
+
+    let mut left: Vec<&str> = longer.iter().map(String::as_str).collect();
+    let mut same_word = 0;
+    let mut letters = 0;
+    let mut distance = 0;
+    let mut others = Vec::new();
+    for word in shorter {
+        if take(&mut left, 0, |other| other == word).is_some() {
+            same_word = same_word.max(word.len());
+            letters += word.len();
+        } else {
+            others.push(word.as_str());
+        }
+    }
+    // Initials last: they would take a word that a longer one needs.
+    others.sort_by_key(|word| std::cmp::Reverse(word.len()));
+    for word in others {
+        let mut after = 0;
+        if take(&mut left, 0, |other| {
+            is_misspelling(word, other) || is_cut(word, other)
+        })
+        .is_some()
+        {
+            letters += word.len();
+            distance += 2;
+        } else if take(&mut left, 0, |other| {
+            word.len().min(other.len()) == 1 && word.get(..1) == other.get(..1)
+        })
+        .is_some()
+        {
+            letters += 1;
+            distance += 1;
+        } else if word.len() <= 3
+            && word.chars().all(|initial| {
+                take(&mut left, after, |other| other.starts_with(initial))
+                    .inspect(|&at| after = at)
+                    .is_some()
+            })
+        {
+            letters += word.len();
+            distance += word.len();
+        } else {
+            // Not word by word, but maybe one word is written as two.
+            let respaced = label.len() != entry.len()
+                && joined_label.len().min(joined_entry.len()) >= 8
+                && is_one_letter_off(&joined_label, &joined_entry);
+            return respaced.then_some(2);
+        }
+    }
+    // One whole word is the same, or nothing is left unexplained and it isn't just "S Rao".
+    (same_word >= 4 || (left.is_empty() && letters >= 5)).then_some(distance + left.len())
+}
+
+/// Removes the first word from `start` on that `fits`, and returns where it was.
+fn take(words: &mut Vec<&str>, start: usize, fits: impl Fn(&str) -> bool) -> Option<usize> {
+    let found = words.iter().skip(start).position(|word| fits(word))? + start;
+    words.remove(found);
+    Some(found)
+}
+
+/// Whether both words are likely one name: a letter missing or two swapped, or another vowel in a
+/// long word. Any other wrong letter makes another name (Ramesh, Rajesh).
+fn is_misspelling(a: &str, b: &str) -> bool {
+    let is_vowel = |letter| b"aeiou".contains(letter);
+    is_one_letter_off(a, b)
+        || (a.len().min(b.len()) >= 7
+            && matches!(difference(a, b), ([x], [y]) if is_vowel(x) && is_vowel(y)))
+}
+
+/// Whether one letter is missing inside one of the words or two neighbours are swapped. A letter
+/// missing at the end doesn't count: "Rama" and "Raman" are two names.
+fn is_one_letter_off(a: &str, b: &str) -> bool {
+    a.len().min(b.len()) >= 4
+        && !a.starts_with(b)
+        && !b.starts_with(a)
+        && match difference(a, b) {
+            ([_], []) | ([], [_]) => true,
+            ([a1, a2], [b1, b2]) => a1 == b2 && a2 == b1,
+            _ => false,
+        }
+}
+
+/// What is left of two words without the start and then the end they share.
+fn difference<'a>(a: &'a str, b: &'a str) -> (&'a [u8], &'a [u8]) {
+    let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+    while let (Some((x, rest_a)), Some((y, rest_b))) = (a.split_first(), b.split_first())
+        && x == y
+    {
+        (a, b) = (rest_a, rest_b);
+    }
+    while let (Some((x, rest_a)), Some((y, rest_b))) = (a.split_last(), b.split_last())
+        && x == y
+    {
+        (a, b) = (rest_a, rest_b);
+    }
+    (a, b)
 }
 
 fn faculty_initials(name: &str) -> String {
@@ -571,5 +696,120 @@ mod tests {
             Some("70789")
         );
         assert_eq!(match_faculty_entry("Unknown Person", &entries), None);
+    }
+
+    fn directory(names: &[(&str, &str)]) -> Vec<FacultyDirectoryEntry> {
+        names
+            .iter()
+            .map(|(name, school)| FacultyDirectoryEntry {
+                emp_id: (*name).into(),
+                name: (*name).into(),
+                designation: "Professor".into(),
+                school: (*school).into(),
+            })
+            .collect()
+    }
+
+    fn matched<'a>(query: &str, entries: &'a [FacultyDirectoryEntry]) -> Option<&'a str> {
+        match_faculty_entry(query, entries).map(|e| e.name.as_str())
+    }
+
+    #[test]
+    fn matches_other_spellings_of_the_same_name() {
+        let cases = [
+            ("Dr. Asha Rao", &["Ahsa Rao", "Rao Ahsa"][..]),
+            (
+                "Dr. Bileesh P Babu",
+                &[
+                    "Bilesh Babu",
+                    "BILESH P BABU - SCOPE",
+                    "B.P. Babu",
+                    "BP Babu",
+                ],
+            ),
+            (
+                "KANKANALA SRINIVAS",
+                &[
+                    "Kanknala Srinvas",
+                    "Srinivsa Kankanala",
+                    "K Srinvas",
+                    "KANKANALA SRINIV",
+                ],
+            ),
+            ("P.K.Rao", &["PK Rao", "P K Rao", "Rao P.K.", "RAO PK"]),
+            ("PK Rao", &["P.K.Rao", "Prasanna Kumar Rao"]),
+            ("Prasanna Kumar Rao", &["P.K. Rao", "PK Rao"]),
+            ("Kumar Kiran", &["K Kumar"]),
+            (
+                "Shaik Kareemulla",
+                &["Shaik Kareem Ulla", "Shaik Kareem Ula"],
+            ),
+            ("Srinivasa Rao", &["SRINIVASARAO", "SRINIVASRAO"]),
+            (
+                "Abdul Kayom Md Khairuzzaman",
+                &["Abdul Kayom Md Khairuzaman", "ABDUL KAYOM MD KHAIRUZ"],
+            ),
+            ("Mohammad Rafi", &["Mohammed Rafi"]),
+            ("SRINIVAS", &["Srinvas"]),
+        ];
+        for (name, queries) in cases {
+            let entries = directory(&[("Meera Nair", "SCOPE"), (name, "SCOPE")]);
+            for query in queries {
+                assert_eq!(matched(query, &entries), Some(name), "{query}");
+            }
+        }
+    }
+
+    #[test]
+    fn other_people_do_not_match() {
+        let cases = [
+            ("Ramesh Kumar", "Rajesh Kumar"),
+            ("Asha Rao", "Usha Rao"),
+            ("Kiran Kumar", "Karan Kumar"),
+            ("Ravi Kumar", "Rani Kumar"),
+            ("Rama Kumar", "Raman Kumar"),
+            ("Raman Kumar", "Ramana Kumar"),
+            ("S Karthik", "S Karthikeyan"),
+            ("Ramesh Babu", "Suresh Babu"),
+            ("Kirankumar", "Karan Kumar"),
+            ("S Rao", "Srinivas Rao"),
+            ("SK Rao", "Srinivas Rao"),
+            ("SK Rao", "Kiran Suresh Rao"),
+            ("Srinvas", "Kankanala Srinivas"),
+            ("Srinvas Reddy", "Kankanala Srinivas"),
+            ("Ahsa Roa", "Asha Rao"),
+            ("Dr.", "Asha Rao"),
+        ];
+        for (query, name) in cases {
+            assert_eq!(
+                matched(query, &directory(&[(name, "SCOPE")])),
+                None,
+                "{query}"
+            );
+        }
+    }
+
+    #[test]
+    fn close_names_must_point_to_one_person_of_the_school() {
+        let two = directory(&[("Bileesh P Babu", "SCOPE"), ("Bielesh Babu", "SCOPE")]);
+        assert_eq!(matched("Bilesh Babu", &two), Some("Bielesh Babu"));
+        let tied = directory(&[
+            ("Prasanna Kumar Rao", "SCOPE"),
+            ("Pavan Kishore Rao", "SCOPE"),
+        ]);
+        assert_eq!(matched("P.K. Rao", &tied), None);
+        // One person listed twice is still one person.
+        let twice = directory(&[("Dr. Asha Rao", "SCOPE"), ("ASHA RAO", "SCOPE")]);
+        assert_eq!(matched("Ahsa Rao", &twice), Some("Dr. Asha Rao"));
+        // The exact name wins over a close one, wherever it is and whatever its school.
+        let exact = directory(&[("Asha Raoo Nair", "SENSE"), ("Asha Rao Nair", "SCOPE")]);
+        assert_eq!(
+            matched("Asha Rao Nair - SENSE", &exact),
+            Some("Asha Rao Nair")
+        );
+        let school = directory(&[("Asha Rao", "SCOPE")]);
+        assert_eq!(matched("Ahsa Rao - SENSE", &school), None);
+        assert_eq!(matched("Ahsa Rao - SCOPE", &school), Some("Asha Rao"));
+        assert_eq!(matched("Asha Rao - SENSE", &school), Some("Asha Rao"));
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -27,6 +28,10 @@ import vitapmate.ui.ButtonVariant
 import vitapmate.ui.EmptyView
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.Space
+import vitapmate.ui.ZoomRecenter
+import vitapmate.ui.rememberZoom
+import vitapmate.ui.zoomGestures
+import vitapmate.ui.zoomed
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -37,8 +42,10 @@ internal fun PassScreen(item: String) {
     var pages by remember { mutableStateOf<List<ImageBitmap>?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
+    val zoom = rememberZoom()
     BoxWithConstraints(Modifier.fillMaxSize().testTag("outing.pass.screen"), Alignment.Center) {
-        val widthPx = with(LocalDensity.current) { (maxWidth - Space.lg * 2).roundToPx() }.coerceAtLeast(1)
+        // Pages render at 1.5× the width they show at, sharp enough up to about 2× zoom.
+        val widthPx = with(LocalDensity.current) { ((maxWidth - Space.lg * 2).toPx() * 1.5f).toInt().coerceIn(1, 2400) }
         LaunchedEffect(passId, attempt, widthPx) {
             failure = null
             attempt {
@@ -56,20 +63,26 @@ internal fun PassScreen(item: String) {
         }
         val shown = pages
         when {
-            shown != null -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Space.lg, top = Space.sm, end = Space.lg, bottom = LocalContentPadding.current.calculateBottomPadding() + Space.lg),
-                verticalArrangement = Arrangement.spacedBy(Space.md),
-            ) {
-                itemsIndexed(shown) { i, page ->
-                    Image(
-                        page,
-                        "Pass page ${i + 1}",
-                        Modifier.fillMaxWidth().aspectRatio(page.width.toFloat() / page.height)
-                            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                            .testTag("outing.pass.page"),
-                    )
+            shown != null -> {
+                val bottom = LocalContentPadding.current.calculateBottomPadding()
+                Box(Modifier.fillMaxSize().clipToBounds().zoomGestures(zoom, list = true)) {
+                    LazyColumn(
+                        Modifier.fillMaxSize().zoomed(zoom),
+                        contentPadding = PaddingValues(start = Space.lg, top = Space.sm, end = Space.lg, bottom = bottom + Space.lg),
+                        verticalArrangement = Arrangement.spacedBy(Space.md),
+                    ) {
+                        itemsIndexed(shown) { i, page ->
+                            Image(
+                                page,
+                                "Pass page ${i + 1}",
+                                Modifier.fillMaxWidth().aspectRatio(page.width.toFloat() / page.height)
+                                    .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                    .testTag("outing.pass.page"),
+                            )
+                        }
+                    }
                 }
+                ZoomRecenter(zoom, "outing.pass.recenter", Modifier.padding(bottom = bottom))
             }
             failure != null -> EmptyView(
                 Lucide.FileX,

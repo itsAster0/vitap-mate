@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MapPin
@@ -22,7 +21,6 @@ import com.composables.icons.lucide.UserX
 import com.composables.icons.lucide.X
 import kotlinx.coroutines.launch
 import vitapmate.core.FacultyDirectory
-import vitapmate.core.FacultyMember
 import vitapmate.core.PageId
 import vitapmate.data.attempt
 import vitapmate.data.coreFlow
@@ -35,6 +33,7 @@ import vitapmate.ui.ButtonVariant
 import vitapmate.ui.ChoiceChip
 import vitapmate.ui.EmptyView
 import vitapmate.ui.FacultyDetailSheet
+import vitapmate.ui.HighlightedText
 import vitapmate.ui.IconAction
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.PageScaffold
@@ -70,7 +69,8 @@ private fun FacultyContent(data: FacultyDirectory) {
     var pickedSchool by rememberSaveable { mutableStateOf<String?>(null) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val school = pickedSchool?.takeIf { it in directory.schools }
-    val results = remember(directory, query, school) { filterFaculty(directory.entries, query, school) }
+    val index = remember(directory) { FacultyIndex(directory.entries) }
+    val results = remember(index, query, school) { index.search(query, school) }
     val open = remember(directory, openId) { openId?.let { id -> directory.entries.firstOrNull { it.empId == id } } }
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
@@ -137,8 +137,9 @@ private fun FacultyContent(data: FacultyDirectory) {
                     }
                 }
             }
-            itemsIndexed(results, key = { _, member -> member.empId }) { i, member ->
-                FacultyRow(member, rowShape(i, results.size), {
+            itemsIndexed(results, key = { _, match -> match.member.empId }) { i, match ->
+                val member = match.member
+                FacultyRow(match, rowShape(i, results.size), {
                     focus.clearFocus()
                     openId = member.empId
                     scope.logAction("faculty.open", "ui.faculty", "open faculty", mapOf("cabin_known" to "${member.cabin != null}"))
@@ -205,7 +206,8 @@ private fun rowShape(index: Int, count: Int): Shape =
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun FacultyRow(member: FacultyMember, shape: Shape, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+private fun FacultyRow(match: FacultyMatch, shape: Shape, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    val member = match.member
     val scheme = MaterialTheme.colorScheme
     val tone = AppTheme.tones.accentTone
     Row(
@@ -218,10 +220,11 @@ private fun FacultyRow(member: FacultyMember, shape: Shape, onOpen: () -> Unit, 
             Text(member.initials, style = MaterialTheme.typography.titleSmallEmphasized, color = tone.onSubtle)
         }
         Column(Modifier.weight(1f)) {
-            Text(member.name, style = MaterialTheme.typography.titleMedium, color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val about = listOf(member.designation, member.school).filter { it.isNotBlank() }.joinToString(" · ")
-            if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            HighlightedText(member.name, match.marksIn(FacultyField.Name), MaterialTheme.typography.titleMedium, scheme.onSurface, maxLines = 2)
+            for ((line, marks) in remember(match) { listOf(match.about, match.hidden) }) {
+                if (line.isNotEmpty()) HighlightedText(line, marks, MaterialTheme.typography.bodySmall, scheme.onSurfaceVariant, maxLines = 2)
+            }
         }
-        member.cabin?.let { ToneBadge(it, Modifier.widthIn(max = 120.dp), icon = Lucide.MapPin) }
+        member.cabin?.let { ToneBadge(it, Modifier.widthIn(max = 120.dp), icon = Lucide.MapPin, highlights = match.marksIn(FacultyField.Cabin)) }
     }
 }
