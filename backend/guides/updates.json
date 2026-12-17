@@ -165,9 +165,16 @@
   "releases": [
     {
       "version": "26.12.4",
-      "code": 26121601,
-      "summary": "26.12.4 fixes the CGPA Planner (delete all courses, start empty with a Current semester/Clear toggle, and hide the mismatched semester picker on History and Planner) and stops false room/venue change alerts.",
+      "code": 26121701,
+      "summary": "26.12.4 adds zoom to outing passes, upgrades Faculty search with fuzzy matching and highlights, fixes the CGPA Planner, and stops false room/venue change alerts.",
       "sections": [
+        {
+          "title": "Improved",
+          "items": [
+            "Outing passes opened from Outing now support pinch-to-zoom, double-tap zoom, panning, and a re-centre button, with smoother vertical panning across Outing and Docs.",
+            "Faculty search now supports fuzzy matching (typos, initials, and any word order), ranks closer matches first, and highlights matched text like Community projects."
+          ]
+        },
         {
           "title": "Fixed",
           "items": [

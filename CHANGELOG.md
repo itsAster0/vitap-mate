@@ -11,15 +11,25 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
-## [26.12.4] - 2026-12-16
-<!-- release: code=26121601 priority=2 -->
+## [26.12.4] - 2026-12-17
+<!-- release: code=26121701 priority=2 -->
 
-> 26.12.4 fixes the CGPA Planner (delete all courses, start empty with a Current semester/Clear toggle, and hide the mismatched semester picker on History and Planner) and stops false room/venue change alerts.
+> 26.12.4 adds zoom to outing passes, upgrades Faculty search with fuzzy matching and highlights, fixes the CGPA Planner, and stops false room/venue change alerts.
+
+### Improved
+- Outing passes opened from Outing now support pinch-to-zoom, double-tap zoom, panning, and a re-centre button, with smoother vertical panning across Outing and Docs.
+- Faculty search now supports fuzzy matching (typos, initials, and any word order), ranks closer matches first, and highlights matched text like Community projects.
 
 ### Fixed
 - Fixed the CGPA Planner so you can delete all courses (including the last one), start with an empty list, and toggle current-semester courses with one tap.
 - Scoped the Grades semester picker to the Semester tab so History and Planner no longer show a mismatched semester header.
 - Fixed false timetable room and exam venue change alerts caused by spacing or block-name formatting differences.
+
+### Play
+• Outing passes opened from Outing can now be pinched, double-tapped, panned, and re-centred, with smoother zooming in Docs too.
+• Faculty search now handles typos, initials, and any word order, with Community-style match highlights.
+• Fixed the CGPA Planner (empty start, delete last course, one-tap current semester toggle) and scoped the Grades semester picker.
+• Fixed false room and exam venue change alerts.
 
 ## [26.12.3] - 2026-12-15
 <!-- release: code=26121503 priority=2 -->

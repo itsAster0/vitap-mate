@@ -1,0 +1,4 @@
+• Outing passes opened from Outing can now be pinched, double-tapped, panned, and re-centred, with smoother zooming in Docs too.
+• Faculty search now handles typos, initials, and any word order, with Community-style match highlights.
+• Fixed the CGPA Planner (empty start, delete last course, one-tap current semester toggle) and scoped the Grades semester picker.
+• Fixed false room and exam venue change alerts.
