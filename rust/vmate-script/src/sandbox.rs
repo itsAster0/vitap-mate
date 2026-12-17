@@ -61,6 +61,12 @@ pub(crate) fn check_source(bytes: &[u8]) -> Result<&str> {
 /// Only the local compiler can produce this token. No constructor from pack bytes.
 pub struct LocalBytecode(Vec<u8>);
 
+impl LocalBytecode {
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 pub struct Vm {
     lua: Lua,
     profile: VmProfile,
@@ -83,6 +89,17 @@ impl Vm {
         capabilities: Capabilities,
         pack: PackSource,
         sink: impl ScriptLogSink + 'static,
+    ) -> Result<Self> {
+        Self::with_setup(profile, clock, capabilities, pack, sink, |_| Ok(()))
+    }
+
+    pub fn with_setup(
+        profile: VmProfile,
+        clock: impl ScriptClock + 'static,
+        capabilities: Capabilities,
+        pack: PackSource,
+        sink: impl ScriptLogSink + 'static,
+        setup: impl FnOnce(&Lua) -> Result<()>,
     ) -> Result<Self> {
         let lua = Lua::new();
         // mlua's toggle is infallible. Its loader checks codegen support
@@ -119,6 +136,7 @@ impl Vm {
         }
         host::install(&lua, Rc::new(clock), capabilities, Rc::new(sink))?;
         loader::install(&lua, pack)?;
+        setup(&lua)?;
         lua.sandbox(true)?;
         // Also protect the per-thread proxy against shadowing host libraries.
         lua.globals().set_readonly(true);
@@ -131,6 +149,10 @@ impl Vm {
 
     pub fn reset_budget(&self) {
         self.remaining.set(self.profile.interrupt_budget());
+    }
+
+    pub(crate) fn lua(&self) -> &Lua {
+        &self.lua
     }
 
     pub fn eval_source<T: FromLuaMulti>(&self, source: impl AsRef<[u8]>) -> Result<T> {

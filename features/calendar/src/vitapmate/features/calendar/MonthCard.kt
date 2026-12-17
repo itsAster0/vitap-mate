@@ -18,8 +18,10 @@ import com.composables.icons.lucide.Lucide
 import vitapmate.core.CalendarDay
 import vitapmate.core.CalendarMonth
 import vitapmate.ui.IconAction
+import vitapmate.ui.MonthWeekHeight
 import vitapmate.ui.Space
 import vitapmate.ui.Surface
+import vitapmate.ui.WeekdayHeader
 import vitapmate.ui.formatDay
 import vitapmate.ui.nums
 import vitapmate.ui.system.IconActionKind
@@ -81,7 +83,7 @@ fun MonthCard(
             }
             Spacer(Modifier.height(Space.md))
             WeekdayHeader()
-            val height by animateDpAsState(CELL_HEIGHT * weeksIn(month), motion.defaultSpatialSpec(), label = "grid-height")
+            val height by animateDpAsState(MonthWeekHeight * weeksIn(month), motion.defaultSpatialSpec(), label = "grid-height")
             HorizontalPager(
                 pager,
                 Modifier.fillMaxWidth().height(height).clipToBounds(),

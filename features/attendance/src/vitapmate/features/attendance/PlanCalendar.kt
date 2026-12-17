@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Space
 import vitapmate.ui.Tone
+import vitapmate.ui.daysInMonth
+import vitapmate.ui.firstOfMonth
 import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
 import vitapmate.ui.nums

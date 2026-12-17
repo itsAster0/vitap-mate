@@ -30,4 +30,31 @@ class TimeFormatTest {
         assertEquals("27 s", durationText(27_000))
         assertEquals("2m 5s", durationText(125_000))
     }
+
+    @Test
+    fun calendarMonthMathHandlesLeapAndRegularYears() {
+        // 1970-01-01 = 0, 1970-01-15 = 14
+        assertEquals(0, firstOfMonth(0))
+        assertEquals(0, firstOfMonth(14))
+        assertEquals(31, daysInMonth(0))
+
+        // 2024-02-01 = 19754 (leap year), 2024-02-29 = 19782
+        assertEquals(19754, firstOfMonth(19754))
+        assertEquals(19754, firstOfMonth(19782))
+        assertEquals(29, daysInMonth(19754))
+
+        // 2025-02-01 = 20120 (non-leap year)
+        assertEquals(20120, firstOfMonth(20135))
+        assertEquals(28, daysInMonth(20120))
+
+        // 2000-02-01 = 10988 (400-year leap year)
+        assertEquals(29, daysInMonth(10988))
+
+        // 2100-02-01 = 47513 (century non-leap year)
+        assertEquals(28, daysInMonth(47513))
+
+        // 2026-04-01 = 20544 (30-day month)
+        assertEquals(20544, firstOfMonth(20573))
+        assertEquals(30, daysInMonth(20544))
+    }
 }

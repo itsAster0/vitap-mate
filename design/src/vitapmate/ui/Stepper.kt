@@ -1,4 +1,4 @@
-package vitapmate.features.attendance
+package vitapmate.ui
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
@@ -11,13 +11,11 @@ import androidx.compose.ui.unit.*
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Minus
 import com.composables.icons.lucide.Plus
-import vitapmate.ui.AppTheme
-import vitapmate.ui.connected
-import vitapmate.ui.nums
 
+/** [label], then minus, a number that rolls, plus. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun Stepper(label: String, value: Int, onChanged: (Int) -> Unit, tag: String, modifier: Modifier = Modifier, min: Int = 0, max: Int = Int.MAX_VALUE) {
+fun Stepper(label: String, value: Int, onChanged: (Int) -> Unit, tag: String, modifier: Modifier = Modifier, min: Int = 0, max: Int = Int.MAX_VALUE) {
     val slide = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
     val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     Row(modifier.fillMaxWidth().testTag(tag), verticalAlignment = Alignment.CenterVertically) {

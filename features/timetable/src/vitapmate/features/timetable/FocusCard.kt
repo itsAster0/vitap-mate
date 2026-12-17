@@ -13,7 +13,9 @@ import androidx.compose.ui.unit.dp
 import vitapmate.core.AttendanceCourse
 import vitapmate.core.DayClass
 import vitapmate.data.istSecond
+import vitapmate.platform.nowMs
 import vitapmate.ui.AppTheme
+import vitapmate.ui.Countdown
 import vitapmate.ui.StatusChip
 import vitapmate.ui.Tone
 import vitapmate.ui.clock
@@ -108,7 +110,7 @@ fun FocusCard(
             }
             if (d.isToday) {
                 Spacer(Modifier.height(16.dp))
-                Countdown(if (live) s.end else s.start, ends = live, onReached = onBoundary)
+                Countdown(todayAtMs(if (live) s.end else s.start), ends = live, Modifier.testTag("timetable.countdown"), onBoundary)
             }
             if (live) {
                 Spacer(Modifier.height(12.dp))
@@ -149,4 +151,10 @@ private fun UpNext(c: DayClass, minuteNow: Int, h24: Boolean, content: Color, on
         Spacer(Modifier.width(8.dp))
         Text(if (gap <= 0) "now" else "in ${compactMinutes(gap)}", style = MaterialTheme.typography.labelLargeEmphasized.nums())
     }
+}
+
+/** [minute] of today in India, in unix ms: the same all day, whatever second it is read at. */
+private fun todayAtMs(minute: Int): Long {
+    val now = nowMs()
+    return (now.floorDiv(1_000L) - istSecond(now) + minute * 60L) * 1_000L
 }

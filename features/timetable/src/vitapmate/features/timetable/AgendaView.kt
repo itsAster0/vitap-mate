@@ -24,6 +24,8 @@ import vitapmate.ui.AppTheme
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.UpdatedFooter
 import vitapmate.ui.ScrollToTopOnReselect
+import vitapmate.ui.WeekDay
+import vitapmate.ui.WeekStrip
 import vitapmate.ui.connected
 import vitapmate.ui.formatDay
 import vitapmate.ui.isoWeekday
@@ -78,14 +80,13 @@ fun AgendaView(
         HorizontalPager(weekPager, Modifier.fillMaxWidth().testTag("timetable.weeks"), key = { it }) { w ->
             val shownWeek = weekOf(w)
             WeekStrip(
-                dates = shownWeek.map { it.day },
-                today = if (today - shownWeek.first().day in 0..6) isoWeekday(today) else 0,
-                selectedDay = selectedDay,
-                position = { pager.currentPage + pager.currentPageOffsetFraction },
-                onSelect = { onSelect(w, it, "tap") },
-                classCounts = shownWeek.map { meeting(it).size },
-                examDays = shownWeek.mapIndexedNotNull { i, d -> if (d.papers.isNotEmpty()) i + 1 else null }.toSet(),
+                days = shownWeek.map { WeekDay(it.day, meeting(it).size, marked = it.papers.isNotEmpty()) },
+                today = today,
+                selected = shownWeek[selectedDay - 1].day,
+                onSelect = { onSelect(w, isoWeekday(it), "tap") },
+                tag = "timetable",
                 modifier = Modifier.padding(horizontal = 8.dp),
+                position = { pager.currentPage + pager.currentPageOffsetFraction },
             )
         }
         Spacer(Modifier.height(12.dp))

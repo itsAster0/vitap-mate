@@ -39,6 +39,7 @@ import vitapmate.ui.IconAction
 import vitapmate.ui.LocalContentPadding
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
+import vitapmate.ui.Stepper
 import vitapmate.ui.nums
 import vitapmate.ui.system.IconActionKind
 

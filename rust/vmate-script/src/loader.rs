@@ -5,7 +5,7 @@ use mlua::{ChunkMode, Error, Lua, Result, Value};
 
 use crate::sandbox::check_source;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct PackSource {
     modules: HashMap<String, String>,
     bytes: usize,
@@ -36,6 +36,22 @@ impl PackSource {
         self.bytes += source.len();
         self.modules.insert(path.to_owned(), source.to_owned());
         Ok(())
+    }
+
+    pub fn get(&self, path: &str) -> Option<&str> {
+        self.modules.get(path).map(String::as_str)
+    }
+
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.modules.keys().map(String::as_str)
+    }
+
+    pub fn len(&self) -> usize {
+        self.modules.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.modules.is_empty()
     }
 }
 

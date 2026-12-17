@@ -124,6 +124,11 @@ fun monthName(month: Int): String = MONTHS_FULL[month.coerceIn(1, 12) - 1]
 
 fun dayOfMonth(day: Int): Int = civilFromDays(day).day
 
+fun firstOfMonth(day: Int): Int = day - dayOfMonth(day) + 1
+
+/** The length of the month that starts on [first]. */
+fun daysInMonth(first: Int): Int = firstOfMonth(first + 31) - first
+
 fun ago(at: Long, nowMs: Long = nowMs(), seconds: Boolean = false): String =
     agoMs(at * 1000, nowMs, seconds)
 

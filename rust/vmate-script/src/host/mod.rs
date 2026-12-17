@@ -94,7 +94,7 @@ fn check_size(value: &Value, depth: usize, left: &mut usize) -> Result<()> {
     Ok(())
 }
 
-fn from_script<T: DeserializeOwned>(lua: &Lua, value: Value) -> Result<T> {
+pub(crate) fn from_script<T: DeserializeOwned>(lua: &Lua, value: Value) -> Result<T> {
     let mut left = 8 << 20;
     check_size(&value, 0, &mut left)?;
     lua.from_value(value)

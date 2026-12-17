@@ -4,5 +4,11 @@ api = 0
 min_engine = 1
 
 [capabilities]
+auth = true
+captcha = true
 
 [entries]
+auth_login = "vtop/login.luau"
+auth_otp = "vtop/otp.luau"
+page_marks = "vtop/marks.luau"
+screen_marks = "screens/marks.luau"

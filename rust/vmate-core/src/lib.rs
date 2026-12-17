@@ -80,6 +80,7 @@ mod mess_menu;
 mod now;
 pub mod obs;
 mod otp;
+pub mod pack;
 mod pages;
 mod remote;
 mod runtime;

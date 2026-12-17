@@ -1,0 +1,247 @@
+//! Luau UI constructors, strict lowering, keyed patches and mounted screens.
+mod diff;
+mod lower;
+mod runtime;
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use mlua::{Error, Lua, LuaSerdeExt, Result, Table, Value};
+use serde_json::Value as Json;
+
+pub use diff::{apply_frame, diff_frames};
+pub use lower::{lower_effects, lower_frame, lower_theme};
+pub use runtime::{ScreenCtx, ScreenHost, build_theme, list_screen_meta, list_theme_meta};
+
+const STORE_LIMIT: usize = 256 * 1024;
+
+/// One script's namespace. The host owns persistence of the entire snapshot.
+#[derive(Default)]
+pub struct ScriptKvStore {
+    entries: BTreeMap<String, Json>,
+}
+
+impl ScriptKvStore {
+    pub fn load(snapshot: &str) -> Result<Self> {
+        if snapshot.len() > STORE_LIMIT {
+            return Err(Error::runtime("store exceeds 256 KiB"));
+        }
+        let entries = serde_json::from_str(snapshot).map_err(Error::external)?;
+        let store = Self { entries };
+        store.snapshot()?;
+        Ok(store)
+    }
+
+    pub fn snapshot(&self) -> Result<String> {
+        let json = serde_json::to_string(&self.entries).map_err(Error::external)?;
+        if json.len() > STORE_LIMIT {
+            return Err(Error::runtime("store exceeds 256 KiB"));
+        }
+        Ok(json)
+    }
+
+    fn set(&mut self, key: String, value: Option<Json>) -> Result<()> {
+        let Some(value) = value else {
+            self.entries.remove(&key);
+            return Ok(());
+        };
+        let old = self.entries.insert(key.clone(), value);
+        if let Err(error) = self.snapshot() {
+            if let Some(old) = old {
+                self.entries.insert(key, old);
+            } else {
+                self.entries.remove(&key);
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+}
+
+fn store_library(lua: &Lua, store: Rc<RefCell<ScriptKvStore>>) -> Result<Table> {
+    let lib = lua.create_table()?;
+    let reader = store.clone();
+    lib.set(
+        "get",
+        lua.create_function(move |lua, key: String| {
+            let store = reader.try_borrow().map_err(Error::external)?;
+            match store.entries.get(&key) {
+                Some(value) => lua.to_value(value),
+                None => Ok(Value::Nil),
+            }
+        })?,
+    )?;
+    let writer = store.clone();
+    lib.set(
+        "set",
+        lua.create_function(move |lua, (key, value): (String, Value)| {
+            let value = if value.is_nil() {
+                None
+            } else {
+                Some(lower::plain_data(lua, value)?)
+            };
+            writer
+                .try_borrow_mut()
+                .map_err(Error::external)?
+                .set(key, value)
+        })?,
+    )?;
+    lib.set(
+        "keys",
+        lua.create_function(move |lua, ()| {
+            let store = store.try_borrow().map_err(Error::external)?;
+            lua.create_sequence_from(store.entries.keys().cloned())
+        })?,
+    )?;
+    Ok(lib)
+}
+
+const CONTAINERS: &[&str] = &[
+    "page",
+    "lazy_list",
+    "column",
+    "row",
+    "section_card",
+    "list_group",
+    "segmented",
+    "pager",
+    "reveal",
+    "hero",
+    "sheet",
+    "dialog",
+];
+const LEAVES: &[&str] = &[
+    "section_header",
+    "text",
+    "rolling_text",
+    "icon",
+    "badge",
+    "status_chip",
+    "kind_chip",
+    "stat_tile",
+    "tile",
+    "group_item",
+    "info_row",
+    "field_row",
+    "timeline_item",
+    "callout",
+    "empty_state",
+    "updated_line",
+    "button",
+    "icon_button",
+    "choice_chip",
+    "connected_choice",
+    "toggle",
+    "slider",
+    "stepper",
+    "text_field",
+    "day_picker",
+    "slide_to_confirm",
+    "native_slot",
+    "progress_bar",
+    "pips",
+    "span_bar",
+    "month_grid",
+    "week_strip",
+    "countdown",
+    "chart",
+    "draw",
+];
+const SHAPES: &[&str] = &[
+    "line",
+    "rect",
+    "circle",
+    "path",
+    "dot_grid",
+    "lines",
+    "gradient",
+    "particles",
+    "text_mark",
+];
+
+fn tagged(lua: &Lua, name: &str, props: Table, children: Option<Table>) -> Result<Table> {
+    let node = lua.create_table()?;
+    node.raw_set("_kind", name)?;
+    node.raw_set("props", props)?;
+    node.raw_set("children", children)?;
+    node.set_readonly(true);
+    Ok(node)
+}
+
+fn constructors(lua: &Lua, names: impl IntoIterator<Item = &'static str>) -> Result<Table> {
+    let library = lua.create_table()?;
+    for name in names {
+        library.set(
+            name,
+            lua.create_function(move |lua, (props, children): (Table, Option<Table>)| {
+                if children.is_some() && !CONTAINERS.contains(&name) {
+                    return Err(Error::runtime(format!("{name} cannot have children")));
+                }
+                tagged(lua, name, props, children)
+            })?,
+        )?;
+    }
+    Ok(library)
+}
+
+/// Install before sandboxing, via `Vm::with_setup`. Without a host store the VM
+/// still has a private, ephemeral namespace.
+pub fn install_ui_globals(lua: &Lua, store: Option<Rc<RefCell<ScriptKvStore>>>) -> Result<()> {
+    let globals = lua.globals();
+    let ui = constructors(lua, CONTAINERS.iter().chain(LEAVES).copied())?;
+    ui.set("col", ui.get::<mlua::Function>("column")?)?;
+    globals.set("ui", ui)?;
+    let draw = constructors(lua, SHAPES.iter().copied())?;
+    // The declaration also accepts animation and source records as literals.
+    draw.set("anim", lua.create_function(|_, spec: Table| Ok(spec))?)?;
+    for (name, field) in [
+        ("time", Some("period_ms")),
+        ("param", Some("key")),
+        ("press", None),
+        ("progress", None),
+    ] {
+        draw.set(
+            name,
+            lua.create_function(move |lua, value: Value| {
+                let source = lua.create_table()?;
+                source.set("type", name)?;
+                if let Some(field) = field {
+                    source.set(field, value)?;
+                }
+                Ok(source)
+            })?,
+        )?;
+    }
+    globals.set("draw", draw)?;
+    // Settings do not pass through UiNodeKind, so check their props here.
+    let setting = lua.create_table()?;
+    for (name, extra) in [
+        ("bool", &[][..]),
+        ("number", &["min", "max", "step", "unit"]),
+        ("choice", &["options"]),
+        ("text", &["max_chars"]),
+    ] {
+        setting.set(
+            name,
+            lua.create_function(move |lua, props: Table| {
+                props.for_each(|key: mlua::String, _: Value| {
+                    let key = key.to_str()?;
+                    if matches!(key.as_ref(), "key" | "title" | "note" | "icon" | "default")
+                        || extra.contains(&key.as_ref())
+                    {
+                        Ok(())
+                    } else {
+                        Err(Error::runtime(format!("unknown setting field '{key}'")))
+                    }
+                })?;
+                tagged(lua, name, props, None)
+            })?,
+        )?;
+    }
+    globals.set("setting", setting)?;
+    for name in ["screen", "theme", "settings_layout"] {
+        globals.set(name, lua.create_function(|_, spec: Table| Ok(spec))?)?;
+    }
+    globals.set("store", store_library(lua, store.unwrap_or_default())?)
+}

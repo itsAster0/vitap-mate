@@ -14,8 +14,10 @@
 
 mod host;
 mod loader;
+pub mod protocol;
 mod sandbox;
+pub mod ui;
 
 pub use host::{ScriptLogSink, TracingSink};
 pub use loader::PackSource;
-pub use sandbox::{Capabilities, FixedClock, ScriptClock, Vm, VmProfile};
+pub use sandbox::{Capabilities, FixedClock, LocalBytecode, ScriptClock, Vm, VmProfile};

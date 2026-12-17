@@ -1,6 +1,5 @@
-package vitapmate.features.timetable
+package vitapmate.ui
 
-import vitapmate.ui.rememberHaptics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.*
@@ -16,11 +15,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import vitapmate.ui.AppTheme
-import vitapmate.ui.dayOfMonth
-import vitapmate.ui.formatDay
-import vitapmate.ui.nums
-import vitapmate.ui.rememberPillEdges
 import vitapmate.ui.system.EXPRESSIVE_ID
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -28,13 +22,29 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 
+/** One day of a [WeekStrip]: [count] dots (0 fades a free day), and one more when [marked]. */
+data class WeekDay(val day: Int, val count: Int = 0, val marked: Boolean = false)
+
+/**
+ * A week of days (epoch days) with one pill that slides to [selected], or follows a pager's
+ * [position]. [countLabel] reads a day's count out.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Float, onSelect: (Int) -> Unit, classCounts: List<Int>, examDays: Set<Int>, modifier: Modifier = Modifier) {
+fun WeekStrip(
+    days: List<WeekDay>,
+    today: Int,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+    position: (() -> Float)? = null,
+    countLabel: (Int) -> String = { if (it == 0) "no classes" else "$it classes" },
+) {
     val scheme = MaterialTheme.colorScheme
     val haptics = rememberHaptics()
     val effects = MaterialTheme.motionScheme.fastEffectsSpec<Color>()
-    val pillEdges = rememberPillEdges(position)
+    val pillEdges = rememberPillEdges(position ?: { days.indexOfFirst { it.day == selected }.coerceAtLeast(0).toFloat() })
     val left = pillEdges.left
     val right = pillEdges.right
     val pill = scheme.primary
@@ -47,10 +57,10 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
         modifier
             .fillMaxWidth()
             .onSizeChanged { stripSize = it }
-            .testTag("timetable.week"),
+            .testTag("$tag.week"),
     ) {
-        if (!isExpressive && stripSize.width > 0 && stripSize.height > 0 && dates.isNotEmpty()) {
-            val slot = stripSize.width.toFloat() / dates.size
+        if (!isExpressive && stripSize.width > 0 && stripSize.height > 0 && days.isNotEmpty()) {
+            val slot = stripSize.width.toFloat() / days.size
             val inset = with(density) { 2.dp.toPx() }
             val l = left.value * slot + inset
             val r = right.value * slot - inset
@@ -68,7 +78,7 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                 .fillMaxWidth()
                 .then(
                     if (!isExpressive) Modifier else Modifier.drawBehind {
-                        val slot = size.width / dates.size
+                        val slot = size.width / days.size
                         val inset = 2.dp.toPx()
                         val l = left.value * slot + inset
                         val r = right.value * slot - inset
@@ -77,15 +87,12 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                 ),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-        dates.forEachIndexed { index, date ->
-            val day = index + 1
-            val selected = selectedDay == day
-            val isToday = today == day
-            val count = classCounts[index]
-            val exam = day in examDays
-            val free = count == 0 && !exam && !selected && !isToday
+        days.forEachIndexed { index, (day, count, marked) ->
+            val on = day == selected
+            val isToday = day == today
+            val free = count == 0 && !marked && !on && !isToday
             val covered = pillEdges.covered(index)
-            val targetCorner = AppTheme.shapes.cornerRadius(if (selected || isToday) 22.dp else 12.dp)
+            val targetCorner = AppTheme.shapes.cornerRadius(if (on || isToday) 22.dp else 12.dp)
             val corner by animateDpAsState(targetCorner, MaterialTheme.motionScheme.fastSpatialSpec())
             val baseNumber by animateColorAsState(
                 when {
@@ -103,20 +110,20 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                     .weight(1f)
                     .padding(horizontal = 2.dp)
                     .clip(shape)
-                    .then(if (isToday && !selected) Modifier.border(1.5.dp, scheme.primary, shape) else Modifier)
-                    .selectable(selected, role = Role.Tab, onClick = {
-                        if (day != selectedDay) haptics.tick()
+                    .then(if (isToday && !on) Modifier.border(1.5.dp, scheme.primary, shape) else Modifier)
+                    .selectable(on, role = Role.Tab, onClick = {
+                        if (!on) haptics.tick()
                         onSelect(day)
                     })
-                    .semantics { contentDescription = "${formatDay(date, "EEEE, d MMMM")}, ${if (count == 0) "no classes" else "$count classes"}" }
-                    .testTag("timetable.day.$day")
+                    .semantics { contentDescription = "${formatDay(day, "EEEE, d MMMM")}, ${countLabel(count)}" }
+                    .testTag("$tag.day.${index + 1}")
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(formatDay(date, "EEE"), style = MaterialTheme.typography.labelMedium, color = label)
-                Text("${dayOfMonth(date)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = number)
+                Text(formatDay(day, "EEE"), style = MaterialTheme.typography.labelMedium, color = label)
+                Text("${dayOfMonth(day)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.titleMediumEmphasized.nums(), color = number)
                 val dotColor = lerp(scheme.onSurfaceVariant, scheme.onPrimary, covered)
-                val examColor = AppTheme.tones.warning.base
+                val markColor = AppTheme.tones.warning.base
                 val dots = count.coerceAtMost(5)
                 Spacer(
                     Modifier
@@ -124,7 +131,7 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                         .fillMaxWidth()
                         .height(4.dp)
                         .drawBehind {
-                            val total = dots + if (exam) 1 else 0
+                            val total = dots + if (marked) 1 else 0
                             if (total == 0) return@drawBehind
                             val d = 4.dp.toPx()
                             val gap = 2.dp.toPx()
@@ -134,8 +141,8 @@ fun WeekStrip(dates: List<Int>, today: Int, selectedDay: Int, position: () -> Fl
                             for (i in 0 until dots) {
                                 drawCircle(dotColor, r, Offset(startX + i * (d + gap) + r, cy))
                             }
-                            if (exam) {
-                                drawCircle(examColor, r, Offset(startX + dots * (d + gap) + r, cy))
+                            if (marked) {
+                                drawCircle(markColor, r, Offset(startX + dots * (d + gap) + r, cy))
                             }
                         },
                 )
