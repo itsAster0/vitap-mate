@@ -11,6 +11,20 @@ import { v } from "convex/values";
 
 const nullable = <T extends ReturnType<typeof v.string> | ReturnType<typeof v.number>>(t: T) => v.union(t, v.null());
 
+export const scriptPack = v.object({
+  channel: v.string(),
+  version: v.number(),
+  api: v.number(),
+  minEngine: v.number(),
+  archiveSha256: v.string(),
+  archiveBytes: v.number(),
+  url: v.string(),
+  manifestJson: v.string(),
+  signatureB64: v.string(),
+  rolloutPct: v.number(),
+  pinnedSha256: v.optional(nullable(v.string())),
+});
+
 export const settings = v.object({
   alwaysUseVault: v.boolean(),
   phoneWaitSecs: v.number(),
@@ -405,9 +419,10 @@ export default defineSchema({
   }).index("by_guild", ["guildId"]),
 
   /** Public client config (`config:status`, `GET /v1/config`): one `"default"` row holding the
-   * version policy (`lib/clientConfig.ts`). */
+   * version policy and current script pack (`lib/clientConfig.ts`). */
   clientConfig: defineTable({
     key: v.string(),
+    scriptPack: v.optional(scriptPack),
     versionPolicy: v.object({
       minBuild: nullable(v.number()),
       latestBuild: nullable(v.number()),
@@ -428,6 +443,7 @@ export default defineSchema({
     enabled: v.boolean(),
     /** Applies only to builds below this one; unset = every build. */
     belowBuild: v.optional(v.number()),
+    belowPack: v.optional(nullable(v.number())),
     title: v.optional(v.string()),
     message: v.optional(v.string()),
     noticeId: v.optional(v.string()),

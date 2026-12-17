@@ -1,4 +1,4 @@
-package vitapmate.features.outing
+package vitapmate.ui
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.layout.*
@@ -8,11 +8,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Lucide
-import vitapmate.ui.AppTheme
-import vitapmate.ui.Space
 
+/** Why a field of a form was refused; folds away while [message] is null. */
 @Composable
-internal fun FieldError(message: String?, modifier: Modifier = Modifier) {
+fun FieldError(message: String?, modifier: Modifier = Modifier) {
     AnimatedVisibility(message != null, modifier, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         Row(Modifier.padding(top = Space.xs + 2.dp, start = 2.dp)) {
             Icon(Lucide.CircleAlert, null, Modifier.padding(top = 2.dp).size(12.dp), tint = AppTheme.tones.danger.base)

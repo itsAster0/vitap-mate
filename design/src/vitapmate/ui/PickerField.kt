@@ -1,4 +1,4 @@
-package vitapmate.features.outing
+package vitapmate.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -9,11 +9,20 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import vitapmate.ui.Space
-import vitapmate.ui.nums
 
+/**
+ * A field that opens a picker, as a day's or a time's. [FieldLabel] goes above it and [FieldError]
+ * below, with [error] for its red outline.
+ */
 @Composable
-internal fun PickerField(icon: ImageVector, text: String, error: Boolean, onPress: () -> Unit, modifier: Modifier, shape: Shape) {
+fun PickerField(
+    icon: ImageVector,
+    text: String,
+    error: Boolean,
+    onPress: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.large,
+) {
     val scheme = MaterialTheme.colorScheme
     Surface(
         onClick = onPress,

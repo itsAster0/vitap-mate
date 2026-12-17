@@ -16,6 +16,7 @@
 
 mod account;
 mod android_log;
+mod engine;
 mod host;
 mod pages;
 mod remote;
@@ -39,7 +40,7 @@ use vmate_domain::shell::OtpEntryView;
 
 pub use host::{
     AppEvents, BiometricProgress, CookiePort, LiveListener, NetPort, OtpEntryListener,
-    PageListener, SecretPort, ShellListener, SystemPort,
+    PageListener, SecretPort, ShellListener, SystemPort, UiListener,
 };
 pub use pages::{ChangesAction, OutingAction};
 pub use remote::{ForwardingAction, KeyAction, ServerAction, VitianAction};

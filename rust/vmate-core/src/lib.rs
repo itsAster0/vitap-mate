@@ -7,7 +7,7 @@
 //!
 //! 1. **Never hold a `std::sync::Mutex` across a foreign/JNI callback** (`NetPort`, `CookiePort`,
 //!    `SecretPort`, `SystemPort`, `AppEvents`, `ShellListener`, `PageListener`, `LiveListener`,
-//!    `OtpEntryListener`, `BiometricProgress`). Extract/clone what is needed under the lock, drop
+//!    `UiListener`, `OtpEntryListener`, `BiometricProgress`). Extract/clone what is needed under the lock, drop
 //!    the guard, and then invoke the host call (wrapped in `catch_unwind` for listener callbacks).
 //! 2. **Never hold a hot state `Mutex` across blocking disk I/O (`write_atomic`/`fsync`)** when
 //!    readers contend on the same state. File read-modify-writes serialize through dedicated file
@@ -22,10 +22,10 @@
 //!    `identity_may_have_changed()`, or `otp::Board::close_all()`.
 //! 3. **File locks** (`store::Locks`: `account` → `forwarding`; `changes`; `device`; `demo`;
 //!    `regno`; `access`; `config`; `community`; `forwarding_leave`; `SettingsStore::write_lock`;
-//!    `Shared::consent_write`; `Shared::docs_write`) — `account` may nest `forwarding`
+//!    `Shared::consent_write`; `Shared::docs_write`; `PackManager::writer`) — `account` may nest `forwarding`
 //!    (`Core::forget_held`); `SettingsStore::write_lock` may nest `SettingsStore::state`;
 //!    `consent_write` may nest `Shared::consent`; `docs_write` may nest `Shared::docs`; `config`
-//!    may nest `Shared::client_config`.
+//!    may nest `Shared::client_config`; `PackManager::writer` may nest `PackManager::live`.
 //! 4. **Cookie stores** (`store::cookies::Shared::active` → `SessionCookies`) — `active` is
 //!    dropped before locking `SessionCookies`; neither is held across `CookiePort` JNI calls.
 //! 5. **Subsystem state locks** (`Shared::backend`, `Shared::route`, `Shared::consent`,
@@ -85,6 +85,7 @@ mod pages;
 mod remote;
 mod runtime;
 pub mod script;
+mod script_runtime;
 mod semester_choice;
 mod session;
 mod settings;
@@ -145,6 +146,7 @@ pub use remote::consent::{ConsentAnswer, ConsentAsk};
 pub use remote::edge::default_server;
 pub use remote::keys::pair_code;
 pub use script::{SCRIPT_ENGINE_API, SCRIPT_ENGINE_VERSION, script_engine_probe};
+pub use script_runtime::UiListener;
 pub use settings::SettingsStore;
 pub use shell::{ShellListener, ShellView, ShellWatch, shell_boot};
 pub use store::account::{Opening, PasswordCipher, Sealing};
@@ -590,6 +592,7 @@ pub struct Core {
     /// This core, for VTOP requests that outlive their caller in the fetch queue ([`Core::page`]);
     /// unset on a host test's core that isn't [`Core::into_arc`]'s, which then asks VTOP inline.
     me: std::sync::OnceLock<std::sync::Weak<Core>>,
+    scripts: std::sync::OnceLock<Result<script::ScriptEngine, String>>,
     phase: teardown::Phase,
 }
 
@@ -663,6 +666,7 @@ impl Core {
                 });
             }
             self.try_write(SELECTED, &id)?;
+            self.script_semester_changed(&flow);
             info!(semester = %id, "semester selected");
             Ok(())
         })
@@ -703,6 +707,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            scripts: std::sync::OnceLock::new(),
             phase,
         };
         traced_sync("new", &flow, || {
@@ -824,6 +829,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            scripts: std::sync::OnceLock::new(),
             phase,
         }
     }
@@ -858,6 +864,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            scripts: std::sync::OnceLock::new(),
             phase,
         }
     }
@@ -896,6 +903,7 @@ impl Core {
             settings,
             sync: sync::SyncState::default(),
             me: std::sync::OnceLock::new(),
+            scripts: std::sync::OnceLock::new(),
             phase,
         };
         core.shared.fs.create_dir_all(&core.dir)?;
@@ -1514,6 +1522,7 @@ impl Core {
     /// and cached change inbox) when the host OS signals memory pressure or backgrounding. Disk
     /// caches remain untouched.
     pub fn trim_memory(&self) {
+        self.trim_scripts();
         self.shared.decoded.clear();
         self.clear_vitian_cache();
         *self

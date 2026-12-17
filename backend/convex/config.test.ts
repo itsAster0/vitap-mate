@@ -58,6 +58,79 @@ describe("config:status and the admin mutations", () => {
     expect(await t.query(internal.config.adminSnapshot, {})).toEqual(EMPTY);
   });
 
+  const metadata = { version: 2, api: 0, minEngine: 1, archiveSha256: "a".repeat(64), archiveBytes: 4 * 1024 * 1024 };
+  const pack = {
+    ...metadata,
+    channel: "stable",
+    url: "https://packs.example.com/2.tar.gz",
+    manifestJson: JSON.stringify({ schema: 1, packId: "main", keyId: "test", publishedAt: T0, ...metadata }, null, 2) + "\n",
+    signatureB64: "A".repeat(86) + "==",
+    rolloutPct: 0,
+  };
+
+  it("publishes, replaces and clears one pack without changing policy or signed bytes", async () => {
+    const t = await setup();
+    expect(await t.mutation(internal.config.setScriptPack, pack)).toEqual(pack);
+    expect(await status(t)).toEqual({ ...EMPTY, updatedAt: T0, scriptPack: pack });
+    const policy = await t.mutation(internal.config.setVersionPolicy, { minBuild: 10 });
+    expect((await status(t)).scriptPack).toEqual(pack);
+    advance(2);
+    const keys = (await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])) as CryptoKeyPair;
+    const signed = await crypto.subtle.sign("Ed25519", keys.privateKey, new TextEncoder().encode(pack.manifestJson));
+    const signatureB64 = btoa(String.fromCharCode(...new Uint8Array(signed)));
+    const next = { ...pack, signatureB64, rolloutPct: 100, pinnedSha256: pack.archiveSha256 };
+    await t.mutation(internal.config.setScriptPack, next);
+    const published = { ...EMPTY, updatedAt: T0 + 2, versionPolicy: policy, scriptPack: next };
+    expect(await status(t)).toEqual(published);
+    expect(await (await t.fetch("/v1/config")).json()).toEqual(published);
+    advance(2);
+    expect(await t.mutation(internal.config.clearScriptPack, {})).toEqual({ cleared: true });
+    expect(await t.mutation(internal.config.clearScriptPack, {})).toEqual({ cleared: false });
+    expect(await status(t)).toEqual({ ...EMPTY, updatedAt: T0 + 4, versionPolicy: policy });
+  });
+
+  it("rejects invalid advertisements without replacing the last good pack", async () => {
+    const t = await setup();
+    await t.mutation(internal.config.setScriptPack, pack);
+    for (const [field, values] of Object.entries({
+      url: ["http://packs.example.com", "https://user:pass@packs.example.com"],
+      channel: [""],
+      rolloutPct: [-1, 101, 1.5],
+      archiveBytes: [0, 4 * 1024 * 1024 + 1, 1.5],
+      archiveSha256: ["invalid"],
+      pinnedSha256: ["invalid"],
+      api: [-1],
+      version: [0, 2 ** 32],
+      minEngine: [1.5],
+      signatureB64: ["", "invalid"],
+      manifestJson: [
+        "{", "{}", " ".repeat(16385),
+        pack.manifestJson.replace('"version": 2', '"version": 3'),
+        JSON.stringify({ ...JSON.parse(pack.manifestJson), maxEngine: 0 }),
+      ],
+    })) {
+      for (const value of values) {
+        await expectBadRequest(t.mutation(internal.config.setScriptPack, { ...pack, [field]: value }), field);
+      }
+    }
+    expect((await status(t)).scriptPack).toEqual(pack);
+  });
+
+  it("serializes belowPack only when set and clears omitted or null thresholds on replacement", async () => {
+    const t = await setup();
+    const rule = { scope: "page:marks", belowBuild: 42 };
+    for (const belowPack of [0, 1.5, 2 ** 32]) {
+      await expectBadRequest(t.mutation(internal.config.setKillSwitch, { ...rule, belowPack }), "belowPack");
+    }
+    for (const replacement of [rule, { ...rule, belowPack: null }]) {
+      const set = await t.mutation(internal.config.setKillSwitch, { ...rule, belowPack: 2 });
+      expect(set).toMatchObject({ ...rule, belowPack: 2 });
+      expect((await status(t)).killSwitches).toEqual([set]);
+      await t.mutation(internal.config.setKillSwitch, replacement);
+      expect((await status(t)).killSwitches).toEqual([{ ...rule, title: null, message: null, noticeId: null, expiresAt: null }]);
+    }
+  });
+
   it("sets, replaces, sorts, expires and clears kill-switches", async () => {
     const t = await setup();
     await t.mutation(internal.config.setKillSwitch, { scope: "vtop_login", title: " Login down ", message: "VTOP changed its login.", belowBuild: 3002607 });

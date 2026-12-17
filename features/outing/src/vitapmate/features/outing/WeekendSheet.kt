@@ -17,6 +17,8 @@ import vitapmate.core.WeekendOuting
 import vitapmate.core.WeekendOutingForm
 import vitapmate.core.checkWeekendOuting
 import vitapmate.data.Settings
+import vitapmate.ui.FieldError
+import vitapmate.ui.FieldLabel
 import vitapmate.ui.Space
 import vitapmate.ui.formatDay
 import vitapmate.ui.rememberNow

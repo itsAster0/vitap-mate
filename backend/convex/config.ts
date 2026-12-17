@@ -3,6 +3,7 @@
 
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
+import { scriptPack } from "./schema";
 import { badRequest } from "./lib/errors";
 import {
   CLIENT_CONFIG_KEY,
@@ -14,12 +15,15 @@ import {
   type KillSwitch,
   LIMITS,
   NOTICE_CHANNELS,
+  type ScriptPackConfig,
   type VersionPolicy,
   cleanBuild,
   cleanExpiresAt,
   cleanHttpsUrl,
   cleanScope,
+  cleanScriptPack,
   cleanText,
+  packInteger,
   readPublicClientConfig,
   requireText,
   versionPolicyRow,
@@ -46,12 +50,38 @@ export const adminSnapshot = internalQuery({
 
 const orUndefined = <T>(value: T | null): T | undefined => value ?? undefined;
 
+/** One advertisement for the shared zero-argument subscription. */
+export const setScriptPack = internalMutation({
+  args: scriptPack.fields,
+  handler: async (ctx, args): Promise<ScriptPackConfig> => {
+    const next = cleanScriptPack(args);
+    const existing = await versionPolicyRow(ctx);
+    const fields = { scriptPack: next, updatedAt: now() };
+    if (existing) await ctx.db.patch(existing._id, fields);
+    else await ctx.db.insert("clientConfig", { key: CLIENT_CONFIG_KEY, versionPolicy: DEFAULT_VERSION_POLICY, ...fields });
+    log({}, `config: script pack ${next.channel} v${next.version} rollout=${next.rolloutPct}%`);
+    return next;
+  },
+});
+
+export const clearScriptPack = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ cleared: boolean }> => {
+    const existing = await versionPolicyRow(ctx);
+    if (!existing?.scriptPack) return { cleared: false };
+    await ctx.db.patch(existing._id, { scriptPack: undefined, updatedAt: now() });
+    log({}, "config: script pack cleared");
+    return { cleared: true };
+  },
+});
+
 /** Turns a kill-switch on for `scope`, replacing whatever it held (omitted fields are cleared).
- * `belowBuild` limits it to older builds; `expiresAt` lifts it on its own. */
+ * Both build and pack thresholds must match when present. */
 export const setKillSwitch = internalMutation({
   args: {
     scope: v.string(),
     belowBuild: nullableNumber,
+    belowPack: nullableNumber,
     title: nullableString,
     message: nullableString,
     noticeId: nullableString,
@@ -63,6 +93,7 @@ export const setKillSwitch = internalMutation({
     const view: KillSwitch = {
       scope,
       belowBuild: args.belowBuild == null ? null : cleanBuild(args.belowBuild, "belowBuild"),
+      ...(args.belowPack == null ? {} : { belowPack: packInteger(args.belowPack, "belowPack", 1) }),
       title: cleanText(args.title, LIMITS.title, "title"),
       message: cleanText(args.message, LIMITS.message, "message"),
       noticeId: args.noticeId?.trim() ? cleanScope(args.noticeId, "noticeId") : null,
@@ -71,6 +102,7 @@ export const setKillSwitch = internalMutation({
     const fields = {
       enabled: true,
       belowBuild: orUndefined(view.belowBuild),
+      belowPack: view.belowPack,
       title: orUndefined(view.title),
       message: orUndefined(view.message),
       noticeId: orUndefined(view.noticeId),
@@ -83,7 +115,7 @@ export const setKillSwitch = internalMutation({
       .unique();
     if (existing) await ctx.db.replace(existing._id, { scope, ...fields });
     else await ctx.db.insert("killSwitches", { scope, ...fields });
-    log({}, `config: kill-switch ${scope} on${view.belowBuild ? ` below ${view.belowBuild}` : ""}`);
+    log({}, `config: kill-switch ${scope} on${view.belowBuild ? ` below ${view.belowBuild}` : ""}${view.belowPack ? ` below pack ${view.belowPack}` : ""}`);
     return view;
   },
 });

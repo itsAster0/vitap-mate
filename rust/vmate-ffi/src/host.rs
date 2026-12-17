@@ -11,6 +11,7 @@ use vmate_domain::policy::page_state::PageSnapshot;
 use vmate_domain::policy::problem::Problem;
 use vmate_domain::server::{LiveError, ProofConnectivity};
 use vmate_domain::shell::{AutofillStep, OtpEntryView, ShellView};
+use vmate_domain::ui_ir::{HostEffect, ScriptUiError, UiFrame};
 
 /// Network transport port: HTTP hops, Convex WebSockets, and account-proof WebSockets.
 #[boltffi::export]
@@ -71,6 +72,13 @@ pub trait ShellListener: Send + Sync {
 #[boltffi::export]
 pub trait PageListener: Send + Sync {
     fn on_snapshot(&self, snapshot: PageSnapshot);
+}
+
+#[boltffi::export]
+pub trait UiListener: Send + Sync {
+    fn on_frame(&self, frame: UiFrame);
+    fn on_effect(&self, effect: HostEffect);
+    fn on_error(&self, mount_id: u64, error: ScriptUiError);
 }
 
 #[boltffi::export]
@@ -216,6 +224,22 @@ impl vmate_core::PageListener for PageListenerBridge {
     }
 }
 
+struct UiListenerBridge(Arc<dyn UiListener>);
+
+impl vmate_core::UiListener for UiListenerBridge {
+    fn on_frame(&self, frame: UiFrame) {
+        self.0.on_frame(frame);
+    }
+
+    fn on_effect(&self, effect: HostEffect) {
+        self.0.on_effect(effect);
+    }
+
+    fn on_error(&self, mount_id: u64, error: ScriptUiError) {
+        self.0.on_error(mount_id, error);
+    }
+}
+
 struct LiveListenerBridge(Arc<dyn LiveListener>);
 
 impl vmate_core::LiveListener for LiveListenerBridge {
@@ -276,6 +300,10 @@ pub(crate) fn shell_listener(
 
 pub(crate) fn page_listener(listener: Arc<dyn PageListener>) -> Arc<dyn vmate_core::PageListener> {
     Arc::new(PageListenerBridge(listener))
+}
+
+pub(crate) fn ui_listener(listener: Arc<dyn UiListener>) -> Arc<dyn vmate_core::UiListener> {
+    Arc::new(UiListenerBridge(listener))
 }
 
 pub(crate) fn live_listener(listener: Arc<dyn LiveListener>) -> Arc<dyn vmate_core::LiveListener> {

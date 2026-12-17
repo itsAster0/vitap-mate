@@ -48,9 +48,12 @@ export type VersionPolicy = {
   note: string | null;
 };
 
+export type ScriptPackConfig = NonNullable<Doc<"clientConfig">["scriptPack"]>;
+
 export type KillSwitch = {
   scope: string;
   belowBuild: number | null;
+  belowPack?: number | null;
   title: string | null;
   message: string | null;
   noticeId: string | null;
@@ -79,6 +82,7 @@ export type ClientConfigPayload = {
   schema: 1;
   updatedAt: number;
   versionPolicy: VersionPolicy;
+  scriptPack?: ScriptPackConfig | null;
   killSwitches: KillSwitch[];
   notices: ClientNotice[];
 };
@@ -137,6 +141,44 @@ export function cleanBuild(raw: number, what = "build"): number {
   return raw;
 }
 
+export function packInteger(value: number, field: string, min = 0, max = 0xffff_ffff): number {
+  if (!Number.isInteger(value) || value < min || value > max) badRequest(`${field} must be a whole number from ${min} to ${max}.`);
+  return value;
+}
+
+/** Keep signed bytes intact. The phone verifies the signature against its embedded key ring. */
+export function cleanScriptPack(pack: ScriptPackConfig): ScriptPackConfig {
+  packInteger(pack.version, "version", 1);
+  packInteger(pack.api, "api");
+  packInteger(pack.minEngine, "minEngine");
+  packInteger(pack.archiveBytes, "archiveBytes", 1, 4 * 1024 * 1024);
+  packInteger(pack.rolloutPct, "rolloutPct", 0, 100);
+  const sha = /^[0-9a-f]{64}$/;
+  if (!sha.test(pack.archiveSha256)) badRequest("Invalid archiveSha256.");
+  if (pack.pinnedSha256 != null && !sha.test(pack.pinnedSha256)) badRequest("Invalid pinnedSha256.");
+  // A 64-byte Ed25519 signature has two padding characters and four zero trailing bits.
+  if (!/^[A-Za-z0-9+/]{85}[AQgw]==$/.test(pack.signatureB64)) badRequest("Invalid Ed25519 signatureB64.");
+  if (new TextEncoder().encode(pack.manifestJson).length > 16 * 1024) badRequest("manifestJson exceeds 16 KiB.");
+  let manifest: Record<string, unknown>;
+  try {
+    manifest = JSON.parse(pack.manifestJson);
+  } catch {
+    return badRequest("Invalid manifestJson.");
+  }
+  if (manifest?.schema !== 1 || typeof manifest.packId !== "string" || typeof manifest.keyId !== "string" ||
+      !Number.isSafeInteger(manifest.publishedAt)) {
+    badRequest("Invalid manifestJson metadata.");
+  }
+  if (manifest.maxEngine != null) {
+    if (typeof manifest.maxEngine !== "number") return badRequest("Invalid manifestJson maxEngine.");
+    packInteger(manifest.maxEngine, "manifestJson maxEngine", pack.minEngine);
+  }
+  for (const field of ["version", "api", "minEngine", "archiveBytes", "archiveSha256"] as const) {
+    if (manifest[field] !== pack[field]) badRequest(`manifestJson does not match ${field}.`);
+  }
+  return { ...pack, channel: cleanScope(pack.channel, "channel"), url: cleanHttpsUrl(pack.url) };
+}
+
 /** A future unix time in seconds. */
 export function cleanExpiresAt(raw: number, nowSecs: number): number {
   if (!Number.isSafeInteger(raw) || raw <= nowSecs) badRequest("expiresAt must be a future unix time in seconds.");
@@ -170,6 +212,7 @@ function killSwitchView(row: Doc<"killSwitches">): KillSwitch {
   return {
     scope: row.scope,
     belowBuild: row.belowBuild ?? null,
+    ...(row.belowPack == null ? {} : { belowPack: row.belowPack }),
     title: row.title ?? null,
     message: row.message ?? null,
     noticeId: row.noticeId ?? null,
@@ -236,7 +279,14 @@ export async function readPublicClientConfig(ctx: Pick<QueryCtx, "db">, nowSecs 
     .filter((row) => row.active && started(row.startsAt, nowSecs) && live(row.expiresAt, nowSecs))
     .map(noticeView)
     .sort((a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return { schema: 1, updatedAt, versionPolicy: versionPolicyView(policyRow?.versionPolicy), killSwitches, notices };
+  return {
+    schema: 1,
+    updatedAt,
+    versionPolicy: versionPolicyView(policyRow?.versionPolicy),
+    ...(policyRow?.scriptPack && { scriptPack: policyRow.scriptPack }),
+    killSwitches,
+    notices,
+  };
 }
 
 /** All active non-expired notices for the Admin Console, including future scheduled ones (`startsAt > now`). */

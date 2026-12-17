@@ -30,8 +30,9 @@ use crate::remote::backend::{Backend, Kind, auth};
 use crate::{Core, traced, traced_sync};
 use vmate_domain::client_config::{
     ClientConfigView, ClientRuntimeInfo, ConfigPreviewKind, PausedScope, WireClientConfig,
-    client_config_preview, evaluate_client_config,
+    client_config_preview, evaluate_client_config, evaluate_client_config_with_pack,
 };
+use vmate_domain::pack_state::PackAdvertisement;
 use vmate_domain::policy::problem::CoreError;
 
 pub(crate) const FILE: &str = "client_config.json";
@@ -100,6 +101,8 @@ pub(crate) struct State {
     dismissed: BTreeMap<String, u32>,
     /// Developer preview standing in for the real config, enforced like it.
     preview: Option<ConfigPreviewKind>,
+    /// Supplied by the pack manager after boot or a swap. Survives config refreshes and expiry.
+    active_pack_version: Option<u32>,
     /// What is enforced and shown.
     view: ClientConfigView,
     /// The next `expiresAt` in `wire` still ahead (unix seconds): `view` is evaluated again then.
@@ -114,7 +117,12 @@ impl State {
     fn evaluate(&mut self, runtime: &ClientRuntimeInfo, now: u64) {
         self.view = match (self.preview, &self.wire) {
             (Some(kind), _) => client_config_preview(kind, runtime, now),
-            (None, Some(wire)) => evaluate_client_config(wire, runtime, &self.dismissed, now),
+            (None, Some(wire)) => match self.active_pack_version {
+                Some(version) => {
+                    evaluate_client_config_with_pack(wire, runtime, version, &self.dismissed, now)
+                }
+                None => evaluate_client_config(wire, runtime, &self.dismissed, now),
+            },
             (None, None) => ClientConfigView {
                 app_build: runtime.app_build,
                 app_version: runtime.app_version.clone(),
@@ -150,6 +158,24 @@ fn paused_error(paused: PausedScope) -> CoreError {
         title: paused.title,
         reason: paused.message,
     }
+}
+
+/// Clone only the advertisement so the pack manager can stage it without holding config locks.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "OTA staging consumes this hook")
+)]
+pub(crate) fn advertised_script_pack(core: &Core) -> Option<PackAdvertisement> {
+    core.config_state().wire.as_ref()?.script_pack.clone()
+}
+
+/// Apply the running version after activation or rollback, even when the config is unchanged.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "pack activation consumes this hook")
+)]
+pub(crate) fn reevaluate_for_pack(core: &Core, active_pack_version: u32) {
+    core.update_config(|state| state.active_pack_version = Some(active_pack_version));
 }
 
 /// Loads `client_config.json` on `Core::open`, evaluates it for this build and pushes it to the
@@ -617,6 +643,45 @@ impl Core {
     pub(crate) fn set_client_config_for_test(&self, wire: WireClientConfig) {
         self.update_config(|state| state.wire = Some(wire));
     }
+}
+
+#[test]
+fn pack_swap_and_rollback_update_shell_and_enforcement_without_refetching() {
+    let core = Core::open_simulated(
+        "data",
+        Arc::new(crate::store::fs::InMemoryFs::new()),
+        Arc::new(crate::runtime::ManualClock::at(0)),
+    )
+    .unwrap();
+    assert!(advertised_script_pack(&core).is_none());
+    let mut wire = WireClientConfig::parse_value(json!({
+        "schema": 1,
+        "killSwitches": [{ "scope": "vtop_login", "belowPack": 5 }],
+        "scriptPack": {
+            "version": 5, "api": 0, "minEngine": 1, "archiveSha256": "a".repeat(64),
+            "archiveBytes": 10, "url": "https://packs.example.com/5.tar.gz",
+            "manifestJson": "{}", "signatureB64": "signed", "rolloutPct": 100
+        }
+    }))
+    .unwrap();
+    core.set_client_config_for_test(wire.clone());
+    assert_eq!(advertised_script_pack(&core).unwrap().version, 5);
+    let assert_paused = |paused| {
+        assert_eq!(
+            core.events.shell.view().client_config.is_login_paused(),
+            paused
+        );
+        assert_eq!(core.check_scope("vtop_login").is_err(), paused);
+    };
+    assert_paused(true);
+    reevaluate_for_pack(&core, 5);
+    assert_paused(false);
+    wire.script_pack = None;
+    core.set_client_config_for_test(wire);
+    assert!(advertised_script_pack(&core).is_none());
+    assert_paused(false);
+    reevaluate_for_pack(&core, 4);
+    assert_paused(true);
 }
 
 #[cfg(test)]
