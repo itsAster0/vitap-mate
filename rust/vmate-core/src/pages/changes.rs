@@ -20,24 +20,39 @@ use std::sync::PoisonError;
 use serde::de::DeserializeOwned;
 use tracing::{info, warn};
 use vtop_analytics::changes_diff::{
-    Change, ChangeKind, ChangeStore, Context, NotificationBatch, Version, add, compared, detect,
-    kind_name, prime, trim,
+    Change, ChangeKind, ChangeStore, Context, NotificationBatch, UrgentContext, Version, add,
+    compared, detect, kind_name, prime, resolve_urgent, trim,
 };
 use vtop_analytics::records::Attendance;
-use vtop_client::types::{AttendanceData, ExamScheduleData, MarksData, TimetableData};
+use vtop_client::types::{
+    AttendanceData, ExamScheduleData, FullAttendanceData, GeneralOutingData, GradeViewData,
+    MarksData, TimetableData, WeekendOutingData,
+};
 
 use crate::pages::exams::EXAMS;
 use crate::pages::grades::GRADES;
 use crate::pages::marks::MARKS;
 use crate::pages::outing::{GENERAL, VACATION, WEEKEND};
-use crate::{ATTENDANCE, Core, PAGES, SELECTED, TIMETABLE, traced_sync};
+use crate::{ATTENDANCE, ATTENDANCE_DETAIL, Core, PAGES, SELECTED, TIMETABLE, traced_sync};
 
 pub(crate) const FILE: &str = "changes.json";
 
 impl Core {
     /// The recorded changes, newest first.
     pub fn changes(&self, flow: String) -> Vec<Change> {
-        traced_sync("changes", &flow, || Ok(self.store().changes)).unwrap_or_default()
+        traced_sync("changes", &flow, || {
+            let mut changes = self.store().changes;
+            if changes.iter().any(|c| c.urgent) {
+                let ctx = self.urgent_context(&changes, None);
+                if resolve_urgent(&mut changes, &ctx) {
+                    self.update_store(|store| {
+                        resolve_urgent(&mut store.changes, &ctx);
+                    });
+                }
+            }
+            Ok(changes)
+        })
+        .unwrap_or_default()
     }
 
     /// Changes since the last notification watermark (defaulting to 24 h on first run) whose kind
@@ -182,36 +197,143 @@ impl Core {
         if page != GRADES && semester.is_some() && picked.as_deref() != semester {
             return;
         }
-        if !self.shared.fs.exists(&self.at(file)) {
-            // A first copy: nothing to compare, but it is primed now.
-            self.update_store(|store| {
-                prime(store, picked.as_deref(), semester, page);
-            });
-            return;
-        }
-        let context = Context {
-            names: self.course_names(semester),
-            today: self.ist_now().0,
+        let existing = self.shared.fs.exists(&self.at(file));
+        let written = Written { value, json: new };
+        let drafts = if existing {
+            let context = Context {
+                names: self.course_names(semester),
+                today: self.ist_now().0,
+            };
+            let old = Saved { core: self, file };
+            detect(page, &old, &written, &context)
+        } else {
+            Vec::new()
         };
-        let old = Saved { core: self, file };
-        let drafts = detect(page, &old, &Written { value, json: new }, &context);
+        let urgent_ctx = can_resolve_urgent(page)
+            .then(|| self.store().changes)
+            .and_then(|kept| {
+                kept.iter()
+                    .any(|c| c.urgent)
+                    .then(|| self.urgent_context(&kept, Some((file, &written))))
+            });
         self.update_store(|store| {
-            if !prime(store, picked.as_deref(), semester, page) {
-                return; // First write since the pick changed: the old copy may be stale.
+            let was_primed = prime(store, picked.as_deref(), semester, page);
+            if existing && was_primed && !drafts.is_empty() {
+                let at_ms = self.shared.runtime.clock().now_ms();
+                let added = add(store, drafts, semester, at_ms);
+                let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+                for change in store.changes.iter().take(added) {
+                    *kinds.entry(kind_name(change.kind)).or_default() += 1;
+                }
+                for (kind, n) in kinds {
+                    info!(kind, n, "changes recorded");
+                }
             }
-            if drafts.is_empty() {
-                return;
-            }
-            let at_ms = self.shared.runtime.clock().now_ms();
-            let added = add(store, drafts, semester, at_ms);
-            let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
-            for change in store.changes.iter().take(added) {
-                *kinds.entry(kind_name(change.kind)).or_default() += 1;
-            }
-            for (kind, n) in kinds {
-                info!(kind, n, "changes recorded");
+            if let Some(ctx) = &urgent_ctx {
+                resolve_urgent(&mut store.changes, ctx);
             }
         });
+    }
+
+    fn page_for_urgent<T: DeserializeOwned + Clone + Send + Sync + 'static>(
+        &self,
+        file: &str,
+        override_page: Option<(&str, &Written<'_>)>,
+    ) -> Option<T> {
+        if let Some((ov_file, written)) = override_page
+            && ov_file == file
+        {
+            return written.decode();
+        }
+        self.read_kept(file)
+    }
+
+    /// Loads only the cached pages referenced by currently urgent changes, substituting
+    /// `override_page` for a page being written before it lands on disk.
+    fn urgent_context(
+        &self,
+        changes: &[Change],
+        override_page: Option<(&str, &Written<'_>)>,
+    ) -> UrgentContext {
+        let mut ctx = UrgentContext {
+            picked: self.read_kept::<String>(SELECTED),
+            today: self.ist_now().0,
+            ..UrgentContext::default()
+        };
+        for c in changes.iter().filter(|c| c.urgent) {
+            match c.kind {
+                ChangeKind::Attendance => {
+                    if let Some(sem) = c.semester.as_deref() {
+                        if !ctx.attendance.contains_key(sem)
+                            && let Some(data) = self.page_for_urgent::<AttendanceData>(
+                                &format!("{PAGES}/{sem}/{ATTENDANCE}"),
+                                override_page,
+                            )
+                        {
+                            ctx.attendance.insert(sem.to_string(), data);
+                        }
+                        if c.body.starts_with("Attendance corrected")
+                            && let Some(key) = c.course_key.as_deref()
+                        {
+                            let pair = (sem.to_string(), key.to_string());
+                            if !ctx.histories.contains_key(&pair)
+                                && let Some(data) = self.page_for_urgent::<FullAttendanceData>(
+                                    &format!("{PAGES}/{sem}/{ATTENDANCE_DETAIL}/{key}.json"),
+                                    override_page,
+                                )
+                            {
+                                ctx.histories.insert(pair, data);
+                            }
+                        }
+                    }
+                }
+                ChangeKind::Exams => {
+                    if let Some(sem) = c.semester.as_deref()
+                        && !ctx.exams.contains_key(sem)
+                        && let Some(data) = self.page_for_urgent::<ExamScheduleData>(
+                            &format!("{PAGES}/{sem}/{EXAMS}"),
+                            override_page,
+                        )
+                    {
+                        ctx.exams.insert(sem.to_string(), data);
+                    }
+                }
+                ChangeKind::Grades => {
+                    if let Some(sem) = c.semester.as_deref()
+                        && !ctx.grades.contains_key(sem)
+                        && let Some(data) = self.page_for_urgent::<GradeViewData>(
+                            &format!("{PAGES}/{sem}/{GRADES}"),
+                            override_page,
+                        )
+                    {
+                        ctx.grades.insert(sem.to_string(), data);
+                    }
+                }
+                ChangeKind::Outing => match c.title.as_str() {
+                    "General outing" if ctx.general_outing.is_none() => {
+                        ctx.general_outing = self.page_for_urgent::<GeneralOutingData>(
+                            &format!("{PAGES}/{GENERAL}"),
+                            override_page,
+                        );
+                    }
+                    "Vacation request" if ctx.vacation_outing.is_none() => {
+                        ctx.vacation_outing = self.page_for_urgent::<GeneralOutingData>(
+                            &format!("{PAGES}/{VACATION}"),
+                            override_page,
+                        );
+                    }
+                    "Weekend outing" if ctx.weekend_outing.is_none() => {
+                        ctx.weekend_outing = self.page_for_urgent::<WeekendOutingData>(
+                            &format!("{PAGES}/{WEEKEND}"),
+                            override_page,
+                        );
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        ctx
     }
 
     /// Course code → name, from `semester`'s saved attendance, then its timetable, marks and
@@ -318,6 +440,14 @@ impl Core {
             .shell
             .update(|view| view.unseen_changes = unseen);
     }
+}
+
+/// Whether writing `page` can resolve or supersede an active `urgent` change.
+fn can_resolve_urgent(page: &str) -> bool {
+    matches!(
+        page,
+        ATTENDANCE | EXAMS | GRADES | GENERAL | VACATION | WEEKEND
+    ) || page.starts_with(&format!("{ATTENDANCE_DETAIL}/"))
 }
 
 /// The copy on disk, through the decoded-page cache (a screen likely read it already).

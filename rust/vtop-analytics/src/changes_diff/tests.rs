@@ -1250,3 +1250,313 @@ fn outing_mentor_to_warden_transition_is_neutral_and_declined_is_danger() {
     );
     assert!(!approved[0].urgent);
 }
+
+#[test]
+fn resolve_urgent_clears_attendance_on_recovery_correction_and_dedupes() {
+    let mut store = ChangeStore::default();
+    let drop1 = dt(
+        ATTENDANCE,
+        &json(&att("28", "36", "78%")),
+        &json(&att("28", "38", "73%")),
+    );
+    add(&mut store, drop1, Some("S"), 1_000);
+    let drop2 = dt(
+        ATTENDANCE,
+        &json(&att("28", "38", "73%")),
+        &json(&att("28", "40", "70%")),
+    );
+    add(&mut store, drop2, Some("S"), 2_000);
+    assert_eq!(store.changes.iter().filter(|c| c.urgent).count(), 2);
+
+    // Still below 75%: only the newest drop stays urgent; the older one is superseded.
+    let still_low = UrgentContext {
+        picked: Some("S".into()),
+        attendance: [("S".into(), att("28", "40", "70%"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut store.changes, &still_low));
+    assert!(store.changes[0].urgent, "latest 70% drop stays urgent");
+    assert!(!store.changes[1].urgent, "earlier 73% drop superseded");
+
+    // Empty attendance table (transient VTOP error) never clears urgent flags.
+    let empty_att = UrgentContext {
+        picked: Some("S".into()),
+        attendance: [(
+            "S".into(),
+            AttendanceData {
+                records: vec![],
+                semester_id: "S".into(),
+                update_time: 0,
+            },
+        )]
+        .into(),
+        ..UrgentContext::default()
+    };
+    assert!(!resolve_urgent(&mut store.changes, &empty_att));
+    assert!(store.changes[0].urgent);
+
+    // Reaches 75%: urgent clears while preserving historical delta and body.
+    let safe = UrgentContext {
+        picked: Some("S".into()),
+        attendance: [("S".into(), att("30", "40", "75%"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut store.changes, &safe));
+    assert!(store.changes.iter().all(|c| !c.urgent));
+    assert_eq!(
+        store.changes[0].delta.as_ref().unwrap().tone,
+        ChangeTone::Danger,
+        "historical delta stays intact"
+    );
+}
+
+#[test]
+fn resolve_urgent_tracks_debarment_and_below_75_independently() {
+    let mut store = ChangeStore::default();
+    let mut debarred_low = att("20", "36", "56%");
+    debarred_low.records[0].debar_status = "FAT : Debarred".into();
+    let drafts = dt(
+        ATTENDANCE,
+        &json(&att("27", "35", "77%")),
+        &json(&debarred_low),
+    );
+    add(&mut store, drafts, Some("S"), 1_000);
+    assert_eq!(store.changes.iter().filter(|c| c.urgent).count(), 2);
+
+    // Debarment lifted while still at 56%: only the debarment alert clears.
+    let no_longer_debarred = UrgentContext {
+        picked: Some("S".into()),
+        attendance: [("S".into(), att("20", "36", "56%"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut store.changes, &no_longer_debarred));
+    let debar = store
+        .changes
+        .iter()
+        .find(|c| c.body.starts_with("Debarred"))
+        .unwrap();
+    let below = store
+        .changes
+        .iter()
+        .find(|c| c.body.starts_with("Attendance below"))
+        .unwrap();
+    assert!(!debar.urgent);
+    assert!(below.urgent);
+}
+
+#[test]
+fn resolve_urgent_clears_history_correction_when_reverted_or_perfect() {
+    let history_data = |status: &str| FullAttendanceData {
+        records: vec![FullAttendanceRecord {
+            serial: "1".into(),
+            date: "03-Nov-2026".into(),
+            slot: "B2".into(),
+            day_time: String::new(),
+            status: status.into(),
+            remark: String::new(),
+        }],
+        semester_id: "S".into(),
+        update_time: 0,
+        course_id: "AM_CSE4007".into(),
+        course_type: "ETH".into(),
+    };
+    let page = format!("{ATTENDANCE_DETAIL}/CSE4007.theory.json");
+    let marked = dt(
+        &page,
+        &json(&history_data("Present")),
+        &json(&history_data("Absent")),
+    );
+    let mut store = ChangeStore::default();
+    add(&mut store, marked, Some("S"), 1_000);
+    assert!(store.changes[0].urgent);
+
+    // Still absent on that date: stays urgent.
+    let still_absent = UrgentContext {
+        picked: Some("S".into()),
+        histories: [(
+            ("S".into(), "CSE4007.theory".into()),
+            history_data("Absent"),
+        )]
+        .into(),
+        ..UrgentContext::default()
+    };
+    assert!(!resolve_urgent(&mut store.changes, &still_absent));
+    assert!(store.changes[0].urgent);
+
+    // Reverted back to Present in history: clears.
+    let mut by_history = store.changes.clone();
+    let fixed_history = UrgentContext {
+        picked: Some("S".into()),
+        histories: [(
+            ("S".into(), "CSE4007.theory".into()),
+            history_data("Present"),
+        )]
+        .into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut by_history, &fixed_history));
+    assert!(!by_history[0].urgent);
+
+    // Or 100% summary attendance (zero absences): clears even without history cached.
+    let mut by_summary = store.changes;
+    let perfect_summary = UrgentContext {
+        picked: Some("S".into()),
+        attendance: [("S".into(), att("3", "3", "100%"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut by_summary, &perfect_summary));
+    assert!(!by_summary[0].urgent);
+}
+
+#[test]
+fn resolve_urgent_handles_exams_grades_outings_and_semester_switch() {
+    use vtop_proto::dates::ist_unix_ms;
+
+    // 1. Exam rescheduled within 7 days: clears once exam passes.
+    let day = history_day("10-Nov-2026").unwrap();
+    let ctx_detect = Context {
+        today: day,
+        ..Context::default()
+    };
+    let exam_of = |date: &str| ExamScheduleData {
+        exams: vec![PerExamScheduleRecord {
+            exam_type: "CAT-1".into(),
+            records: vec![ExamScheduleRecord {
+                serial: "1".into(),
+                course_code: "CSE4007".into(),
+                course_name: "DIP".into(),
+                course_type: "ETH".into(),
+                course_id: "AM_CSE4007".into(),
+                slot: "A1".into(),
+                exam_date: date.into(),
+                exam_session: "FN".into(),
+                reporting_time: "08:30".into(),
+                exam_time: "09:00".into(),
+                venue: "AB1".into(),
+                seat_location: String::new(),
+                seat_no: String::new(),
+            }],
+        }],
+        semester_id: "S".into(),
+        update_time: 0,
+    };
+    let moved = detect(
+        EXAMS,
+        &json(&exam_of("12-Nov-2026")),
+        &json(&exam_of("14-Nov-2026")),
+        &ctx_detect,
+    );
+    let mut exam_store = ChangeStore::default();
+    add(
+        &mut exam_store,
+        moved,
+        Some("S"),
+        ist_unix_ms(i64::from(day), 600),
+    );
+    assert!(exam_store.changes[0].urgent);
+
+    // Before the exam (13-Nov): stays urgent.
+    let before_exam = UrgentContext {
+        picked: Some("S".into()),
+        today: history_day("13-Nov-2026").unwrap(),
+        exams: [("S".into(), exam_of("14-Nov-2026"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(!resolve_urgent(&mut exam_store.changes, &before_exam));
+    assert!(exam_store.changes[0].urgent);
+
+    // After the exam (15-Nov): clears.
+    let after_exam = UrgentContext {
+        picked: Some("S".into()),
+        today: history_day("15-Nov-2026").unwrap(),
+        exams: [("S".into(), exam_of("14-Nov-2026"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut exam_store.changes, &after_exam));
+    assert!(!exam_store.changes[0].urgent);
+
+    // 2. Failing grade: survives semester switch, clears when re-evaluated to passing.
+    let mut grade_store = ChangeStore::default();
+    add(
+        &mut grade_store,
+        dt(GRADES, &json(&grade("")), &json(&grade("F"))),
+        Some("S1"),
+        1_000,
+    );
+    assert!(grade_store.changes[0].urgent);
+
+    let switched_sem = UrgentContext {
+        picked: Some("S2".into()),
+        grades: [("S1".into(), grade("F"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(
+        !resolve_urgent(&mut grade_store.changes, &switched_sem),
+        "failing grade from previous semester stays urgent after switching picks"
+    );
+    assert!(grade_store.changes[0].urgent);
+
+    let passed = UrgentContext {
+        picked: Some("S2".into()),
+        grades: [("S1".into(), grade("B"))].into(),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut grade_store.changes, &passed));
+    assert!(!grade_store.changes[0].urgent);
+
+    // 3. Rejected outing: stays urgent while rejected and upcoming, clears once approved or past.
+    let mut outing_store = ChangeStore::default();
+    add(
+        &mut outing_store,
+        dt(GENERAL, &general("Pending"), &general("Rejected")),
+        None,
+        1_000,
+    );
+    assert!(outing_store.changes[0].urgent);
+
+    let rejected_data: GeneralOutingData = serde_json::from_slice(&general("Rejected")).unwrap();
+    let approved_data: GeneralOutingData = serde_json::from_slice(&general("Approved")).unwrap();
+    let upcoming = UrgentContext {
+        today: epoch_day("2026-11-20").unwrap(),
+        general_outing: Some(rejected_data.clone()),
+        ..UrgentContext::default()
+    };
+    assert!(!resolve_urgent(&mut outing_store.changes, &upcoming));
+    assert!(outing_store.changes[0].urgent);
+
+    let mut by_past = outing_store.changes.clone();
+    let past = UrgentContext {
+        today: epoch_day("2026-11-25").unwrap(),
+        general_outing: Some(rejected_data),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut by_past, &past));
+    assert!(!by_past[0].urgent);
+
+    let by_approved = UrgentContext {
+        today: epoch_day("2026-11-20").unwrap(),
+        general_outing: Some(approved_data),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut outing_store.changes, &by_approved));
+    assert!(!outing_store.changes[0].urgent);
+
+    // 4. Semester switch clears old-semester Attendance urgency.
+    let mut att_store = ChangeStore::default();
+    add(
+        &mut att_store,
+        dt(
+            ATTENDANCE,
+            &json(&att("28", "36", "78%")),
+            &json(&att("28", "38", "73%")),
+        ),
+        Some("S1"),
+        1_000,
+    );
+    let new_sem = UrgentContext {
+        picked: Some("S2".into()),
+        ..UrgentContext::default()
+    };
+    assert!(resolve_urgent(&mut att_store.changes, &new_sem));
+    assert!(!att_store.changes[0].urgent);
+}

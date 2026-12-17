@@ -216,3 +216,60 @@ fn corrections_read_by_the_name_marks_give() {
     assert_eq!(changes[0].title, "Digital Image Processing (Theory)");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn attendance_urgent_clears_on_in_place_correction_and_recovery_and_upgrade() {
+    let dir = std::env::temp_dir().join(format!("changes-urgent-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join(format!("{PAGES}/S"))).unwrap();
+    let core = Core::for_test(&dir);
+    core.write_plain(SELECTED, &"S".to_string());
+    let file = format!("{PAGES}/S/{ATTENDANCE}");
+
+    // 1. In-place correction (held == 0): 2/2 (100%) -> 2/3 (67%, urgent) -> 3/3 (100%, resolved).
+    core.write(&file, &att("2", "2", "100%"));
+    core.write(&file, &att("2", "3", "67%"));
+    let changes = core.changes("t".into());
+    assert_eq!(changes.len(), 1);
+    assert!(changes[0].urgent);
+
+    core.write(&file, &att("3", "3", "100%"));
+    let after_fix = core.changes("t".into());
+    assert_eq!(after_fix.len(), 1, "historical drop row stays in inbox");
+    assert!(
+        !after_fix[0].urgent,
+        "in-place correction back to 100% clears urgent"
+    );
+
+    // 2. Recovery by attending more classes: 3/3 -> 3/5 (60%, urgent) -> 6/8 (75%, resolved).
+    core.write(&file, &att("3", "5", "60%"));
+    assert_eq!(
+        core.changes("t".into()).iter().filter(|c| c.urgent).count(),
+        1
+    );
+    core.write(&file, &att("6", "8", "75%"));
+    let after_recovery = core.changes("t".into());
+    assert!(
+        after_recovery.iter().all(|c| !c.urgent),
+        "reaching 75% clears urgent"
+    );
+    assert!(after_recovery[0].body.starts_with("Attendance back at 75%"));
+
+    // 3. Upgrade self-heal: stale urgent: true already in changes.json while attendance.json is 75%.
+    core.update_store(|store| {
+        if let Some(last) = store.changes.last_mut() {
+            last.urgent = true;
+        }
+    });
+    assert!(core.store().changes.iter().any(|c| c.urgent));
+    let healed = core.changes("t".into());
+    assert!(
+        healed.iter().all(|c| !c.urgent),
+        "opening Changes immediately clears stale urgent against cached attendance"
+    );
+    assert!(
+        core.store().changes.iter().all(|c| !c.urgent),
+        "cleared urgent flag is persisted"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}

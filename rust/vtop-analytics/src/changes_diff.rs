@@ -380,6 +380,289 @@ pub fn trim(store: &mut ChangeStore, max_bytes: u64) {
     }
 }
 
+/// Current page snapshots used to clear past `urgent` flags whose condition no longer holds.
+#[derive(Debug, Default)]
+pub struct UrgentContext {
+    /// Currently selected semester, if any.
+    pub picked: Option<String>,
+    /// Today in India, days since 1970-01-01 (0 when unknown).
+    pub today: i32,
+    /// Cached attendance summaries by semester.
+    pub attendance: BTreeMap<String, AttendanceData>,
+    /// Cached full attendance histories by `(semester, course_key)`.
+    pub histories: BTreeMap<(String, String), FullAttendanceData>,
+    /// Cached exam schedules by semester.
+    pub exams: BTreeMap<String, ExamScheduleData>,
+    /// Cached grades by semester.
+    pub grades: BTreeMap<String, GradeViewData>,
+    /// Cached general outing requests.
+    pub general_outing: Option<GeneralOutingData>,
+    /// Cached vacation outing requests.
+    pub vacation_outing: Option<GeneralOutingData>,
+    /// Cached weekend outing requests.
+    pub weekend_outing: Option<WeekendOutingData>,
+}
+
+/// Which active urgent slot a change occupies, so a newer urgent change for the same thing
+/// supersedes older duplicates in "Needs a look".
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum UrgentSlot {
+    Debar(String, String),
+    AttendanceBelow(String, String),
+    AttendanceCorrection(String, String, String),
+    Exam(String, String, String),
+    Grade(String, String),
+    Outing(String, String),
+}
+
+struct OutingStandingRow {
+    about: String,
+    rejected: bool,
+    day: Option<i32>,
+}
+
+fn attendance_correction_date(body: &str) -> Option<String> {
+    body.strip_prefix("Attendance corrected · ")
+        .and_then(|rest| rest.split_once(':'))
+        .map(|(date, _)| squash(date))
+        .filter(|date| !date.is_empty())
+}
+
+fn same_history_date(a: &str, b: &str) -> bool {
+    match (history_day(a), history_day(b)) {
+        (Some(da), Some(db)) => da == db,
+        _ => squash(a).eq_ignore_ascii_case(&squash(b)),
+    }
+}
+
+fn exam_label(change: &Change) -> Option<String> {
+    if let Some(label) = change.delta.as_ref().and_then(|d| d.label.as_deref()) {
+        let label = tidy(label);
+        if !label.is_empty() {
+            return Some(label);
+        }
+    }
+    for suffix in [" updated", " removed"] {
+        if let Some((head, _)) = change.body.split_once(suffix) {
+            let label = tidy(head);
+            if !label.is_empty() {
+                return Some(label);
+            }
+        }
+    }
+    None
+}
+
+fn outing_about(body: &str) -> Option<String> {
+    body.split_once(" · ")
+        .map(|(_, about)| tidy(about))
+        .filter(|about| !about.is_empty())
+}
+
+/// Clears `urgent` on changes (ordered newest first) whose alert condition is resolved in
+/// `ctx` or superseded by a newer urgent change for the same subject. The historical change
+/// row and its delta stay intact; returns `true` if any `urgent` flag changed.
+pub fn resolve_urgent(changes: &mut [Change], ctx: &UrgentContext) -> bool {
+    if !changes.iter().any(|c| c.urgent) {
+        return false;
+    }
+
+    let attendance: BTreeMap<&str, BTreeMap<String, AttendanceCourse>> = ctx
+        .attendance
+        .iter()
+        .filter(|(_, data)| !data.records.is_empty())
+        .map(|(sem, data)| {
+            let courses = Attendance::from(data.clone())
+                .courses
+                .into_iter()
+                .map(|c| (c.key.clone(), c))
+                .collect();
+            (sem.as_str(), courses)
+        })
+        .collect();
+
+    let exams: BTreeMap<&str, BTreeMap<(String, String), Option<i32>>> = ctx
+        .exams
+        .iter()
+        .filter(|(_, data)| !data.exams.is_empty())
+        .map(|(sem, data)| {
+            let mut map = BTreeMap::new();
+            for group in &data.exams {
+                let exam = tidy(&group.exam_type);
+                for r in &group.records {
+                    map.insert(
+                        (key_of(&r.course_code, &r.course_type), exam.clone()),
+                        history_day(&r.exam_date),
+                    );
+                }
+            }
+            (sem.as_str(), map)
+        })
+        .collect();
+
+    let grades: BTreeMap<&str, BTreeMap<String, String>> = ctx
+        .grades
+        .iter()
+        .filter(|(_, data)| !data.courses.is_empty())
+        .map(|(sem, data)| {
+            let map = data
+                .courses
+                .iter()
+                .map(|c| (key_of(&c.course_code, &c.course_type), tidy(&c.grade)))
+                .collect();
+            (sem.as_str(), map)
+        })
+        .collect();
+
+    let general_rows = |data: &GeneralOutingData| -> Vec<OutingStandingRow> {
+        data.records
+            .iter()
+            .map(|r| OutingStandingRow {
+                about: tidy(&format!("{}, {}", r.place.trim(), day_label(&r.from_date))),
+                rejected: crate::outing::view::standing(&r.status)
+                    == crate::outing::OutingStanding::Rejected,
+                day: epoch_day(&r.to_date).or_else(|| epoch_day(&r.from_date)),
+            })
+            .collect()
+    };
+    let general = ctx.general_outing.as_ref().map(general_rows);
+    let vacation = ctx.vacation_outing.as_ref().map(general_rows);
+    let weekend = ctx.weekend_outing.as_ref().map(|data| {
+        data.records
+            .iter()
+            .map(|r| OutingStandingRow {
+                about: tidy(&format!("{}, {}", r.place.trim(), day_label(&r.date))),
+                rejected: crate::outing::view::standing(&r.status)
+                    == crate::outing::OutingStanding::Rejected,
+                day: epoch_day(&r.date),
+            })
+            .collect::<Vec<_>>()
+    });
+
+    let mut seen: BTreeSet<UrgentSlot> = BTreeSet::new();
+    let mut changed = false;
+
+    for c in changes.iter_mut() {
+        if !c.urgent {
+            continue;
+        }
+        let stale_sem = ctx
+            .picked
+            .as_deref()
+            .is_some_and(|picked| c.semester.as_deref().is_some_and(|sem| sem != picked));
+        let sem = c.semester.as_deref();
+        let key = c.course_key.as_deref();
+
+        let (resolved, slot) = match c.kind {
+            ChangeKind::Attendance => {
+                let course = sem
+                    .and_then(|s| attendance.get(s))
+                    .and_then(|courses| key.and_then(|k| courses.get(k)));
+                if c.body.starts_with("Debarred") {
+                    let resolved = stale_sem || course.is_some_and(|course| !course.debarred);
+                    let slot = sem
+                        .zip(key)
+                        .map(|(s, k)| UrgentSlot::Debar(s.into(), k.into()));
+                    (resolved, slot)
+                } else if c.body.starts_with("Attendance corrected") {
+                    let date = attendance_correction_date(&c.body);
+                    let zero_absences = course
+                        .is_some_and(|course| course.total > 0 && course.attended >= course.total);
+                    let history_fixed =
+                        sem.zip(key)
+                            .zip(date.as_deref())
+                            .is_some_and(|((s, k), date)| {
+                                ctx.histories
+                                    .get(&(s.to_string(), k.to_string()))
+                                    .filter(|h| !h.records.is_empty())
+                                    .is_some_and(|h| {
+                                        !h.records.iter().any(|r| {
+                                            same_history_date(&r.date, date)
+                                                && tidy(&r.status) == "ABSENT"
+                                        })
+                                    })
+                            });
+                    let slot = sem
+                        .zip(key)
+                        .zip(date)
+                        .map(|((s, k), d)| UrgentSlot::AttendanceCorrection(s.into(), k.into(), d));
+                    (stale_sem || zero_absences || history_fixed, slot)
+                } else {
+                    let resolved = stale_sem || course.is_some_and(|course| course.safe);
+                    let slot = sem
+                        .zip(key)
+                        .map(|(s, k)| UrgentSlot::AttendanceBelow(s.into(), k.into()));
+                    (resolved, slot)
+                }
+            }
+            ChangeKind::Exams => {
+                let label = exam_label(c);
+                let paper_day = sem
+                    .and_then(|s| exams.get(s))
+                    .and_then(|map| {
+                        key.zip(label.as_deref())
+                            .and_then(|(k, l)| map.get(&(k.to_string(), l.to_string())))
+                            .copied()
+                    })
+                    .flatten();
+                let detect_day =
+                    i32::try_from(vtop_proto::dates::ist_day_and_minute(c.at_ms).0).unwrap_or(0);
+                let past_paper = ctx.today > 0 && paper_day.is_some_and(|day| day < ctx.today);
+                let upcoming_soon = ctx.today > 0
+                    && paper_day
+                        .is_some_and(|day| (ctx.today..=ctx.today + EXAM_SOON_DAYS).contains(&day));
+                let window_passed = ctx.today > 0
+                    && ctx.today > detect_day.saturating_add(EXAM_SOON_DAYS)
+                    && !upcoming_soon;
+                let slot = sem
+                    .zip(key)
+                    .zip(label)
+                    .map(|((s, k), l)| UrgentSlot::Exam(s.into(), k.into(), l));
+                (stale_sem || past_paper || window_passed, slot)
+            }
+            ChangeKind::Grades => {
+                // Grades can belong to the previous semester after switching picks, so only
+                // clear when the cached grade for that semester is no longer failing.
+                let grade = sem
+                    .and_then(|s| grades.get(s))
+                    .and_then(|map| key.and_then(|k| map.get(k)));
+                let resolved = grade.is_some_and(|g| posted(g) && !matches!(g.as_str(), "F" | "N"));
+                let slot = sem
+                    .zip(key)
+                    .map(|(s, k)| UrgentSlot::Grade(s.into(), k.into()));
+                (resolved, slot)
+            }
+            ChangeKind::Outing => {
+                let rows = match c.title.as_str() {
+                    "General outing" => general.as_deref(),
+                    "Vacation request" => vacation.as_deref(),
+                    "Weekend outing" => weekend.as_deref(),
+                    _ => None,
+                };
+                let about = outing_about(&c.body);
+                let resolved = match (rows.filter(|r| !r.is_empty()), about.as_deref()) {
+                    (Some(rows), Some(about)) => !rows.iter().any(|r| {
+                        r.about == about
+                            && r.rejected
+                            && (ctx.today <= 0 || r.day.is_none_or(|d| d >= ctx.today))
+                    }),
+                    _ => false,
+                };
+                let slot = about.map(|a| UrgentSlot::Outing(c.title.clone(), a));
+                (resolved, slot)
+            }
+            _ => (false, None),
+        };
+
+        if resolved || slot.is_some_and(|s| !seen.insert(s)) {
+            c.urgent = false;
+            changed = true;
+        }
+    }
+
+    changed
+}
+
 /// One copy of a page to compare, decoded as the page's type.
 pub trait Version {
     fn decode<T: DeserializeOwned + Clone + Send + Sync + 'static>(&self) -> Option<T>;
