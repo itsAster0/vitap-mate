@@ -63,7 +63,7 @@ const val SCRIPT_PACKS = "script_packs"
 internal var lastPackDetails: ScriptPackDetails? = null
 
 /** The one pack call in flight; the others wait for it. */
-private enum class PackAction { CHANNEL, SYNC, QUARANTINE, SAFE_MODE }
+private enum class PackAction { CHANNEL, SYNC, QUARANTINE, SAFE_MODE, SWITCH_SLOT }
 
 internal fun PackChannel.packLabel(): String = when (this) {
     PackChannel.STABLE -> "Stable"
@@ -167,7 +167,17 @@ fun ScriptPackScreen() {
                     }) { c, f -> c.setScriptPackChannel(f, channel) }
                 }
             }
-            item("slots") { SlotsGroup(d.slots) }
+            item("slots") {
+                SlotsGroup(d.slots, d.allowedChannels, d.safeMode, busy == PackAction.SWITCH_SLOT, enabled = busy == null) { slot ->
+                    perform(PackAction.SWITCH_SLOT, "settings.packs.switch_slot", { after, _ ->
+                        showToast(
+                            "Switched to ${after.activeSlot.packLabel()}",
+                            "${after.activeChannel.packLabel()} · v${after.activeVersion}",
+                            tone = ToastTone.Success,
+                        )
+                    }) { c, f -> c.switchScriptPackSlot(f, slot) }
+                }
+            }
             if (d.quarantinedEntries.isNotEmpty()) {
                 item("quarantine") {
                     QuarantineGroup(d.quarantinedEntries, busy == PackAction.QUARANTINE, enabled = busy == null) {
@@ -330,10 +340,20 @@ private fun ChannelCard(d: ScriptPackDetails, switching: Boolean, enabled: Boole
 }
 
 @Composable
-private fun SlotsGroup(slots: List<PackSlotSummary>) {
+private fun SlotsGroup(
+    slots: List<PackSlotSummary>,
+    allowedChannels: List<PackChannel>,
+    safeMode: Boolean,
+    switching: Boolean,
+    enabled: Boolean,
+    onSwitch: (PackSlotKind) -> Unit,
+) {
     val copy = rememberCopy()
     val tones = AppTheme.tones
-    ListGroup("A/B slots", footer = "A new pack installs into the idle slot and becomes active after a healthy start. Tap a slot to copy its hash.") {
+    ListGroup(
+        "A/B slots",
+        footer = "A new pack installs into the idle slot and becomes active after a healthy start. Tap a slot to copy its hash, or use an installed slot directly.",
+    ) {
         slots.forEach { slot ->
             val name = slot.slot.packLabel()
             val detail = if (slot.occupied) {
@@ -341,6 +361,10 @@ private fun SlotsGroup(slots: List<PackSlotSummary>) {
             } else {
                 "Empty"
             }
+            val switchable = slot.occupied &&
+                (!slot.active || safeMode) &&
+                (slot.slot == PackSlotKind.SLOT_A || slot.slot == PackSlotKind.SLOT_B) &&
+                (slot.isFactory || slot.channel in allowedChannels)
             GroupItem(
                 name,
                 "script_packs.slot.${slot.slot.name.lowercase()}",
@@ -353,6 +377,17 @@ private fun SlotsGroup(slots: List<PackSlotSummary>) {
                     null
                 },
                 on = slot.active,
+                trailing = if (switchable) {
+                    {
+                        Button(
+                            onPress = if (enabled) ({ onSwitch(slot.slot) }) else null,
+                            modifier = Modifier.testTag("script_packs.slot.${slot.slot.name.lowercase()}.use"),
+                            variant = ButtonVariant.Tonal,
+                        ) { Text(if (switching) "…" else "Use") }
+                    }
+                } else {
+                    null
+                },
                 below = if (slot.active || slot.confirmedFallback || slot.isFactory) {
                     {
                         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

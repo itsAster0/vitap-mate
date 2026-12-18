@@ -551,6 +551,17 @@ impl PackManager {
         Ok(self.status())
     }
 
+    pub fn switch_slot(&self, target: SlotId) -> Result<PackStatusView, PackError> {
+        let _writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = self.live().state.clone();
+        let next = pack_state::switch_active_slot(state, target, &self.embedded.meta)
+            .map_err(|_| PackError::InvalidSlot)?;
+        let pack = self.load(&next)?;
+        self.persist(&next)?;
+        self.publish(next, pack);
+        Ok(self.status())
+    }
+
     pub fn stage_and_activate(
         &self,
         ad: &PackAdvertisement,

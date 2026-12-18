@@ -578,6 +578,30 @@ pub enum PackTransitionError {
     EmbeddedSlot,
     ActiveSlot,
     Pending,
+    SlotUnavailable,
+}
+
+pub fn switch_active_slot(
+    mut state: PackState,
+    target: SlotId,
+    embedded: &SlotMeta,
+) -> Result<PackState, PackTransitionError> {
+    if target == SlotId::Embedded {
+        return Err(PackTransitionError::EmbeddedSlot);
+    }
+    if !state.safe_mode && target == state.active {
+        return Err(PackTransitionError::ActiveSlot);
+    }
+    if state.usable_slot(target, embedded) != target {
+        return Err(PackTransitionError::SlotUnavailable);
+    }
+    state.safe_mode = false;
+    state.rolled_back = false;
+    state.quarantined_entries.clear();
+    state.confirmed_fallback = None;
+    state.active = target;
+    state.health = SlotHealth::Confirmed;
+    Ok(state)
 }
 
 pub fn activate_staged(

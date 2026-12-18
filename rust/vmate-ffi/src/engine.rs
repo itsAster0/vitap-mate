@@ -2,7 +2,7 @@
 use std::sync::Arc;
 
 use crate::catch_async_result;
-use vmate_domain::pack_state::{PackChannel, PackStatusView, ScriptPackDetails};
+use vmate_domain::pack_state::{PackChannel, PackSlotKind, PackStatusView, ScriptPackDetails};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::ui_ir::{
     Kv, ScreenMeta, ThemeEnv, ThemeMeta, ThemeParamVal, ThemeRecipe, UiEvent,
@@ -49,6 +49,14 @@ impl Core {
         flow: String,
     ) -> Result<ScriptPackDetails, CoreError> {
         catch_async_result(self.0.exit_script_safe_mode(flow)).await
+    }
+
+    pub async fn switch_script_pack_slot(
+        &self,
+        flow: String,
+        slot: PackSlotKind,
+    ) -> Result<ScriptPackDetails, CoreError> {
+        catch_async_result(self.0.switch_script_pack_slot(flow, slot)).await
     }
 
     pub fn list_script_screens(&self) -> Vec<ScreenMeta> {

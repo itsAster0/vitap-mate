@@ -626,3 +626,45 @@ fn apk_upgrade_with_same_version_new_factory_hash_reseeds_slot_a_without_safe_mo
     assert!(m2.snapshot().slot_b.is_none());
     assert!(m2.last_rollback().is_none());
 }
+
+#[test]
+fn manual_slot_switch_verifies_and_activates_inactive_slot() {
+    let fs = Arc::new(InMemoryFs::new());
+    let manager = open(&fs, 1).unwrap();
+    // Slot B is empty, so switching to it fails cleanly.
+    assert!(matches!(
+        manager.switch_slot(SlotId::B),
+        Err(PackError::InvalidSlot)
+    ));
+    // Install v2 into Slot B while factory v1 remains in Slot A.
+    let v2 = archive(2, b"return 2");
+    assert_eq!(
+        manager
+            .stage_and_activate(&ad(2, &v2), &v2, "id", 42)
+            .unwrap(),
+        StageOutcome::Activated { slot: SlotId::B }
+    );
+    assert_eq!(manager.active().slot, SlotId::B);
+    assert_eq!(manager.active().meta.version, 2);
+
+    // Manually switch back to Slot A (factory v1).
+    let view = manager.switch_slot(SlotId::A).unwrap();
+    assert_eq!(view.active_slot, "A");
+    assert_eq!(view.version, 1);
+    assert!(!view.safe_mode);
+    assert_eq!(manager.active().slot, SlotId::A);
+    assert!(manager.active().is_factory);
+
+    // Manually switch forward to Slot B (verified v2) again.
+    let view = manager.switch_slot(SlotId::B).unwrap();
+    assert_eq!(view.active_slot, "B");
+    assert_eq!(view.version, 2);
+    assert_eq!(manager.active().slot, SlotId::B);
+    assert!(!manager.active().is_factory);
+
+    // Switching to the already-active slot is rejected.
+    assert!(matches!(
+        manager.switch_slot(SlotId::B),
+        Err(PackError::InvalidSlot)
+    ));
+}

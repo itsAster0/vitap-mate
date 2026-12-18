@@ -55,8 +55,9 @@ impl Core {
                     }
                 },
                 |p| match p.slot {
+                    SlotId::A => SlotId::A,
                     SlotId::B => SlotId::B,
-                    SlotId::A | SlotId::Embedded => factory_slot,
+                    SlotId::Embedded => factory_slot,
                 },
             );
             if state.safe_mode && slot_a.is_none() && factory_slot == SlotId::A {
@@ -242,6 +243,50 @@ impl Core {
         crate::traced_sync("exit_script_safe_mode", &flow, || {
             self.set_script_safe_mode(false)
         })?;
+        self.script_pack_details(flow).await
+    }
+
+    pub async fn switch_script_pack_slot(
+        &self,
+        flow: String,
+        slot: Slot,
+    ) -> Result<ScriptPackDetails, CoreError> {
+        let target = match slot {
+            Slot::SlotA => SlotId::A,
+            Slot::SlotB => SlotId::B,
+            Slot::DevOverride | Slot::Embedded => {
+                return Err(error("That slot cannot be activated."));
+            }
+        };
+        crate::traced_sync("switch_script_pack_slot", &flow, || {
+            let engine = self.script_engine()?;
+            let snapshot = engine.packs.snapshot();
+            let meta = snapshot
+                .ota_meta(target)
+                .ok_or_else(|| error("That slot is empty."))?;
+            let embedded = embedded_meta().ok_or_else(|| error("Missing embedded pack"))?;
+            let assignment = self.pack_assignment();
+            let allowed = self.allowed_channels();
+            if meta.sha256 != embedded.sha256 && !allowed.contains(&meta.channel) {
+                return Err(error("Your account does not have access to that channel."));
+            }
+            let target_channel = meta.channel;
+            engine
+                .switch(self, |packs, _| packs.switch_slot(target).map(|_| ()))
+                .map_err(error)?;
+            if target_channel != assignment.pack_channel
+                && allowed.contains(&target_channel)
+                && let Err(error) = self.select_channel(target_channel)
+            {
+                tracing::debug!(
+                    ?error,
+                    ?target_channel,
+                    "channel align after slot switch skipped"
+                );
+            }
+            Ok(())
+        })?;
+        self.schedule_pack_report();
         self.script_pack_details(flow).await
     }
 }
