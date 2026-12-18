@@ -11,6 +11,14 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
+## [26.12.6] - 2026-12-18
+<!-- release: code=26121802 priority=2 -->
+
+> 26.12.6 switches built-in screens to dynamic script-pack routing with automatic native fallback in Safe Mode or when a pack omits a screen.
+
+### Improved
+- Built-in screens now activate dynamically from the active script pack without needing an app update, and fall back cleanly to the built-in native screens in Safe Mode or when omitted from a pack.
+
 ## [26.12.5] - 2026-12-18
 <!-- release: code=26121801 priority=2 -->
 

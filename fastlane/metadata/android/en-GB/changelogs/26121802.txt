@@ -1,0 +1,1 @@
+• Built-in screens now activate dynamically from the active script pack without needing an app update, and fall back cleanly to the built-in native screens in Safe Mode or when omitted from a pack.

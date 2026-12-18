@@ -164,6 +164,19 @@
   ],
   "releases": [
     {
+      "version": "26.12.6",
+      "code": 26121802,
+      "summary": "26.12.6 switches built-in screens to dynamic script-pack routing with automatic native fallback in Safe Mode or when a pack omits a screen.",
+      "sections": [
+        {
+          "title": "Improved",
+          "items": [
+            "Built-in screens now activate dynamically from the active script pack without needing an app update, and fall back cleanly to the built-in native screens in Safe Mode or when omitted from a pack."
+          ]
+        }
+      ]
+    },
+    {
       "version": "26.12.5",
       "code": 26121801,
       "summary": "26.12.5 adds signed over-the-air script packs with A/B slots and rollback, an Advanced Script packs screen with channel switching, and clears resolved urgent alerts from Needs a look.",
