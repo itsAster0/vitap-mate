@@ -21,6 +21,7 @@ import { signAccessJwt } from "./lib/jwt";
 import { seal } from "./lib/mailSeal";
 import { page, pairingPage } from "./lib/oauthPage";
 import { POLL_AFTER_MS, generatePairCode, pairCode } from "./lib/pairing";
+import { presignPackDownload } from "./lib/s3Presign";
 import { accountId, env, logError, logWarn, now, parseObject, str } from "./lib/util";
 import { appendUtm, isBotOrPrefetch } from "./lib/community";
 import { isIconName } from "./community";
@@ -762,6 +763,37 @@ internalRoute(
     return Response.json({ ok: true, ...result });
   },
 );
+
+/** Streams signed script pack archives from the private Railway Bucket with 60s CDN cache. */
+http.route({
+  pathPrefix: "/packs/",
+  method: "GET",
+  handler: route(async (_ctx, req) => {
+    const match = /^\/packs\/([0-9a-f]{64})\.tar\.gz$/.exec(new URL(req.url).pathname);
+    if (!match) return error(404, "not_found", "Pack archive not found.");
+    const sha256 = match[1];
+    const etag = `"${sha256}"`;
+    const cacheHeaders = {
+      "cache-control": "public, max-age=60",
+      etag,
+      "x-content-type-options": "nosniff",
+    };
+    const inm = req.headers.get("if-none-match");
+    if (inm && inm.split(",").map((s) => s.trim()).includes(etag)) {
+      return new Response(null, { status: 304, headers: cacheHeaders });
+    }
+    const signedUrl = await presignPackDownload(sha256, new Date());
+    if (!signedUrl) return error(404, "not_found", "Pack storage is not configured.");
+    const upstream = await fetch(signedUrl);
+    if (upstream.status === 404) return error(404, "not_found", "Pack archive not found.");
+    if (!upstream.ok) return error(502, "upstream_error", "Could not fetch pack archive.");
+    const body = await upstream.arrayBuffer();
+    return new Response(body, {
+      status: 200,
+      headers: { ...cacheHeaders, "content-type": "application/gzip" },
+    });
+  }),
+});
 
 // Return JSON `not_found` instead of Convex's default page for unknown paths.
 for (const method of ["GET", "POST", "DELETE", "PUT", "PATCH"] as const) {

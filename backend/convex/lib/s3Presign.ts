@@ -172,6 +172,29 @@ export async function presignPackUpload(
   };
 }
 
+/** A 60-second GET URL for streaming an archive out of a private Railway Bucket. */
+export async function presignPackDownload(
+  archiveSha256: string,
+  date: Date,
+  env: Record<string, string | undefined> = process.env,
+): Promise<string | null> {
+  const objectKey = packObjectKey(archiveSha256);
+  const bucket = packBucketFromEnv(env);
+  if (!bucket) return null;
+  const { protocol, host } = bucket.endpoint;
+  const base = bucket.forcePathStyle ? `${host}/${bucket.bucket}` : `${bucket.bucket}.${host}`;
+  const { url } = await presign({
+    method: "GET",
+    url: new URL(`${protocol}//${base}/${objectKey}`),
+    region: bucket.region,
+    accessKeyId: bucket.accessKeyId,
+    secretAccessKey: bucket.secretAccessKey,
+    date,
+    expiresSecs: 60,
+  });
+  return url;
+}
+
 async function hmac(key: Uint8Array, data: string): Promise<Uint8Array> {
   const k = await crypto.subtle.importKey("raw", new Uint8Array(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, utf8.encode(data)));

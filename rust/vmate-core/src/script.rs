@@ -321,11 +321,18 @@ fn trusted_keys(json: &str) -> Option<KeyRing> {
         .collect()
 }
 
+/// Default compiled-in Ed25519 verifying keys (public keys only; private keys stay offline).
+/// Overridable at compile time via `VMATE_PACK_KEYS_JSON`.
+#[cfg(not(test))]
+const DEFAULT_PACK_KEYS_JSON: &str = r#"{"dev-k1":{"publicKey":"c6b551757dc4b0307f14dd7097fa0fea2818a6c33395287eb0255f2b49753b1f","channels":["dev","preview"]},"prod-k1":{"publicKey":"b20d12f29bb20c2c9bcedf6365ee823bd2d3e78910e504f7c5cad95c6f2fbea7","channels":["preview","stable"]}}"#;
+
 fn ota_keys() -> KeyRing {
     #[cfg(test)]
     let keys = script_ota_tests::keys();
     #[cfg(not(test))]
     let keys = option_env!("VMATE_PACK_KEYS_JSON")
+        .filter(|raw| !raw.trim().is_empty())
+        .or(Some(DEFAULT_PACK_KEYS_JSON))
         .and_then(trusted_keys)
         .unwrap_or_default();
     keys
