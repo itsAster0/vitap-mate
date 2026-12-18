@@ -324,8 +324,7 @@ impl Slot {
                     ) {
                         return;
                     }
-                    if attempt == 1 || mount.pack.slot == vmate_domain::pack_state::SlotId::Embedded
-                    {
+                    if attempt == 1 || mount.pack.is_factory {
                         mount.failed(trace);
                         return;
                     }

@@ -134,9 +134,7 @@ impl Engine {
             return pack;
         }
         let pack = self.packs.active();
-        if pack.slot == SlotId::Embedded
-            || lock(&self.assignment).accepts(pack.meta.channel, &pack.meta.sha256)
-        {
+        if pack.is_factory || lock(&self.assignment).accepts(pack.meta.channel, &pack.meta.sha256) {
             pack
         } else {
             self.packs.embedded()
@@ -165,7 +163,7 @@ impl Engine {
             PackHealth::SafeMode => ("safe_mode", 0),
         };
         PackTelemetry {
-            channel: if pack.slot == SlotId::Embedded && !dev {
+            channel: if pack.is_factory && !dev {
                 core.pack_assignment().channel()
             } else {
                 pack.meta.channel
@@ -175,15 +173,17 @@ impl Engine {
             engine_version: SCRIPT_ENGINE_VERSION,
             sha256: pack.meta.sha256.clone(),
             content_sha256: pack.content_sha256.clone(),
-            slot: match pack.slot {
-                SlotId::Embedded if dev => "dev_override",
-                SlotId::Embedded => "embedded",
-                SlotId::A => "slot_a",
-                SlotId::B => "slot_b",
+            slot: if dev {
+                "dev_override"
+            } else {
+                match pack.slot {
+                    SlotId::A | SlotId::Embedded => "slot_a",
+                    SlotId::B => "slot_b",
+                }
             },
             health,
             pending_attempts,
-            quarantined: if pack.slot == SlotId::Embedded {
+            quarantined: if pack.is_factory || dev {
                 vec![]
             } else {
                 self.packs
@@ -246,8 +246,8 @@ impl Engine {
         self.switch(core, |packs, _| {
             let assignment = core.pack_assignment();
             let pack = packs.active();
-            let withdraw = pack.slot != SlotId::Embedded
-                && !assignment.accepts(pack.meta.channel, &pack.meta.sha256);
+            let withdraw =
+                !pack.is_factory && !assignment.accepts(pack.meta.channel, &pack.meta.sha256);
             *lock(&self.assignment) = assignment;
             if withdraw {
                 packs.withdraw_trial()?;
@@ -817,6 +817,7 @@ mod dev_override {
             // Never asked: the manager knows nothing of this pack, so it is neither confirmed nor
             // rolled back.
             slot: SlotId::Embedded,
+            is_factory: false,
             bytecode_dir: core.cache.join("bytecode/dev_override"),
             content_sha256,
             meta: SlotMeta {

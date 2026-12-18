@@ -179,7 +179,8 @@ impl Engine {
         let mut quarantined = false;
         let result = self.switch(core, |packs, _| {
             if Arc::ptr_eq(&self.active(), pack)
-                && pack.slot != SlotId::Embedded
+                && !pack.is_factory
+                && !self.is_override()
                 && !lock(&self.failures).insert(entry.to_owned())
                 && !packs
                     .snapshot()

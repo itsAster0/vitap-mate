@@ -234,7 +234,7 @@ impl Core {
             let mut pack = engine.active();
             let path = page_entry(&pack, name)
                 .or_else(|| {
-                    if pack.slot == SlotId::Embedded {
+                    if pack.is_factory {
                         return None;
                     }
                     pack = engine.packs.fallback(&engine.packs.snapshot());

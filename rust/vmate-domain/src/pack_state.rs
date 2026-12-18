@@ -135,6 +135,7 @@ pub struct PackSlotSummary {
     pub occupied: bool,
     pub active: bool,
     pub confirmed_fallback: bool,
+    pub is_factory: bool,
     pub channel: PackChannel,
     pub version: u32,
     pub sha256: String,
@@ -455,7 +456,12 @@ pub fn on_fatal_runtime_error(
     mut state: PackState,
     embedded: &SlotMeta,
 ) -> (PackState, RollbackOutcome) {
-    if state.safe_mode || state.active == SlotId::Embedded {
+    if state.safe_mode
+        || state.active == SlotId::Embedded
+        || state
+            .ota_meta(state.active)
+            .is_some_and(|m| m.sha256 == embedded.sha256)
+    {
         return (enter_safe_mode(state), RollbackOutcome::Stop);
     }
     if let SlotHealth::Pending { fallback, .. } = state.health

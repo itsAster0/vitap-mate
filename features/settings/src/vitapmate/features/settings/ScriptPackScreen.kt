@@ -88,8 +88,7 @@ private fun healthLabel(d: ScriptPackDetails): String = when {
 /** One line for the Advanced row, e.g. "Preview · v2 · Confirmed". */
 internal fun packSummary(d: ScriptPackDetails): String = when {
     d.safeMode -> "Safe mode"
-    d.activeSlot == PackSlotKind.EMBEDDED -> "${d.activeChannel.packLabel()} · v${d.activeVersion} · Embedded"
-    else -> "${d.activeChannel.packLabel()} · v${d.activeVersion} · ${healthLabel(d)}"
+    else -> "${d.activeChannel.packLabel()} · v${d.activeVersion} · ${d.activeSlot.packLabel()}"
 }
 
 private fun shortHash(hash: String): String = if (hash.length <= 16) hash else "${hash.take(8)}…${hash.takeLast(6)}"
@@ -242,6 +241,7 @@ private fun ActivePackCard(d: ScriptPackDetails) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ToneBadge(d.activeSlot.packLabel(), icon = Lucide.Package)
+            if (d.slots.any { it.active && it.isFactory }) ToneBadge("Factory")
             ToneBadge("API v${d.activeApi} · Engine v${d.engineVersion}")
             d.pinnedSha256?.let { ToneBadge("Pinned ${shortHash(it)}", tone = AppTheme.tones.accentTone, icon = Lucide.Pin) }
         }
@@ -335,7 +335,7 @@ private fun SlotsGroup(slots: List<PackSlotSummary>) {
     val tones = AppTheme.tones
     ListGroup("A/B slots", footer = "A new pack installs into the idle slot and becomes active after a healthy start. Tap a slot to copy its hash.") {
         slots.forEach { slot ->
-            val name = if (slot.slot == PackSlotKind.EMBEDDED) "Embedded baseline" else slot.slot.packLabel()
+            val name = slot.slot.packLabel()
             val detail = if (slot.occupied) {
                 "${slot.channel.packLabel()} · v${slot.version} · ${shortHash(slot.sha256)}"
             } else {
@@ -353,11 +353,12 @@ private fun SlotsGroup(slots: List<PackSlotSummary>) {
                     null
                 },
                 on = slot.active,
-                below = if (slot.active || slot.confirmedFallback) {
+                below = if (slot.active || slot.confirmedFallback || slot.isFactory) {
                     {
                         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (slot.active) ToneBadge("Active", tone = tones.accentTone)
                             if (slot.confirmedFallback) ToneBadge("Confirmed fallback", tone = tones.success)
+                            if (slot.isFactory) ToneBadge("Factory")
                         }
                     }
                 } else {

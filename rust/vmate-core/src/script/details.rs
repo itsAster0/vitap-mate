@@ -21,43 +21,78 @@ impl Core {
             let running = engine.as_ref().map(|e| e.active());
             let assignment = self.pack_assignment();
             let dev = engine.as_ref().is_some_and(|e| e.is_override());
+            // Mirror PackManager's 2-slot seeded A/B model even before the engine opens on disk.
+            let mut slot_a = state.slot_a.clone();
+            let mut slot_b = state.slot_b.clone();
+            if slot_a.is_none() && slot_b.is_none() {
+                slot_a = Some(embedded.clone());
+            }
+            let factory_slot = if slot_a.as_ref().is_some_and(|m| m.sha256 == embedded.sha256) {
+                SlotId::A
+            } else if slot_b.as_ref().is_some_and(|m| m.sha256 == embedded.sha256) {
+                SlotId::B
+            } else if slot_a.is_none() {
+                SlotId::A
+            } else {
+                SlotId::B
+            };
             let active = running.as_ref().map_or_else(
                 || {
+                    let candidate = match state.active {
+                        SlotId::A => slot_a.as_ref().map(|m| (SlotId::A, m)),
+                        SlotId::B => slot_b.as_ref().map(|m| (SlotId::B, m)),
+                        SlotId::Embedded => None,
+                    };
                     if !state.safe_mode
-                        && state.ota_meta(state.active).is_some_and(|m| {
-                            m.version >= embedded.version
-                                && assignment.accepts(m.channel, &m.sha256)
-                                && !state.quarantined.contains(&m.sha256)
-                        })
+                        && let Some((slot, m)) = candidate
+                        && m.version >= embedded.version
+                        && (m.sha256 == embedded.sha256 || assignment.accepts(m.channel, &m.sha256))
+                        && !state.quarantined.contains(&m.sha256)
                     {
-                        state.active
+                        slot
                     } else {
-                        SlotId::Embedded
+                        factory_slot
                     }
                 },
-                |p| p.slot,
+                |p| match p.slot {
+                    SlotId::B => SlotId::B,
+                    SlotId::A | SlotId::Embedded => factory_slot,
+                },
             );
+            if state.safe_mode && slot_a.is_none() && factory_slot == SlotId::A {
+                slot_a = Some(embedded.clone());
+            } else if state.safe_mode && slot_b.is_none() && factory_slot == SlotId::B {
+                slot_b = Some(embedded.clone());
+            }
             let kind = |slot| match slot {
-                SlotId::Embedded => Slot::Embedded,
+                SlotId::Embedded => Slot::SlotA,
                 SlotId::A => Slot::SlotA,
                 SlotId::B => Slot::SlotB,
             };
             let active_slot = if dev { Slot::DevOverride } else { kind(active) };
+            let active_meta_from_slots = match active {
+                SlotId::A => slot_a.as_ref(),
+                SlotId::B => slot_b.as_ref(),
+                SlotId::Embedded => None,
+            };
             let meta = running
                 .as_ref()
                 .map(|p| &p.meta)
-                .or_else(|| state.ota_meta(active))
+                .or(active_meta_from_slots)
                 .unwrap_or(embedded);
-            let fallback = if active == SlotId::Embedded {
+            let active_is_factory = !dev && meta.sha256 == embedded.sha256;
+            let fallback = if active_is_factory {
                 None
             } else {
-                Some(kind(match state.health {
-                    SlotHealth::Pending { fallback, .. } => fallback,
-                    _ => state.confirmed_fallback.unwrap_or(SlotId::Embedded),
-                }))
+                let fb = match state.health {
+                    SlotHealth::Pending { fallback, .. } => Some(fallback),
+                    _ => state.confirmed_fallback,
+                };
+                fb.filter(|s| *s != active && *s != SlotId::Embedded)
+                    .map(kind)
             };
             let (health, pending_attempts) = match if dev
-                || (!state.safe_mode && active != state.active)
+                || (!state.safe_mode && state.active != SlotId::Embedded && active != state.active)
             {
                 PackHealth::Confirmed
             } else {
@@ -68,24 +103,28 @@ impl Core {
                 PackHealth::RolledBack => (PackHealthKind::RolledBack, 0),
                 PackHealth::SafeMode => (PackHealthKind::SafeMode, 0),
             };
+            let factory_content_sha = || {
+                crate::pack::decode_with_hash(EMBEDDED_PACK)
+                    .map(|(_, hash)| hash)
+                    .unwrap_or_default()
+            };
             let mut slots = Vec::new();
             let mut active_content_sha256 = String::new();
             for (slot, info) in [
-                (Slot::Embedded, Some(embedded)),
-                (Slot::SlotA, state.slot_a.as_ref()),
-                (Slot::SlotB, state.slot_b.as_ref()),
+                (Slot::SlotA, slot_a.as_ref()),
+                (Slot::SlotB, slot_b.as_ref()),
                 (Slot::DevOverride, dev.then_some(meta)),
             ] {
                 if slot == Slot::DevOverride && !dev {
                     continue;
                 }
                 let is_active = active_slot == slot;
+                let is_factory =
+                    slot != Slot::DevOverride && info.is_some_and(|m| m.sha256 == embedded.sha256);
                 let content_sha256 = if is_active && let Some(pack) = &running {
                     pack.content_sha256.clone()
-                } else if slot == Slot::Embedded {
-                    crate::pack::decode_with_hash(EMBEDDED_PACK)
-                        .map(|(_, hash)| hash)
-                        .unwrap_or_default()
+                } else if is_factory {
+                    factory_content_sha()
                 } else if let Some(meta) = info {
                     let dir = if slot == Slot::SlotA {
                         "slot_a"
@@ -114,6 +153,7 @@ impl Core {
                     occupied: info.is_some(),
                     active: is_active,
                     confirmed_fallback: fallback == Some(slot),
+                    is_factory,
                     channel: info.map_or(PackChannel::Stable, |m| m.channel),
                     version: info.map_or(0, |m| m.version),
                     sha256: info.map(|m| m.sha256.clone()).unwrap_or_default(),
@@ -145,7 +185,7 @@ impl Core {
                 active_sha256: meta.sha256.clone(),
                 active_content_sha256,
                 slots,
-                quarantined_entries: if active == SlotId::Embedded {
+                quarantined_entries: if active_is_factory {
                     vec![]
                 } else {
                     state.quarantined_entries

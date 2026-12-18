@@ -111,11 +111,11 @@ fn stage(manager: &PackManager, version: u32, slot: SlotId) -> Vec<u8> {
     bytes
 }
 
-fn pending_b(fs: &Arc<InMemoryFs>) -> PackManager {
+fn pending_a(fs: &Arc<InMemoryFs>) -> PackManager {
     let manager = open(fs, 1).unwrap();
-    stage(&manager, 2, SlotId::A);
+    stage(&manager, 2, SlotId::B);
     assert!(manager.mark_healthy().unwrap());
-    stage(&manager, 3, SlotId::B);
+    stage(&manager, 3, SlotId::A);
     manager
 }
 
@@ -123,29 +123,30 @@ fn pending_b(fs: &Arc<InMemoryFs>) -> PackManager {
 fn activation_commits_only_the_inactive_slot_and_preserves_in_flight_sources() {
     let fs = Arc::new(InMemoryFs::new());
     let manager = open(&fs, 1).unwrap();
-    assert_eq!(manager.active().slot, SlotId::Embedded);
-    let a = stage(&manager, 2, SlotId::A);
+    assert_eq!(manager.active().slot, SlotId::A);
+    assert!(manager.active().is_factory);
+    let b = stage(&manager, 2, SlotId::B);
     let old = manager.active();
     assert_eq!(old.meta.installed_at_ms, 42);
     assert_eq!(manager.status().health_label, "Pending (0)");
     assert!(manager.mark_healthy().unwrap());
     assert!(!manager.mark_healthy().unwrap());
     assert_eq!(state(&fs).health, SlotHealth::Confirmed);
-    let b = stage(&manager, 3, SlotId::B);
-    assert_eq!(fs.read_raw(A).unwrap(), a);
+    let a = stage(&manager, 3, SlotId::A);
     assert_eq!(fs.read_raw(B).unwrap(), b);
+    assert_eq!(fs.read_raw(A).unwrap(), a);
     assert_eq!(old.source.get("screens/main.luau"), Some("return 2"));
     assert_eq!(
         state(&fs).health,
         SlotHealth::Pending {
             boot_attempts: 0,
-            fallback: SlotId::A
+            fallback: SlotId::B
         }
     );
     let current = manager.active();
     assert_eq!(
         current.bytecode_dir,
-        Path::new("/cache/bytecode").join(format!("{}_e4", digest(&b)))
+        Path::new("/cache/bytecode").join(format!("{}_e4", digest(&a)))
     );
     let index: BTreeMap<String, String> = serde_json::from_slice(
         &fs.read_raw(current.bytecode_dir.join("index.json"))
@@ -165,26 +166,26 @@ fn activation_commits_only_the_inactive_slot_and_preserves_in_flight_sources() {
 #[test]
 fn boot_attempts_are_durable_before_use_and_third_boot_quarantines() {
     let fs = Arc::new(InMemoryFs::new());
-    let failed = pending_b(&fs).active().meta.sha256.clone();
+    let failed = pending_a(&fs).active().meta.sha256.clone();
     for n in 1..=2 {
         let manager = open(&fs, 1).unwrap();
-        assert_eq!(manager.active().slot, SlotId::B);
+        assert_eq!(manager.active().slot, SlotId::A);
         assert_eq!(
             state(&fs).health,
             SlotHealth::Pending {
                 boot_attempts: n,
-                fallback: SlotId::A
+                fallback: SlotId::B
             }
         );
     }
     let manager = open(&fs, 1).unwrap();
-    assert_eq!(manager.active().slot, SlotId::A);
+    assert_eq!(manager.active().slot, SlotId::B);
     assert_eq!(manager.status().health_label, "Confirmed");
     assert_eq!(state(&fs).quarantined, [failed]);
-    let b = fs.read_raw(B).unwrap();
+    let a = fs.read_raw(A).unwrap();
     assert_eq!(
         manager
-            .stage_and_activate(&ad(3, &b), &[], "id", 0)
+            .stage_and_activate(&ad(3, &a), &[], "id", 0)
             .unwrap(),
         StageOutcome::Skipped(SkipReason::Quarantined)
     );
@@ -193,29 +194,29 @@ fn boot_attempts_are_durable_before_use_and_third_boot_quarantines() {
 #[test]
 fn safe_mode_suspends_pending_and_fatal_errors_recover_immediately() {
     let fs = Arc::new(InMemoryFs::new());
-    let manager = pending_b(&fs);
+    let manager = pending_a(&fs);
     assert!(manager.set_safe_mode(true).unwrap().safe_mode);
-    assert_eq!(manager.active().slot, SlotId::Embedded);
+    assert!(manager.active().is_factory);
     assert!(!manager.mark_healthy().unwrap());
     drop(manager);
     let manager = open(&fs, 1).unwrap();
-    assert_eq!(manager.active().slot, SlotId::Embedded);
+    assert!(manager.active().is_factory);
     assert!(!manager.set_safe_mode(false).unwrap().safe_mode);
-    assert_eq!(manager.active().slot, SlotId::B);
+    assert_eq!(manager.active().slot, SlotId::A);
     let failed_sha256 = manager.active().meta.sha256.clone();
     assert_eq!(
         manager.report_fatal_error().unwrap(),
         RollbackOutcome::RolledBack {
             failed_sha256,
-            to: SlotId::A
+            to: SlotId::B
         }
     );
-    assert_eq!(manager.active().slot, SlotId::A);
+    assert_eq!(manager.active().slot, SlotId::B);
     assert_eq!(
         manager.report_fatal_error().unwrap(),
         RollbackOutcome::EnteredSafeMode
     );
-    assert_eq!(manager.active().slot, SlotId::Embedded);
+    assert!(manager.active().is_factory);
     assert!(state(&fs).safe_mode);
     assert_eq!(manager.report_fatal_error().unwrap(), RollbackOutcome::Stop);
 }
@@ -223,32 +224,32 @@ fn safe_mode_suspends_pending_and_fatal_errors_recover_immediately() {
 #[test]
 fn apk_upgrade_keeps_quarantine_but_supersedes_ota() {
     let fs = Arc::new(InMemoryFs::new());
-    let manager = pending_b(&fs);
+    let manager = pending_a(&fs);
     let failed = manager.active().meta.sha256.clone();
     manager.report_fatal_error().unwrap();
     drop(manager);
     let upgraded = open(&fs, 4).unwrap();
-    assert_eq!(upgraded.active().slot, SlotId::Embedded);
+    assert!(upgraded.active().is_factory);
+    assert!(matches!(upgraded.active().slot, SlotId::A | SlotId::B));
     assert_eq!(upgraded.status().version, 4);
     assert_eq!(state(&fs).quarantined, [failed]);
-    assert!(state(&fs).slot_a.is_none());
 }
 
 #[test]
 fn missing_tampered_and_corrupt_slots_fall_back_safely() {
     for path in [
-        B,
-        "/data/packs/slot_b/manifest.json",
-        "/data/packs/slot_b/signature.b64",
+        A,
+        "/data/packs/slot_a/manifest.json",
+        "/data/packs/slot_a/signature.b64",
     ] {
         let fs = Arc::new(InMemoryFs::new());
-        drop(pending_b(&fs));
+        drop(pending_a(&fs));
         fs.corrupt_file(path, b"invalid");
-        assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::A);
+        assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::B);
         assert_eq!(state(&fs).quarantined.len(), 1);
-        fs.remove_file(Path::new(A)).unwrap();
+        fs.remove_file(Path::new(B)).unwrap();
         let manager = open(&fs, 1).unwrap();
-        assert_eq!(manager.active().slot, SlotId::Embedded);
+        assert!(manager.active().is_factory);
         assert!(manager.status().safe_mode);
     }
 }
@@ -257,10 +258,10 @@ fn missing_tampered_and_corrupt_slots_fall_back_safely() {
 fn failed_writes_preserve_activation_and_boot_sweeps_orphans() {
     let fs = Arc::new(InMemoryFs::new());
     let manager = open(&fs, 1).unwrap();
-    let a = stage(&manager, 2, SlotId::A);
+    let b = stage(&manager, 2, SlotId::B);
     manager.mark_healthy().unwrap();
     let before = fs.read_raw(STATE);
-    let b = archive(3, b"return true");
+    let a = archive(3, b"return true");
     for full in [true, false] {
         fs.fail_writes_enospc(full);
         if full {
@@ -270,16 +271,16 @@ fn failed_writes_preserve_activation_and_boot_sweeps_orphans() {
             fs.crash_next_write();
         }
         assert!(matches!(
-            manager.stage_and_activate(&ad(3, &b), &b, "id", 1),
+            manager.stage_and_activate(&ad(3, &a), &a, "id", 1),
             Err(PackError::Io(_))
         ));
         assert_eq!(fs.read_raw(STATE), before);
-        assert_eq!(manager.active().slot, SlotId::A);
-        assert_eq!(fs.read_raw(A).unwrap(), a);
+        assert_eq!(manager.active().slot, SlotId::B);
+        assert_eq!(fs.read_raw(B).unwrap(), b);
     }
     assert_eq!(fs.temp_files_in("/data/packs").len(), 1);
     drop(manager);
-    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::A);
+    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::B);
     assert!(fs.temp_files_in("/data/packs").is_empty());
 }
 
@@ -288,9 +289,9 @@ fn cache_failure_is_disposable() {
     let fs = Arc::new(InMemoryFs::new());
     fs.write_raw("/cache/bytecode", b"blocks mkdir");
     let manager = open(&fs, 1).unwrap();
-    stage(&manager, 2, SlotId::A);
+    stage(&manager, 2, SlotId::B);
     drop(manager);
-    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::A);
+    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::B);
 }
 
 fn gzip(tar: &[u8]) -> Vec<u8> {
@@ -315,18 +316,19 @@ fn fix_checksum(header: &mut [u8]) {
 fn rejected_updates_never_touch_slots_or_state() {
     let fs = Arc::new(InMemoryFs::new());
     let manager = open(&fs, 1).unwrap();
-    let a = stage(&manager, 2, SlotId::A);
+    let b = stage(&manager, 2, SlotId::B);
     manager.mark_healthy().unwrap();
     let before = fs.read_raw(STATE);
+    let before_a = fs.read_raw(A).unwrap();
     let bytes = archive(3, b"return 1");
     let reject = |ad: PackAdvertisement, archive: &[u8]| {
         let error = manager
             .stage_and_activate(&ad, archive, "id", 42)
             .unwrap_err();
-        assert_eq!(manager.active().slot, SlotId::A);
+        assert_eq!(manager.active().slot, SlotId::B);
         assert_eq!(fs.read_raw(STATE), before);
-        assert_eq!(fs.read_raw(A).unwrap(), a);
-        assert!(fs.list_dir(Path::new("/data/packs/slot_b")).is_err());
+        assert_eq!(fs.read_raw(B).unwrap(), b);
+        assert_eq!(fs.read_raw(A).unwrap(), before_a);
         error
     };
     let mut altered = ad(3, &bytes);
@@ -482,32 +484,33 @@ fn verification_checks_key_engine_range_and_signed_size() {
 fn partial_staging_cannot_commit_and_a_bad_fallback_enters_safe_mode() {
     let fs = Arc::new(InMemoryFs::new());
     let manager = open(&fs, 1).unwrap();
-    stage(&manager, 2, SlotId::A);
+    stage(&manager, 2, SlotId::B);
     manager.mark_healthy().unwrap();
     let before = fs.read_raw(STATE);
     // Force the third write to fail after both manifest files are already committed.
-    fs.create_dir_all(Path::new(B)).unwrap();
-    let b = archive(3, b"return true");
-    assert!(manager.stage_and_activate(&ad(3, &b), &b, "id", 1).is_err());
-    assert!(fs.read_raw("/data/packs/slot_b/signature.b64").is_some());
+    fs.remove_file(Path::new(A)).unwrap();
+    fs.create_dir_all(Path::new(A)).unwrap();
+    let a = archive(3, b"return true");
+    assert!(manager.stage_and_activate(&ad(3, &a), &a, "id", 1).is_err());
+    assert!(fs.read_raw("/data/packs/slot_a/signature.b64").is_some());
     assert_eq!(before, fs.read_raw(STATE));
-    assert_eq!(manager.active().slot, SlotId::A);
-    fs.remove_dir_all(Path::new(B)).unwrap();
-    stage(&manager, 3, SlotId::B);
-    fs.truncate_file(A, 1);
+    assert_eq!(manager.active().slot, SlotId::B);
+    fs.remove_dir_all(Path::new(A)).unwrap();
+    stage(&manager, 3, SlotId::A);
+    fs.truncate_file(B, 1);
     assert_eq!(
         manager.report_fatal_error().unwrap(),
         RollbackOutcome::EnteredSafeMode
     );
-    assert_eq!(manager.active().slot, SlotId::Embedded);
+    assert!(manager.active().is_factory);
     assert!(state(&fs).safe_mode);
 }
 
 #[test]
 fn pending_blocks_slot_reuse_until_confirmed_or_rolled_back() {
     let fs = Arc::new(InMemoryFs::new());
-    let manager = pending_b(&fs);
-    let confirmed = fs.read_raw(A).unwrap();
+    let manager = pending_a(&fs);
+    let confirmed = fs.read_raw(B).unwrap();
     let before = fs.read_raw(STATE);
     let c = archive(4, b"return true");
     assert_eq!(
@@ -516,19 +519,19 @@ fn pending_blocks_slot_reuse_until_confirmed_or_rolled_back() {
             .unwrap(),
         StageOutcome::Skipped(SkipReason::Pending)
     );
-    assert_eq!(fs.read_raw(A).unwrap(), confirmed);
+    assert_eq!(fs.read_raw(B).unwrap(), confirmed);
     assert_eq!(fs.read_raw(STATE), before);
     manager.report_fatal_error().unwrap();
     assert_eq!(manager.health(), PackHealth::RolledBack);
     assert_eq!(manager.last_rollback().unwrap().at, 1);
-    assert_eq!(manager.active().slot, SlotId::A);
+    assert_eq!(manager.active().slot, SlotId::B);
     assert_eq!(manager.active().meta.sha256, digest(&confirmed));
     assert_eq!(
         manager.pack_status().content_sha256,
         digest(&tar(&confirmed))
     );
-    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::A);
-    stage(&manager, 4, SlotId::B);
+    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::B);
+    stage(&manager, 4, SlotId::A);
 }
 
 #[test]

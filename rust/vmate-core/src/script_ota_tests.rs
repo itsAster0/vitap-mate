@@ -234,7 +234,7 @@ fn dev_override_swaps_a_mounted_screen_and_preserves_state() {
     let edited = next(&rx, id);
     assert!(edited.rev > swapped.rev && expanded(&edited));
     core.shared.fs.remove_file(&file).unwrap();
-    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    assert_eq!(status(&core), is("A", 1, "Confirmed"));
     let back = next(&rx, id);
     assert!(back.rev > edited.rev && expanded(&back));
     close(&core, id, &rx);
@@ -249,7 +249,7 @@ fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     let (id, rx) = open_marks(&core);
     let first = next(&rx, id);
     assert!(paused(&core));
-    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    assert_eq!(status(&core), is("A", 1, "Confirmed"));
     tap(&core, id, "A.theory");
     let opened = next(&rx, id);
     let stored = fs.read_raw(KV).unwrap();
@@ -257,7 +257,7 @@ fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     // Signed v2: the switch lifts with the call, then the open screen moves over as it was.
     let (ad, bytes) = retitled(2);
     let staged = core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
-    assert_eq!(staged, StageOutcome::Activated { slot: SlotId::A });
+    assert_eq!(staged, StageOutcome::Activated { slot: SlotId::B });
     assert!(!paused(&core));
     let swapped = next(&rx, id);
     assert_eq!(swapped.base_rev, 0);
@@ -265,7 +265,7 @@ fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     assert!(expanded(&swapped) && shows(&swapped, "A.theory"));
     assert_eq!(settled(&core, &rx, id), swapped);
     // Drawing it confirmed the slot.
-    assert_eq!(status(&core), is("A", 2, "Confirmed"));
+    assert_eq!(status(&core), is("B", 2, "Confirmed"));
     assert!(
         core.list_script_screens()
             .iter()
@@ -283,7 +283,7 @@ fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     );
     let (ad, bytes) = crashing(3);
     let staged = core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
-    assert_eq!(staged, StageOutcome::Activated { slot: SlotId::B });
+    assert_eq!(staged, StageOutcome::Activated { slot: SlotId::A });
     let back = next(&rx, id);
     assert!(back.base_rev == 0 && back.rev > swapped.rev && expanded(&back));
     assert_eq!(settled(&core, &rx, id), back);
@@ -298,7 +298,7 @@ fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     );
     assert_eq!(engine.active().meta.sha256, ad.archive_sha256);
     assert_eq!(engine.telemetry(&core).quarantined, [SCREEN]);
-    assert_eq!(status(&core), is("B", 3, "Confirmed"));
+    assert_eq!(status(&core), is("A", 3, "Confirmed"));
     assert_eq!(core.script_pack_status().quarantined_count, 1);
     assert!(!paused(&core));
     assert_eq!(fs.read_raw(KV).unwrap(), stored);
@@ -343,13 +343,13 @@ fn ota_pack_that_kills_the_app_twice_is_left_on_the_third_boot() {
             assert_eq!(core.kept_pack_version(), Some(3));
         }
         assert!(core.opened_scripts().is_none());
-        assert_eq!(status(&core), is("B", 3, &format!("Pending ({attempt})")));
+        assert_eq!(status(&core), is("A", 3, &format!("Pending ({attempt})")));
     }
     let core = boot(&fs);
     set_config(&core, below(3), None);
     // The kept state already answers for the rollback that opening will do.
     assert_eq!(core.kept_pack_version(), Some(2));
-    assert_eq!(status(&core), is("A", 2, "Confirmed"));
+    assert_eq!(status(&core), is("B", 2, "Confirmed"));
     assert_eq!(core.script_pack_status().quarantined_count, 1);
     assert!(paused(&core));
     set_config(&core, below(2), None);
@@ -361,13 +361,13 @@ fn ota_pack_that_cannot_list_its_screens_is_rolled_back() {
     let core = boot(&Arc::new(InMemoryFs::new()));
     let (ad, bytes) = pack(2, |text| format!("error(\"boom\")\n{text}"));
     core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
-    assert_eq!(status(&core), is("A", 2, "Pending (0)"));
+    assert_eq!(status(&core), is("B", 2, "Pending (0)"));
     assert!(
         core.list_script_screens()
             .iter()
             .any(|screen| screen.id == "marks")
     );
-    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    assert_eq!(status(&core), is("A", 1, "Confirmed"));
     assert_eq!(core.script_pack_status().quarantined_count, 1);
 }
 
@@ -390,7 +390,7 @@ fn ota_swap_starts_over_when_the_new_pack_cannot_read_the_old_state() {
     let fresh = next(&rx, id);
     assert!(fresh.base_rev == 0 && !expanded(&fresh));
     settled(&core, &rx, id);
-    assert_eq!(status(&core), is("A", 2, "Confirmed"));
+    assert_eq!(status(&core), is("B", 2, "Confirmed"));
     close(&core, id, &rx);
 }
 
@@ -462,7 +462,7 @@ fn engine_opens_on_a_retry_after_a_full_disk() {
         assert_eq!(core.script_pack_status().active_slot, "Unavailable");
     }
     fs.fail_writes_enospc(false);
-    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    assert_eq!(status(&core), is("A", 1, "Confirmed"));
     let engine = core.script_engine().unwrap();
     assert!(Arc::ptr_eq(&engine, &core.script_engine().unwrap()));
     let (id, rx) = open_marks(&core);
@@ -600,7 +600,7 @@ fn live_config_downloads_a_new_pack_once_and_keeps_its_version_across_restarts()
     core.schedule.runtime.step_all();
     assert_eq!(hops(), 3);
     assert!(!paused(&core));
-    assert_eq!(status(&core), is("A", 2, "Pending (0)"));
+    assert_eq!(status(&core), is("B", 2, "Pending (0)"));
     drop(core);
 
     // Each start hears the same config. Nothing is downloaded, the switch stays lifted from the
@@ -613,7 +613,7 @@ fn live_config_downloads_a_new_pack_once_and_keeps_its_version_across_restarts()
         assert!(!paused(&core) && core.opened_scripts().is_none());
         assert!(archive.hops.lock().unwrap().is_empty());
     }
-    assert_eq!(status(&boot(&fs)), is("A", 2, "Pending (1)"));
+    assert_eq!(status(&boot(&fs)), is("B", 2, "Pending (1)"));
 }
 
 #[test]
@@ -858,14 +858,14 @@ fn channel_assignment_and_embedded_pin_control_live_activation_and_switches() {
     let telemetry = serde_json::to_value(engine.telemetry(&core)).unwrap();
     assert_eq!(telemetry["health"], "pending");
     assert_eq!(telemetry["channel"], "preview");
-    assert_eq!(telemetry["slot"], "slot_a");
+    assert_eq!(telemetry["slot"], "slot_b");
     assert_eq!(telemetry["sha256"], preview.archive_sha256);
     assert_eq!(telemetry["contentSha256"].as_str().unwrap().len(), 64);
     assign(
         json!({"packChannel":"stable","packPin":{"channel":"preview","version":0,"sha256":"embedded"}}),
     );
     assert!(paused(&core));
-    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    assert_eq!(status(&core), is("A", 1, "Confirmed"));
     assert_eq!(archive.hops.lock().unwrap().len(), 1);
     core.app_shown("hide".into(), false);
 }
@@ -926,7 +926,7 @@ fn account_link_reports_once_per_distinct_pack_status() {
     core.schedule_pack_report();
     core.schedule.runtime.step_all();
     assert_eq!(reports().len(), 1, "{:?}", crate::test_edge::paths(&edge));
-    assert_eq!(reports()[0]["slot"], "embedded");
+    assert_eq!(reports()[0]["slot"], "slot_a");
     let (ad, bytes) = retitled(2);
     core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
     core.schedule.runtime.step_all();
@@ -1056,8 +1056,10 @@ fn details_are_cold_and_selection_is_persisted_but_cannot_grant_access() {
     };
     core.apply_pack_assignment(preview.clone());
     let details = block_on(core.script_pack_details("inspect".into())).unwrap();
-    assert_eq!(details.active_slot, pack_state::PackSlotKind::Embedded);
-    assert_eq!(details.slots.len(), 3);
+    assert_eq!(details.active_slot, pack_state::PackSlotKind::SlotA);
+    assert_eq!(details.slots.len(), 2);
+    assert!(details.slots[0].is_factory && details.slots[0].active);
+    assert!(!details.slots[1].occupied);
     assert_eq!(details.active_content_sha256.len(), 64);
     assert_eq!(details.selected_channel, PackChannel::Preview);
     assert!(core.opened_scripts().is_none());

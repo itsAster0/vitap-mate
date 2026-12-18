@@ -29,6 +29,7 @@ pub struct PackStatus {
 pub struct LoadedPack {
     pub content_sha256: String,
     pub slot: SlotId,
+    pub is_factory: bool,
     pub meta: SlotMeta,
     pub toml: PackToml,
     pub source: PackSource,
@@ -59,6 +60,7 @@ pub struct PackManager {
     clock: Arc<dyn crate::runtime::Clock>,
     packs: PathBuf,
     bytecode: PathBuf,
+    factory_archive: Vec<u8>,
     embedded: Arc<LoadedPack>,
     keys: KeyRing,
     engine_api: u32,
@@ -109,7 +111,8 @@ impl PackManager {
         let sha256 = digest(embedded_archive);
         let embedded = Arc::new(LoadedPack {
             content_sha256,
-            slot: SlotId::Embedded,
+            slot: SlotId::A,
+            is_factory: true,
             bytecode_dir: bytecode.join(format!("{sha256}_e{engine_version}")),
             meta: SlotMeta {
                 channel: Default::default(),
@@ -140,6 +143,7 @@ impl PackManager {
             fs,
             packs,
             bytecode,
+            factory_archive: embedded_archive.to_vec(),
             keys,
             engine_api,
             engine_version,
@@ -155,12 +159,88 @@ impl PackManager {
         Ok(manager)
     }
 
+    fn factory_pack(&self, slot: SlotId) -> Arc<LoadedPack> {
+        let slot = match slot {
+            SlotId::B => SlotId::B,
+            SlotId::A | SlotId::Embedded => SlotId::A,
+        };
+        Arc::new(LoadedPack {
+            content_sha256: self.embedded.content_sha256.clone(),
+            slot,
+            is_factory: true,
+            meta: self.embedded.meta.clone(),
+            toml: self.embedded.toml.clone(),
+            source: self.embedded.source.clone(),
+            bytecode_dir: self.embedded.bytecode_dir.clone(),
+        })
+    }
+
+    fn pick_factory_slot(&self, state: &PackState) -> SlotId {
+        if state
+            .slot_a
+            .as_ref()
+            .is_some_and(|m| m.sha256 == self.embedded.meta.sha256)
+        {
+            SlotId::A
+        } else if state
+            .slot_b
+            .as_ref()
+            .is_some_and(|m| m.sha256 == self.embedded.meta.sha256)
+        {
+            SlotId::B
+        } else if state.slot_a.is_none() {
+            SlotId::A
+        } else if state.slot_b.is_none() || state.confirmed_fallback == Some(SlotId::A) {
+            SlotId::B
+        } else {
+            SlotId::A
+        }
+    }
+
+    fn seed_factory_disk(&self, slot: SlotId) -> Result<(), PackError> {
+        let dir = self.slot_dir(slot)?;
+        self.fs.create_dir_all(&dir)?;
+        // Remove any previous OTA manifest/signature so this slot is unambiguously factory-seeded.
+        for file in ["manifest.json", "signature.b64"] {
+            if let Err(error) = self.fs.remove_file(&dir.join(file))
+                && error.kind() != io::ErrorKind::NotFound
+            {
+                tracing::debug!(%error, file, "factory slot cleanup skipped");
+            }
+        }
+        self.fs
+            .write_atomic(&dir.join("pack.tar.gz"), &self.factory_archive)?;
+        Ok(())
+    }
+
+    fn ensure_seeded_slot(&self, state: &mut PackState) {
+        // Safe mode suspends downloaded slots intact so exiting safe mode resumes them.
+        if state.safe_mode {
+            return;
+        }
+        if state.active == SlotId::Embedded {
+            let target = self.pick_factory_slot(state);
+            if let Err(error) = self.seed_factory_disk(target) {
+                tracing::debug!(%error, ?target, "factory seed disk write skipped");
+            }
+            match target {
+                SlotId::A => state.slot_a = Some(self.embedded.meta.clone()),
+                SlotId::B => state.slot_b = Some(self.embedded.meta.clone()),
+                SlotId::Embedded => {}
+            }
+            state.active = target;
+            state.health = pack_state::SlotHealth::Confirmed;
+            state.quarantined_entries.clear();
+        }
+    }
+
     fn boot(&self, state: PackState) -> Result<(), PackError> {
         let previous = state.active;
         let (mut state, outcome) = pack_state::on_boot(state, &self.embedded.meta);
         if matches!(outcome, pack_state::BootOutcome::RolledBack { .. }) {
             self.record_rollback(&mut state, previous, "boot_attempts");
         }
+        self.ensure_seeded_slot(&mut state);
         // A crash anywhere in OTA loading must consume the armed boot attempt.
         self.persist(&state)?;
         if let pack_state::BootOutcome::RolledBack { to, .. } = outcome {
@@ -219,7 +299,8 @@ impl PackManager {
             state.quarantined_entries.clear();
             state.confirmed_fallback = None;
             state.health = pack_state::SlotHealth::Confirmed;
-            let (state, _) = pack_state::on_boot(state, &self.embedded.meta);
+            let (mut state, _) = pack_state::on_boot(state, &self.embedded.meta);
+            self.ensure_seeded_slot(&mut state);
             let (live, _) = self.load_or_recover(state);
             self.persist(&live.state)?;
             self.publish(live.state, live.pack);
@@ -306,7 +387,7 @@ impl PackManager {
 
     fn load(&self, state: &PackState) -> Result<Arc<LoadedPack>, PackError> {
         let mut pack = self.load_archive(state)?;
-        if pack.slot == SlotId::Embedded || state.quarantined_entries.is_empty() {
+        if pack.is_factory || state.quarantined_entries.is_empty() {
             return Ok(pack);
         }
         let fallback = self.fallback(state);
@@ -347,16 +428,28 @@ impl PackManager {
 
     fn load_archive(&self, state: &PackState) -> Result<Arc<LoadedPack>, PackError> {
         if state.safe_mode {
-            return Ok(self.embedded.clone());
+            return Ok(self.factory_pack(self.pick_factory_slot(state)));
         }
         let meta = match state.active {
             SlotId::A => &state.slot_a,
             SlotId::B => &state.slot_b,
-            SlotId::Embedded => return Ok(self.embedded.clone()),
+            SlotId::Embedded => return Ok(self.factory_pack(self.pick_factory_slot(state))),
         }
         .as_ref()
         .ok_or(PackError::InvalidSlot)?;
         let dir = self.slot_dir(state.active)?;
+        // A factory-seeded slot verifies directly against the compiled-in baseline digest.
+        if meta.sha256 == self.embedded.meta.sha256 {
+            let disk_ok = self
+                .fs
+                .read_capped_with_stamp(&dir.join("pack.tar.gz"), MAX_ARCHIVE_BYTES as usize)
+                .ok()
+                .is_some_and(|(bytes, _)| digest(&bytes) == self.embedded.meta.sha256);
+            if !disk_ok && let Err(error) = self.seed_factory_disk(state.active) {
+                tracing::debug!(%error, slot = ?state.active, "factory slot re-seed skipped");
+            }
+            return Ok(self.factory_pack(state.active));
+        }
         let read = |name: &str, cap| {
             self.fs
                 .read_capped_with_stamp(&dir.join(name), cap)
@@ -383,6 +476,7 @@ impl PackManager {
         }
         Ok(Arc::new(LoadedPack {
             slot: state.active,
+            is_factory: false,
             content_sha256,
             meta: meta.clone(),
             toml,
@@ -402,6 +496,7 @@ impl PackManager {
                     let from = state.active;
                     self.record_rollback(&mut state, from, "verification");
                     (state, _) = pack_state::on_fatal_runtime_error(state, &self.embedded.meta);
+                    self.ensure_seeded_slot(&mut state);
                     recovered = true;
                 }
             }
@@ -423,7 +518,8 @@ impl PackManager {
         let mut state = self.live().state.clone();
         let from = state.active;
         self.record_rollback(&mut state, from, "runtime");
-        let (state, outcome) = pack_state::on_fatal_runtime_error(state, &self.embedded.meta);
+        let (mut state, outcome) = pack_state::on_fatal_runtime_error(state, &self.embedded.meta);
+        self.ensure_seeded_slot(&mut state);
         let (live, recovered) = self.load_or_recover(state);
         let slot = live.pack.slot;
         // Even a full disk must not leave the failing pack available to new callers.
@@ -442,9 +538,11 @@ impl PackManager {
         let state = self.live().state.clone();
         if enabled != state.safe_mode {
             if enabled {
-                let state = pack_state::enter_safe_mode(state);
+                let mut state = pack_state::enter_safe_mode(state);
+                self.ensure_seeded_slot(&mut state);
+                let pack = self.factory_pack(self.pick_factory_slot(&state));
                 self.persist(&state)?;
-                self.publish(state, self.embedded.clone());
+                self.publish(state, pack);
             } else {
                 self.boot(pack_state::exit_safe_mode(state))?;
             }
@@ -566,10 +664,11 @@ impl PackManager {
             .map_err(|_| PackError::InvalidSlot)?;
         let bytecode_dir = self.cache_dir(&meta.sha256);
         let pack = if state.safe_mode {
-            self.embedded.clone()
+            self.factory_pack(self.pick_factory_slot(&state))
         } else {
             Arc::new(LoadedPack {
                 slot,
+                is_factory: false,
                 meta,
                 content_sha256: verified.content_sha256.clone(),
                 toml: verified.toml.clone(),
