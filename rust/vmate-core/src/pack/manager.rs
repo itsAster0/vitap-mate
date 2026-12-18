@@ -290,12 +290,8 @@ impl PackManager {
         Ok(())
     }
 
-    fn load(&self, state: &PackState) -> Result<Arc<LoadedPack>, PackError> {
-        let mut pack = self.load_archive(state)?;
-        if pack.slot == SlotId::Embedded || state.quarantined_entries.is_empty() {
-            return Ok(pack);
-        }
-        let fallback = state
+    pub(crate) fn fallback(&self, state: &PackState) -> Arc<LoadedPack> {
+        state
             .confirmed_fallback
             .filter(|slot| *slot != state.active)
             .and_then(|active| {
@@ -305,17 +301,29 @@ impl PackManager {
                 })
                 .ok()
             })
-            .unwrap_or_else(|| self.embedded());
+            .unwrap_or_else(|| self.embedded())
+    }
+
+    fn load(&self, state: &PackState) -> Result<Arc<LoadedPack>, PackError> {
+        let mut pack = self.load_archive(state)?;
+        if pack.slot == SlotId::Embedded || state.quarantined_entries.is_empty() {
+            return Ok(pack);
+        }
+        let fallback = self.fallback(state);
         let replacements = state
             .quarantined_entries
             .iter()
             .filter_map(|path| {
-                let key = pack.toml.entries.iter().find(|(_, v)| *v == path)?.0;
+                let key = pack
+                    .toml
+                    .entries
+                    .iter()
+                    .find(|(_, v)| *v == path)
+                    .map(|(k, _)| k);
                 let replacement = |from: &LoadedPack| {
-                    from.toml
-                        .entries
-                        .get(key)
+                    key.and_then(|k| from.toml.entries.get(k))
                         .and_then(|p| from.source.get(p))
+                        .or_else(|| from.source.get(path))
                         .map(str::to_owned)
                 };
                 replacement(&fallback)

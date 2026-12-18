@@ -34,7 +34,7 @@ pub(crate) const QUIET_MS: u64 = 2_000;
 struct SweepCandidate(Option<PageId>);
 
 impl SweepCandidate {
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         self.0.as_ref().map_or("semesters", PageId::name)
     }
 

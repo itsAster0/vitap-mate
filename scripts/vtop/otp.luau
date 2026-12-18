@@ -37,8 +37,9 @@ end
 local function reply(body: string): (string?, string?)
 	local ok, data = pcall(json.decode, body)
 	if not ok or type(data) ~= "table" then return nil, nil end
-	return if type(data.status) == "string" then data.status:upper() else nil,
-		if type(data.redirectUrl) == "string" then data.redirectUrl else nil
+	local status, redirect = data.status, data.redirectUrl
+	return if type(status) == "string" then string.upper(status) else nil,
+		if type(redirect) == "string" then redirect else nil
 end
 
 local function resend(ctx: AuthCtx, csrf: SecretHandle): number?

@@ -2099,6 +2099,7 @@ impl VoprSim {
             Some(PageContent::CourseView { .. }) => 14,
             Some(PageContent::VacationOuting { .. }) => 15,
             Some(PageContent::Faculty { .. }) => 16,
+            Some(PageContent::Script { .. }) => 17,
         };
         self.hash.u64(content_tag);
     }
@@ -2683,6 +2684,9 @@ fn vopr_live_watch_renewal_and_core_drop_never_leak_shared() {
 
     crate::obs::with_seeded_flow_ids(0x103, || {
         let sim = VoprSim::new(0x103);
+        // The semester parser opens the pack engine and its account assignment watch.
+        sim.runtime.step_all();
+        let existing = lock(&sim.backend.state).active_watches.len();
         let core = sim.core.clone();
         let watch = sim
             .drive(
@@ -2696,7 +2700,7 @@ fn vopr_live_watch_renewal_and_core_drop_never_leak_shared() {
             .expect("live_watch completed")
             .expect("live_watch succeeded");
         sim.runtime.step_all();
-        assert_eq!(lock(&sim.backend.state).active_watches.len(), 1);
+        assert_eq!(lock(&sim.backend.state).active_watches.len(), existing + 1);
 
         let weak_shared = Arc::downgrade(&sim.core.shared);
         assert!(weak_shared.upgrade().is_some());

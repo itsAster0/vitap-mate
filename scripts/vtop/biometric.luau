@@ -19,7 +19,7 @@ local function columns(cells: { string }): { number }?
 end
 
 local function parse(raw: string, args: { [string]: string }): Data
-	local records: { Record } = json.decode("[]")
+	local records: { Record } = json.array()
 	local cols = { 1, 2, 3, 4 }
 	for _, row in html.rows_all(raw) do
 		local cells = row.cells

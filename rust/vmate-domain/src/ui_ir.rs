@@ -306,7 +306,7 @@ pub fn is_known_icon(name: &str) -> bool {
 // --- vocabulary ---------------------------------------------------------------------------------
 
 /// One entry of a string map.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct Kv {
     pub key: String,
@@ -594,6 +594,29 @@ pub struct ScriptUiError {
 
 // --- frames -------------------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum ScriptPagePhase {
+    #[default]
+    Loading,
+    Ready,
+    Failed,
+    Paused,
+    CacheOnly,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct ScriptPageStatus {
+    pub page: String,
+    pub phase: ScriptPagePhase,
+    pub updated_at_ms: Option<i64>,
+    pub refreshing: bool,
+    pub error: Option<String>,
+    pub notice: Option<String>,
+}
+
 /// The tree of one mounted screen, or what changed in it. `base_rev` 0: the whole tree, replacing
 /// any before it. Otherwise a patch that applies only on top of revision `base_rev`; a shell holding
 /// another one asks for the whole tree.
@@ -606,6 +629,8 @@ pub struct UiFrame {
     pub root: u32,
     /// In any order: a frame applies as one.
     pub ops: Vec<UiOp>,
+    #[serde(default)]
+    pub page_statuses: Vec<ScriptPageStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2201,6 +2226,7 @@ mod tests {
     fn tree(ops: Vec<UiOp>) -> UiFrame {
         UiFrame {
             mount_id: 7,
+            page_statuses: vec![],
             rev: 1,
             base_rev: 0,
             root: 1,

@@ -71,6 +71,38 @@ fn text(lua: &Lua) -> Result<Table> {
         "collapse_ws",
         Function::wrap_raw(|s: String| parser::html::collapse_whitespace(&s)),
     )?;
+    text.set("trim", Function::wrap_raw(|s: String| s.trim().to_owned()))?;
+    text.set(
+        "decimal",
+        Function::wrap_raw(|s: String| s.trim().parse::<f64>().ok().filter(|n| n.is_finite())),
+    )?;
+    text.set(
+        "truncate_utf8",
+        Function::wrap_raw(|mut s: String, max: usize| {
+            s.truncate(s.floor_char_boundary(max));
+            s
+        }),
+    )?;
+    text.set(
+        "natural_key",
+        Function::wrap(|s: String| {
+            use std::fmt::Write;
+            let mut key = String::new();
+            for part in s
+                .as_bytes()
+                .chunk_by(|a, b| a.is_ascii_digit() == b.is_ascii_digit())
+            {
+                let part = std::str::from_utf8(part).map_err(Error::external)?;
+                if part.starts_with(|c: char| c.is_ascii_digit()) {
+                    let digits = part.trim_start_matches('0');
+                    write!(&mut key, "0{:08}{digits}", digits.len()).map_err(Error::external)?;
+                } else {
+                    key.push_str(&part.to_lowercase());
+                }
+            }
+            Ok(key)
+        }),
+    )?;
     Ok(text)
 }
 
@@ -112,6 +144,12 @@ pub(crate) fn install(
     globals.set("text", text(lua)?)?;
 
     let json = lua.create_table()?;
+    json.set("null", lua.null())?;
+    json.set(
+        "array",
+        lua.create_function(|lua, ()| lua.to_value(&Json::Array(Vec::new())))?,
+    )?;
+    json.set("object", lua.create_function(|lua, ()| lua.create_table())?)?;
     json.set(
         "encode",
         lua.create_function(|lua, value| {

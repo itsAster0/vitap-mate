@@ -4,7 +4,7 @@ use vmate_domain::policy::problem::CoreError;
 use vmate_script::{Capabilities, FixedClock, PackSource, Vm, VmProfile};
 
 mod details;
-mod page;
+pub(crate) mod page;
 mod telemetry;
 pub use telemetry::install_hash;
 
@@ -912,4 +912,4 @@ mod dev_override {
 
 #[cfg(test)]
 #[path = "script_ota_tests.rs"]
-mod script_ota_tests;
+pub(crate) mod script_ota_tests;

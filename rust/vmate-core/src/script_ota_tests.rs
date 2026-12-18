@@ -66,7 +66,7 @@ fn pack(version: u32, edit: impl Fn(String) -> String) -> (PackAdvertisement, Ve
     signed(version, PackChannel::Stable, &files)
 }
 
-fn signed(
+pub(crate) fn signed(
     version: u32,
     channel: PackChannel,
     files: &BTreeMap<String, Vec<u8>>,
@@ -275,6 +275,12 @@ fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     // Only the broken screen comes from the confirmed slot after two failed draws.
     set_config(&core, below(3), None);
     assert!(paused(&core));
+    let pause = next(&rx, id);
+    assert_eq!(pause.base_rev, swapped.rev);
+    assert_eq!(
+        pause.page_statuses[0].phase,
+        vmate_domain::ui_ir::ScriptPagePhase::Paused
+    );
     let (ad, bytes) = crashing(3);
     let staged = core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
     assert_eq!(staged, StageOutcome::Activated { slot: SlotId::B });

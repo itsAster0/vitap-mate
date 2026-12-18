@@ -12,6 +12,15 @@ use crate::{Core, UiListener, host};
 
 #[boltffi::export]
 impl Core {
+    pub async fn download_script_file(
+        &self,
+        flow: String,
+        url: String,
+        filename: String,
+    ) -> Result<String, CoreError> {
+        catch_async_result(self.0.download_script_file(flow, url, filename)).await
+    }
+
     pub async fn script_pack_details(&self, flow: String) -> Result<ScriptPackDetails, CoreError> {
         catch_async_result(self.0.script_pack_details(flow)).await
     }

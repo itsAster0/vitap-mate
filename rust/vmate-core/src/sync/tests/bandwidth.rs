@@ -232,6 +232,32 @@ impl Transport for MockVtopTransport {
             .next()
             .unwrap_or("/")
             .to_owned();
+        if path == "/vtop/assignments/redirect" {
+            return Box::pin(async move {
+                Ok(HopResponse::whole(
+                    302,
+                    vec![("location".into(), "https://external.invalid/file".into())],
+                    hop.url,
+                    Vec::new(),
+                ))
+            });
+        }
+        if path == "/vtop/assignments/handout" {
+            assert!(
+                hop.headers
+                    .iter()
+                    .any(|(key, _)| key.eq_ignore_ascii_case("cookie"))
+            );
+            assert!(hop.url.contains("_csrf="));
+            return Box::pin(async move {
+                Ok(HopResponse::whole(
+                    200,
+                    vec![("content-type".into(), "application/pdf".into())],
+                    hop.url,
+                    b"%PDF-test".to_vec(),
+                ))
+            });
+        }
         let req_header_bytes: u64 = hop.method.len() as u64
             + path.len() as u64
             + 12
@@ -772,4 +798,199 @@ fn live_luau_marks_respect_scope_and_keep_identical_cache_on_both_routes() {
     let details = block_on(core.script_pack_details("inspect".into())).unwrap();
     assert_eq!(details.recent_errors[0].entry, "vtop/marks.luau");
     assert_eq!(details.recent_errors[0].error_kind, "parse_error");
+}
+
+#[test]
+fn script_download_is_authenticated_and_confined_to_vtop_and_docs() {
+    let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+    let fs = Arc::new(InMemoryFs::new());
+    let transport = MockVtopTransport::new(ProxySimMode::Direct);
+    let core = boot_core(&fs, &clock, &transport, Route::Direct, false);
+    let get = |url: &str, name: &str| {
+        block_on(core.download_script_file("get".into(), url.into(), name.into()))
+    };
+    for url in [
+        "//example.org/a",
+        "http://vtop.vitap.ac.in/vtop/a",
+        "https://vtop.vitap.ac.in.evil/a",
+        "https://vtop.vitap.ac.in@evil/a",
+        "https://evil/a",
+        "/vtop/../a",
+        "/vtop/%2e%2e/a",
+        "\\evil/a",
+    ] {
+        assert!(get(url, "a.pdf").is_err(), "{url}");
+    }
+    assert!(get("assignments/handout", "../index.json").is_err());
+    assert!(get("assignments/redirect", "a.pdf").is_err());
+    assert!(core.docs("docs".into()).is_empty());
+    assert_eq!(transport.snapshot().0, 0);
+    for url in [
+        "assignments/handout",
+        "https://vtop.vitap.ac.in/vtop/assignments/handout?id=1",
+    ] {
+        let id = get(url, "Unit 1.pdf").unwrap();
+        let doc = core
+            .docs("docs".into())
+            .into_iter()
+            .find(|d| d.id == id)
+            .unwrap();
+        assert_eq!(
+            fs.read_raw(format!("/sim/docs/{}", doc.file)).unwrap(),
+            b"%PDF-test"
+        );
+    }
+}
+
+#[test]
+fn signed_pack_adds_a_watched_page_with_no_native_spec() {
+    use crate::script_runtime::tests::{next, open_screen};
+    use vmate_domain::pack_state::PackChannel;
+    use vmate_domain::ui_ir::{ScriptPagePhase, UiEvent, UiNodeKind, UiOp};
+    let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+    let fs = Arc::new(InMemoryFs::new());
+    let transport = MockVtopTransport::new(ProxySimMode::Direct);
+    let core = boot_core(&fs, &clock, &transport, Route::Direct, false);
+    seed_initial_cache(&core, clock.now_ms() as u64 / 1000);
+    let mut files = crate::pack::decode_pack_archive(crate::script::EMBEDDED_PACK).unwrap();
+    let toml = String::from_utf8(files["pack.toml"].clone())
+        .unwrap()
+        .replace("version = 1", "version = 2")
+        + "\nscreen_assignments = \"screens/assignments.luau\"\n";
+    files.insert("pack.toml".into(), toml.into_bytes());
+    files.insert("vtop/da.luau".into(),br#"
+        return page({name="da", title="Assignments", version=1,
+            fetch=function(ctx) return ctx:post("/vtop/assignments", {{"_csrf",ctx.csrf}}).body end,
+            parse=function(raw,args) return {label=html.word_text(raw), filter=args.filter or "all"} end})
+    "#.to_vec());
+    files.insert("screens/assignments.luau".into(),br#"
+        return screen({id="assignments", title="Assignments", icon="chart-column", group="academics", pages={"da"},
+            init=function() return {} end,
+            update=function(state,event)
+                if event.type=="action" then return state, {watch_page({page="da"})} end
+                return state, {refresh_page({page="da", args={{key="filter",value="../course"}}})}
+            end,
+            view=function(_,ctx)
+                local p=ctx.pages.da
+                return ui.text({key="da",text=if p.status=="ready" then p.data.label .. ":" .. p.data.filter else p.status})
+            end})
+    "#.to_vec());
+    let (ad, bytes) = crate::script::script_ota_tests::signed(2, PackChannel::Stable, &files);
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    let (id, rx) = open_screen(&core, "assignments");
+    assert_eq!(
+        next(&rx, id).page_statuses[0].phase,
+        ScriptPagePhase::Loading
+    );
+    let expect = |want: &str| {
+        loop {
+            let frame = next(&rx, id);
+            let status = &frame.page_statuses[0];
+            assert_eq!(status.page, "da");
+            assert_ne!(status.phase, ScriptPagePhase::Failed, "{status:?}");
+            let rendered = frame.ops.iter().any(|op| {
+                let UiOp::Put { node, .. } = op else {
+                    return false;
+                };
+                matches!(&node.kind,UiNodeKind::Text{text,..} if text.ends_with(want))
+            });
+            if status.phase == ScriptPagePhase::Ready && rendered {
+                assert_eq!(status.updated_at_ms, Some(clock.now_ms()));
+                break;
+            }
+        }
+    };
+    expect("ok:all");
+    core.send_ui_event("filter".into(), id, UiEvent::Refresh);
+    expect("ok:../course");
+    let requests = transport.snapshot().0;
+    core.send_ui_event(
+        "watch".into(),
+        id,
+        UiEvent::Action {
+            action: vmate_domain::ui_ir::UiAction {
+                name: "watch".into(),
+                arg: None,
+            },
+        },
+    );
+    expect("ok:all");
+    for (mode, phase) in [
+        ("cache_only", ScriptPagePhase::CacheOnly),
+        ("paused", ScriptPagePhase::Paused),
+    ] {
+        let config =
+            serde_json::json!({"schema":1,"killSwitches":[{"scope":"page:da","mode":mode}]});
+        core.set_client_config_for_test(
+            vmate_domain::client_config::WireClientConfig::parse_value(config).unwrap(),
+        );
+        loop {
+            let frame = next(&rx, id);
+            if frame.page_statuses[0].phase == phase {
+                assert!(frame.page_statuses[0].notice.is_some());
+                assert!(frame.ops.is_empty());
+                break;
+            }
+        }
+    }
+    assert_eq!(transport.snapshot().0, requests);
+    let folder = core.cache.join("script_pages/da");
+    let entries = core.shared.fs.list_dir(&folder).unwrap();
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        let key = entry.name.to_str().unwrap().strip_suffix(".json").unwrap();
+        assert_eq!(key.len(), 64);
+        assert!(key.bytes().all(|c| c.is_ascii_hexdigit()));
+    }
+    core.unmount_screen(id);
+    core.sign_out_here("out");
+    assert!(!core.shared.fs.exists(&folder));
+}
+
+#[test]
+fn every_live_read_uses_its_luau_machine_even_if_native_build_is_unusable() {
+    use vtop_client::spec::{self, PageSpec, Query};
+    let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+    let fs = Arc::new(InMemoryFs::new());
+    let transport = MockVtopTransport::new(ProxySimMode::Direct);
+    let core = boot_core(&fs, &clock, &transport, Route::Direct, false);
+    struct Check<'a>(&'a Core);
+    impl spec::Visit for Check<'_> {
+        fn page<T: serde::Serialize + serde::de::DeserializeOwned + Send + 'static>(
+            &mut self,
+            spec: &'static PageSpec<T>,
+        ) {
+            let args: Vec<_> = spec
+                .args
+                .iter()
+                .map(|&arg| {
+                    (
+                        arg,
+                        match arg {
+                            "date" => "01/01/2026",
+                            "course_type" => "ETH",
+                            _ => "AP2026271000123",
+                        },
+                    )
+                })
+                .collect();
+            let query = Query {
+                semester: Some("AP2026271"),
+                args: &args,
+            };
+            let scripted = PageSpec::<T> {
+                build: |_| panic!("native parser fallback"),
+                ..*spec
+            };
+            let result = block_on(async {
+                let slot = self.0.current().unwrap();
+                let session = slot.read().await;
+                self.0.fetch_live(&session.client, &scripted, &query).await
+            });
+            if let Err(error) = result {
+                panic!("{}: {error:?}", spec.name);
+            }
+        }
+    }
+    spec::each(&mut Check(&core));
 }

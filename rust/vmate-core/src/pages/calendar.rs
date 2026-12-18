@@ -123,13 +123,17 @@ impl Core {
         let start = clock.now_ms();
         let prompts = self.shared.otp.mark();
         self.ensure_proxy(&transport::flow()).await;
-        let data = signed_in!(self, |client| {
-            client.fetch_academic_calendar_incremental(
-                &semester,
-                cached_entries.clone(),
-                current_ym,
-            )
-        })?;
+        let previous = serde_json::to_string(&cached_entries).map_err(crate::script::error)?;
+        let month = format!("{:04}-{:02}", current_ym.0, current_ym.1);
+        let query = spec::Query {
+            semester: Some(&semester),
+            args: &[("previous", &previous), ("current_month", &month)],
+        };
+        let data = signed_in!(self, |client| self.fetch_live(
+            client,
+            &spec::ACADEMIC_CALENDAR,
+            &query
+        ))?;
         if !self.shared.otp.opened_since(prompts) {
             let flow = transport::flow();
             self.schedule.flight.fetched(&flow, clock.now_ms() - start);

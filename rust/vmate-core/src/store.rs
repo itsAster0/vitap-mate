@@ -79,6 +79,14 @@ impl Core {
         for file in files {
             self.remove_file(file);
         }
+        if let Err(error) = self
+            .shared
+            .fs
+            .remove_dir_all(&self.cache.join("script_pages"))
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            warn!(%error,"cached script pages not removed");
+        }
         match self.shared.fs.remove_dir_all(&self.at(PAGES)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
                 warn!(%error, "cached pages not removed");

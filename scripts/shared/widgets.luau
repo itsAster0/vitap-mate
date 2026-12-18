@@ -116,7 +116,10 @@ local function live_card(data: Timetable?, today: number, minute: number): LiveC
 	local slots = timetable.weekday_slots(timetable.slots(data), time.weekday(today))
 	local previousEnd: number? = nil
 	for _, s in slots do
-		if s["end"] <= minute then previousEnd = s["end"] continue end
+		if s["end"] <= minute then
+			previousEnd = s["end"]
+			continue
+		end
 		local live = s.start <= minute
 		-- Match Live Updates: 30 minutes before the first class, then from the preceding bell.
 		local from = if live then s.start else previousEnd or s.start - 30

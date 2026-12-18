@@ -302,6 +302,25 @@ impl ScreenHost {
         Ok((Some(patch), effects))
     }
 
+    /// A native status update can change the scaffold even when the Luau tree is identical.
+    pub fn status_patch(&mut self) -> Result<UiFrame> {
+        let frame = &mut self
+            .mounted
+            .as_mut()
+            .ok_or_else(|| Error::runtime("no mounted screen"))?
+            .frame;
+        let base_rev = frame.rev;
+        frame.rev = next_rev(frame)?;
+        Ok(UiFrame {
+            mount_id: frame.mount_id,
+            rev: frame.rev,
+            base_rev,
+            root: frame.root,
+            ops: vec![],
+            page_statuses: vec![],
+        })
+    }
+
     /// After mount this is always the last validated full frame. Revision
     /// zero denotes that this host has never successfully mounted.
     pub fn resync(&self) -> UiFrame {
@@ -314,6 +333,7 @@ impl ScreenHost {
                 base_rev: 0,
                 root: 0,
                 ops: Vec::new(),
+                page_statuses: vec![],
             })
     }
 

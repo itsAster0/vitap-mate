@@ -28,6 +28,21 @@ local function months(raw: string): { Month }
 	return out
 end
 
+local function cached(args: { [string]: string }): { [string]: { Entry } }
+	local saved: { [string]: { Entry } } = {}
+	if args.previous and args.current_month then
+		local entries: { Entry } = json.decode(args.previous)
+		for _, e in entries do
+			local month = e.date:sub(1, 7)
+			if month < (args.current_month :: string) then
+				saved[month] = saved[month] or {}
+				table.insert(saved[month], e)
+			end
+		end
+	end
+	return saved
+end
+
 local function fetch(ctx: VtopReadCtx): { string }
 	local semester = assert(ctx.semester, "Academic calendar requires a semester")
 	local preview = ctx:post("/vtop/getDateForSemesterPreview", {
@@ -35,7 +50,12 @@ local function fetch(ctx: VtopReadCtx): { string }
 		{ "semSubId", semester }, { "authorizedID", ctx.regno },
 	}).body
 	local pages = { preview }
+	local saved = cached(ctx.args)
 	for _, m in months(preview) do
+		if saved[string.format("%04d-%02d", m.year, m.month)] then
+			table.insert(pages, "")
+			continue
+		end
 		local grid = ctx:post("/vtop/processViewCalendar", {
 			{ "_csrf", ctx.csrf }, { "calDate", m.date }, { "semSubId", semester },
 			{ "classGroupId", "COMB" }, { "authorizedID", ctx.regno },
@@ -82,9 +102,15 @@ end
 
 local function parse(raw: string | { string }, args: { [string]: string }): AcademicCalendarData
 	local pages = if type(raw) == "string" then { raw } else raw
-	local entries: { Entry } = json.decode("[]")
+	local entries: { Entry } = json.array()
+	local saved = cached(args)
 	for i, m in months(pages[1] or "") do
-		if pages[i + 1] then read_month(pages[i + 1], m, entries) end
+		local old = saved[string.format("%04d-%02d", m.year, m.month)]
+		if old then
+			for _, e in old do table.insert(entries, e) end
+		elseif pages[i + 1] then
+			read_month(pages[i + 1], m, entries)
+		end
 	end
 	-- Same-day entries keep VTOP's order.
 	local index: { [Entry]: number } = {}
@@ -130,7 +156,7 @@ local function day_off(label: string?): boolean
 end
 
 local function diff(before: AcademicCalendarData, after: AcademicCalendarData): { ChangeDraft }
-	local out: { ChangeDraft } = json.decode("[]")
+	local out: { ChangeDraft } = json.array()
 	local today = time.ist_today()
 	local old, was = days(before, today)
 	local new, now = days(after, today)

@@ -65,7 +65,7 @@ local function required(value: string): string
 end
 
 local function parse(raw: string, args: { [string]: string }): FullAttendanceData
-	local records: { Record } = json.decode("[]")
+	local records: { Record } = json.array()
 	local cols: Columns? = nil
 	for _, row in html.rows_all(raw) do
 		local item = if row.is_th_only then nil else record(row.cells, cols)
@@ -119,7 +119,7 @@ local function diff(before: FullAttendanceData, after: FullAttendanceData): { Ch
 		end
 		if not matched then table.insert(remaining[key], row) end
 	end
-	local changes: { ChangeDraft } = json.decode("[]")
+	local changes: { ChangeDraft } = json.array()
 	for _, key in order do
 		for i, row in remaining[key] do
 			if not old[key][i] then break end

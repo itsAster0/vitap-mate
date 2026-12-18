@@ -440,6 +440,7 @@ pub fn lower_frame(lua: &Lua, root: Table, mount_id: u64, rev: u32) -> Result<Ui
         base_rev: 0,
         root,
         ops: builder.ops,
+        page_statuses: vec![],
     };
     validate_frame(&frame).map_err(Error::external)?;
     Ok(frame)

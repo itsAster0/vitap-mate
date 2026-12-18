@@ -26,6 +26,11 @@ export type HtmlRow = { attrs: HtmlAttrs, cells: { string }, is_th_only: boolean
 
 --- VTOP's HTML, scanned without building a DOM. Attribute names are in lower case, values decoded.
 declare html: {
+	--- Maps field names to one-based column indices using normalized header aliases.
+	columns: (cells: { string }, schema: { [string]: { string } }) -> { [string]: number },
+	has_class: (attrs: { [string]: string }, class_name: string) -> boolean,
+	input_value: (src: string, name_or_id: string) -> string?,
+	select_options: (src: string, name_or_id: string) -> { { value: string, label: string, selected: boolean } },
 	--- The outer tables. Call it on a table's `inner` for those inside it.
 	tables: (src: string) -> { HtmlElement },
 	--- Rows with data cells, header rows left out.
@@ -57,6 +62,12 @@ declare html: {
 --- Dates and the clock. A day is a whole number, days since 1970-01-01 in India; a minute counts
 --- from midnight there. The clock is the app's, so tests can set it.
 declare time: {
+	--- Minutes since midnight, or nil for an invalid clock.
+	parse_clock: (s: string) -> number?,
+	--- Epoch day for ISO, DD/MM/YYYY or DD-Mon-YYYY.
+	parse_vtop_date: (s: string) -> number?,
+	--- 24-hour HH:MM.
+	format_clock: (minutes: number) -> string,
 	now_ms: () -> number,
 	now_secs: () -> number,
 	ist_today: () -> number,
@@ -81,6 +92,10 @@ declare time: {
 }
 
 declare text: {
+	trim: (s: string) -> string,
+	decimal: (s: string) -> number?,
+	natural_key: (s: string) -> string,
+	truncate_utf8: (s: string, max_bytes: number) -> string,
 	url_encode: (text: string) -> string,
 	--- `name=value&...` as a browser encodes a form, from `{ name, value }` pairs in order.
 	form_encode: (pairs: { { string } }) -> string,
@@ -90,6 +105,9 @@ declare text: {
 }
 
 declare json: {
+	array: () -> any,
+	object: () -> any,
+	null: any,
 	--- Raises past 8 MiB or 64 levels.
 	encode: (value: any) -> string,
 	decode: (text: string) -> any,
@@ -218,6 +236,7 @@ export type VtopPageSpec<T> = {
 }
 
 --- A page of VTOP, fetched, saved, watched and checked for changes by the app.
+declare function page<T>(spec: VtopPageSpec<T>): VtopPageSpec<T>
 declare function vtop_page<T>(spec: VtopPageSpec<T>): VtopPageSpec<T>
 
 --- Signing in to VTOP. The password and codes are handles throughout.
@@ -631,6 +650,10 @@ export type SettingValue =
 	{ type: "bool", on: boolean }
 	| { type: "number", value: number }
 	| { type: "text", value: string }
+
+declare function watch_page(props: { page: string, args: { Kv }? }): Effect
+declare function refresh_page(props: { page: string, args: { Kv }? }): Effect
+declare function unwatch_page(props: { page: string, args: { Kv }? }): Effect
 
 --- What a screen asks of the host, which may refuse it or ask the student first.
 export type Effect =

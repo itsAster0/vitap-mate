@@ -387,6 +387,7 @@ impl PageFetcher for Core {
 /// Student-facing lowercase label for activity rows (`"Refreshing class history"`).
 pub(crate) fn page_label(page: &PageId) -> &'static str {
     match page {
+        PageId::Script { .. } => "page",
         PageId::Attendance => "attendance",
         PageId::AttendanceDetail => "class history",
         PageId::Timetable => "timetable",

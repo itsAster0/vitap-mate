@@ -104,7 +104,7 @@ local function ranges(src: string): { GradeRange }
 			end
 		end
 	end
-	return json.decode("[]")
+	return json.array()
 end
 
 local function classMarks(src: string, marks: { Mark }): string
@@ -169,8 +169,8 @@ local function required(value: string): string
 end
 
 local function parse(raw: string, args: { [string]: string }): GradeDetails
-	local marks: { Mark } = json.decode("[]")
-	local distribution: { GradeRange } = json.decode("[]")
+	local marks: { Mark } = json.array()
+	local distribution: { GradeRange } = json.array()
 	local numbers: { string }, kinds: { string }, totals: { string } = {}, {}, {}
 	local classes: { { kind: string, first: number, last: number } } = {}
 	for _, container in html.tables(raw) do

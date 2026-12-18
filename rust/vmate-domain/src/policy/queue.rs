@@ -122,7 +122,7 @@ impl RunKey {
     }
 
     /// The page or job name used for `on_screen` priority, `running_pages` and queue logs.
-    pub fn page(&self) -> &'static str {
+    pub fn page(&self) -> &str {
         match self {
             Self::Page { page, .. } => page.name(),
             Self::Semesters { .. } => "semesters",
@@ -342,7 +342,7 @@ pub struct Ticket {
 }
 
 impl Ticket {
-    pub fn page(&self) -> &'static str {
+    pub fn page(&self) -> &str {
         self.key.page()
     }
 }

@@ -51,7 +51,7 @@ end
 
 local headerNames = { "name of the faculty", "faculty name", "designation", "name of school", "view" }
 local function entries(raw: string): { Entry }
-	local result: { Entry } = json.decode("[]")
+	local result: { Entry } = json.array()
 	local seen: { [string]: boolean } = {}
 	for _, container in html.tables(scope(raw, 0) or raw) do
 		local cols: { number }? = nil

@@ -7,7 +7,7 @@ local function trim(value: string): string
 end
 
 local function parse(raw: string): SemesterData
-	local data: SemesterData = { semesters = json.decode("[]"), update_time = time.now_secs() }
+	local data: SemesterData = { semesters = json.array(), update_time = time.now_secs() }
 	for _, picker in html.find_all(raw, "select") do
 		if picker.attrs.name ~= "semesterSubId" and picker.attrs.id ~= "semesterSubId" then continue end
 		for _, option in html.find_all(picker.inner, "option") do

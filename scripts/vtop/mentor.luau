@@ -5,14 +5,14 @@ type Message = { fields: { Field } }
 type Mentor = { details: { Field }, messages: { Message }, update_time: number }
 
 local function parse(raw: { string }): Mentor
-	local details: { Field } = json.decode("[]")
+	local details: { Field } = json.array()
 	for _, row in html.rows(raw[1]) do
 		if #row.cells >= 2 then
 			local label = html.word_text(row.cells[1])
 			if label ~= "" then table.insert(details, { label = label, value = html.word_text(row.cells[2]) }) end
 		end
 	end
-	local messages: { Message } = json.decode("[]")
+	local messages: { Message } = json.array()
 	for _, container in html.tables(raw[2]) do
 		local headings: { string }? = nil
 		for _, row in html.rows_all(container.inner) do

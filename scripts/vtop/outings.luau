@@ -71,7 +71,7 @@ local function records(src: string, weekend: boolean): { Fields }
 		local key = html.normalize_header(cell.inner)
 		headers[i] = if key == "s.no" then "sl.no" else key
 	end
-	local result: { Fields } = json.decode("[]")
+	local result: { Fields } = json.array()
 	for _, row in html.find_all(src, "tr") do
 		local values = html.find_all(row.inner, "td")
 		if #values == 0 or #values < #headers then continue end
@@ -140,7 +140,7 @@ local function locked(src: string, depth: number): string?
 end
 
 local function options(src: string, id: string): { Fields }
-	local result: { Fields } = json.decode("[]")
+	local result: { Fields } = json.array()
 	for _, option in html.find_all(findById(src, "select", id, 0) or "", "option") do
 		local value = trim(option.attrs.value or "")
 		if value ~= "" then result[#result + 1] = { value = value, label = value } end
@@ -168,7 +168,7 @@ local function weekdays(src: string): { number }
 	local blocked: { [string]: boolean } = {}
 	for d in rule:gmatch("!=%s*(%d)") do blocked[d] = true end
 	if not next(blocked) then return { 0, 1 } end
-	local result: { number } = json.decode("[]")
+	local result: { number } = json.array()
 	for d = 0, 6 do
 		if not blocked[tostring(d)] then table.insert(result, d) end
 	end
@@ -277,7 +277,7 @@ local function changes(before: Page, after: Page, title: string): { ChangeDraft 
 	for _, row in requests(after) do
 		if not take(row, "same") and row.status ~= "" then table.insert(pending, row) end
 	end
-	local drafts: { ChangeDraft } = json.decode("[]")
+	local drafts: { ChangeDraft } = json.array()
 	for _, row in pending do
 		local prev = take(row, "id") or take(row, "key")
 		if not prev or prev.normalized == row.normalized then continue end

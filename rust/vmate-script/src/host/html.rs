@@ -57,6 +57,66 @@ fn find_header(
 pub(super) fn library(lua: &Lua) -> Result<Table> {
     let lib = lua.create_table()?;
     lib.set(
+        "columns",
+        lua.create_function(|lua, (cells, schema): (Value, Value)| {
+            let cells: Vec<String> = from_script(lua, cells)?;
+            let headers: Vec<_> = cells.iter().map(|s| html::normalize_header(s)).collect();
+            let schema: std::collections::BTreeMap<String, Vec<String>> = from_script(lua, schema)?;
+            let result = lua.create_table()?;
+            for (field, aliases) in schema {
+                let aliases: Vec<_> = aliases.iter().map(|s| html::normalize_header(s)).collect();
+                let exact: Vec<_> = aliases.iter().map(String::as_str).collect();
+                if let Some(index) = html::find_header(&headers, &exact, &[]) {
+                    result.set(field, index + 1)?;
+                }
+            }
+            Ok(result)
+        })?,
+    )?;
+    lib.set(
+        "has_class",
+        Function::wrap(|attrs: Table, name: String| {
+            Ok(attrs
+                .raw_get::<Option<String>>("class")?
+                .is_some_and(|s| s.split_ascii_whitespace().any(|class| class == name)))
+        }),
+    )?;
+    lib.set(
+        "input_value",
+        Function::wrap_raw(|src: String, id: String| {
+            html::find_first(&src, |tag, a| {
+                tag.eq_ignore_ascii_case("input")
+                    && (a.eq_attr("name", &id) || a.eq_attr("id", &id))
+            })
+            .map(|e| e.attrs.get("value").unwrap_or_default().into_owned())
+        }),
+    )?;
+    lib.set(
+        "select_options",
+        lua.create_function(|lua, (src, id): (String, String)| {
+            let options = lua.create_table()?;
+            if let Some(select) = html::find_first(&src, |tag, a| {
+                tag.eq_ignore_ascii_case("select")
+                    && (a.eq_attr("name", &id) || a.eq_attr("id", &id))
+            }) {
+                for option in
+                    html::find_all(select.inner, |tag, _| tag.eq_ignore_ascii_case("option"))
+                {
+                    let row = lua.create_table()?;
+                    let label = html::word_text(option.inner);
+                    row.set(
+                        "value",
+                        option.attrs.get("value").as_deref().unwrap_or(&label),
+                    )?;
+                    row.set("label", label)?;
+                    row.set("selected", option.attrs.has("selected"))?;
+                    options.raw_push(row)?;
+                }
+            }
+            Ok(options)
+        })?,
+    )?;
+    lib.set(
         "tables",
         lua.create_function(|lua, src: String| sequence(lua, html::tables(&src), element))?,
     )?;

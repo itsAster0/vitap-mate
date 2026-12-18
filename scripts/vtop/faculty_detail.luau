@@ -46,8 +46,8 @@ end
 
 local function parse(raw: string, args: { [string]: string }): FacultyDetail
 	local fields: { [string]: string } = { emp_id = employeeId(args.emp_id) }
-	local extra: { Field } = json.decode("[]")
-	local hours: { Hour } = json.decode("[]")
+	local extra: { Field } = json.array()
+	local hours: { Hour } = json.array()
 	local seen: { [string]: boolean } = {}
 	local function assign(label: string, value: string)
 		local key = fieldName(label)

@@ -51,7 +51,7 @@ local function parse(raw: string): Profile
 		prev = value
 	end
 
-	local sections: { Section } = json.decode("[]")
+	local sections: { Section } = json.array()
 	local fallback: { [string]: string } = {}
 	local excluded: { string } = {}
 	-- The accordion is nested inside layout divs. The scanner returns only outer matches.

@@ -127,8 +127,8 @@ local function grid_row(cells: { string }, grid: Grid, reg: Registration, slots:
 end
 
 local function parse(raw: string, args: { [string]: string }): TimetableData
-	local slots: { Slot } = json.decode("[]")
-	local courses: { Course } = json.decode("[]")
+	local slots: { Slot } = json.array()
+	local courses: { Course } = json.array()
 	local reg: Registration = { names = {}, faculty = {}, credits = {} }
 	local grid: Grid = { day = "", index = 0, labelled = false, times = { Theory = {}, Lab = {} } }
 	local named = raw:find("timeTableStyle", 1, true)
@@ -211,7 +211,7 @@ local function draft(code: string, c: Changes): ChangeDraft
 end
 
 local function diff(before: TimetableData, after: TimetableData): { ChangeDraft }
-	local out: { ChangeDraft } = json.decode("[]")
+	local out: { ChangeDraft } = json.array()
 	if #before.slots == 0 or #after.slots == 0 then return out end
 	local old, new = places(before), places(after)
 	local changes: { [string]: Changes } = {}

@@ -148,7 +148,7 @@ local function detail_link(cells: { string }): (number?, string, string)
 end
 
 local function parse(raw: string, args: { [string]: string }): AttendanceData
-	local records: { AttendanceRecord } = json.decode("[]")
+	local records: { AttendanceRecord } = json.array()
 	local layout: Layout = { width = 0 }
 	for _, row in html.rows_all(raw) do
 		local cells = row.cells
@@ -251,7 +251,7 @@ local function diff(before: AttendanceData, after: AttendanceData): { ChangeDraf
 	for _, course in attendance.courses(before) do
 		old[course.key] = course
 	end
-	local changes: { ChangeDraft } = json.decode("[]")
+	local changes: { ChangeDraft } = json.array()
 	for _, course in attendance.courses(after) do
 		local was = old[course.key]
 		if not was then continue end -- New to the list: nothing to compare.

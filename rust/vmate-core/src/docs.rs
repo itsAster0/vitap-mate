@@ -1,13 +1,20 @@
 //! Docs library index (`docs/index.json`) and download folder bookkeeping (`docs/downloads.json`).
 //!
 //! Keeps `index.json` in [`StoredDocIndex`]'s exact JSON shape so existing files read unchanged.
-//! File I/O and SAF operations stay in Kotlin (`Docs.kt`, `Downloads.kt`); Kotlin calls Rust
-//! after each SAF write or delete. Logs never include file names.
+//! Kotlin owns SAF writes and deletes. Script downloads use app-private storage and the same
+//! Docs index. Logs never include file names.
 
 use std::collections::HashMap;
 use std::sync::{MutexGuard, PoisonError};
 
 use tracing::warn;
+use vtop_client::{
+    VtopError,
+    config::DEFAULT_BASE_URL,
+    http::{Request, form_encode, http_date},
+    machine::OnePost,
+    spec::{PageSpec, Query},
+};
 
 use crate::{Core, Shared, traced_sync};
 use vmate_domain::foundations::docs::{
@@ -458,6 +465,133 @@ impl Core {
             Ok(pending)
         })
         .unwrap_or_default()
+    }
+}
+
+fn download_path(raw: &str) -> Result<String, CoreError> {
+    let invalid = || crate::script::error("Invalid VTOP download path");
+    if raw.len() > 4096
+        || raw.contains(['#', '\\'])
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(invalid());
+    }
+    let relative = if let Some(path) = raw.strip_prefix(DEFAULT_BASE_URL) {
+        path.strip_prefix('/').ok_or_else(invalid)?
+    } else {
+        raw.strip_prefix('/').unwrap_or(raw)
+    };
+    let relative = relative.strip_prefix("vtop/").unwrap_or(relative);
+    let path = relative.split('?').next().unwrap_or_default();
+    if path.contains(':')
+        || path
+            .split('/')
+            .any(|part| part.is_empty() || matches!(part, "." | ".."))
+        || ["%2e", "%2f", "%5c"]
+            .iter()
+            .any(|s| path.to_ascii_lowercase().contains(s))
+    {
+        return Err(invalid());
+    }
+    Ok(format!("/vtop/{relative}"))
+}
+
+// VtopClient supplies the current session each time, including on a re-login.
+const SCRIPT_FILE: PageSpec<Vec<u8>> = PageSpec {
+    name: "script_file",
+    args: &["path"],
+    file: "",
+    is_empty: Vec::is_empty,
+    build: |query| {
+        let path = query
+            .args
+            .first()
+            .ok_or(VtopError::InvalidResponse)?
+            .1
+            .to_owned();
+        Ok(Box::new(move |signed, now| {
+            let mut url = signed.url(&path);
+            url.push(if path.contains('?') { '&' } else { '?' });
+            url.push_str(&form_encode(&[
+                ("authorizedID", &signed.registration_number),
+                ("_csrf", &signed.csrf),
+                ("x", &http_date(now)),
+            ]));
+            Box::new(OnePost::reading(Request::get(url), |response| {
+                if matches!(response.status, 401 | 403) {
+                    return Err(VtopError::SessionExpired);
+                }
+                vtop_client::course_pages::file_head(response)?;
+                if response.body.is_empty() {
+                    return Err(VtopError::InvalidResponse);
+                }
+                Ok(response.body.clone())
+            }))
+        }))
+    },
+};
+
+impl Core {
+    /// Store the file in private Docs storage. Only the generated id enters the filesystem path.
+    pub async fn download_script_file(
+        &self,
+        flow: String,
+        url: String,
+        filename: String,
+    ) -> Result<String, CoreError> {
+        crate::traced("download_script_file", &flow, async {
+            use vmate_domain::foundations::docs::{kind_of, stem_of};
+            let path = download_path(&url)?;
+            let name = filename.trim();
+            if name.is_empty()
+                || name.len() > 200
+                || name.contains(['/', '\\'])
+                || name.chars().any(char::is_control)
+                || matches!(name, "." | "..")
+            {
+                return Err(crate::script::error("Invalid download filename"));
+            }
+            let query = Query {
+                semester: None,
+                args: &[("path", &path)],
+            };
+            self.ensure_proxy(&flow).await;
+            let bytes = signed_in!(self, |client| crate::remote::route::vtop_only(
+                client.fetch(&SCRIPT_FILE, &query)
+            ))?;
+            let added_at = self.shared.runtime.now_ms();
+            let id = format!("vtop-{added_at}-{}", crate::obs::mint_flow_id("doc"));
+            let ext = name.rsplit_once('.').map(|(_, ext)| ext).filter(|s| {
+                !s.is_empty() && s.len() <= 12 && s.bytes().all(|c| c.is_ascii_alphanumeric())
+            });
+            let file = ext.map_or_else(|| id.clone(), |ext| format!("{id}.{ext}"));
+            let dest = format!("docs/{file}");
+            self.make_folder_of(&dest);
+            self.write_bytes(&dest, &bytes)?;
+            let doc = Doc {
+                id: id.clone(),
+                name: stem_of(name),
+                file,
+                uri: None,
+                kind: kind_of(name),
+                size: bytes.len() as i64,
+                source: "VTOP".into(),
+                added_at,
+                last_opened_at: None,
+                as_mess_menu: false,
+                page: 0,
+                zoom: 1.0,
+            };
+            if let Err(err) = self.mutate_index(true, |index| {
+                index.add(doc);
+                (true, ())
+            }) {
+                self.remove_file(&dest);
+                return Err(err);
+            }
+            Ok(id)
+        })
+        .await
     }
 }
 

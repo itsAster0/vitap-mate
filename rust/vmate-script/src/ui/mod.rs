@@ -345,6 +345,18 @@ pub fn install_ui_globals(lua: &Lua, store: Option<Rc<RefCell<ScriptKvStore>>>) 
         )?;
     }
     globals.set("setting", setting)?;
+    for name in ["watch_page", "refresh_page", "unwatch_page"] {
+        globals.set(
+            name,
+            lua.create_function(move |lua, props: Table| {
+                let effect = lua.create_table()?;
+                effect.set("type", name)?;
+                effect.set("page", props.raw_get::<String>("page")?)?;
+                effect.set("args", props.raw_get::<Value>("args")?)?;
+                Ok(effect)
+            })?,
+        )?;
+    }
     for name in ["screen", "theme"] {
         globals.set(name, lua.create_function(|_, spec: Table| Ok(spec))?)?;
     }

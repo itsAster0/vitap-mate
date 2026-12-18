@@ -26,7 +26,7 @@ local function plainId(raw: string): string
 end
 
 local function courses(raw: string, args: Fields): Courses
-	local list: { Fields } = json.decode("[]")
+	local list: { Fields } = json.array()
 	for _, select in html.find_all(raw, "select") do
 		if select.attrs.id ~= "courseCode" then continue end
 		for _, option in html.find_all(select.inner, "option") do
@@ -96,7 +96,7 @@ local function viewArgs(src: string): { string }?
 end
 
 local function classes(raw: string, args: Fields): Classes
-	local list: { Fields } = json.decode("[]")
+	local list: { Fields } = json.array()
 	for _, container in html.tables(raw) do
 		local body = rows(container.inner)
 		if not body[1] or not body[1].cells.faculty or not body[1].cells["class id"] then continue end
@@ -122,7 +122,7 @@ local function lecture(cells: Fields): Lecture?
 	local date = html.word_text(if span then span.inner else dateCell)
 	local parts = date:split("-")
 	if #parts == 3 and #parts[3] == 4 then date = parts[3] .. "-" .. parts[2] .. "-" .. parts[1] end
-	local materials: { Fields } = json.decode("[]")
+	local materials: { Fields } = json.array()
 	for _, link in html.find_all(cells["reference material"] or "", "a") do
 		local path = download(link)
 		if path ~= "" then materials[#materials + 1] = { label = html.word_text(link.inner), path = path } end
@@ -140,7 +140,7 @@ local function detail(raw: string, args: Fields): Detail
 		if id then inputs[id] = inputs[id] or trim(input.attrs.value or "") end
 	end
 	local info: Fields? = nil
-	local lectures: { Lecture } = json.decode("[]")
+	local lectures: { Lecture } = json.array()
 	for _, container in html.tables(raw) do
 		for _, row in rows(container.inner) do
 			local cells = row.cells
@@ -183,7 +183,7 @@ local function files(before: Detail, after: Detail): { ChangeDraft }
 		end
 	end
 	local n = #added
-	if n == 0 then return json.decode("[]") end
+	if n == 0 then return json.array() end
 	local shown = table.concat(added, ", ", 1, math.min(3, n)) .. (if n > 3 then ", …" else "")
 	local class = after.class
 	local code = trim(class.course_code)

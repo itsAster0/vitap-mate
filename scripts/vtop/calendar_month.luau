@@ -12,7 +12,7 @@ local function spansIn(src: string, spans: { string }): ()
 end
 
 local function parse(raw: string, args: { [string]: string }): { CalendarEntry }
-	local entries: { CalendarEntry } = json.decode("[]")
+	local entries: { CalendarEntry } = json.array()
 	local parts = (args.cal_date or ""):split("-")
 	local month = if parts[2] and #parts[2] == 3 then time.parse_month(parts[2]) else nil
 	local year = tonumber((parts[3] or ""):match("^%+?%d+$") or "")

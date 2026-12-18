@@ -5,8 +5,63 @@ use vtop_proto::{dates, http};
 
 use crate::ScriptClock;
 
+fn clock_minutes(raw: String) -> Option<u32> {
+    let s = raw.trim().to_ascii_uppercase();
+    let (time, pm) = if let Some(t) = s.strip_suffix("PM") {
+        (t, Some(true))
+    } else if let Some(t) = s.strip_suffix("AM") {
+        (t, Some(false))
+    } else {
+        (s.as_str(), None)
+    };
+    let (h, m) = time.trim_end().split_once(':')?;
+    if !(1..=2).contains(&h.len())
+        || m.len() != 2
+        || !h.bytes().chain(m.bytes()).all(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let mut hour = h.parse::<u32>().ok()?;
+    let minute = m.parse::<u32>().ok()?;
+    if let Some(pm) = pm {
+        if !(1..=12).contains(&hour) {
+            return None;
+        }
+        hour = hour % 12 + u32::from(pm) * 12;
+    }
+    (hour < 24 && minute < 60).then_some(hour * 60 + minute)
+}
+
+fn vtop_date(s: String) -> Option<i64> {
+    let s = s.trim();
+    if let Some(day) = dates::parse_iso_date(s) {
+        return Some(day);
+    }
+    let mut parts = s.split(['/', '-', ' ']);
+    let d = parts.next()?.parse::<i64>().ok()?;
+    let m = parts.next()?;
+    let m = m
+        .parse::<i64>()
+        .ok()
+        .or_else(|| dates::parse_month_ascii_ci(m).map(i64::from))?;
+    let y = parts.next()?.parse::<i32>().ok()?.into();
+    (parts.next().is_none() && (1..=dates::days_in_month(y, m)?).contains(&d))
+        .then(|| dates::day_number(d, m, y))
+}
+
 pub(super) fn library(lua: &Lua, clock: Rc<dyn ScriptClock>) -> Result<Table> {
     let time = lua.create_table()?;
+    time.set("parse_clock", Function::wrap_raw(clock_minutes))?;
+    time.set("parse_vtop_date", Function::wrap_raw(vtop_date))?;
+    time.set(
+        "format_clock",
+        Function::wrap(|minute: u32| {
+            if minute >= 1440 {
+                return Err(Error::runtime("invalid clock minute"));
+            }
+            Ok(format!("{:02}:{:02}", minute / 60, minute % 60))
+        }),
+    )?;
     let now = clock.clone();
     time.set("now_ms", Function::wrap_raw(move || now.now_ms()))?;
     let now = clock.clone();

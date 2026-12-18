@@ -377,12 +377,19 @@ impl Core {
     fn update_config(&self, change: impl FnOnce(&mut State)) {
         let now = self.config_now();
         let mut state = self.config_state();
+        let rules = state.view.scope_rules.clone();
+        let paused = state.view.paused_scopes.clone();
         change(&mut state);
         state.evaluate(&self.shared.client_runtime, now);
+        let scopes_changed = rules != state.view.scope_rules || paused != state.view.paused_scopes;
         self.shared
             .events
             .shell
             .set_client_config(state.view.clone());
+        drop(state);
+        if scopes_changed {
+            self.script_scopes_changed();
+        }
     }
 
     /// Evaluates again when an `expiresAt` passed, so a temporary switch lifts on time offline.

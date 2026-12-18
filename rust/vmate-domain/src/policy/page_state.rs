@@ -36,6 +36,11 @@ pub enum PageId {
     /// `item`: the day (IST epoch day).
     Biometric,
     CoursePage,
+    Script {
+        name: String,
+        semester: Option<String>,
+        args: Vec<crate::ui_ir::Kv>,
+    },
     /// One course part's sections and lecture plan (`class_id`: picked section, `insights`: match
     /// the student's timetable when `true`).
     CoursePageCourse {
@@ -47,8 +52,9 @@ pub enum PageId {
 
 impl PageId {
     /// Name used in logs, flows and queue keys (`attendance_detail`).
-    pub const fn name(&self) -> &'static str {
+    pub fn name(&self) -> &str {
         match self {
+            Self::Script { name, .. } => name,
             Self::Attendance => "attendance",
             Self::AttendanceDetail => "attendance_detail",
             Self::Timetable => "timetable",
@@ -70,6 +76,7 @@ impl PageId {
     pub const fn sync_name(&self) -> &'static str {
         match self {
             Self::Attendance => "attendance",
+            Self::Script { .. } => "script",
             Self::AttendanceDetail => "history",
             Self::Timetable => "timetable",
             Self::Calendar => "calendar",
@@ -91,6 +98,7 @@ impl PageId {
     /// Clean student-facing label for this page.
     pub const fn display_name(&self) -> &'static str {
         match self {
+            Self::Script { .. } => "Page",
             Self::Attendance => "Attendance",
             Self::AttendanceDetail => "Class history",
             Self::Timetable => "Timetable",
@@ -157,6 +165,7 @@ pub enum PageContent {
     Biometric { data: BiometricDay },
     CoursePage { data: CoursePage },
     CourseView { data: CourseView },
+    Script { json: String },
 }
 
 /// One update pushed by a page watch: always the latest [`PageStatus`], with [`PageContent`] only

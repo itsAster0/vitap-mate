@@ -213,5 +213,7 @@ pub fn install_protocol_globals(lua: &Lua, allow_auth: bool) -> Result<()> {
             )?;
         }
     }
+    lua.globals()
+        .set("page", lua.globals().get::<Function>("vtop_page")?)?;
     Ok(())
 }

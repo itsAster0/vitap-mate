@@ -155,3 +155,25 @@ fn captcha_requires_explicit_capability_and_returns_two_values() -> Result<()> {
     assert!(solution.is_none() && error.contains("Unsupported"));
     Ok(())
 }
+
+#[test]
+fn page_helpers_preserve_shapes_and_parse_vtop_fields() -> Result<()> {
+    worker(false)?.eval_source(r#"
+        assert(json.encode(json.array()) == "[]" and json.encode(json.object()) == "{}")
+        local a = json.array()
+        table.insert(a, json.null)
+        assert(json.encode(a) == "[null]")
+        local c = html.columns({"<b>Course Code</b>", "Marks"}, {course={"code","Course Code"}, score={"marks"}})
+        assert(c.course == 1 and c.score == 2)
+        assert(html.has_class({class="a b"}, "a") and not html.has_class({class="ab"}, "a"))
+        assert(html.input_value('<input name="x" value="&amp;">', "x") == "&")
+        local opts = html.select_options('<select id="s"><option value="1" selected>One</option></select>', "s")
+        assert(opts[1].value == "1" and opts[1].label == "One" and opts[1].selected)
+        assert(text.trim(" a ") == "a" and text.decimal(" 2.50 ") == 2.5 and text.decimal("NaN") == nil)
+        assert(text.natural_key("C2") < text.natural_key("c10") and text.truncate_utf8("A₹",3) == "A")
+        assert(time.parse_clock("12:30 am") == 30 and time.parse_clock("1:05 PM") == 785)
+        assert(time.parse_clock("24:00") == nil and time.format_clock(785) == "13:05")
+        assert(time.parse_vtop_date("29-Feb-2024") == time.parse_iso("2024-02-29"))
+        assert(time.parse_vtop_date("29/02/2023") == nil)
+    "#)
+}

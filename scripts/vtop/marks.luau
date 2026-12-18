@@ -128,12 +128,12 @@ local function course(data: Fields): Course
 	return {
 		serial = data.serial or "", coursecode = data.coursecode or "", coursetitle = data.coursetitle or "",
 		coursetype = data.coursetype or "", faculity = data.faculity or "", slot = data.slot or "",
-		marks = json.decode("[]"),
+		marks = json.array(),
 	}
 end
 
 local function parse(raw: string, args: { [string]: string }): MarksData
-	local records: { Course } = json.decode("[]")
+	local records: { Course } = json.array()
 	local cols: Columns = courseDefaults
 	for _, row in html.rows_all(raw) do
 		local nested: string? = nil

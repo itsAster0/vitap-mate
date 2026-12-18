@@ -16,7 +16,10 @@ use serde_json::{Value, json};
 use vmate_domain::policy::page_state::{PageActivity, PageId, PageSnapshot, PageStatus};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::queue::RunKey;
-use vmate_domain::ui_ir::{HostEffect, Kv as Param, ScreenMeta, ScriptUiError, UiEvent, UiFrame};
+use vmate_domain::ui_ir::{
+    HostEffect, Kv as Param, ScreenMeta, ScriptPagePhase, ScriptPageStatus, ScriptUiError, UiEvent,
+    UiFrame,
+};
 use vmate_script::ui::{self, ScreenCtx, ScreenHost, ScriptKvStore};
 use vmate_script::{Capabilities, TracingSink, Vm, VmProfile};
 use vtop_client::spec::{self, PageSpec};
@@ -48,10 +51,17 @@ enum Kept {
 }
 
 /// A page a screen can name in its `pages`.
+#[derive(Clone)]
 struct ScriptPage {
     /// The app's name ([`PageId::name`]), the [`PageSpec`]'s, then any other a script may use.
     names: &'static [&'static str],
     page: PageId,
+    legacy: Option<LegacyCache>,
+}
+
+#[derive(Clone, Copy)]
+struct LegacyCache {
+    spec: &'static str,
     file: &'static str,
     kept: Kept,
     read: fn(&Core, &str) -> Option<Value>,
@@ -66,13 +76,16 @@ const fn script_page<T: Serialize + DeserializeOwned + Clone + Send + Sync + 'st
     ScriptPage {
         names,
         page,
-        file: spec.file,
-        kept,
-        read: read_raw::<T>,
+        legacy: Some(LegacyCache {
+            spec: spec.name,
+            file: spec.file,
+            kept,
+            read: read_raw::<T>,
+        }),
     }
 }
 
-/// Every page a screen can watch. The three outing lists are a page each, as in the app. The mentor
+/// Legacy pages with typed caches. The three outing lists are a page each, as in the app. The mentor
 /// has no watch of its own: the profile's fetches and saves it.
 #[rustfmt::skip]
 static SCRIPT_PAGES: [ScriptPage; 15] = [
@@ -113,8 +126,28 @@ impl ScriptPage {
         SCRIPT_PAGES.iter().find(|page| page.names.contains(&name))
     }
 
+    fn resolve(mount: &Mount, name: &str, mut args: Vec<Param>) -> Option<Self> {
+        if let Some(row) = Self::named(name) {
+            return args.is_empty().then(|| row.clone());
+        }
+        crate::script::page::page_entry(&mount.pack, name)?;
+        args.sort();
+        if args.array_windows().any(|[a, b]| a.key == b.key) {
+            return None;
+        }
+        Some(Self {
+            names: &[],
+            page: PageId::Script {
+                name: name.into(),
+                semester: mount.semester(),
+                args,
+            },
+            legacy: None,
+        })
+    }
+
     /// What the page's watch takes as its item ([`PageId`]), so that it fetches the copy
-    /// [`Self::path`] reads.
+    /// [`Self::record`] reads.
     fn item(&self, ctx: &ScreenCtx) -> String {
         match self.page {
             // Without one, the watch takes the semester before the newest, not the picked one.
@@ -124,13 +157,22 @@ impl ScriptPage {
         }
     }
 
-    fn path(&self, ctx: &ScreenCtx) -> Option<String> {
-        let file = self.file;
-        Some(match self.kept {
+    fn record(&self, core: &Core, ctx: &ScreenCtx) -> Option<(Value, Option<Value>)> {
+        let Some(LegacyCache {
+            file, kept, read, ..
+        }) = self.legacy
+        else {
+            let saved = core.cached_script_page(&self.page)?;
+            return Some((saved.data, Some(Value::from(saved.updated_at))));
+        };
+        let path = match kept {
             Kept::PerSemester => format!("{PAGES}/{}/{file}", ctx.semester.as_deref()?),
             Kept::Once => format!("{PAGES}/{file}"),
             Kept::PerDay => format!("{PAGES}/{file}/{}.json", ctx.today),
-        })
+        };
+        let data = read(core, &path)?;
+        let updated = data.get("update_time").cloned();
+        Some((data, updated))
     }
 
     /// The script's `PageView`.
@@ -138,6 +180,13 @@ impl ScriptPage {
         let failed = |message: &str| json!({"status": "failed", "message": message});
         // `missing`: what to say without a saved copy. Nothing more comes once the watch is done,
         // as when the profile loaded and its mentor did not, so that is no endless Loading.
+        let stale = match &status {
+            Some(PageStatus::Ready {
+                activity: PageActivity::Stale { problem },
+                ..
+            }) => Some(problem.message.clone()),
+            _ => None,
+        };
         let (refreshing, missing) = match status {
             Some(PageStatus::Loading { .. }) => return json!({"status": "loading"}),
             Some(PageStatus::Failed { problem }) => return failed(&problem.message),
@@ -148,11 +197,10 @@ impl ScriptPage {
             },
             None => (false, None),
         };
-        let Some(data) = self.path(ctx).and_then(|path| (self.read)(core, &path)) else {
+        let Some((data, updated_at)) = self.record(core, ctx) else {
             return missing.map_or_else(|| json!({"status": "loading"}), |why| failed(&why));
         };
-        let updated_at = data.get("update_time").cloned();
-        json!({"status": "ready", "updated_at": updated_at, "refreshing": refreshing, "data": data})
+        json!({"status": "ready", "message": stale, "updated_at": updated_at, "refreshing": refreshing, "data": data})
     }
 }
 
@@ -222,6 +270,7 @@ enum Command {
     Update(u64, Update),
     Unmount(u64),
     Semester(String),
+    ScopesChanged,
     /// Another pack runs now: every screen moves to it with its state.
     Swap,
     Trim,
@@ -362,6 +411,14 @@ fn work(commands: mpsc::Receiver<Command>) {
             Command::Unmount(id) => {
                 screens.remove(&id);
             }
+            Command::ScopesChanged => {
+                for (mount, slot) in screens.values_mut() {
+                    // A pack switch also changes belowPack rules. Its new VM sends the full frame.
+                    if Arc::ptr_eq(&mount.pack, &mount.engine.active()) {
+                        slot.run(mount, |screen| screen.redraw_if_visible(mount));
+                    }
+                }
+            }
             Command::Semester(flow) => {
                 for (mount, slot) in screens.values_mut() {
                     if mount.semester.is_some() {
@@ -490,6 +547,10 @@ impl Core {
         self.post(Command::Trim);
     }
 
+    pub(crate) fn script_scopes_changed(&self) {
+        self.post(Command::ScopesChanged);
+    }
+
     pub(crate) fn script_semester_changed(&self, flow: &str) {
         self.post(Command::Semester(flow.into()));
     }
@@ -561,7 +622,8 @@ impl ItemPage {
             ),
             Self::Semester(page, sem) => {
                 let row = SCRIPT_PAGES.iter().find(|row| &row.page == page)?;
-                (row.read)(core, &format!("{PAGES}/{sem}/{}", row.file))
+                let cache = row.legacy?;
+                (cache.read)(core, &format!("{PAGES}/{sem}/{}", cache.file))
             }
         }
     }
@@ -634,7 +696,7 @@ struct ItemWatch {
 struct Followed {
     /// As the script names it, in `ctx.pages` too.
     name: String,
-    page: &'static ScriptPage,
+    page: ScriptPage,
     /// The watch, and the key that tells its snapshots from those of one it replaced.
     watch: Option<(Arc<RunKey>, Arc<PageWatch>)>,
 }
@@ -743,7 +805,7 @@ impl Kv {
 }
 
 enum VmState {
-    Running(ScreenHost),
+    Running(Box<ScreenHost>),
     Saved(String),
 }
 
@@ -754,6 +816,7 @@ struct Screen {
     visible: bool,
     pages: Vec<Followed>,
     items: BTreeMap<String, ItemWatch>,
+    sent: Vec<ScriptPageStatus>,
     // A new ScreenHost starts at rev 1. Keep revisions monotonic across evictions.
     offset: u32,
 }
@@ -794,7 +857,8 @@ fn open_vm(mount: &Mount, kv: &Kv) -> Result<Vm, String> {
 
 /// The pages the screen at `path` declares, known before it runs `init`, which may store what they
 /// show.
-fn declared(vm: &Vm, path: &str) -> Result<Vec<Followed>, String> {
+fn declared(vm: &Vm, mount: &Mount) -> Result<Vec<Followed>, String> {
+    let path = &mount.path;
     // `pack.toml` allows no quote or backslash in a path.
     let names: Option<Vec<String>> = vm
         .eval_source(format!("return import(\"{path}\").pages"))
@@ -803,7 +867,7 @@ fn declared(vm: &Vm, path: &str) -> Result<Vec<Followed>, String> {
         .unwrap_or_default()
         .into_iter()
         .map(|name| {
-            let page = ScriptPage::named(&name)
+            let page = ScriptPage::resolve(mount, &name, vec![])
                 .ok_or_else(|| format!("Unsupported script page: {name}"))?;
             Ok(Followed {
                 name,
@@ -846,7 +910,7 @@ impl Screen {
         };
         context(&mount.core, &mut ctx);
         let vm = open_vm(mount, &resume.kv)?;
-        let pages = declared(&vm, &mount.path)?;
+        let pages = declared(&vm, mount)?;
         for followed in &pages {
             let view = followed.page.view(&mount.core, &ctx, None);
             ctx.pages.insert(followed.name.clone(), view);
@@ -857,12 +921,13 @@ impl Screen {
         }
         let frame = host.resync();
         let mut screen = Self {
-            vm: VmState::Running(host),
+            vm: VmState::Running(Box::new(host)),
             kv: resume.kv.clone(),
             ctx,
             visible: resume.visible,
             pages,
             items: BTreeMap::new(),
+            sent: Vec::new(),
             offset: resume.offset,
         };
         screen.frame(mount, frame)?;
@@ -911,6 +976,9 @@ impl Screen {
         let mut scoped = Vec::new();
         for followed in &mut self.pages {
             followed.stop();
+            if let PageId::Script { semester, .. } = &mut followed.page.page {
+                *semester = self.ctx.semester.clone();
+            }
             if !self.items.contains_key(&followed.name) {
                 let view = followed.page.view(&mount.core, &self.ctx, None);
                 self.ctx.pages.insert(followed.name.clone(), view);
@@ -989,7 +1057,49 @@ impl Screen {
         self.items.insert(name, ItemWatch { page, _task: task });
     }
 
-    fn frame(&self, mount: &Mount, mut frame: UiFrame) -> Result<(), String> {
+    fn statuses(&self, mount: &Mount) -> Vec<ScriptPageStatus> {
+        use vmate_domain::client_config::{ScopeMode, page_scope};
+        self.ctx
+            .pages
+            .iter()
+            .map(|(name, view)| {
+                let spec = ScriptPage::named(name)
+                    .and_then(|row| row.legacy)
+                    .map_or(name.as_str(), |cache| cache.spec);
+                let scope = page_scope(spec);
+                let mode = if mount.core.is_demo() || mount.core.is_demo_preview() {
+                    None
+                } else {
+                    mount.core.scope_mode(&scope)
+                };
+                let phase = match mode {
+                    Some(ScopeMode::Paused) => ScriptPagePhase::Paused,
+                    Some(ScopeMode::CacheOnly) => ScriptPagePhase::CacheOnly,
+                    _ => match view["status"].as_str() {
+                        Some("ready") => ScriptPagePhase::Ready,
+                        Some("failed") => ScriptPagePhase::Failed,
+                        _ => ScriptPagePhase::Loading,
+                    },
+                };
+                ScriptPageStatus {
+                    page: name.clone(),
+                    phase,
+                    updated_at_ms: view["updated_at"]
+                        .as_i64()
+                        .and_then(|t| t.checked_mul(1000)),
+                    refreshing: phase == ScriptPagePhase::Ready && view["refreshing"] == true,
+                    error: view["message"].as_str().map(str::to_owned),
+                    notice: match phase {
+                        ScriptPagePhase::Paused => mount.core.paused_for(&scope).map(|p| p.message),
+                        ScriptPagePhase::CacheOnly => Some("Only saved data is available.".into()),
+                        _ => None,
+                    },
+                }
+            })
+            .collect()
+    }
+
+    fn frame(&mut self, mount: &Mount, mut frame: UiFrame) -> Result<(), String> {
         frame.rev = frame
             .rev
             .checked_add(self.offset)
@@ -1000,6 +1110,8 @@ impl Screen {
                 .checked_add(self.offset)
                 .ok_or("Screen revision exhausted")?;
         }
+        frame.page_statuses = self.statuses(mount);
+        self.sent.clone_from(&frame.page_statuses);
         notify(|| mount.listener.on_frame(frame));
         Ok(())
     }
@@ -1022,7 +1134,7 @@ impl Screen {
         if let VmState::Saved(state) = &self.vm {
             let vm = open_vm(mount, &self.kv)?;
             let (host, _) = boot(mount, &self.kv, vm, Some(state), &self.ctx)?;
-            self.vm = VmState::Running(host);
+            self.vm = VmState::Running(Box::new(host));
             restored = true;
         }
         match &mut self.vm {
@@ -1035,10 +1147,13 @@ impl Screen {
     fn redraw(&mut self, mount: &Mount, full: bool) -> Result<(), String> {
         self.refresh_ctx(mount);
         let ctx = self.ctx.clone();
+        let status_changed = self.sent != self.statuses(mount);
         let (host, restored) = self.running(mount)?;
         let patch = host.update_ctx(&ctx).map_err(|e| e.to_string())?;
         let frame = if full || restored {
             Some(host.resync())
+        } else if patch.is_none() && status_changed {
+            Some(host.status_patch().map_err(|e| e.to_string())?)
         } else {
             patch
         };
@@ -1124,6 +1239,42 @@ impl Screen {
         let mut changed = false;
         for effect in effects {
             match effect {
+                HostEffect::WatchPage { ref page, ref args }
+                | HostEffect::RefreshPage { ref page, ref args }
+                    if ScriptPage::named(page).is_none()
+                        && ItemPage::parse(page, args).is_none() =>
+                {
+                    let force = matches!(effect, HostEffect::RefreshPage { .. });
+                    let current = self.pages.iter_mut().find(|p| p.name == *page);
+                    if force && args.is_empty() && current.is_some() {
+                        self.refresh(mount, flow, page);
+                        continue;
+                    }
+                    let Some(row) = ScriptPage::resolve(mount, page, args.clone()) else {
+                        continue;
+                    };
+                    if let Some(current) = current {
+                        if current.page.page == row.page {
+                            if force {
+                                self.refresh(mount, flow, page);
+                            }
+                            continue;
+                        }
+                        current.stop();
+                        current.page = row;
+                    } else {
+                        self.pages.push(Followed {
+                            name: page.clone(),
+                            page: row,
+                            watch: None,
+                        });
+                    }
+                    self.subscribe(mount, flow);
+                    if force {
+                        self.refresh(mount, flow, page);
+                    }
+                    changed = true;
+                }
                 HostEffect::WatchPage { page, args } => {
                     if let Some(item) = ItemPage::parse(&page, &args) {
                         self.watch_item(mount, flow, page, item, false);
@@ -1134,7 +1285,7 @@ impl Screen {
                     {
                         self.pages.push(Followed {
                             name: page,
-                            page: row,
+                            page: row.clone(),
                             watch: None,
                         });
                         self.subscribe(mount, flow);
@@ -1142,7 +1293,15 @@ impl Screen {
                     }
                 }
                 HostEffect::UnwatchPage { page, args } => {
-                    if args.is_empty() {
+                    let mut args = args;
+                    args.sort();
+                    let matching = self.pages.iter().any(|p| {
+                        let PageId::Script { args: active, .. } = &p.page.page else {
+                            return false;
+                        };
+                        p.name == page && *active == args
+                    });
+                    if args.is_empty() || matching {
                         self.pages.retain_mut(|p| {
                             if p.name != page {
                                 return true;
@@ -1382,14 +1541,16 @@ pub(crate) mod tests {
     pub(crate) fn open_marks(
         core: &Arc<Core>,
     ) -> (u64, mpsc::Receiver<Result<UiFrame, ScriptUiError>>) {
+        open_screen(core, "marks")
+    }
+
+    pub(crate) fn open_screen(
+        core: &Arc<Core>,
+        name: &str,
+    ) -> (u64, mpsc::Receiver<Result<UiFrame, ScriptUiError>>) {
         let (tx, rx) = mpsc::channel();
         let id = core
-            .mount_screen(
-                "open".into(),
-                "marks".into(),
-                vec![],
-                Arc::new(Listener(tx)),
-            )
+            .mount_screen("open".into(), name.into(), vec![], Arc::new(Listener(tx)))
             .unwrap();
         (id, rx)
     }
@@ -1503,8 +1664,16 @@ pub(crate) mod tests {
         core.set_screen_visible(id, false);
         core.semester_pick("switch".into(), "B".into()).unwrap();
         core.set_screen_visible(id, true);
-        let back = next();
-        assert_eq!(back.base_rev, patch.rev);
+        let mut shown = shown;
+        let back = loop {
+            let update = next();
+            if !update.ops.is_empty() {
+                break update;
+            }
+            assert_eq!(update.page_statuses[0].page, "marks");
+            shown = apply_frame(&shown, &update).unwrap();
+        };
+        assert_eq!(back.base_rev, shown.rev);
         assert!(shows(&apply_frame(&shown, &back).unwrap(), "B.theory"));
 
         // Trimmed while on screen, it still follows changes, as a whole frame.
@@ -1524,8 +1693,16 @@ pub(crate) mod tests {
         assert!(!shows(&first, "A.theory"));
         core.schedule.runtime.step_all();
         seed(&core);
-        let patch = next(&rx, id);
-        assert!(shows(&apply_frame(&first, &patch).unwrap(), "A.theory"));
+        let mut frame = first;
+        loop {
+            let patch = next(&rx, id);
+            frame = apply_frame(&frame, &patch).unwrap();
+            if !patch.ops.is_empty() {
+                break;
+            }
+            assert_eq!(frame.page_statuses[0].page, "marks");
+        }
+        assert!(shows(&frame, "A.theory"));
         core.unmount_screen(id);
     }
 }

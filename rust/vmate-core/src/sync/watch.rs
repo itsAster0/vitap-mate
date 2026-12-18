@@ -161,11 +161,11 @@ fn row(page: &PageId) -> Option<&'static PageRow> {
         PageId::CoursePage => &ROWS[12],
         PageId::VacationOuting => &ROWS[13],
         PageId::Faculty => &ROWS[14],
-        PageId::CoursePageCourse { .. } => return None,
+        PageId::CoursePageCourse { .. } | PageId::Script { .. } => return None,
     })
 }
 
-pub(super) fn spec_name(page: &PageId) -> &'static str {
+pub(super) fn spec_name(page: &PageId) -> &str {
     match page {
         PageId::AttendanceDetail => spec::FULL_ATTENDANCE.name,
         PageId::Biometric => spec::BIOMETRIC.name,
@@ -194,6 +194,9 @@ pub(crate) fn cached_with_content(
     flow: &str,
     item: &str,
 ) -> Option<(PageData, PageContent)> {
+    if matches!(page, PageId::Script { .. }) {
+        return core.cached_script_page(page)?.content();
+    }
     if let PageId::CoursePageCourse {
         course_id,
         class_id,
@@ -238,6 +241,18 @@ pub(crate) fn fetch_with_content(
     flow: String,
     item: String,
 ) -> BoxFuture<'static, Result<(PageData, PageContent), CoreError>> {
+    if matches!(page, PageId::Script { .. }) {
+        return async move {
+            crate::traced("script.page", &flow, async {
+                core.fetch_script_page(&page)
+                    .await?
+                    .content()
+                    .ok_or(CoreError::Offline)
+            })
+            .await
+        }
+        .boxed();
+    }
     if let PageId::CoursePageCourse {
         course_id,
         class_id,

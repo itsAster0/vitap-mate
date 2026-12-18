@@ -26,7 +26,13 @@ use vmate_domain::policy::route_plan::{Outcome, Route, RoutePlan, RouteStatus};
 use vmate_domain::policy::server_code::ServerCode;
 
 thread_local! {
+    static VTOP_ONLY: std::cell::RefCell<Option<()>> = const { std::cell::RefCell::new(None) };
     static FORCED: std::cell::RefCell<Option<Route>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Check every redirect before any authenticated script request leaves VtopClient.
+pub(crate) async fn vtop_only<F: Future>(work: F) -> F::Output {
+    crate::runtime::scoped(&VTOP_ONLY, (), work).await
 }
 
 pub(crate) async fn with_mode<F: Future>(
@@ -550,6 +556,9 @@ impl Transport for Routed {
     fn send(&self, hop: Hop) -> HopFuture<'_> {
         Box::pin(async move {
             if !hop.url.starts_with(&format!("{DEFAULT_BASE_URL}/")) {
+                if VTOP_ONLY.with_borrow(Option::is_some) {
+                    return Err(TransportError::Other("VTOP redirected off site".into()));
+                }
                 return self.0.send(hop).await;
             }
             // Downloads go straight to VTOP, as Android's DownloadManager does.

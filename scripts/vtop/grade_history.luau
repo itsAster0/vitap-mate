@@ -93,7 +93,7 @@ local function read(cells: { string }, layout: Layout): Fields?
 end
 
 local function attempts(cells: { string }): { Fields }
-	local out: { Fields } = json.decode("[]")
+	local out: { Fields } = json.array()
 	for _, cell in cells do
 		for _, t in html.tables(cell) do
 			local layout: Layout? = nil
@@ -115,7 +115,7 @@ end
 local function parse(raw: string): GradeHistoryData
 	local student: Fields? = nil
 	local cgpa: Fields? = nil
-	local records: { Record } = json.decode("[]")
+	local records: { Record } = json.array()
 	local detached: { [string]: { Fields } } = {}
 	local function add(row: HtmlRow, layout: Layout)
 		local code = (row.attrs.id or ""):match("^detailsView_(.*)$")
@@ -139,7 +139,7 @@ local function parse(raw: string): GradeHistoryData
 			table.insert(records, {
 				serial = f.serial, course_code = f.course_code, course_title = f.course_title, course_type = f.course_type,
 				credits = f.credits, grade = f.grade, exam_month = f.exam_month, result_declared = f.result_declared,
-				course_distribution = f.course_distribution, attempts = json.decode("[]"),
+				course_distribution = f.course_distribution, attempts = json.array(),
 			})
 		end
 	end
@@ -196,6 +196,6 @@ return vtop_page({
 	is_empty = function(data: GradeHistoryData): boolean return #data.records == 0 and data.student.reg_no == "" end,
 	-- changes_diff::detect only publishes grades from the semester view.
 	diff = function(_before: GradeHistoryData, _after: GradeHistoryData): { ChangeDraft }
-		return json.decode("[]")
+		return json.array()
 	end,
 })

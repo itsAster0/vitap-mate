@@ -59,7 +59,7 @@ local function parse(raw: string, args: { [string]: string }): ExamScheduleData
 		local found = header(row.cells)
 		if found then headers[i] = found end
 	end
-	local groups: { Group } = json.decode("[]")
+	local groups: { Group } = json.array()
 	local columns, in_table = USUAL, false
 	for i, row in rows do
 		if not next(headers) and i > 2 then in_table = true end
@@ -77,13 +77,13 @@ local function parse(raw: string, args: { [string]: string }): ExamScheduleData
 			local lower = title:lower():gsub("^[* ]+", "")
 			if title == "" or lower:match("^note") or lower:match("^total") then continue end
 			if in_table or marked or title:lower():match("^[cf]at%f[%A]") then
-				table.insert(groups, { exam_type = title, records = json.decode("[]") })
+				table.insert(groups, { exam_type = title, records = json.array() })
 			end
 		elseif not class:find(" tableHeader ", 1, true) then
 			local record = read(cells, columns)
 			if not record then continue end
 			in_table = true
-			if #groups == 0 then table.insert(groups, { exam_type = "", records = json.decode("[]") }) end
+			if #groups == 0 then table.insert(groups, { exam_type = "", records = json.array() }) end
 			table.insert(groups[#groups].records, record)
 		end
 	end
@@ -188,7 +188,7 @@ local function update(p: Paper, was: Record, today: number): ChangeDraft?
 end
 
 local function diff(before: ExamScheduleData, after: ExamScheduleData): { ChangeDraft }
-	local out: { ChangeDraft } = json.decode("[]")
+	local out: { ChangeDraft } = json.array()
 	local old, previous = papers(before)
 	local new, current = papers(after)
 	local active: { [string]: boolean } = {}

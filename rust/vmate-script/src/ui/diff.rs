@@ -64,6 +64,7 @@ pub fn diff_frames(prev: &UiFrame, next: &UiFrame, mount_id: u64, rev: u32) -> U
         rev,
         base_rev: prev.rev,
         root: next.root,
+        page_statuses: next.page_statuses.clone(),
         ops,
     }
 }
@@ -98,6 +99,7 @@ pub fn apply_frame(state: &UiFrame, patch: &UiFrame) -> Result<UiFrame> {
     let frame = UiFrame {
         mount_id: patch.mount_id,
         root: patch.root,
+        page_statuses: patch.page_statuses.clone(),
         rev: patch.rev,
         base_rev: 0,
         ops,

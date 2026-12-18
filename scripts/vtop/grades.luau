@@ -55,7 +55,7 @@ local function course_id(cells: { string }): string?
 end
 
 local function parse(raw: string, args: { [string]: string }): GradeViewData
-	local semesters: { { id: string, name: string } } = json.decode("[]")
+	local semesters: { { id: string, name: string } } = json.array()
 	for _, picker in html.find_all(raw, "select") do
 		if picker.attrs.id ~= "semesterSubId" and picker.attrs.name ~= "semesterSubId" then continue end
 		for _, option in html.find_all(picker.inner, "option") do
@@ -64,7 +64,7 @@ local function parse(raw: string, args: { [string]: string }): GradeViewData
 		end
 		break
 	end
-	local courses: { Course } = json.decode("[]")
+	local courses: { Course } = json.array()
 	local columns = DEFAULT
 	for _, row in html.rows_all(raw) do
 		if #row.cells == 0 then continue end
@@ -91,7 +91,7 @@ end
 local function diff(before: GradeViewData, after: GradeViewData): { ChangeDraft }
 	local old: { [string]: string } = {}
 	for _, c in before.courses do old[tidy(c.course_id)] = tidy(c.grade) end
-	local out: { ChangeDraft } = json.decode("[]")
+	local out: { ChangeDraft } = json.array()
 	for _, c in after.courses do
 		local grade, was = tidy(c.grade), old[tidy(c.course_id)]
 		if grade == "" or grade == "-" or grade == was then continue end
