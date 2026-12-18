@@ -18,18 +18,12 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Unplug
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.withContext
 import vitapmate.core.ScreenGroup
-import vitapmate.core.ScreenMeta
 import vitapmate.core.SettingChange
 import vitapmate.core.navTabsAdd
-import vitapmate.data.AppCore
 import vitapmate.data.AppStore
 import vitapmate.data.Settings
 import vitapmate.data.demo
-import vitapmate.data.orNull
 import vitapmate.features.community.CommunityMoreCard
 import vitapmate.observability.Log
 import vitapmate.platform.nowMs
@@ -73,12 +67,9 @@ private val SECTION_GROUPS = mapOf("Academics" to ScreenGroup.ACADEMICS, "Campus
  */
 @Composable
 private fun rememberScriptTiles(): Map<ScreenGroup, List<Feature>> {
-    val pack = rememberScriptPack()
-    val screens by produceState(emptyList<ScreenMeta>(), pack) {
-        value = orNull { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }.orEmpty()
-    }
+    val screens = LocalScriptScreens.current
     return remember(screens) {
-        screens
+        screens.values
             .filter { it.group != ScreenGroup.HIDDEN && !it.detail && featureById(it.id) == null }
             .sortedBy { it.order }
             .groupBy({ it.group }) { Feature("$SCRIPT_ROUTE${it.id}", it.title, scriptIcon(it.icon), fullScreen = it.fullScreen) {} }

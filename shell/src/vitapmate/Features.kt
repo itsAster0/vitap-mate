@@ -37,7 +37,7 @@ val featureGroups: List<Pair<String, List<Feature>>> = listOf(
         attendanceFeature,
         coursePageFeature,
         examsFeature,
-        marksFeature.copy(content = { ScriptScreen(screenId = "marks") }),
+        marksFeature,
         gradesFeature,
         calendarFeature,
         facultyFeature,

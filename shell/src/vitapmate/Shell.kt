@@ -231,7 +231,9 @@ fun Shell(nav: Nav) {
     }
     val hideTabs by remember { derivedStateOf { !atTabsRoot && tabsProgress.value >= 0.999f } }
 
+    val scriptScreens = rememberScriptScreens()
     val design = AppTheme.design
+    CompositionLocalProvider(LocalScriptScreens provides scriptScreens) {
     BackdropHost(
         enabled = design.needsBackdrop,
         modifier = Modifier.fillMaxSize().nestedScroll(barScroll.connection),
@@ -417,6 +419,7 @@ fun Shell(nav: Nav) {
         }
         },
     )
+    }
 }
 
 @Composable
@@ -490,7 +493,13 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             else -> {
                 if (route.id.startsWith(SCRIPT_ROUTE)) return ScriptRoute(route.id.removePrefix(SCRIPT_ROUTE))
                 val f = featureById(route.id) ?: return Page(route.id, route.id) { ComingSoon(route.id) }
-                if (f.fullScreen) return Box(Modifier.fillMaxSize().testTag("screen.${f.id}")) { f.content() }
+                val scripted = LocalScriptScreens.current[f.id]
+                val fullScreen = scripted?.fullScreen ?: f.fullScreen
+                if (fullScreen) {
+                    return Box(Modifier.fillMaxSize().testTag("screen.${f.id}")) {
+                        if (scripted != null) ScriptScreen(f.id) else f.content()
+                    }
+                }
                 val nav = LocalNav.current
                 val openDetail = remember(f.id, nav) { DetailOpener(f.id) { feature, item, title -> nav.push(Route.Detail(feature, item, title)) } }
                 Page(f.label, f.id, f.actions) { padding ->
@@ -499,7 +508,9 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                             LocalContentPadding provides PaddingValues(bottom = padding.calculateBottomPadding()),
                             LocalOpenDetail provides openDetail,
                         ) {
-                            tabStates.SaveableStateProvider("tab.${f.id}") { f.content() }
+                            tabStates.SaveableStateProvider("tab.${f.id}") {
+                                if (scripted != null) ScriptScreen(f.id) else f.content()
+                            }
                         }
                     }
                 }
@@ -511,12 +522,28 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
 /** A screen of the script pack that no feature of the app stands for: `script:<id>`, as More lists them. */
 internal const val SCRIPT_ROUTE = "script:"
 
+/** Non-detail screens exported by the active script pack, keyed by screen id; empty in Safe Mode. */
+internal val LocalScriptScreens = compositionLocalOf<Map<String, ScreenMeta>> { emptyMap() }
+
+@Composable
+private fun rememberScriptScreens(): Map<String, ScreenMeta> {
+    val status = rememberScriptPackStatus()
+    val key = status?.let { "${it.version}:${it.sha256Short}:${it.safeMode}" }
+    return produceState(emptyMap<String, ScreenMeta>(), key) {
+        val current = status ?: return@produceState
+        if (current.safeMode) {
+            value = emptyMap()
+            return@produceState
+        }
+        val list = orNull { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }.orEmpty()
+        value = list.filterNot { it.detail }.associateBy { it.id }
+    }.value
+}
+
 /** The script pack's screen [id], under its own title, or on its own when it draws its whole screen. */
 @Composable
 private fun ScriptRoute(id: String) {
-    val meta by produceState<ScreenMeta?>(null, id) {
-        value = orNull { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }?.firstOrNull { it.id == id }
-    }
+    val meta = LocalScriptScreens.current[id]
     if (meta?.fullScreen == true) return Box(Modifier.fillMaxSize().testTag("screen.$SCRIPT_ROUTE$id")) { ScriptScreen(id) }
     Page(meta?.title.orEmpty(), "$SCRIPT_ROUTE$id") { padding ->
         Box(Modifier.padding(top = padding.calculateTopPadding()).padding(horizontal = 8.dp)) {

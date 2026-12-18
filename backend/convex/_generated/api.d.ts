@@ -59,6 +59,7 @@ import type * as lib_qr from "../lib/qr.js";
 import type * as lib_rateLimits from "../lib/rateLimits.js";
 import type * as lib_releaseFormat from "../lib/releaseFormat.js";
 import type * as lib_requests from "../lib/requests.js";
+import type * as lib_s3Presign from "../lib/s3Presign.js";
 import type * as lib_signed from "../lib/signed.js";
 import type * as lib_util from "../lib/util.js";
 import type * as lib_vm1 from "../lib/vm1.js";
@@ -130,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   "lib/rateLimits": typeof lib_rateLimits;
   "lib/releaseFormat": typeof lib_releaseFormat;
   "lib/requests": typeof lib_requests;
+  "lib/s3Presign": typeof lib_s3Presign;
   "lib/signed": typeof lib_signed;
   "lib/util": typeof lib_util;
   "lib/vm1": typeof lib_vm1;

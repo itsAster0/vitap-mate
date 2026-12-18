@@ -1429,7 +1429,7 @@ pub(crate) mod tests {
                 .iter()
                 .any(|meta| meta.id == "marks")
         );
-        assert_eq!(core.script_pack_status().active_slot, "Embedded");
+        assert_eq!(core.script_pack_status().active_slot, "A");
         assert!(core.set_script_safe_mode(true).unwrap().safe_mode);
         assert!(!core.set_script_safe_mode(false).unwrap().safe_mode);
         drop(core);

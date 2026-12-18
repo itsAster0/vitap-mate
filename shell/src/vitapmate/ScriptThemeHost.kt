@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import vitapmate.core.PackStatusView
 import vitapmate.core.ThemeEnv
 import vitapmate.core.ThemeParamVal
 import vitapmate.data.AppCore
@@ -32,20 +33,26 @@ import vitapmate.ui.system.isReducedMotion
 private const val PACK_CHECK_MS = 5_000L
 
 /**
- * The script pack in use, as a key that changes when another is installed, rolled back or put in
- * safe mode; null until it is known. Rust says so only when asked, so this asks on every resume
- * and every few seconds while the app is in front.
+ * The active script pack status, refreshed on resume and periodically while the app is in front
+ * so OTA swaps, rollbacks and Safe Mode toggles take effect live without restarting.
  */
 @Composable
-internal fun rememberScriptPack(): String? = produceState<String?>(null, Foreground.resumes) {
+internal fun rememberScriptPackStatus(): PackStatusView? = produceState<PackStatusView?>(null, Foreground.resumes) {
     val core = AppCore.await()
     // In the background nothing is drawn: the next resume asks again.
     do {
         attempt { withContext(Dispatchers.IO) { core.scriptPackStatus() } }
-            .onSuccess { value = "${it.version}:${it.sha256Short}:${it.safeMode}" }
+            .onSuccess { value = it }
         delay(PACK_CHECK_MS)
     } while (Foreground.shown)
 }.value
+
+/**
+ * The script pack in use, as a key that changes when another is installed, rolled back or put in
+ * safe mode; null until it is known.
+ */
+@Composable
+internal fun rememberScriptPack(): String? = rememberScriptPackStatus()?.let { "${it.version}:${it.sha256Short}:${it.safeMode}" }
 
 /**
  * Builds the scripted theme that stands in for the student's pack, when the running script pack has
