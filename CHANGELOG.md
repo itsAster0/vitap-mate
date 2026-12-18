@@ -11,6 +11,21 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
+## [26.12.5] - 2026-12-18
+<!-- release: code=26121801 priority=2 -->
+
+> 26.12.5 adds signed over-the-air script packs with A/B slots and rollback, an Advanced Script packs screen with channel switching, and clears resolved urgent alerts from Needs a look.
+
+### New
+- Signed over-the-air script packs with A/B slots and instant rollback so VTOP fixes, screens, and themes can update without waiting for a store release.
+- Settings → Advanced → Script packs to inspect active A/B slots, pack health, and switch allowed channels (Stable, Preview, Dev).
+
+### Improved
+- Updated academic screens and scriptable themes to run on the sandboxed script engine with smoother backgrounds.
+
+### Fixed
+- Cleared resolved urgent alerts from Needs a look once fixed.
+
 ## [26.12.4] - 2026-12-17
 <!-- release: code=26121702 priority=2 -->
 

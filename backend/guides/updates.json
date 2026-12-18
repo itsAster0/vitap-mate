@@ -164,6 +164,32 @@
   ],
   "releases": [
     {
+      "version": "26.12.5",
+      "code": 26121801,
+      "summary": "26.12.5 adds signed over-the-air script packs with A/B slots and rollback, an Advanced Script packs screen with channel switching, and clears resolved urgent alerts from Needs a look.",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "Signed over-the-air script packs with A/B slots and instant rollback so VTOP fixes, screens, and themes can update without waiting for a store release.",
+            "Settings → Advanced → Script packs to inspect active A/B slots, pack health, and switch allowed channels (Stable, Preview, Dev)."
+          ]
+        },
+        {
+          "title": "Improved",
+          "items": [
+            "Updated academic screens and scriptable themes to run on the sandboxed script engine with smoother backgrounds."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Cleared resolved urgent alerts from Needs a look once fixed."
+          ]
+        }
+      ]
+    },
+    {
       "version": "26.12.4",
       "code": 26121702,
       "summary": "26.12.4 adds zoom to outing passes, upgrades Faculty search with fuzzy matching and highlights, fixes general and vacation outings after VTOP's UI update, fixes the CGPA Planner, and stops false room/venue change alerts.",
