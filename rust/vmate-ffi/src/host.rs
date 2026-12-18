@@ -48,12 +48,13 @@ pub trait SecretPort: Send + Sync {
     fn open(&self, alias: String, sealed: Vec<u8>) -> SecretOpen;
 }
 
-/// OS integration port: browser launch, network capabilities, system trust roots, cleanup hooks.
+/// OS integration port: browser launch, network capabilities, system trust roots, app resources, cleanup hooks.
 #[boltffi::export]
 pub trait SystemPort: Send + Sync {
     fn open_url(&self, url: String);
     fn connectivity(&self) -> ProofConnectivity;
     fn trust_roots(&self) -> Vec<Vec<u8>>;
+    fn factory_pack(&self) -> Option<Vec<u8>>;
     fn on_platform_cleanup(&self, kind: PlatformCleanup);
 }
 
@@ -185,6 +186,10 @@ impl vmate_core::SystemPort for SystemPortBridge {
 
     fn trust_roots(&self) -> Vec<Vec<u8>> {
         self.0.trust_roots()
+    }
+
+    fn factory_pack(&self) -> Option<Vec<u8>> {
+        self.0.factory_pack()
     }
 
     fn on_platform_cleanup(&self, kind: PlatformCleanup) {

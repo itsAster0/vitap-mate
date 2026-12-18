@@ -55,6 +55,10 @@ class AndroidSystemPort(
         emptyList()
     }
 
+    override fun factoryPack(): ByteArray? = runCatching {
+        context.assets.open("factory_pack.tgz").use { it.readBytes() }
+    }.getOrNull()
+
     override fun onPlatformCleanup(kind: PlatformCleanup) {
         when (kind) {
             PlatformCleanup.CLEAR_WEB_VIEW_COOKIES -> {

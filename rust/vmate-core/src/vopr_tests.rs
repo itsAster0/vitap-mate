@@ -753,6 +753,10 @@ impl SystemPort for SimSystemPort {
         Vec::new()
     }
 
+    fn factory_pack(&self) -> Option<Vec<u8>> {
+        Some(crate::script::test_factory_pack().to_vec())
+    }
+
     fn on_platform_cleanup(&self, kind: PlatformCleanup) {
         lock(&self.cleanups).push(kind);
     }

@@ -40,6 +40,10 @@ impl SystemPort for Cleanups {
     fn trust_roots(&self) -> Vec<Vec<u8>> {
         Vec::new()
     }
+    fn factory_pack(&self) -> Option<Vec<u8>> {
+        Some(crate::script::test_factory_pack().to_vec())
+    }
+
     fn on_platform_cleanup(&self, kind: PlatformCleanup) {
         self.0.lock().unwrap().push(kind);
     }

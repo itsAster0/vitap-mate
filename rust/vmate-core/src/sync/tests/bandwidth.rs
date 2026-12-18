@@ -780,7 +780,7 @@ fn live_luau_marks_respect_scope_and_keep_identical_cache_on_both_routes() {
     fetch().unwrap();
     assert_eq!(transport.snapshot().0, 3);
 
-    let mut files = crate::pack::decode_pack_archive(crate::script::EMBEDDED_PACK).unwrap();
+    let mut files = crate::pack::decode_pack_archive(crate::script::test_factory_pack()).unwrap();
     let entry = files.get_mut("vtop/marks.luau").unwrap();
     *entry = String::from_utf8(entry.clone())
         .unwrap()
@@ -852,7 +852,7 @@ fn signed_pack_adds_a_watched_page_with_no_native_spec() {
     let transport = MockVtopTransport::new(ProxySimMode::Direct);
     let core = boot_core(&fs, &clock, &transport, Route::Direct, false);
     seed_initial_cache(&core, clock.now_ms() as u64 / 1000);
-    let mut files = crate::pack::decode_pack_archive(crate::script::EMBEDDED_PACK).unwrap();
+    let mut files = crate::pack::decode_pack_archive(crate::script::test_factory_pack()).unwrap();
     let toml = String::from_utf8(files["pack.toml"].clone())
         .unwrap()
         .replace("version = 1", "version = 2")

@@ -114,6 +114,7 @@ App logic is split into three layered crates:
 | Place | Holds |
 | --- | --- |
 | `lib.rs` | `Core`, `Shared`, the session slot and generic `fetch`/`page`/`read_page` |
+| `script.rs`, `pack/` | [Luau factory archive and A/B OTA packs](SCRIPT_ENGINE.md). `SystemPort::factory_pack` reads `factory_pack.tgz` from Android assets or the iOS bundle. Rust validates it and seeds slot A on first use. |
 | `host.rs` | the 4 coarse host ports (`NetPort`, `CookiePort`, `SecretPort`, `SystemPort`) and `WsHub` (routing `u64` WebSocket handles to `convex-client`) |
 | `runtime.rs` | instance-owned `async_executor::Executor` (over `async-channel`, `async-executor`, `async-lock`, `futures-lite`, and a lazy condvar-backed `SystemTimer` — no `async-io` or `blocking`), `Clock` (`ManualClock` in tests, `CoreVtopClock` bridging `vtop_client::VtopClock`), and 0-thread `Runtime::simulated` for deterministic simulation |
 | `session.rs`, `teardown.rs` | sign-in, OTP prompt, re-login, sign-out, `AppPhase` and student teardown |

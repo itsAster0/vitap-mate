@@ -49,6 +49,7 @@ mise.local.toml
 
 # Built Rust libraries, generated BoltFFI Kotlin bindings, and Perfetto captures
 app/jniLibs/
+/app/assets/factory_pack.tgz
 core/src/vitapmate/core/VmateFfi.kt
 core/src/vitapmate/core/VmateFfiCommon.kt
 core/src@android/vitapmate/core/VmateFfiNative.android.kt

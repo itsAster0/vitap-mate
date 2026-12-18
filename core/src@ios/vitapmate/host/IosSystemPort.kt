@@ -10,8 +10,10 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
 import platform.CoreFoundation.CFRelease
 import platform.Foundation.CFBridgingRelease
+import platform.Foundation.NSBundle
 import platform.Foundation.NSData
 import platform.Foundation.NSURL
+import platform.Foundation.dataWithContentsOfFile
 import platform.Network.nw_interface_type_cellular
 import platform.Network.nw_interface_type_wifi
 import platform.Network.nw_path_get_status
@@ -114,6 +116,10 @@ class IosSystemPort(private val onCleanup: (PlatformCleanup) -> Unit = {}) : Sys
         if (der == null) Log.warn("proof", "VTOP's root is not in the system store")
         listOfNotNull(der?.toByteArray())
     }
+
+    override fun factoryPack(): ByteArray? =
+        NSBundle.mainBundle.pathForResource("factory_pack", "tgz")
+            ?.let { NSData.dataWithContentsOfFile(it)?.toByteArray() }
 
     override fun onPlatformCleanup(kind: PlatformCleanup) {
         if (kind == PlatformCleanup.CLEAR_WEB_VIEW_COOKIES) IosCookiePort.clear()

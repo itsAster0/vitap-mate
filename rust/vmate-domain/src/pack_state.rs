@@ -183,11 +183,12 @@ pub const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_ARCHIVE_FILES: usize = 256;
 pub const MAX_ARCHIVE_FILE_BYTES: usize = 256 * 1024;
 
-// The embedded slot has no persisted metadata. Keep this in step with scripts/pack.toml.
+// The bundled fallback has no persisted metadata. Keep this in step with scripts/pack.toml.
 const EMBEDDED_PACK_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SlotId {
+    /// Persisted name for the app bundle, before seeding a slot or while in safe mode.
     Embedded,
     A,
     B,

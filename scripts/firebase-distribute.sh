@@ -51,6 +51,7 @@ fi
 export VMATE_SERVER_URL="${VMATE_SERVER_URL:-https://vmate.aster0.dev}"
 
 if [ "$skip_rust" = true ]; then
+  mise run factory-pack
   [ -f core/src/vitapmate/core/VmateFfiCommon.kt ] || { echo "no core/src/vitapmate/core/VmateFfiCommon.kt; run without --skip-rust (or run \`mise run setup\`)" >&2; exit 1; }
   [ -f app/jniLibs/arm64-v8a/libvmate_ffi.so ] || { echo "no app/jniLibs/arm64-v8a/libvmate_ffi.so; run without --skip-rust" >&2; exit 1; }
   if [ "$both" = true ] && [ ! -f app/jniLibs/armeabi-v7a/libvmate_ffi.so ]; then

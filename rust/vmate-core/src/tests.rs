@@ -1101,6 +1101,10 @@ async fn sign_in_connect_error_is_vtop_unavailable_when_online_and_offline_when_
         fn trust_roots(&self) -> Vec<Vec<u8>> {
             Vec::new()
         }
+        fn factory_pack(&self) -> Option<Vec<u8>> {
+            Some(script::test_factory_pack().to_vec())
+        }
+
         fn on_platform_cleanup(&self, _kind: PlatformCleanup) {}
     }
 

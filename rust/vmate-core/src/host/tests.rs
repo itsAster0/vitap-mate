@@ -193,6 +193,7 @@ impl CookiePort for FakeCookiePort {
 }
 
 struct FakeSystemPort {
+    factory: Mutex<Option<Vec<u8>>>,
     opened_urls: Mutex<Vec<String>>,
     cleanups: Mutex<Vec<PlatformCleanup>>,
     roots: Vec<Vec<u8>>,
@@ -202,6 +203,7 @@ struct FakeSystemPort {
 impl FakeSystemPort {
     fn new() -> Self {
         Self {
+            factory: Mutex::default(),
             opened_urls: Mutex::new(Vec::new()),
             cleanups: Mutex::new(Vec::new()),
             roots: vec![vec![0x30, 0x82]],
@@ -225,6 +227,10 @@ impl SystemPort for FakeSystemPort {
 
     fn trust_roots(&self) -> Vec<Vec<u8>> {
         self.roots.clone()
+    }
+
+    fn factory_pack(&self) -> Option<Vec<u8>> {
+        self.factory.lock().unwrap().take()
     }
 
     fn on_platform_cleanup(&self, kind: PlatformCleanup) {
@@ -452,6 +458,40 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
             PlatformCleanup::RescheduleBackgroundSync,
         ]
     );
+}
+
+#[test]
+fn factory_asset_is_read_once_and_only_valid_bytes_seed_slot_a() {
+    let archive = crate::script::test_factory_pack();
+    for asset in [None, Some(b"corrupt".to_vec()), Some(archive.to_vec())] {
+        let dir = temp_dir("factory");
+        let valid = asset.as_deref() == Some(archive);
+        let system = FakeSystemPort {
+            factory: Mutex::new(asset),
+            ..FakeSystemPort::new()
+        };
+        let core = Core::for_test_on(
+            &dir,
+            crate::Shared {
+                system: Some(Arc::new(system)),
+                ..Default::default()
+            },
+        );
+        let slot = dir.join("packs/slot_a/pack.tar.gz");
+        assert_eq!(core.kept_pack_version().is_some(), valid);
+        assert!(!slot.exists());
+        let status = core.script_pack_status();
+        if valid {
+            assert_eq!(status.active_slot, "A");
+            assert_eq!(fs::read(slot).unwrap(), archive);
+        } else {
+            assert_eq!(status.active_slot, "Unavailable");
+            assert!(status.safe_mode);
+            assert!(!dir.join("packs/state.json").exists());
+        }
+        drop(core);
+        fs::remove_dir_all(dir).unwrap();
+    }
 }
 
 #[test]

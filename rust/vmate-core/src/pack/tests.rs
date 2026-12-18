@@ -83,7 +83,7 @@ fn open(fs: &Arc<InMemoryFs>, version: u32) -> Result<PackManager, PackError> {
         Fs::new(fs.clone()),
         Path::new("/data"),
         Path::new("/cache"),
-        &archive(version, b"return true"),
+        &FactoryPack::load(archive(version, b"return true"), Path::new("/cache"), 0, 4)?,
         KeyRing::from([(
             "release".into(),
             TrustedKey {
@@ -593,7 +593,7 @@ fn apk_upgrade_with_same_version_new_factory_hash_reseeds_slot_a_without_safe_mo
         Fs::new(mem.clone()),
         Path::new("/data"),
         Path::new("/cache"),
-        &first,
+        &FactoryPack::load(first, Path::new("/cache"), 0, 4).unwrap(),
         KeyRing::default(),
         (0, 4),
         Arc::new(crate::runtime::ManualClock::at(1234)),
@@ -612,7 +612,7 @@ fn apk_upgrade_with_same_version_new_factory_hash_reseeds_slot_a_without_safe_mo
         Fs::new(mem),
         Path::new("/data"),
         Path::new("/cache"),
-        &second,
+        &FactoryPack::load(second, Path::new("/cache"), 0, 4).unwrap(),
         KeyRing::default(),
         (0, 4),
         Arc::new(crate::runtime::ManualClock::at(1234)),

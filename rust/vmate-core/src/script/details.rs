@@ -13,7 +13,8 @@ impl Core {
             let install_hash = self.pack_hash().await;
             let install_hash_linked =
                 install_hash.is_some() && self.has_server_identity(flow.clone()).await;
-            let embedded = embedded_meta().ok_or_else(|| error("Missing embedded pack"))?;
+            let cell = self.script_cell().map_err(error)?;
+            let embedded = &cell.factory.pack.meta;
             let engine = self.opened_scripts();
             let state = engine
                 .as_ref()
@@ -104,11 +105,6 @@ impl Core {
                 PackHealth::RolledBack => (PackHealthKind::RolledBack, 0),
                 PackHealth::SafeMode => (PackHealthKind::SafeMode, 0),
             };
-            let factory_content_sha = || {
-                crate::pack::decode_with_hash(EMBEDDED_PACK)
-                    .map(|(_, hash)| hash)
-                    .unwrap_or_default()
-            };
             let mut slots = Vec::new();
             let mut active_content_sha256 = String::new();
             for (slot, info) in [
@@ -125,7 +121,7 @@ impl Core {
                 let content_sha256 = if is_active && let Some(pack) = &running {
                     pack.content_sha256.clone()
                 } else if is_factory {
-                    factory_content_sha()
+                    cell.factory.pack.content_sha256.clone()
                 } else if let Some(meta) = info {
                     let dir = if slot == Slot::SlotA {
                         "slot_a"
@@ -162,12 +158,7 @@ impl Core {
                 });
             }
             let owner = self.current().ok().map(|s| Arc::downgrade(&s));
-            let recent_errors = self
-                .scripts
-                .get()
-                .and_then(|cell| cell.as_ref().ok())
-                .map(|cell| lock(&cell.errors).recent(owner))
-                .unwrap_or_default();
+            let recent_errors = lock(&cell.errors).recent(owner);
             Ok(ScriptPackDetails {
                 active_channel: meta.channel,
                 selected_channel: assignment.pack_channel,
@@ -264,10 +255,10 @@ impl Core {
             let meta = snapshot
                 .ota_meta(target)
                 .ok_or_else(|| error("That slot is empty."))?;
-            let embedded = embedded_meta().ok_or_else(|| error("Missing embedded pack"))?;
+            let embedded = engine.packs.embedded();
             let assignment = self.pack_assignment();
             let allowed = self.allowed_channels();
-            if meta.sha256 != embedded.sha256 && !allowed.contains(&meta.channel) {
+            if meta.sha256 != embedded.meta.sha256 && !allowed.contains(&meta.channel) {
                 return Err(error("Your account does not have access to that channel."));
             }
             let target_channel = meta.channel;

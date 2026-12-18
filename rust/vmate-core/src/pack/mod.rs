@@ -11,6 +11,7 @@ pub(crate) use archive::decode_with_hash;
 pub use archive::{
     PackToml, decode_pack_archive, encode_pack_archive, parse_pack_toml, to_pack_source,
 };
+pub(crate) use manager::FactoryPack;
 pub use manager::{LoadedPack, PackManager, PackStatus, StageOutcome};
 pub use verify::{KeyRing, TrustedKey, VerifiedPack, verify_staged_pack};
 

@@ -17,7 +17,7 @@ use vtop_client::client::{HopFuture, HopResponse, Transport};
 
 use super::*;
 use crate::Shared;
-use crate::pack::encode_pack_archive;
+use crate::pack::{decode_pack_archive, encode_pack_archive};
 use crate::remote::backend::{Backend, Kind, OnUpdate};
 use crate::runtime::{ManualClock, Runtime};
 use crate::script_runtime::page_names;
@@ -52,9 +52,9 @@ fn a_build_without_valid_public_keys_cannot_stage_any_download() {
     );
 }
 
-/// The embedded pack as `version`, its Marks screen changed by `edit`, signed and advertised.
+/// The factory pack as `version`, its Marks screen changed by `edit`, signed and advertised.
 fn pack(version: u32, edit: impl Fn(String) -> String) -> (PackAdvertisement, Vec<u8>) {
-    let mut files = decode_pack_archive(EMBEDDED_PACK).unwrap();
+    let mut files = decode_pack_archive(test_factory_pack()).unwrap();
     let mut change = |path: &str, edit: &dyn Fn(String) -> String| {
         let text = String::from_utf8(files[path].clone()).unwrap();
         files.insert(path.into(), edit(text).into_bytes());

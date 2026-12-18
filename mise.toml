@@ -39,7 +39,25 @@ run = [
   "python3 ../scripts/gen-kmp-ffi.py",
 ]
 
+# Android automatically expands assets ending in .gz. Keep the gzip bytes intact for Rust.
+[tasks.factory-pack]
+description = "Build the shared Android asset and iOS bundle resource from scripts/"
+run = '''
+set -eu
+asset=app/assets/factory_pack.tgz
+tmp=build/factory-pack-$$.tgz
+trap 'rm -f "$tmp"' EXIT
+python3 scripts/tools/pack_build.py --verify --out "$tmp"
+if ! cmp -s "$tmp" "$asset"; then
+  mkdir -p app/assets
+  mv "$tmp" "$asset"
+  # Assets are absent from Kotlin's incremental inputs, including when SKIP_RUST=1.
+  rm -rf build/tasks/_app_buildAndroidDebug build/tasks/_app_buildAndroidRelease build/tasks/_app_bundleAndroid
+fi
+'''
+
 [tasks.rust-android]
+depends = ["factory-pack"]
 description = "Build libvmate_ffi.so (arm64: phones and Apple-silicon emulators; armeabi-v7a: phones on 32-bit Android) into app/jniLibs and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 dir = "rust"
 run = [
@@ -74,6 +92,7 @@ run = [
 ]
 
 [tasks.rust-android-dev]
+depends = ["factory-pack"]
 description = "Faster rust-android for iterating: arm64-v8a only, no full LTO, prebuilt std (bigger .so); same bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 dir = "rust"
 run = [
@@ -97,6 +116,7 @@ run = [
 ]
 
 [tasks.rust-ios]
+depends = ["factory-pack"]
 description = "Build rust/apple/VmateFfi.xcframework (iOS simulator + full-LTO iPhone arm64 slice; --device-only skips the simulator slice) and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 usage = 'flag "--device-only" help="Build only the aarch64-apple-ios device slice (skip the simulator slice)"'
 run = [
@@ -105,6 +125,7 @@ run = [
 ]
 
 [tasks.rust-ios-dev]
+depends = ["factory-pack"]
 description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones), and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
 run = [
@@ -280,7 +301,7 @@ echo "wrote app/keystore.properties (keystore $store)"
 
 [tasks.release]
 description = "Signed, minified release APK for 64-bit phones: build/vitapmate-release.apk (--both: also build/vitapmate-release-32bit.apk)"
-depends = ["signing"]
+depends = ["signing", "factory-pack"]
 usage = 'flag "--both" help="Also build build/vitapmate-release-32bit.apk, for phones on 32-bit Android"'
 run = '''
 set -eu
@@ -314,12 +335,13 @@ rm -rf "$tmp"
 '''
 
 [tasks.release-ios]
+depends = ["factory-pack"]
 description = "Unsigned Release iOS IPA (arm64, sideloadable via AltStore/SideStore/Sideloadly): build/vitapmate-release.ipa (set SKIP_RUST=1 to reuse VmateFfi.xcframework)"
 run = "scripts/build-ios-ipa.sh"
 
 [tasks.bundle]
 description = "Signed, minified release App Bundle for Play, 64-bit and 32-bit: build/vitapmate-release.aab (requires VMATE_SERVER_URL unless VMATE_LOCAL_ONLY=1)"
-depends = ["signing"]
+depends = ["signing", "factory-pack"]
 run = '''
 set -eu
 if [ -z "${VMATE_SERVER_URL:-}" ] && [ "${VMATE_LOCAL_ONLY:-0}" != "1" ]; then

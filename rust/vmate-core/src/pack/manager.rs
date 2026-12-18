@@ -55,60 +55,24 @@ pub(crate) struct Staged<'a> {
     verified: VerifiedPack,
 }
 
-pub struct PackManager {
-    fs: Fs,
-    clock: Arc<dyn crate::runtime::Clock>,
-    packs: PathBuf,
-    bytecode: PathBuf,
-    factory_archive: Vec<u8>,
-    embedded: Arc<LoadedPack>,
-    keys: KeyRing,
-    engine_api: u32,
-    engine_version: u32,
-    // Serialize read-modify-write operations without blocking active() or status() on disk.
-    staging: Mutex<()>,
-    writer: Mutex<()>,
-    live: RwLock<Live>,
+pub(crate) struct FactoryPack {
+    archive: Arc<[u8]>,
+    pub pack: Arc<LoadedPack>,
 }
 
-impl PackManager {
-    pub fn open_on_disk(
-        data_dir: &Path,
+impl FactoryPack {
+    pub(crate) fn load(
+        archive: Vec<u8>,
         cache_dir: &Path,
-        embedded_archive: &[u8],
-        keys: KeyRing,
         engine_api: u32,
         engine_version: u32,
     ) -> Result<Self, PackError> {
-        Self::open(
-            Fs::default(),
-            data_dir,
-            cache_dir,
-            embedded_archive,
-            keys,
-            (engine_api, engine_version),
-            Arc::new(crate::runtime::SystemClock(0)),
-        )
-    }
-
-    pub(crate) fn open(
-        fs: Fs,
-        data_dir: &Path,
-        cache_dir: &Path,
-        embedded_archive: &[u8],
-        keys: KeyRing,
-        (engine_api, engine_version): (u32, u32),
-        clock: Arc<dyn crate::runtime::Clock>,
-    ) -> Result<Self, PackError> {
-        let packs = data_dir.join("packs");
-        fs.create_dir_all(&packs)?;
-        fs.sweep_orphans(&packs);
         let bytecode = cache_dir.join("bytecode");
-        let (toml, source, content_sha256) = unpack(embedded_archive)?;
+        let (toml, source, content_sha256) = unpack(&archive)?;
         if toml.api != engine_api || toml.min_engine > engine_version {
             return Err(PackError::Incompatible);
         }
-        let sha256 = digest(embedded_archive);
+        let sha256 = digest(&archive);
         let embedded = Arc::new(LoadedPack {
             content_sha256,
             slot: SlotId::A,
@@ -125,6 +89,67 @@ impl PackManager {
             toml,
             source,
         });
+        Ok(Self {
+            archive: archive.into(),
+            pack: embedded,
+        })
+    }
+}
+
+pub struct PackManager {
+    fs: Fs,
+    clock: Arc<dyn crate::runtime::Clock>,
+    packs: PathBuf,
+    bytecode: PathBuf,
+    factory_archive: Arc<[u8]>,
+    embedded: Arc<LoadedPack>,
+    keys: KeyRing,
+    engine_api: u32,
+    engine_version: u32,
+    // Serialize read-modify-write operations without blocking active() or status() on disk.
+    staging: Mutex<()>,
+    writer: Mutex<()>,
+    live: RwLock<Live>,
+}
+
+impl PackManager {
+    pub fn open_on_disk(
+        data_dir: &Path,
+        cache_dir: &Path,
+        factory_archive: &[u8],
+        keys: KeyRing,
+        engine_api: u32,
+        engine_version: u32,
+    ) -> Result<Self, PackError> {
+        Self::open(
+            Fs::default(),
+            data_dir,
+            cache_dir,
+            &FactoryPack::load(
+                factory_archive.to_vec(),
+                cache_dir,
+                engine_api,
+                engine_version,
+            )?,
+            keys,
+            (engine_api, engine_version),
+            Arc::new(crate::runtime::SystemClock(0)),
+        )
+    }
+
+    pub(crate) fn open(
+        fs: Fs,
+        data_dir: &Path,
+        cache_dir: &Path,
+        factory: &FactoryPack,
+        keys: KeyRing,
+        (engine_api, engine_version): (u32, u32),
+        clock: Arc<dyn crate::runtime::Clock>,
+    ) -> Result<Self, PackError> {
+        let packs = data_dir.join("packs");
+        fs.create_dir_all(&packs)?;
+        fs.sweep_orphans(&packs);
+        let bytecode = cache_dir.join("bytecode");
         let state = match fs.read_capped_with_stamp(&packs.join("state.json"), 64 * 1024) {
             Ok((bytes, _)) => {
                 PackState::from_json_or_default(std::str::from_utf8(&bytes).unwrap_or_default())
@@ -144,7 +169,7 @@ impl PackManager {
             fs,
             packs,
             bytecode,
-            factory_archive: embedded_archive.to_vec(),
+            factory_archive: factory.archive.clone(),
             keys,
             engine_api,
             engine_version,
@@ -152,9 +177,9 @@ impl PackManager {
             writer: Mutex::new(()),
             live: RwLock::new(Live {
                 state: PackState::default(),
-                pack: embedded.clone(),
+                pack: factory.pack.clone(),
             }),
-            embedded,
+            embedded: factory.pack.clone(),
         };
         manager.boot(state)?;
         Ok(manager)
@@ -439,7 +464,7 @@ impl PackManager {
         .as_ref()
         .ok_or(PackError::InvalidSlot)?;
         let dir = self.slot_dir(state.active)?;
-        // A factory-seeded slot verifies directly against the compiled-in baseline digest.
+        // A factory-seeded slot verifies directly against the app asset digest.
         if meta.sha256 == self.embedded.meta.sha256 {
             let disk_ok = self
                 .fs

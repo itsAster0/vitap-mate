@@ -7,10 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		37C2C91A73870D722BD00311 /* factory_pack.tgz in Resources */ = {isa = PBXBuildFile; fileRef = 37C2C91A73870D722BD00312 /* factory_pack.tgz */; };
 		AC10E38F9A3618F893C9C8B0 /* PBXBuildFile */ = {isa = PBXBuildFile; productRef = AC10EEC2233399EAF871296D /* KotlinMultiplatformLinkedPackage */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		37C2C91A73870D722BD00312 /* factory_pack.tgz */ = {isa = PBXFileReference; lastKnownFileType = file; path = ../app/assets/factory_pack.tgz; sourceTree = SOURCE_ROOT; };
 		A49CFD63DEA202D2D91DB9D3 /* VitapMate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VitapMate.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B5CA0C6D31B66EF4CF7614F8 /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.info; name = Info.plist; path = src/Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -50,6 +52,7 @@
 		43DD0AB81060D46051671402 = {
 			isa = PBXGroup;
 			children = (
+				37C2C91A73870D722BD00312 /* factory_pack.tgz */,
 				94B4317B4C9F889501505013 /* Products */,
 				B5CA0C6D31B66EF4CF7614F8 /* Info.plist */,
 				21A598F0A89A5FBE9878140A /* PBXFileSystemSynchronizedRootGroup */,
@@ -126,6 +129,9 @@
 /* Begin PBXResourcesBuildPhase section */
 		B1068CD70AF81464D0EF2C59 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
+			files = (
+				37C2C91A73870D722BD00311 /* factory_pack.tgz in Resources */,
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */

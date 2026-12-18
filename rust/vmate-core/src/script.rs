@@ -48,7 +48,7 @@ pub fn script_engine_probe() -> Result<String, CoreError> {
     ))
 }
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -62,15 +62,11 @@ use vmate_script::{ScriptClock, TracingSink, ui};
 use vtop_client::client::Hop;
 
 use crate::obs::mint_flow_id;
-use crate::pack::{
-    KeyRing, LoadedPack, PackError, PackManager, StageOutcome, decode_pack_archive, parse_pack_toml,
-};
+use crate::pack::{FactoryPack, KeyRing, LoadedPack, PackError, PackManager, StageOutcome};
 use crate::remote::config::{advertised_script_pack, read_capped, reevaluate_for_pack};
 use crate::script_runtime::ScreenRuntime;
 use crate::{Core, traced};
 
-pub(crate) const EMBEDDED_PACK: &[u8] =
-    include_bytes!(concat!(env!("OUT_DIR"), "/embedded_pack.tar.gz"));
 /// [`PackManager`]'s state file and its read cap.
 const PACK_STATE: &str = "packs/state.json";
 const MAX_STATE_BYTES: usize = 64 * 1024;
@@ -84,8 +80,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Locks: `ota` is an async serializer (Level 1). `opening` and `Engine::switching` are file locks
 /// (Level 3): they may nest `PackManager::writer` and then `Shared::client_config`. `ready` is a
 /// leaf, so a memory warning or a tap never waits on the disk. So is [`dev_override`]'s lock.
-#[derive(Default)]
 pub(crate) struct ScriptEngine {
+    factory: FactoryPack,
     opening: Mutex<()>,
     ready: Mutex<Option<Arc<Engine>>>,
     /// One download at a time, and the last advertisement whose archive was refused: downloading
@@ -338,24 +334,6 @@ fn ota_keys() -> KeyRing {
     keys
 }
 
-/// What [`PackManager`] makes of [`EMBEDDED_PACK`].
-fn embedded_meta() -> Option<&'static SlotMeta> {
-    static META: OnceLock<Option<SlotMeta>> = OnceLock::new();
-    META.get_or_init(|| {
-        let files = decode_pack_archive(EMBEDDED_PACK).ok()?;
-        let toml = parse_pack_toml(std::str::from_utf8(files.get("pack.toml")?).ok()?).ok()?;
-        Some(SlotMeta {
-            channel: Default::default(),
-            version: toml.version,
-            api: toml.api,
-            sha256: hex::encode(Sha256::digest(EMBEDDED_PACK)),
-            installed_at_ms: 0,
-            factory: true,
-        })
-    })
-    .as_ref()
-}
-
 pub(crate) fn error(reason: impl ToString) -> CoreError {
     CoreError::Other {
         reason: reason.to_string(),
@@ -388,9 +366,40 @@ impl LoadedPack {
 }
 
 impl Core {
+    // The bundle cannot change during a process. Validate once without spending an OTA boot attempt.
+    fn load_factory(&self) -> Result<FactoryPack, PackError> {
+        let archive = match &self.shared.system {
+            Some(system) => system.factory_pack(),
+            #[cfg(test)]
+            None => Some(test_factory_pack().to_vec()),
+            #[cfg(not(test))]
+            None => None,
+        }
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "missing factory pack"))?;
+        FactoryPack::load(
+            archive,
+            &self.cache,
+            SCRIPT_ENGINE_API,
+            SCRIPT_ENGINE_VERSION,
+        )
+    }
+
     fn script_cell(&self) -> Result<&ScriptEngine, PackError> {
         self.scripts
-            .get_or_init(|| Ok(ScriptEngine::default()))
+            .get_or_init(|| {
+                let factory = self.load_factory().map_err(|error| {
+                    warn!(%error, "factory script pack unavailable");
+                    error.to_string()
+                })?;
+                Ok(ScriptEngine {
+                    factory,
+                    opening: Mutex::default(),
+                    ready: Mutex::default(),
+                    ota: Default::default(),
+                    reported: Default::default(),
+                    errors: Mutex::default(),
+                })
+            })
             .as_ref()
             .map_err(|reason| PackError::Io(std::io::Error::other(reason.clone())))
     }
@@ -429,7 +438,7 @@ impl Core {
             self.shared.fs.clone(),
             &self.dir,
             &self.cache,
-            EMBEDDED_PACK,
+            &cell.factory,
             ota_keys(),
             (SCRIPT_ENGINE_API, SCRIPT_ENGINE_VERSION),
             self.shared.runtime.clock().clone(),
@@ -494,14 +503,15 @@ impl Core {
 
     /// The version the engine would open with, for `belowPack` switches before anything opens it.
     pub(crate) fn kept_pack_version(&self) -> Option<u32> {
-        let embedded = embedded_meta()?;
+        let embedded = &self.script_cell().ok()?.factory.pack.meta;
         Some(self.kept_packs(embedded).status_view(embedded).version)
     }
 
     fn wants_pack(&self, ad: &PackAdvertisement, seed: &str) -> bool {
-        let Some(embedded) = embedded_meta() else {
+        let Ok(cell) = self.script_cell() else {
             return false;
         };
+        let embedded = &cell.factory.pack.meta;
         let plan = pack_state::plan_ota_stage(
             &self.kept_packs(embedded),
             ad,
@@ -785,7 +795,7 @@ impl Core {
 mod dev_override {
 
     use super::*;
-    use crate::pack::to_pack_source;
+    use crate::pack::{parse_pack_toml, to_pack_source};
     use crate::store::fs::FileStamp;
 
     const FILE: &str = "packs/dev_override/pack.tar.gz";
@@ -924,3 +934,25 @@ mod dev_override {
 #[cfg(test)]
 #[path = "script_ota_tests.rs"]
 pub(crate) mod script_ota_tests;
+
+#[cfg(test)]
+pub(crate) fn test_factory_pack() -> &'static [u8] {
+    static ARCHIVE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    ARCHIVE.get_or_init(|| {
+        let output = std::process::Command::new("python3")
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/tools"))
+            .args([
+                "-B",
+                "-c",
+                "import pack_build, sys; sys.stdout.buffer.write(pack_build.build().archive)",
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    })
+}

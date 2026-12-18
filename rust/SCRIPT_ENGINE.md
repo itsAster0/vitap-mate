@@ -5,7 +5,7 @@ This document is the working blueprint for turning `vitap-mate` into a sandboxed
 ## 1. Hard Boundaries & System Topology
 
 ```text
-Signed Pack (Embedded Baseline + A/B OTA Packs)
+Script Pack (Bundled Factory Archive + Signed A/B OTA Packs)
   ├── pack.toml (capabilities, entrypoints)
   ├── vtop/*, vitian/*, auth/* (.luau)
   ├── shared/*, screens/*, settings.luau, wrapped/*
@@ -66,14 +66,27 @@ Native Rust Engine (vmate-core + rust/vmate-script)
 
 ## 5. Crash-Proof A/B OTA Architecture (`PackState` & `PackManager`)
 
+### Factory archive
+
+`mise run factory-pack` runs the same verified ustar/gzip builder as `mise run pack-build`.
+The Android and iOS Rust build tasks and release tasks generate the gitignored
+`app/assets/factory_pack.tgz`. Android reads the asset with `AssetManager`.
+Xcode copies the same file into the app bundle for `NSBundle`.
+
+On first use, `SystemPort::factory_pack` supplies the bytes. Rust validates and caches
+the archive and its metadata per core. Reading metadata leaves pending boot attempts
+untouched. The app signature protects the factory archive. If it is missing, corrupt
+or incompatible, Rust logs the failure and reports scripts unavailable in safe mode,
+leaving native recovery and the persisted slots intact.
+
 ### On-Disk Layout (`FileSystem::write_atomic`)
 ```text
 <files>/packs/
 ├── state.json                  # single atomic source of truth (~400 bytes)
 ├── slot_a/
-│   ├── manifest.json           # canonical signed manifest bytes
-│   ├── signature.b64           # Ed25519 signature
-│   └── pack.tar.zst            # verified compressed archive (<=4 MiB, <=256 files, <=256 KiB/file)
+│   ├── manifest.json           # OTA only, canonical signed manifest bytes
+│   ├── signature.b64           # OTA only, Ed25519 signature
+│   └── pack.tar.gz             # verified compressed archive (<=4 MiB, <=256 files, <=256 KiB/file)
 ├── slot_b/
 │   └── ...                     # inactive / staging or fallback slot
 └── dev_override/               # DEBUG BUILDS ONLY
@@ -86,7 +99,7 @@ Native Rust Engine (vmate-core + rust/vmate-script)
 
 ### Boot Health Gate & Rollback Invariants
 1. **Pre-frame-1 isolation:** Cold start reads `settings.json` only; Luau never boots before frame 1.
-2. **APK upgrade supersede:** If `active.version < EMBEDDED_PACK.version`, switch cleanly to `SlotId::Embedded` (keeping `quarantined`).
+2. **Factory seeding and upgrades** use slot A on first boot. A newer factory version or a changed factory digest on a seeded slot triggers reseeding. `SlotId::Embedded` remains the persisted name for the bundled fallback. Safe mode uses it without overwriting suspended OTA slots.
 3. **2-crash auto-rollback:** A newly activated slot starts in `SlotHealth::Pending { boot_attempts: 0, fallback }`. Each boot increments `boot_attempts` atomically before VM init. If `boot_attempts >= 2`, quarantine `active.sha256` (FIFO cap 16), switch to `fallback` (or `Embedded`), mark `Confirmed`, and emit `pack_rollback`.
 4. **Health confirmation:** One clean UI render or parser run marks `Pending` -> `Confirmed`.
 5. **Inactive-only staging:** OTA downloads and smoke-tests only into the inactive slot (`A` if active is `B`/`Embedded`, else `B`), keeping the active slot untouched through power loss or `ENOSPC`.

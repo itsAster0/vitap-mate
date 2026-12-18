@@ -1386,7 +1386,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::pack::{decode_pack_archive, encode_pack_archive};
     use crate::runtime::ManualClock;
-    use crate::script::EMBEDDED_PACK;
+    use crate::script::test_factory_pack;
     use crate::store::fs::InMemoryFs;
     use vmate_domain::ui_ir::{UiAction, UiNodeKind, UiOp, validate_frame};
     use vmate_script::ui::apply_frame;
@@ -1414,16 +1414,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn script_cold_start_and_embedded_catalog() {
+    fn script_cold_start_and_factory_catalog() {
         let dir = std::env::temp_dir().join(format!("vmate-script-{}", std::process::id()));
         let path = dir.to_string_lossy().into_owned();
         let core = Core::open("test".into(), path.clone(), path, crate::Shared::default()).unwrap();
         core.trim_memory();
         assert!(core.opened_scripts().is_none());
         assert!(!dir.join("packs").exists());
-        let files = decode_pack_archive(EMBEDDED_PACK).unwrap();
+        let files = decode_pack_archive(test_factory_pack()).unwrap();
         assert!(!files.keys().any(|key| key.ends_with(".d.luau")));
-        assert_eq!(encode_pack_archive(&files).unwrap(), EMBEDDED_PACK);
+        assert_eq!(
+            decode_pack_archive(&encode_pack_archive(&files).unwrap()).unwrap(),
+            files
+        );
         assert!(
             core.list_script_screens()
                 .iter()
@@ -1437,7 +1440,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn script_embedded_theme_builds_with_defaults_and_overrides() {
+    fn script_factory_theme_builds_with_defaults_and_overrides() {
         use vmate_domain::ui_ir::{ThemeEnv, ThemeParamVal, ThemeRecipe};
 
         let core = core();

@@ -62,11 +62,12 @@ pub trait SecretPort: Send + Sync {
     fn open(&self, alias: String, sealed: Vec<u8>) -> SecretOpen;
 }
 
-/// OS integration port: browser launch, network capabilities, system trust roots, cleanup hooks.
+/// OS integration port: browser launch, network capabilities, system trust roots, app resources, cleanup hooks.
 pub trait SystemPort: Send + Sync {
     fn open_url(&self, url: String);
     fn connectivity(&self) -> ProofConnectivity;
     fn trust_roots(&self) -> Vec<Vec<u8>>;
+    fn factory_pack(&self) -> Option<Vec<u8>>;
     fn on_platform_cleanup(&self, kind: PlatformCleanup);
 }
 
