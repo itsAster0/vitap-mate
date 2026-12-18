@@ -235,6 +235,7 @@ internal fun PageContent.payload(): Any = when (this) {
     is PageContent.Biometric -> data
     is PageContent.CoursePage -> data
     is PageContent.CourseView -> data
+    is PageContent.Script -> json
 }
 
 private fun problemIn(status: PageStatus): Problem? = when (status) {

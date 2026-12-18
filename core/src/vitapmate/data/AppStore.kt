@@ -192,6 +192,7 @@ private fun initialBootView(): ShellView = ShellView(
         loginPaused = null,
         writesPaused = null,
         pagePauses = emptyList(),
+        scopeRules = emptyList(),
         updateButtonLabel = "Get update",
     ),
 )

@@ -21,6 +21,8 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.NavDisplay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -28,9 +30,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import vitapmate.core.ScreenMeta
 import vitapmate.core.SettingsPage
+import vitapmate.data.AppCore
 import vitapmate.data.Foreground
 import vitapmate.data.LocalPageVisible
+import vitapmate.data.orNull
 import vitapmate.features.account.AccountScreen
 import vitapmate.features.account.ConnectedAppsScreen
 import vitapmate.features.account.ConnectionScreen
@@ -44,6 +50,8 @@ import vitapmate.features.developer.FlowScreen
 import vitapmate.features.developer.InspectorScreen
 import vitapmate.features.developer.SyncHistoryScreen
 import vitapmate.features.settings.BackgroundSyncSetting
+import vitapmate.features.settings.SCRIPT_PACKS
+import vitapmate.features.settings.ScriptPackScreen
 import vitapmate.features.settings.SettingsPageScreen
 import vitapmate.features.settings.SettingsScreen
 import vitapmate.features.settings.TabsScreen
@@ -478,7 +486,9 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
             UPDATES -> UpdatesScreen()
             INBOX -> InboxScreen()
             COMMUNITY -> CommunityScreen(asTab = LocalIsTabRoot.current)
+            SCRIPT_PACKS -> ScriptPackScreen()
             else -> {
+                if (route.id.startsWith(SCRIPT_ROUTE)) return ScriptRoute(route.id.removePrefix(SCRIPT_ROUTE))
                 val f = featureById(route.id) ?: return Page(route.id, route.id) { ComingSoon(route.id) }
                 if (f.fullScreen) return Box(Modifier.fillMaxSize().testTag("screen.${f.id}")) { f.content() }
                 val nav = LocalNav.current
@@ -494,6 +504,23 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** A screen of the script pack that no feature of the app stands for: `script:<id>`, as More lists them. */
+internal const val SCRIPT_ROUTE = "script:"
+
+/** The script pack's screen [id], under its own title, or on its own when it draws its whole screen. */
+@Composable
+private fun ScriptRoute(id: String) {
+    val meta by produceState<ScreenMeta?>(null, id) {
+        value = orNull { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }?.firstOrNull { it.id == id }
+    }
+    if (meta?.fullScreen == true) return Box(Modifier.fillMaxSize().testTag("screen.$SCRIPT_ROUTE$id")) { ScriptScreen(id) }
+    Page(meta?.title.orEmpty(), "$SCRIPT_ROUTE$id") { padding ->
+        Box(Modifier.padding(top = padding.calculateTopPadding()).padding(horizontal = 8.dp)) {
+            CompositionLocalProvider(LocalContentPadding provides PaddingValues(bottom = padding.calculateBottomPadding())) { ScriptScreen(id) }
         }
     }
 }

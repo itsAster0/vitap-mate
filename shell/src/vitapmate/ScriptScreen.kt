@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCw
+import com.composables.icons.lucide.SendHorizontal
 import com.composables.icons.lucide.TriangleAlert
+import kotlinx.coroutines.launch
 import vitapmate.core.HapticStyle
 import vitapmate.core.HostEffect
 import vitapmate.core.Kv
@@ -23,12 +25,17 @@ import vitapmate.core.SettingValue
 import vitapmate.core.SwitchKey
 import vitapmate.core.Tone
 import vitapmate.core.UiEvent
+import vitapmate.data.AppScope
 import vitapmate.data.ScreenStore
+import vitapmate.data.attempt
+import vitapmate.data.coreFlow
+import vitapmate.data.problemOf
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.rememberScriptScreen
 import vitapmate.features.settings.SemesterPickerSheet
 import vitapmate.observability.Log
+import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
 import vitapmate.ui.Button
 import vitapmate.ui.ButtonVariant
@@ -62,21 +69,72 @@ private val SCRIPT_SWITCHES = mapOf("semester_picker" to SwitchKey.SEMESTER_PICK
 @Composable
 fun ScriptScreen(screenId: String, item: String? = null) {
     val params = remember(item) { listOfNotNull(item?.let { Kv("item", it) }) }
-    val store = rememberScriptScreen(screenId, params, rememberHostEffects(screenId))
+    var proposal by remember { mutableStateOf<HostEffect.ProposeWrite?>(null) }
+    val store = rememberScriptScreen(
+        screenId,
+        params,
+        rememberHostEffects(screenId) { write ->
+            // One at a time: an older one still open is answered as cancelled.
+            proposal?.let { send(UiEvent.EffectDone(it.id, false, null)) }
+            proposal = write
+        },
+    )
     val drawn = store.tree.root != null
     val failed = store.error != null
     Column(Modifier.fillMaxSize().testTag("$screenId.script")) {
         if (failed) ScriptProblem(store, if (drawn) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState()), compact = drawn)
         when {
-            drawn -> ScriptRenderer(store.tree, screenId, store::send, Modifier.weight(1f)) { ScriptSemester(screenId) }
+            drawn -> ScriptRenderer(store.tree, screenId, store::send, Modifier.weight(1f), store.scroll) { ScriptSemester(screenId) }
             !failed -> ScriptSkeleton()
+        }
+    }
+    proposal?.let { write ->
+        ConfirmWrite(write, screenId) { confirmed ->
+            proposal = null
+            // shortcut: Core has no call that sends a script's VTOP write yet, so a confirmed one is answered as not sent and
+            // nothing shows as done before VTOP says so; call it here, and answer when VTOP has, once Rust exports one.
+            if (confirmed) showToast("Couldn't send this", "This version of the app can't send it yet.", tone = ToastTone.Warning)
+            store.send(UiEvent.EffectDone(write.id, false, if (confirmed) "This version of the app can't send it yet." else null))
         }
     }
 }
 
-/** Does what a script asks of the app. Nothing here changes anything on VTOP. */
+/** What a script would send to VTOP, as the student checks it before it goes: [onDone] with whether they confirmed. */
 @Composable
-private fun rememberHostEffects(screenId: String): ScreenStore.(HostEffect) -> Unit {
+private fun ConfirmWrite(write: HostEffect.ProposeWrite, screenId: String, onDone: (Boolean) -> Unit) {
+    AppDialog(
+        onDismiss = { onDone(false) },
+        title = write.title,
+        confirm = "Send",
+        onConfirm = { onDone(true) },
+        icon = Lucide.SendHorizontal,
+        confirmTag = "$screenId.write.confirm",
+        dismissTag = "$screenId.write.dismiss",
+    ) {
+        Column(Modifier.fillMaxWidth().testTag("$screenId.write"), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            write.summary.forEach { WriteRow(it, emphasized = true) }
+            write.fields.forEach { WriteRow(it, emphasized = false) }
+        }
+    }
+}
+
+@Composable
+private fun WriteRow(row: Kv, emphasized: Boolean) {
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(Space.md)) {
+        Text(row.key, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            row.value,
+            Modifier.weight(1.4f),
+            style = if (emphasized) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+/** Does what a script asks of the app. Nothing here changes anything on VTOP; a proposed write goes to [onPropose] to be confirmed. */
+@Composable
+private fun rememberHostEffects(screenId: String, onPropose: ScreenStore.(HostEffect.ProposeWrite) -> Unit): ScreenStore.(HostEffect) -> Unit {
     val copy = rememberCopy()
     val openLink = rememberOpenLink()
     val haptics = rememberHaptics()
@@ -99,11 +157,26 @@ private fun rememberHostEffects(screenId: String): ScreenStore.(HostEffect) -> U
             }
             // Rust refreshes and follows pages itself; one that still gets here is refreshed as a pull would.
             is HostEffect.RefreshPage -> send(UiEvent.Refresh)
-            is HostEffect.WatchPage, is HostEffect.UnwatchPage -> Log.warn(src, "page not followed: ${effect::class.simpleName}")
-            // shortcut: no screen that writes to VTOP or downloads is scripted yet; give these the outing confirm sheet and the Docs downloader with the first one.
-            is HostEffect.ProposeWrite -> send(UiEvent.EffectDone(effect.id, false, "This can't be done here yet."))
-            is HostEffect.DownloadFile -> send(UiEvent.EffectDone(effect.id, false, "This file can't be downloaded here yet."))
+            is HostEffect.WatchPage, is HostEffect.UnwatchPage -> Log.debug(src, "page follow left to Rust: ${effect::class.simpleName}")
+            is HostEffect.ProposeWrite -> onPropose(effect)
+            is HostEffect.DownloadFile -> download(effect, src)
         }
+    }
+}
+
+/** Saves the file to Docs, off the main thread and past the screen, and tells the script how it went. */
+private fun ScreenStore.download(effect: HostEffect.DownloadFile, src: String) {
+    AppScope.launch {
+        attempt { coreFlow("$screenId.download") { core, flow -> core.downloadScriptFile(flow, effect.path, effect.name) } }
+            .onSuccess {
+                showToast("Saved to Docs", effect.name, tone = ToastTone.Success)
+                send(UiEvent.EffectDone(effect.id, true, null))
+            }
+            .onFailure {
+                val problem = problemOf(it, src)
+                showToast(problem)
+                send(UiEvent.EffectDone(effect.id, false, problem.message))
+            }
     }
 }
 

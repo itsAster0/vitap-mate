@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ import vitapmate.ui.system.MOTION_EXPRESSIVE
 import vitapmate.ui.system.MOTION_FLUID
 import vitapmate.ui.system.MOTION_GENTLE
 import vitapmate.ui.system.MOTION_SNAPPY
+import vitapmate.ui.system.NavBarRenderer
 import vitapmate.ui.system.ResolvedDesign
 import vitapmate.ui.system.SurfaceRenderer
 import vitapmate.ui.system.SurfaceRole
@@ -209,18 +211,20 @@ fun ThemeRegistry.scriptBase(config: DesignConfig): DesignPreset? =
 fun WornTheme.paints(config: DesignConfig): Boolean = config.customSeedArgb == null && config.paletteId == base.paletteId
 
 /**
- * [own] as [theme] draws it: its font, motion and shapes, and its surfaces and atmosphere on the
- * axes the student left at its pack's. The config stays the student's, so Theme Studio saves only
- * what they chose.
+ * [own] as [theme] draws it: its font, motion and shapes, and its surfaces, nav bar and atmosphere
+ * on the axes the student left at its pack's. The config stays the student's, so Theme Studio saves
+ * only what they chose.
  */
 fun WornTheme.dress(own: ResolvedDesign, theme: ScriptTheme, baseFont: FontFamily): ResolvedDesign {
     val config = own.config
     val look = resolveDesign(recipe.applyTo(config, base), own.registry, baseFont)
     val knobs = params.fractions(config.params.mapValues { it.value.toDouble() })
     val atmosphere = theme.atmosphere?.takeIf { config.atmosphereId == base.atmosphereId }
+    val navBar = theme.surfaces[ThemeSurfaceRole.NAV_BAR]?.takeIf { config.navBarId == base.navBarId }
     return look.copy(
         config = config,
         surface = if (config.surfaceId == base.surfaceId) ScriptSurfaceRenderer(own.surface, theme.surfaces, knobs, look.config.borderScale) else own.surface,
+        navBar = navBar?.let { ScriptNavBar(own.navBar, it, knobs) } ?: own.navBar,
         atmosphere = atmosphere?.let { ScriptAtmosphere(own.atmosphere, it, knobs, base.atmosphereIntensity) } ?: own.atmosphere,
     )
 }
@@ -263,6 +267,7 @@ private class ScriptSurfaceRenderer(
     @Composable
     override fun badgeShape(role: BadgeRole, variant: Int): Shape = native.badgeShape(role, variant)
 
+    /** A watermark badge has the script's watermark drawn in it, over the pack's fill. */
     @Composable
     override fun Badge(
         role: BadgeRole,
@@ -271,7 +276,11 @@ private class ScriptSurfaceRenderer(
         variant: Int,
         borderColor: Color?,
         content: @Composable BoxScope.() -> Unit,
-    ) = native.Badge(role, fill, modifier, variant, borderColor, content)
+    ) {
+        val watermark = recipes[ThemeSurfaceRole.WATERMARK]?.takeIf { role == BadgeRole.Watermark }
+        val drawn = if (watermark == null) modifier else modifier.drawRecipe(watermark, reducedMotion = isReducedMotion(), params = knobs)
+        native.Badge(role, fill, drawn, variant, borderColor, content)
+    }
 
     @Composable
     override fun TopBarDecoration(modifier: Modifier) {
@@ -305,6 +314,39 @@ private class ScriptSurfaceRenderer(
             .padding(padding)
         Box(m, content = content)
     }
+}
+
+/** The pack's nav bar ([native]) with a script's recipe painted on its track, under the tabs. */
+private class ScriptNavBar(
+    private val native: NavBarRenderer,
+    private val recipe: DrawRecipe,
+    private val knobs: Map<String, Float>,
+) : NavBarRenderer {
+    override val id: String get() = native.id
+    override val label: String get() = native.label
+    override val needsBackdrop: Boolean get() = native.needsBackdrop
+    override val params: List<ThemeParam> get() = native.params
+
+    @Composable
+    override fun Draw(
+        tabs: List<Feature>,
+        position: () -> Float,
+        modifier: Modifier,
+        trackModifier: Modifier,
+        lift: () -> Float,
+        dragVelocity: () -> Float,
+        filledIcon: (Feature) -> ImageVector,
+        itemModifier: @Composable (index: Int, feature: Feature) -> Modifier,
+    ) = native.Draw(
+        tabs,
+        position,
+        modifier,
+        trackModifier.drawRecipe(recipe, reducedMotion = isReducedMotion(), params = knobs),
+        lift,
+        dragVelocity,
+        filledIcon,
+        itemModifier,
+    )
 }
 
 /** A script's atmosphere over the app, in place of its pack's ([native]); the pack drew it at [rest] intensity. */

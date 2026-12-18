@@ -90,9 +90,9 @@ impl Core {
         &self,
         theme_id: String,
         params: Vec<ThemeParamVal>,
-        env: ThemeEnv,
+        theme_env: ThemeEnv,
     ) -> Result<ThemeRecipe, CoreError> {
-        self.0.build_script_theme(theme_id, params, env)
+        self.0.build_script_theme(theme_id, params, theme_env)
     }
 
     pub fn script_pack_status(&self) -> PackStatusView {

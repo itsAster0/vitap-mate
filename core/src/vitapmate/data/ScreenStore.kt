@@ -3,6 +3,8 @@ package vitapmate.data
 import androidx.compose.runtime.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -10,6 +12,7 @@ import kotlinx.coroutines.withContext
 import vitapmate.core.Core
 import vitapmate.core.HostEffect
 import vitapmate.core.Kv
+import vitapmate.core.ScriptPageStatus
 import vitapmate.core.ScriptUiError
 import vitapmate.core.UiEvent
 import vitapmate.core.UiFrame
@@ -28,7 +31,35 @@ import vitapmate.platform.postMain
  */
 @Immutable
 class UiElement(val id: UInt, val node: UiNode, val children: List<UiElement>) {
-    fun slot(slot: UiSlot): List<UiElement> = children.filter { it.node.slot == slot }
+    // Sorted once as the element is linked, not on every draw; most hold only content, and share the list.
+    private val slots: Array<List<UiElement>> = if (children.all { it.node.slot == UiSlot.CONTENT }) {
+        Array(UiSlot.entries.size) { if (it == UiSlot.CONTENT.ordinal) children else emptyList() }
+    } else {
+        Array(UiSlot.entries.size) { i -> children.filter { it.node.slot.ordinal == i } }
+    }
+
+    fun slot(slot: UiSlot): List<UiElement> = slots[slot.ordinal]
+}
+
+/**
+ * Whether to ask Rust for the whole tree again: once for a run of frames that do not follow, as the
+ * full one answers them all. An ask that failed brings no full frame, so the next such frame asks again.
+ * Main thread only.
+ */
+internal class Resync {
+    var asking = false
+        private set
+
+    /** A frame did not follow: true when this is the one to ask on. */
+    fun shouldAsk(): Boolean = !asking.also { asking = true }
+
+    fun failed() {
+        asking = false
+    }
+
+    fun caughtUp() {
+        asking = false
+    }
 }
 
 sealed interface ApplyResult {
@@ -38,16 +69,20 @@ sealed interface ApplyResult {
     data object NeedsResync : ApplyResult
 }
 
-/** A scripted screen as of [rev]. Frames come as patches to the one before; [apply] never changes this tree. */
+/**
+ * A scripted screen as of [rev]. Frames come as patches to the one before; [apply] never changes this tree.
+ * [pageStatuses] are the pages the screen follows, by name, as Rust saw them with this frame.
+ */
 @Immutable
 class UiTreeState private constructor(
     val rev: UInt,
     val root: UiElement?,
+    val pageStatuses: Map<String, ScriptPageStatus>,
     private val nodes: Map<UInt, UiNode>,
     private val edges: Map<UInt, List<UInt>>,
     private val elements: Map<UInt, UiElement>,
 ) {
-    constructor() : this(0u, null, emptyMap(), emptyMap(), emptyMap())
+    constructor() : this(0u, null, emptyMap(), emptyMap(), emptyMap(), emptyMap())
 
     val size: Int get() = elements.size
 
@@ -73,7 +108,9 @@ class UiTreeState private constructor(
         }
         val elements = HashMap<UInt, UiElement>(nodes.size)
         val root = link(frame.root, nodes, edges, elements, HashSet()) ?: return ApplyResult.NeedsResync
-        return ApplyResult.Applied(UiTreeState(frame.rev, root, nodes, edges, elements))
+        // Rust sends every followed page with each frame; a patch without any leaves them as they were.
+        val statuses = if (full || frame.pageStatuses.isNotEmpty()) frame.pageStatuses.associateBy { it.page } else pageStatuses
+        return ApplyResult.Applied(UiTreeState(frame.rev, root, statuses, nodes, edges, elements))
     }
 
     /** The element of [id], the one this tree has when nothing under it changed; null when a node is missing or holds itself. */
@@ -90,10 +127,31 @@ class UiTreeState private constructor(
     }
 }
 
+/** Where a list or scroll of a screen was: the first item shown and how far into it, or pixels for a plain scroll. */
+@Immutable
+data class ScrollPosition(val index: Int = 0, val offset: Int = 0)
+
+/**
+ * The scroll of each list and scrolling column of one screen, by its node's key. A patch keeps the
+ * composables and so their scroll; this keeps it over a reload or safe mode too, which start the
+ * tree again. Main thread only.
+ */
+@Stable
+class ScrollPositions {
+    private val saved = HashMap<String, ScrollPosition>()
+
+    operator fun get(key: String): ScrollPosition = saved[key] ?: ScrollPosition()
+
+    operator fun set(key: String, position: ScrollPosition) {
+        if (position == ScrollPosition()) saved.remove(key) else saved[key] = position
+    }
+}
+
 /**
  * A scripted screen ([rememberScriptScreen]): Rust runs it and pushes [UiFrame]s, this holds the
  * [tree] they make and sends what the student does back. Calls into Rust run off the main thread,
- * one at a time and in order; state changes on the main thread.
+ * one at a time and in order; frames are applied off it too, in order, and only the finished tree
+ * is handed to the main thread, where state changes.
  */
 @Stable
 class ScreenStore internal constructor(
@@ -104,6 +162,11 @@ class ScreenStore internal constructor(
     var tree: UiTreeState by mutableStateOf(UiTreeState())
         private set
 
+    /** The pages the screen follows, by name: what its `Page` shows while they load or fail. */
+    val pageStatuses: Map<String, ScriptPageStatus> get() = tree.pageStatuses
+
+    val scroll = ScrollPositions()
+
     /** What went wrong last, until the screen draws again. With a [tree], that is still its last good one. */
     var error: ScriptUiError? by mutableStateOf(null)
         private set
@@ -113,16 +176,23 @@ class ScreenStore internal constructor(
     // Fair: calls run in the order the main thread made them.
     private val calls = Mutex()
 
+    // Frames of every mount, in the order Rust sent them; [applier] links them into trees.
+    private val frames = Channel<Pair<Mount, UiFrame>>(Channel.UNLIMITED)
+
     // Main thread only.
     private var mount: Mount? = null
     private var visible = true
+    private var applier: Job? = null
 
     /** One mount of the screen. Its first frames may come before [id] is known, and late ones after it was replaced. */
     private inner class Mount : UiListener {
         var id: ULong? = null
-        var resyncing = false
+        val resync = Resync()
 
-        override fun onFrame(frame: UiFrame) = whileMounted { show(this, frame) }
+        // A closed store takes no more frames, and has nobody to show them to.
+        override fun onFrame(frame: UiFrame) {
+            frames.trySend(this to frame)
+        }
 
         override fun onEffect(effect: HostEffect) = whileMounted { this@ScreenStore.onEffect.invoke(this@ScreenStore, effect) }
 
@@ -131,7 +201,28 @@ class ScreenStore internal constructor(
         private fun whileMounted(block: () -> Unit) = postMain { if (mount === this) block() }
     }
 
-    internal fun open() = remount {}
+    internal fun open() {
+        if (applier == null) applier = AppScope.launch(Dispatchers.Default) { applyFrames() }
+        remount {}
+    }
+
+    /**
+     * Applies frames as they come, off the main thread: copying the maps and linking a big tree takes
+     * a while. Each mount starts from an empty tree, as [remount] does on the main thread.
+     */
+    private suspend fun applyFrames() {
+        var on: Mount? = null
+        var base = UiTreeState()
+        for ((from, frame) in frames) {
+            if (from !== on) {
+                on = from
+                base = UiTreeState()
+            }
+            val result = base.apply(frame)
+            if (result is ApplyResult.Applied) base = result.tree
+            postMain { if (mount === from) show(from, frame, result) }
+        }
+    }
 
     fun reload() = remount {}
 
@@ -153,6 +244,8 @@ class ScreenStore internal constructor(
 
     internal fun close() {
         drop()
+        frames.close()
+        applier = null
         StateRegistry.remove("screen.$screenId")
     }
 
@@ -178,24 +271,23 @@ class ScreenStore internal constructor(
         report()
     }
 
-    private fun show(from: Mount, frame: UiFrame) {
-        when (val result = tree.apply(frame)) {
+    private fun show(from: Mount, frame: UiFrame, result: ApplyResult) {
+        when (result) {
             is ApplyResult.Applied -> {
                 tree = result.tree
                 error = null
-                from.resyncing = false
+                from.resync.caughtUp()
                 report()
             }
             ApplyResult.NeedsResync -> when {
                 // Asking again would only bring the same one.
                 frame.baseRev == 0u -> {
-                    from.resyncing = false
+                    from.resync.caughtUp()
                     fail(ScriptUiError(frame.mountId, screenId, "This screen couldn't be displayed.", "full frame ${frame.rev} has no tree"))
                 }
-                !from.resyncing -> {
-                    from.resyncing = true
+                from.resync.shouldAsk() -> {
                     Log.info(src, "frame ${frame.rev} on ${frame.baseRev}, shown ${tree.rev}: resync")
-                    call("resync") { core, _ -> core.resyncScreen(frame.mountId) }
+                    call("resync", onFailure = { from.resync.failed() }) { core, _ -> core.resyncScreen(frame.mountId) }
                 }
             }
         }
@@ -224,7 +316,13 @@ class ScreenStore internal constructor(
 
     private fun report() = StateRegistry.report(
         "screen.$screenId",
-        mapOf("rev" to tree.rev.toInt(), "nodes" to tree.size, "error" to error?.message, "onScreen" to visible),
+        mapOf(
+            "rev" to tree.rev.toInt(),
+            "nodes" to tree.size,
+            "pages" to tree.pageStatuses.values.joinToString { "${it.page}:${it.phase.name.lowercase()}" },
+            "error" to error?.message,
+            "onScreen" to visible,
+        ),
     )
 }
 

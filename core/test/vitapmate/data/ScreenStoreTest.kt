@@ -2,11 +2,15 @@ package vitapmate.data
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 import vitapmate.core.Gap
+import vitapmate.core.ScriptPagePhase
+import vitapmate.core.ScriptPageStatus
 import vitapmate.core.UiAlign
 import vitapmate.core.UiFrame
 import vitapmate.core.UiNode
@@ -16,7 +20,7 @@ import vitapmate.core.UiSlot
 
 @OptIn(ExperimentalUnsignedTypes::class)
 class ScreenStoreTest {
-    private fun column(key: String = "", slot: UiSlot = UiSlot.CONTENT) = UiNode(key, slot, false, UiNodeKind.Column(Gap.NONE, UiAlign.START))
+    private fun column(key: String = "", slot: UiSlot = UiSlot.CONTENT) = UiNode(key, slot, false, UiNodeKind.Column(Gap.NONE, UiAlign.START, null))
 
     private fun header(title: String, slot: UiSlot = UiSlot.CONTENT) = UiNode(title, slot, false, UiNodeKind.SectionHeader(title, false))
 
@@ -26,7 +30,10 @@ class ScreenStoreTest {
 
     private fun remove(id: Int) = UiOp.Remove(id.toUInt())
 
-    private fun frame(rev: Int, base: Int, vararg ops: UiOp, root: Int = 1) = UiFrame(7u, rev.toUInt(), base.toUInt(), root.toUInt(), ops.toList())
+    private fun frame(rev: Int, base: Int, vararg ops: UiOp, root: Int = 1, pages: List<ScriptPageStatus> = emptyList()) =
+        UiFrame(7u, rev.toUInt(), base.toUInt(), root.toUInt(), ops.toList(), pages)
+
+    private fun status(page: String, phase: ScriptPagePhase, at: Long? = null) = ScriptPageStatus(page, phase, at, false, null, null)
 
     private fun UiTreeState.applied(frame: UiFrame): UiTreeState = assertIs<ApplyResult.Applied>(apply(frame)).tree
 
@@ -144,5 +151,45 @@ class ScreenStoreTest {
         assertEquals(listOf("end"), titles(UiSlot.TRAILING))
         assertEquals(emptyList(), titles(UiSlot.BELOW))
         assertEquals(emptyList(), tree.children(42u))
+    }
+
+    @Test
+    fun `page statuses come with the frames`() {
+        val loading = first.applied(frame(2, 1, pages = listOf(status("marks", ScriptPagePhase.LOADING), status("exams", ScriptPagePhase.LOADING))))
+        assertEquals(setOf("marks", "exams"), loading.pageStatuses.keys)
+        assertEquals(emptyMap(), first.pageStatuses)
+        // Rust sends every page it follows: one left out is no longer followed.
+        val ready = loading.applied(frame(3, 2, pages = listOf(status("marks", ScriptPagePhase.READY, 1_000))))
+        assertEquals(ScriptPagePhase.READY, ready.pageStatuses["marks"]?.phase)
+        assertEquals(1_000L, ready.pageStatuses["marks"]?.updatedAtMs)
+        assertNull(ready.pageStatuses["exams"])
+        // A patch with none leaves them; a full frame with none has no pages.
+        assertSame(ready.pageStatuses, ready.applied(frame(4, 3, put(2, header("a2")))).pageStatuses)
+        assertEquals(emptyMap(), ready.applied(frame(4, 0, put(1, column()))).pageStatuses)
+        // A frame that needs a resync changes nothing, statuses included.
+        assertIs<ApplyResult.NeedsResync>(ready.apply(frame(9, 7, pages = listOf(status("marks", ScriptPagePhase.FAILED)))))
+        assertEquals(ScriptPagePhase.READY, ready.pageStatuses["marks"]?.phase)
+    }
+
+    @Test
+    fun `slots are sorted once and content shares the children`() {
+        val root = first.root!!
+        assertSame(root.children, root.slot(UiSlot.CONTENT))
+        assertSame(root.slot(UiSlot.LEAD), root.slot(UiSlot.LEAD))
+    }
+
+    @Test
+    fun `a resync asks once per gap and again after one that failed`() {
+        val resync = Resync()
+        assertTrue(resync.shouldAsk())
+        // More frames out of order while the full one is on its way.
+        assertFalse(resync.shouldAsk())
+        assertFalse(resync.shouldAsk())
+        // It never came: the next frame out of order asks again, so patches are not frozen.
+        resync.failed()
+        assertTrue(resync.shouldAsk())
+        resync.caughtUp()
+        assertFalse(resync.asking)
+        assertTrue(resync.shouldAsk())
     }
 }

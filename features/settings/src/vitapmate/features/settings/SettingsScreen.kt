@@ -21,6 +21,7 @@ import com.composables.icons.lucide.LogOut
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Network
+import com.composables.icons.lucide.Package
 import com.composables.icons.lucide.Server
 import com.composables.icons.lucide.TriangleAlert
 import com.composables.icons.lucide.Utensils
@@ -136,13 +137,13 @@ fun SettingsPageScreen(page: SettingsPage) {
     val onSwitch = rememberSwitchEffects()
     Page(title ?: "Settings", "settings.${page.name.lowercase()}") { padding ->
         LazyColumn(contentPadding = padding) {
-            items(groups) { SettingsGroup(it, { id -> SettingsCustomRow(id) }, onSwitch) }
+            items(groups) { SettingsGroup(it, { id -> SettingsCustomRow(id, page) }, onSwitch) }
         }
     }
 }
 
 @Composable
-private fun SettingsCustomRow(id: CustomRow) {
+private fun SettingsCustomRow(id: CustomRow, page: SettingsPage = SettingsPage.MAIN) {
     val nav = LocalNav.current
     val env = LocalSettingsEnv.current
     val caps = Platform.actions.capabilities
@@ -155,7 +156,11 @@ private fun SettingsCustomRow(id: CustomRow) {
             SyncOptions()
         }
         CustomRow.CONNECTION -> ConnectionRow()
-        CustomRow.SERVER -> ServerRow()
+        CustomRow.SERVER -> {
+            ServerRow()
+            // Shares Server's slot: Advanced's rows come from Rust and have no Script packs row of their own.
+            if (page == SettingsPage.ADVANCED) ScriptPacksRow()
+        }
         CustomRow.ATTENDANCE_GUIDE -> GroupItem(
             "How the numbers work",
             "settings.attendance_guide",
@@ -209,6 +214,25 @@ private fun ConnectionRow() {
                 Row(Modifier.padding(top = 6.dp)) { StatusChip(chosen.title(), neutralTone) }
             }
         },
+    )
+}
+
+@Composable
+private fun ScriptPacksRow() {
+    val nav = LocalNav.current
+    val details by produceState(lastPackDetails) {
+        orNull { coreFlow("settings.packs") { c, f -> c.scriptPackDetails(f) } }?.let {
+            lastPackDetails = it
+            value = it
+        }
+    }
+    GroupItem(
+        "Script packs",
+        "settings.script_packs",
+        Lucide.Package,
+        details?.let(::packSummary) ?: "…",
+        onClick = { nav.push(Route.Screen(SCRIPT_PACKS)) },
+        trailing = { Chevron() },
     )
 }
 

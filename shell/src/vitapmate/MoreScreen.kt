@@ -18,11 +18,18 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Unplug
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
+import vitapmate.core.ScreenGroup
+import vitapmate.core.ScreenMeta
 import vitapmate.core.SettingChange
 import vitapmate.core.navTabsAdd
+import vitapmate.data.AppCore
 import vitapmate.data.AppStore
 import vitapmate.data.Settings
 import vitapmate.data.demo
+import vitapmate.data.orNull
 import vitapmate.features.community.CommunityMoreCard
 import vitapmate.observability.Log
 import vitapmate.platform.nowMs
@@ -43,6 +50,7 @@ import vitapmate.ui.ThemeBadge
 import vitapmate.ui.UPDATES
 import vitapmate.ui.rememberFeedbackUnread
 import vitapmate.ui.rememberHaptics
+import vitapmate.ui.scriptIcon
 import vitapmate.ui.showToast
 import vitapmate.ui.tappable
 import vitapmate.ui.system.BadgeRole
@@ -54,6 +62,27 @@ private fun chunkBalanced(items: List<Feature>): List<List<Feature>> = when {
     items.size == 4 -> listOf(items.take(2), items.drop(2))
     items.size % 3 == 1 -> items.dropLast(4).chunked(3) + items.takeLast(4).chunked(2)
     else -> items.chunked(3)
+}
+
+/** More's sections, by the group a script pack puts its screens in. */
+private val SECTION_GROUPS = mapOf("Academics" to ScreenGroup.ACADEMICS, "Campus" to ScreenGroup.CAMPUS, "Tools" to ScreenGroup.TOOLS)
+
+/**
+ * The script pack's screens no tile of the app opens yet, as tiles of their own by group: none for
+ * one item, none hidden. They follow the pack, so they change when another is installed.
+ */
+@Composable
+private fun rememberScriptTiles(): Map<ScreenGroup, List<Feature>> {
+    val pack = rememberScriptPack()
+    val screens by produceState(emptyList<ScreenMeta>(), pack) {
+        value = orNull { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }.orEmpty()
+    }
+    return remember(screens) {
+        screens
+            .filter { it.group != ScreenGroup.HIDDEN && !it.detail && featureById(it.id) == null }
+            .sortedBy { it.order }
+            .groupBy({ it.group }) { Feature("$SCRIPT_ROUTE${it.id}", it.title, scriptIcon(it.icon), fullScreen = it.fullScreen) {} }
+    }
 }
 
 private fun toolLabel(feature: Feature): String = when (feature.id) {
@@ -76,6 +105,7 @@ fun MoreScreen() {
     val demo = AppStore.view.account.demo
     val feedbackUnread = rememberFeedbackUnread()
     val haptics = rememberHaptics()
+    val scripted = rememberScriptTiles()
     val tileShape = AppTheme.design.surface.containerShape(SurfaceRole.Tile, ListItemDefaults.segmentedShapes(1, 3).shape)
     val sectionShapes = listOf(
         AppTheme.design.surface.badgeShape(BadgeRole.Icon, 0),
@@ -102,20 +132,21 @@ fun MoreScreen() {
         )
     }
 
-    val tileGroups = remember(tabs, demo) {
+    fun scriptedIn(title: String) = SECTION_GROUPS[title]?.let { scripted[it] }.orEmpty()
+    val tileGroups = remember(tabs, demo, scripted) {
         featureGroups
             .filterNot { it.first == "Tools" }
             .mapIndexedNotNull { index, (title, group) ->
-                val shown = group.filter { available(it) && it.id !in tabs }
+                val shown = group.filter { available(it) && it.id !in tabs } + scriptedIn(title)
                 if (shown.isEmpty()) null else Triple(index, title, chunkBalanced(shown))
             }
     }
-    val tools = remember(tabs, demo) {
+    val tools = remember(tabs, demo, scripted) {
         featureGroups
             .firstOrNull { it.first == "Tools" }
             ?.second
             ?.filter { available(it) && it.id !in tabs }
-            .orEmpty()
+            .orEmpty() + scriptedIn("Tools")
     }
 
     Page("More", MORE) { padding ->
@@ -136,7 +167,8 @@ fun MoreScreen() {
                                 Row(horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
                                     row.forEach { f ->
                                         val onClick: () -> Unit = remember(f.id, nav) { { nav.push(Route.Screen(f.id)) } }
-                                        val onLongClick: (() -> Unit)? = if (f.fullScreen) null else ({ pin(f) })
+                                        // A script's screen is no tab: the bar knows only the app's own.
+                                        val onLongClick: (() -> Unit)? = if (f.fullScreen || f.id.startsWith(SCRIPT_ROUTE)) null else ({ pin(f) })
                                         FeatureTile(f, shape, tileShape, onClick, onLongClick, Modifier.weight(1f))
                                     }
                                 }

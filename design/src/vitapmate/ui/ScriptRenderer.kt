@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,18 +32,23 @@ import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import vitapmate.core.ButtonStyle
 import vitapmate.core.ChartKind
 import vitapmate.core.CourseKind
 import vitapmate.core.FacultyMember
-import vitapmate.core.Field
 import vitapmate.core.Gap
 import vitapmate.core.HeroMood
 import vitapmate.core.IconButtonStyle
 import vitapmate.core.InputKind
 import vitapmate.core.NativeSlotKind
-import vitapmate.core.PageId
+import vitapmate.core.PageActivity
+import vitapmate.core.Problem
+import vitapmate.core.ProblemKind
+import vitapmate.core.ScriptPagePhase
+import vitapmate.core.ScriptPageStatus
 import vitapmate.core.TextStyle as ScriptTextStyle
 import vitapmate.core.Tone as ScriptTone
 import vitapmate.core.UiAction
@@ -52,20 +58,26 @@ import vitapmate.core.UiNodeKind
 import vitapmate.core.UiPhase
 import vitapmate.core.UiSlot
 import vitapmate.data.PageState
+import vitapmate.data.ScrollPosition
+import vitapmate.data.ScrollPositions
 import vitapmate.data.UiElement
 import vitapmate.data.UiTreeState
 import vitapmate.data.coreFlow
 import vitapmate.data.istDay
 import vitapmate.data.istMinute
 import vitapmate.data.orNull
-import vitapmate.data.rememberPage
 import vitapmate.ui.system.ActionPhase
 import vitapmate.ui.system.IconActionKind
 import vitapmate.ui.system.isReducedMotion
 
 /** What the nodes of one screen share. */
 @Stable
-private class ScriptHost(val screenId: String, val send: (UiEvent) -> Unit, val semesterPicker: @Composable () -> Unit) {
+private class ScriptHost(
+    val screenId: String,
+    val send: (UiEvent) -> Unit,
+    val semesterPicker: @Composable () -> Unit,
+    val scroll: ScrollPositions,
+) {
     /** The pagers on screen by key, for the choices and week strips that follow their swipe. */
     val pagers = mutableStateMapOf<String, LinkedPager>()
 
@@ -101,13 +113,17 @@ private val LocalScript = staticCompositionLocalOf<ScriptHost> { error("no scrip
 
 private val LocalPlace = compositionLocalOf { Place() }
 
+/** The pages the screen follows, as of the frame drawn: only a `Page` reads them. */
+private val LocalPageStatuses = compositionLocalOf { emptyMap<String, ScriptPageStatus>() }
+
 /** False on the pages of a pager beside the one shown. */
 private val LocalOnPage = compositionLocalOf { true }
 
 /**
  * Draws a scripted screen's [tree] with the app's own components. [onEvent] gets what the student
  * does; [semesterPicker] fills the slot of that name, which is the shell's. Every sibling is keyed
- * by its node's key, so its scroll, focus and animations follow it.
+ * by its node's key, so its scroll, focus and animations follow it; [scroll] keeps where lists were
+ * over a reload, when the tree starts again.
  */
 @Composable
 fun ScriptRenderer(
@@ -115,13 +131,14 @@ fun ScriptRenderer(
     screenId: String,
     onEvent: (UiEvent) -> Unit,
     modifier: Modifier = Modifier,
+    scroll: ScrollPositions = remember(screenId) { ScrollPositions() },
     semesterPicker: @Composable () -> Unit = {},
 ) {
     val root = tree.root ?: return
     val event by rememberUpdatedState(onEvent)
     val picker by rememberUpdatedState(semesterPicker)
-    val host = remember(screenId) { ScriptHost(screenId, { event(it) }, { picker() }) }
-    CompositionLocalProvider(LocalScript provides host) { Node(root, modifier.fillMaxSize()) }
+    val host = remember(screenId, scroll) { ScriptHost(screenId, { event(it) }, { picker() }, scroll) }
+    CompositionLocalProvider(LocalScript provides host, LocalPageStatuses provides tree.pageStatuses) { Node(root, modifier.fillMaxSize()) }
 }
 
 /** What a scripted page shows while it loads: nothing for a moment, as most are there at once, then a skeleton. */
@@ -161,7 +178,7 @@ private fun At(place: Place, content: @Composable () -> Unit) = CompositionLocal
 private val UiNodeKind.placesItsOwn: Boolean
     get() = when (this) {
         is UiNodeKind.Page, is UiNodeKind.Column, is UiNodeKind.LazyList, is UiNodeKind.Pager, is UiNodeKind.Reveal,
-        is UiNodeKind.ListGroup, is UiNodeKind.NativeSlot, is UiNodeKind.Sheet, is UiNodeKind.Dialog,
+        is UiNodeKind.ListGroup, is UiNodeKind.NativeSlot, is UiNodeKind.Sheet,
         -> true
         else -> false
     }
@@ -169,7 +186,7 @@ private val UiNodeKind.placesItsOwn: Boolean
 /** Looks wrong stretched over a column. */
 private val UiNodeKind.hugsContent: Boolean
     get() = when (this) {
-        is UiNodeKind.Icon, is UiNodeKind.Badge, is UiNodeKind.StatusChip, is UiNodeKind.KindChip, is UiNodeKind.ChoiceChip,
+        is UiNodeKind.Icon, is UiNodeKind.Badge, is UiNodeKind.KindChip, is UiNodeKind.ChoiceChip,
         is UiNodeKind.IconButton, is UiNodeKind.Toggle, is UiNodeKind.Pips, is UiNodeKind.Countdown, is UiNodeKind.UpdatedLine,
         -> true
         is UiNodeKind.Button -> small
@@ -194,15 +211,15 @@ private fun UiElement.slotOrNull(slot: UiSlot): (@Composable () -> Unit)? {
 private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: String, host: ScriptHost) {
     when (kind) {
         is UiNodeKind.Page -> ScriptPage(element, kind, modifier, tag)
-        is UiNodeKind.LazyList -> ScriptList(element, kind, modifier)
-        is UiNodeKind.Column -> ScriptColumn(element, kind, modifier)
-        is UiNodeKind.Row -> ScriptRow(element, kind, modifier)
+        is UiNodeKind.LazyList -> ScriptList(element, kind, modifier, tag)
+        is UiNodeKind.Column -> ScriptColumn(element, kind, modifier.labelled(kind.label))
+        is UiNodeKind.Row -> ScriptRow(element, kind, modifier.labelled(kind.label))
         is UiNodeKind.Pager -> ScriptPager(element, kind, modifier, host)
         is UiNodeKind.Reveal -> ScriptReveal(element, kind, modifier)
         is UiNodeKind.SectionCard -> {
             val press = host.press(kind.onPress)
             SectionCard(
-                if (press == null) modifier else modifier.tappable(press, kind.title, Role.Button, pressedScale = 0.99f),
+                (if (press == null) modifier else modifier.tappable(press, kind.title, Role.Button, pressedScale = 0.99f)).labelled(kind.label),
                 kind.title,
                 kind.subtitle,
                 element.slotOrNull(UiSlot.TRAILING),
@@ -218,52 +235,28 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
                 }
             }
         }
-        is UiNodeKind.Segmented -> Column(modifier) {
-            kind.title?.let { SectionTitle(it) }
-            val fill = if (LocalPlace.current.onCard) MaterialTheme.colorScheme.surfaceContainerHigh else AppTheme.colors.card
-            Segmented {
-                At(LocalPlace.current.copy(onCard = true, hugs = false)) {
-                    element.content.forEachIndexed { i, child -> key(child.keyAt(i)) { Segment(color = fill) { Node(child, Modifier.fillMaxWidth()) } } }
-                }
-            }
-        }
 
         is UiNodeKind.Text -> ScriptText(kind, modifier)
-        is UiNodeKind.RollingText -> RollingText(kind.text, modifier, kind.style.of(kind.emphasized).nums(), kind.tone.textColor())
         is UiNodeKind.Icon -> if (kind.circle) {
-            Box(modifier.described(kind.label)) { IconCircle(iconNamed(kind.icon), (kind.tone ?: ScriptTone.NEUTRAL).tone()) }
+            Box(modifier.described(kind.label)) { IconCircle(scriptIcon(kind.icon), (kind.tone ?: ScriptTone.NEUTRAL).tone()) }
         } else {
-            Icon(iconNamed(kind.icon), kind.label, modifier.size(16.dp), tint = kind.tone.textColor())
+            Icon(scriptIcon(kind.icon), kind.label, modifier.size(16.dp), tint = kind.tone.textColor())
         }
-        is UiNodeKind.Badge -> ToneBadge(kind.label, modifier, kind.tone.tone(), kind.icon?.let(::iconNamed), kind.solid)
-        is UiNodeKind.StatusChip -> StatusChip(kind.label, kind.tone.tone(), modifier, kind.icon?.let(::iconNamed), kind.solid)
+        is UiNodeKind.Badge -> if (kind.chip) {
+            StatusChip(kind.label, kind.tone.tone(), modifier, kind.icon?.let(::scriptIcon), kind.solid)
+        } else {
+            ToneBadge(kind.label, modifier, kind.tone.tone(), kind.icon?.let(::scriptIcon), kind.solid)
+        }
         is UiNodeKind.KindChip -> KindChip(kind.course == CourseKind.LAB, modifier, project = kind.course == CourseKind.PROJECT)
-        is UiNodeKind.StatTile -> StatTile(kind.value, kind.label, modifier, kind.tone?.tone(), kind.icon?.let(::iconNamed))
+        is UiNodeKind.StatTile -> StatTile(kind.value, kind.label, modifier, kind.tone?.tone(), kind.icon?.let(::scriptIcon))
         is UiNodeKind.Tile -> Tile(
-            kind.title, tag, iconNamed(kind.icon), AppTheme.shapes.tile, kind.text, kind.primary, modifier, host.press(kind.onPress),
+            kind.title, tag, scriptIcon(kind.icon), AppTheme.shapes.tile, kind.text, kind.primary, modifier, host.press(kind.onPress),
         )
-        is UiNodeKind.GroupItem -> Box(modifier) {
-            GroupItem(
-                kind.title,
-                tag,
-                kind.icon?.let(::iconNamed),
-                kind.supporting,
-                !kind.disabled,
-                host.press(kind.onPress),
-                groupItemEnd(element, kind),
-                kind.tone?.tone(),
-                kind.on,
-                element.slotOrNull(UiSlot.BELOW),
-                kind.highlight,
-                lead = element.slotOrNull(UiSlot.LEAD),
-            )
-        }
+        is UiNodeKind.GroupItem -> ScriptGroupItem(element, kind, modifier, tag, host)
         is UiNodeKind.InfoRow -> ScriptInfoRow(kind, modifier, host)
-        is UiNodeKind.FieldRow -> FieldRow(Field(kind.label, kind.value, kind.value, kind.secret), modifier)
-        is UiNodeKind.TimelineItem -> Box(modifier) { TimelineItem(kind.title, tag, kind.at, kind.supporting, kind.failed) }
-        is UiNodeKind.Callout -> Callout(iconNamed(kind.icon), kind.tone.tone(), kind.text, modifier, kind.title) { element.slotOrNull(UiSlot.BELOW)?.invoke() }
+        is UiNodeKind.Callout -> Callout(scriptIcon(kind.icon), kind.tone.tone(), kind.text, modifier, kind.title) { element.slotOrNull(UiSlot.BELOW)?.invoke() }
         is UiNodeKind.Hero -> ScriptHero(element, kind, modifier)
-        is UiNodeKind.EmptyState -> EmptyState(iconNamed(kind.icon), kind.title, modifier, kind.message, element.slotOrNull(UiSlot.BELOW))
+        is UiNodeKind.EmptyState -> EmptyState(scriptIcon(kind.icon), kind.title, modifier, kind.message, element.slotOrNull(UiSlot.BELOW))
         is UiNodeKind.UpdatedLine -> when (val at = kind.updatedAt) {
             null -> UpdatedFooter(modifier)
             else -> UpdatedLine(at, kind.refreshing, modifier)
@@ -271,7 +264,7 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
 
         is UiNodeKind.Button -> ScriptButton(kind, modifier, host)
         is UiNodeKind.IconButton -> IconAction(
-            iconNamed(kind.icon),
+            scriptIcon(kind.icon),
             host.press(kind.onPress).takeUnless { kind.disabled },
             kind.label,
             modifier,
@@ -283,7 +276,7 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
             },
         )
         is UiNodeKind.ChoiceChip -> ChoiceChip(
-            kind.selected, { host.send(UiEvent.Action(kind.onPress)) }, kind.label, modifier, kind.icon?.let(::iconNamed), !kind.disabled,
+            kind.selected, { host.send(UiEvent.Action(kind.onPress)) }, kind.label, modifier, kind.icon?.let(::scriptIcon), !kind.disabled,
         )
         is UiNodeKind.ConnectedChoice -> ScriptChoice(kind, modifier, tag, host)
         is UiNodeKind.Toggle -> AppSwitch(kind.on, { host.send(UiEvent.Toggle(kind.onChange, it)) }, modifier.described(kind.label), !kind.disabled)
@@ -293,22 +286,8 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
         )
         is UiNodeKind.TextField -> ScriptTextField(kind, modifier, host)
         is UiNodeKind.DayPicker -> ScriptDayPicker(kind, modifier, tag, host)
-        is UiNodeKind.SlideToConfirm -> SlideToConfirm(
-            kind.label, kind.confirmed, { host.send(UiEvent.Action(kind.onConfirm)) }, modifier, kind.confirmedLabel ?: "Confirmed", !kind.disabled,
-        )
 
         is UiNodeKind.Sheet -> ScriptSheet(element, kind, tag, host)
-        is UiNodeKind.Dialog -> AppDialog(
-            onDismiss = { host.send(UiEvent.Action(kind.onDismiss)) },
-            title = kind.title,
-            confirm = kind.confirm,
-            onConfirm = { host.send(UiEvent.Action(kind.onConfirm)) },
-            modifier = modifier,
-            icon = kind.icon?.let(::iconNamed),
-            danger = kind.danger,
-            confirmEnabled = !kind.confirmDisabled,
-            dismiss = kind.dismiss ?: "Cancel",
-        ) { At(Place(inset = true, scrolls = true, onCard = true)) { Stack(element.content) } }
         is UiNodeKind.NativeSlot -> NativeSlot(kind, modifier, host)
 
         is UiNodeKind.ProgressBar -> ProgressBar(
@@ -379,7 +358,7 @@ private fun ScriptRow(element: UiElement, kind: UiNodeKind.Row, modifier: Modifi
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ScriptList(element: UiElement, kind: UiNodeKind.LazyList, modifier: Modifier) {
+private fun ScriptList(element: UiElement, kind: UiNodeKind.LazyList, modifier: Modifier, tag: String) {
     val place = LocalPlace.current
     val rows = element.content
     if (place.scrolls) {
@@ -387,7 +366,9 @@ private fun ScriptList(element: UiElement, kind: UiNodeKind.LazyList, modifier: 
         Column(modifier, Arrangement.spacedBy(kind.gap.dp)) { Stack(rows) }
         return
     }
-    val state = rememberLazyListState()
+    val scroll = LocalScript.current.scroll
+    val state = rememberLazyListState(scroll[tag].index, scroll[tag].offset)
+    DisposableEffect(state, tag) { onDispose { scroll[tag] = ScrollPosition(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset) } }
     if (LocalOnPage.current) ScrollToTopOnReselect(state)
     At(place.copy(inset = true, scrolls = true, hugs = false)) {
         LazyColumn(
@@ -413,38 +394,73 @@ private fun ScriptList(element: UiElement, kind: UiNodeKind.LazyList, modifier: 
     }
 }
 
-/** The app's page a script may follow, by its name there. */
-private fun pageNamed(name: String): PageId? = when (name) {
-    "attendance" -> PageId.Attendance
-    "timetable" -> PageId.Timetable
-    "calendar" -> PageId.Calendar
-    "marks" -> PageId.Marks
-    "exams" -> PageId.Exams
-    "grades" -> PageId.Grades
-    "grade_history" -> PageId.GradeHistory
-    "profile" -> PageId.Profile
-    "faculty" -> PageId.Faculty
-    "biometric" -> PageId.Biometric
-    "coursepage" -> PageId.CoursePage
-    else -> null
+// A pull waits this long at most for the pages to come in, then lets go: they still arrive.
+private const val PULL_WAIT_MS = 20_000L
+
+/**
+ * The state [PageScaffold] shows for the pages a `Page` follows, led by the first that Rust knows.
+ * Saved data always shows: only a page with nothing saved is a skeleton or a problem. [pulled]: the
+ * student asked for this refresh, so a failure of it is a toast.
+ */
+private fun pageStateOf(lead: ScriptPageStatus?, flow: String, pulled: Boolean): PageState<Unit> {
+    lead ?: return PageState.Ready(Unit, 0L)
+    // Seconds, as the rest of the app's pages give them.
+    val savedAt = lead.updatedAtMs?.let { it / 1000 }
+    val problem = lead.error?.let { Problem(ProblemKind.UNEXPECTED, "Couldn't refresh", it, flow, true, pulled, null) }
+    val activity = when {
+        lead.refreshing -> PageActivity.Refreshing(null)
+        problem != null -> PageActivity.Stale(problem)
+        else -> PageActivity.Idle
+    }
+    return when (lead.phase) {
+        ScriptPagePhase.LOADING -> if (savedAt == null) PageState.Loading() else PageState.Ready(Unit, savedAt, PageActivity.Refreshing(null))
+        ScriptPagePhase.FAILED -> if (savedAt == null) {
+            PageState.Failed(problem?.copy(title = "Couldn't load this") ?: Problem(ProblemKind.UNEXPECTED, "Couldn't load this", "Please try again.", flow, true, true, null))
+        } else {
+            PageState.Ready(Unit, savedAt, activity)
+        }
+        // Paused and saved-only pages draw what is saved, with a line that says why it is not newer.
+        ScriptPagePhase.READY, ScriptPagePhase.PAUSED, ScriptPagePhase.CACHE_ONLY -> PageState.Ready(Unit, savedAt ?: 0L, activity)
+    }
 }
+
+private val ScriptPageStatus.busy: Boolean get() = refreshing || phase == ScriptPagePhase.LOADING
 
 @Composable
 private fun ScriptPage(element: UiElement, kind: UiNodeKind.Page, modifier: Modifier, tag: String) {
     val host = LocalScript.current
     val place = LocalPlace.current
-    val page = remember(kind.page) { kind.page?.let(::pageNamed) }
+    val names = remember(kind.page, kind.pages) { (listOfNotNull(kind.page) + kind.pages).distinct() }
+    val statuses = LocalPageStatuses.current
+    val lead = names.firstNotNullOfOrNull { statuses[it] }
+    val latest by rememberUpdatedState(lead)
+    var pulled by remember { mutableStateOf(false) }
+    val state = remember(lead, pulled) { pageStateOf(lead, "ui.${host.screenId}", pulled) }
+    val settled: suspend () -> Unit = {
+        delay(Motion.LINGER.toLong())
+        withTimeoutOrNull(PULL_WAIT_MS) { snapshotFlow { latest?.busy == true }.first { !it } }
+    }
+    if (pulled) {
+        // A moment past the pull, so the failure it brought is drawn as the student's own first.
+        LaunchedEffect(Unit) {
+            settled()
+            delay(Motion.SLOW.toLong())
+            pulled = false
+        }
+    }
     val content = element.content
     val empty = content.singleOrNull()?.takeIf { it.node.kind is UiNodeKind.EmptyState }
     val body = @Composable {
         when {
-            content.isEmpty() -> if (page != null) ScriptSkeleton()
+            content.isEmpty() -> if (lead != null) ScriptSkeleton()
             content.any { it.fillsHeight } -> Column(Modifier.fillMaxSize()) {
                 val only = content.singleOrNull()
                 if (only == null) Stack(content) else key(only.keyAt(0)) { Node(only, Modifier.fillMaxSize()) }
             }
             else -> {
-                val scroll = rememberScrollState()
+                val key = "$tag.scroll"
+                val scroll = rememberScrollState(host.scroll[key].offset)
+                DisposableEffect(scroll) { onDispose { host.scroll[key] = ScrollPosition(offset = scroll.value) } }
                 if (LocalOnPage.current) ScrollToTopOnReselect(scroll)
                 At(place.copy(scrolls = true)) {
                     Column(
@@ -461,34 +477,48 @@ private fun ScriptPage(element: UiElement, kind: UiNodeKind.Page, modifier: Modi
         if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm).testTag("$tag.actions"), Arrangement.End, Alignment.CenterVertically) {
             At(place.copy(inset = true, hugs = true)) { actions.forEachIndexed { i, action -> key(action.keyAt(i)) { Node(action) } } }
         }
-        if (page == null) {
-            PageScaffold(
-                remember { PageState.Ready(Unit, 0) },
-                onRefresh = {
-                    host.send(UiEvent.Refresh)
-                    // Nobody says when the script is done, so the spinner only shows that it was told.
-                    delay(Motion.LINGER.toLong())
-                },
-                isEmpty = { empty != null },
-                empty = { empty?.let { Node(it) } },
-                modifier = Modifier.weight(1f),
-                pullToRefresh = kind.pullToRefresh,
-            ) { CompositionLocalProvider(LocalUpdated provides null) { body() } }
-        } else {
-            val handle = rememberPage<Any>(page)
-            PageScaffold(
-                handle.state,
-                onRefresh = {
-                    // The script follows the page by itself: this makes it join the refresh below.
-                    host.send(UiEvent.Refresh)
-                    handle.refresh("pull")
-                },
-                isEmpty = { empty != null },
-                empty = { empty?.let { Node(it) } },
-                modifier = Modifier.weight(1f),
-                pullToRefresh = kind.pullToRefresh,
-            ) { body() }
+        // Above the scaffold, so it stays while the page loads or fails.
+        if (kind.semester) host.semesterPicker()
+        PageScaffold(
+            state,
+            onRefresh = {
+                // One refresh, the script's: Rust fetches the pages it follows and says when they are in.
+                pulled = true
+                host.send(UiEvent.Refresh)
+                settled()
+            },
+            isEmpty = { empty != null },
+            empty = { empty?.let { Node(it) } },
+            modifier = Modifier.weight(1f),
+            pullToRefresh = kind.pullToRefresh,
+        ) {
+            val updated = if (lead?.updatedAtMs == null) null else LocalUpdated.current
+            CompositionLocalProvider(LocalUpdated provides updated) {
+                Column(Modifier.fillMaxSize()) {
+                    lead?.let { PageNotice(it, tag) }
+                    Box(Modifier.weight(1f)) { body() }
+                }
+            }
         }
+    }
+}
+
+/** Why a page shows only what is saved: a banner while it is paused, a quiet pill while only saved data is there. */
+@Composable
+private fun PageNotice(status: ScriptPageStatus, tag: String) {
+    val text = status.notice ?: status.error
+    when (status.phase) {
+        ScriptPagePhase.PAUSED -> Callout(
+            Lucide.Construction,
+            AppTheme.tones.warning,
+            text ?: "This is paused for a while. What is saved still shows.",
+            Modifier.padding(horizontal = Space.sm, vertical = Space.xs).testTag("$tag.paused").semantics { liveRegion = LiveRegionMode.Polite },
+            title = "Paused for now",
+        )
+        ScriptPagePhase.CACHE_ONLY -> Box(Modifier.fillMaxWidth().padding(vertical = Space.xs), Alignment.Center) {
+            StatusChip(text ?: "Only saved data is available.", neutralTone, Modifier.testTag("$tag.saved"), Lucide.CloudOff)
+        }
+        ScriptPagePhase.LOADING, ScriptPagePhase.READY, ScriptPagePhase.FAILED -> {}
     }
 }
 
@@ -534,9 +564,14 @@ private fun ScriptReveal(element: UiElement, kind: UiNodeKind.Reveal, modifier: 
 // Data display ---------------------------------------------------------------------------------------
 
 @Composable
-private fun ScriptText(kind: UiNodeKind.Text, modifier: Modifier) {
+private fun ScriptText(kind: UiNodeKind.Text, plain: Modifier) {
     val style = kind.style.of(kind.emphasized).nums()
     val color = kind.tone.textColor()
+    val modifier = if (kind.heading) plain.semantics { heading() } else plain
+    if (kind.roll) {
+        RollingText(kind.text, modifier, style, color)
+        return
+    }
     val lines = kind.maxLines?.toInt()?.coerceAtLeast(1) ?: Int.MAX_VALUE
     val align = when (kind.align) {
         UiAlign.START -> TextAlign.Start
@@ -551,24 +586,60 @@ private fun ScriptText(kind: UiNodeKind.Text, modifier: Modifier) {
     }
 }
 
-private fun groupItemEnd(element: UiElement, kind: UiNodeKind.GroupItem): (@Composable () -> Unit)? {
+@Composable
+private fun ScriptGroupItem(element: UiElement, kind: UiNodeKind.GroupItem, modifier: Modifier, tag: String, host: ScriptHost) {
+    val value = kind.value
+    val secret = kind.secret && value != null
+    var revealed by rememberSaveable(tag) { mutableStateOf(false) }
+    val press = host.press(kind.onPress)
+    // A secret is shown by a tap, so the row's own press waits for it to be shown; without one a tap hides it again.
+    val tap = if (secret && (!revealed || press == null)) ({ revealed = !revealed }) else press
+    val copies = kind.copy && value != null && !kind.disabled
+    // The long press and the tap are one gesture here; GroupItem itself takes no tap then.
+    val box = if (copies) modifier.copyable(value.orEmpty(), tap) else modifier
+    Box(box) {
+        GroupItem(
+            kind.title,
+            tag,
+            kind.icon?.let(::scriptIcon),
+            kind.supporting,
+            !kind.disabled,
+            tap.takeUnless { copies },
+            groupItemEnd(element, kind, value?.let { if (secret && !revealed) masked(it) else it }, if (secret) revealed else null),
+            kind.tone?.tone(),
+            kind.on,
+            element.slotOrNull(UiSlot.BELOW),
+            kind.highlight,
+            lead = element.slotOrNull(UiSlot.LEAD),
+        )
+    }
+}
+
+/** [value] as it shows; [revealed] is null when it is no secret, else whether it is shown. */
+private fun groupItemEnd(element: UiElement, kind: UiNodeKind.GroupItem, value: String?, revealed: Boolean?): (@Composable () -> Unit)? {
     val slot = element.slotOrNull(UiSlot.TRAILING)
-    if (slot == null && kind.value == null && !kind.chevron) return null
+    if (slot == null && value == null && !kind.chevron) return null
     return {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            kind.value?.let { TrailingValue(it) }
+            value?.let { TrailingValue(it) }
+            revealed?.let {
+                Icon(if (it) Lucide.EyeOff else Lucide.Eye, if (it) "Shown" else "Hidden, tap to show", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             slot?.invoke()
             if (kind.chevron) Chevron()
         }
     }
 }
 
+/** All but the last four, as a card number is shown. */
+private fun masked(value: String) = if (value.length <= 4) "•".repeat(value.length) else "•".repeat(value.length - 4) + value.takeLast(4)
+
 @Composable
 private fun ScriptInfoRow(kind: UiNodeKind.InfoRow, modifier: Modifier, host: ScriptHost) {
     val press = host.press(kind.onPress)
     // InfoRow takes a tap only beside its copy button.
     val tapped = if (press != null && kind.copy == null) modifier.tappable(press, kind.label, Role.Button) else modifier
-    InfoRow(iconNamed(kind.icon), kind.tone.tone(), kind.copy, tapped, press) {
+    InfoRow(scriptIcon(kind.icon), kind.tone.tone(), kind.copy, tapped, press) {
         kind.label?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Text(kind.text, style = MaterialTheme.typography.bodyLarge)
     }
@@ -606,7 +677,7 @@ private fun ScriptHero(element: UiElement, kind: UiNodeKind.Hero, modifier: Modi
 private fun ScriptButton(kind: UiNodeKind.Button, modifier: Modifier, host: ScriptHost) {
     val press = host.press(kind.onPress).takeUnless { kind.disabled }
     val size = if (kind.small) ButtonSize.Sm else ButtonSize.Md
-    val icon = kind.icon?.let(::iconNamed)
+    val icon = kind.icon?.let(::scriptIcon)
     val phase = when (kind.phase) {
         UiPhase.IDLE -> ActionPhase.Idle
         UiPhase.BUSY -> ActionPhase.Busy
@@ -644,7 +715,7 @@ private fun ScriptChoice(kind: UiNodeKind.ConnectedChoice, modifier: Modifier, t
         key = { it.id },
         label = { it.label },
         modifier = modifier,
-        icon = if (kind.options.all { it.icon != null }) ({ iconNamed(it.icon.orEmpty()) }) else null,
+        icon = if (kind.options.all { it.icon != null }) ({ scriptIcon(it.icon.orEmpty()) }) else null,
         iconOnly = kind.iconOnly,
         labelOnSelected = kind.labelOnSelected,
         badge = { it.badge.toInt() },
@@ -746,22 +817,31 @@ private fun ScriptSheet(element: UiElement, kind: UiNodeKind.Sheet, tag: String,
     }
 }
 
+/**
+ * A part the app draws for a script. Those that close are open while in the tree: closing one tells
+ * the script ([UiNodeKind.NativeSlot.onDismiss]), which takes it out, so the same one opens again
+ * when it is put back. Until then, or for a script that is not told, it stays shut here.
+ */
 @Composable
 private fun NativeSlot(kind: UiNodeKind.NativeSlot, modifier: Modifier, host: ScriptHost) {
-    // The script places these but is not told when they close.
     var closed by remember(kind) { mutableStateOf(false) }
+    val close = {
+        closed = true
+        host.press(kind.onDismiss)?.invoke()
+        Unit
+    }
     when (kind.slot) {
         NativeSlotKind.SEMESTER_PICKER -> Box(modifier) { host.semesterPicker() }
         NativeSlotKind.INSIGHTS_HINT -> InsightsHint(modifier)
         NativeSlotKind.INVITE_ONLY -> InviteOnlyView(modifier)
-        NativeSlotKind.DOWNLOAD_FOLDER -> if (!closed) DownloadFolderDialog({ closed = true })
+        NativeSlotKind.DOWNLOAD_FOLDER -> if (!closed) DownloadFolderDialog(close)
         NativeSlotKind.FACULTY_SHEET -> kind.arg?.takeUnless { closed }?.let { id ->
             val member by produceState<FacultyMember?>(null, id) {
                 val saved = orNull { coreFlow("${host.screenId}.faculty") { core, flow -> core.cachedFaculty(flow) } }
                 // Not in the saved list: the sheet gets the rest by the id.
                 value = saved?.entries?.firstOrNull { it.empId == id } ?: FacultyMember(id, "Faculty", "", "", "", null, null)
             }
-            member?.let { FacultyDetailSheet(it, "ui.${host.screenId}", { closed = true }) }
+            member?.let { FacultyDetailSheet(it, "ui.${host.screenId}", close) }
         }
     }
 }
@@ -833,15 +913,16 @@ private fun ScriptDrawing(kind: UiNodeKind.Draw, modifier: Modifier, host: Scrip
     val motion = MaterialTheme.motionScheme
     val touches = remember { MutableInteractionSource() }
     val pressed by touches.collectIsPressedAsState()
-    val press by animateFloatAsState(if (pressed) 1f else 0f, motion.fastSpatialSpec())
-    val progress by animateFloatAsState(kind.progress.toFloat(), motion.slowSpatialSpec())
+    // Read while drawing, so a press or a new progress draws again without composing again.
+    val press = animateFloatAsState(if (pressed) 1f else 0f, motion.fastSpatialSpec())
+    val progress = animateFloatAsState(kind.progress.toFloat(), motion.slowSpatialSpec())
     val action = host.press(kind.onPress)
     DrawRecipeCanvas(
         kind.recipe,
         (if (action == null) modifier else modifier.tappable(action, kind.label, Role.Button, interaction = touches))
             .fillMaxWidth().aspectRatio(kind.aspect.toFloat().coerceAtLeast(0.1f)).described(kind.label),
-        press,
-        progress,
+        remember(press) { { press.value } },
+        remember(progress) { { progress.value } },
         isReducedMotion(),
     )
 }
@@ -849,6 +930,9 @@ private fun ScriptDrawing(kind: UiNodeKind.Draw, modifier: Modifier, host: Scrip
 // Tokens ---------------------------------------------------------------------------------------------
 
 private fun Modifier.described(label: String?): Modifier = if (label == null) this else semantics { contentDescription = label }
+
+/** Read out as one, by [label], when a script gives one. */
+private fun Modifier.labelled(label: String?): Modifier = if (label == null) this else semantics(mergeDescendants = true) { contentDescription = label }
 
 private val Gap.dp: Dp
     get() = when (this) {
@@ -900,8 +984,11 @@ private fun ScriptTextStyle.of(emphasized: Boolean): TextStyle = with(MaterialTh
     }
 }
 
-/** A Lucide icon by its name there. The library has no such list; one missing here is a plain dot. */
-private fun iconNamed(name: String): ImageVector = when (name) {
+/**
+ * A Lucide icon by its name there, as scripts name them: also for what the shell lists of a script
+ * pack, such as its screens on More. The library has no such list; one missing here is a plain dot.
+ */
+fun scriptIcon(name: String): ImageVector = when (name) {
     "arrow-down" -> Lucide.ArrowDown
     "arrow-down-right" -> Lucide.ArrowDownRight
     "arrow-left" -> Lucide.ArrowLeft
