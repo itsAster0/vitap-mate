@@ -698,7 +698,7 @@ impl PackManager {
             installed_at_ms: now_ms,
             factory: false,
         };
-        let state = pack_state::activate_staged(state, slot, meta.clone())
+        let state = pack_state::activate_staged(state, slot, meta.clone(), &self.embedded.meta)
             .map_err(|_| PackError::InvalidSlot)?;
         let bytecode_dir = self.cache_dir(&meta.sha256);
         let pack = if state.safe_mode {

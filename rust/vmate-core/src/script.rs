@@ -947,7 +947,7 @@ mod dev_override {
 pub(crate) mod script_ota_tests;
 
 #[cfg(test)]
-pub(crate) fn test_factory_pack() -> &'static [u8] {
+pub(crate) fn repository_factory_pack() -> &'static [u8] {
     static ARCHIVE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     ARCHIVE.get_or_init(|| {
         let output = std::process::Command::new("python3")
@@ -965,5 +965,19 @@ pub(crate) fn test_factory_pack() -> &'static [u8] {
             String::from_utf8_lossy(&output.stderr)
         );
         output.stdout
+    })
+}
+
+// OTA tests model a v1 installation regardless of the release being built.
+#[cfg(test)]
+pub(crate) fn test_factory_pack() -> &'static [u8] {
+    static ARCHIVE: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+    ARCHIVE.get_or_init(|| {
+        let mut files = crate::pack::decode_pack_archive(repository_factory_pack()).unwrap();
+        let raw = std::str::from_utf8(&files["pack.toml"]).unwrap();
+        let version = crate::pack::parse_pack_toml(raw).unwrap().version;
+        let fixture = raw.replace(&format!("version = {version}"), "version = 1");
+        files.insert("pack.toml".into(), fixture.into_bytes());
+        crate::pack::encode_pack_archive(&files).unwrap()
     })
 }

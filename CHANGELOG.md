@@ -12,7 +12,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 ### Fixed
 
 ## [26.12.5] - 2026-12-18
-<!-- release: code=26121805 priority=2 -->
+<!-- release: code=26121806 priority=2 -->
 
 > 26.12.5 adds signed over-the-air script packs with A/B slots and rollback, rebuilds Timetable, Attendance and Marks on them, and clears resolved urgent alerts from Needs a look.
 
@@ -26,6 +26,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 - Smaller app download: the built-in screens now ship as one bundled file.
 
 ### Fixed
+- Updating the app now replaces older downloaded script packs on every channel.
 - Cleared resolved urgent alerts from Needs a look once fixed.
 
 ### Play
@@ -33,6 +34,7 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 • Timetable, Attendance and Marks are rebuilt on this; they look and work as before.
 • Marks lets you browse another semester on its own.
 • Smaller download.
+• App updates replace older script packs on every channel.
 • Resolved urgent alerts now leave Needs a look.
 
 ## [26.12.4] - 2026-12-17

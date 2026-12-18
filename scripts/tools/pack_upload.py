@@ -144,6 +144,10 @@ def bundle(args):
         number = manifest.get(field)
         if type(number) is not int or not (1 if field == "version" else 0) <= number <= 0xFFFFFFFF:
             raise ValueError(f"Invalid manifest {field}")
+    if args.archive:
+        raw = pack_build.decode(archive).get("pack.toml", b"")
+        if pack_build.parse_toml(raw.decode()).version != manifest["version"]:
+            raise ValueError("Manifest version does not match the archived pack.toml")
     published_at = manifest.get("publishedAt")
     if (
         not isinstance(manifest.get("packId"), str) or not isinstance(manifest.get("keyId"), str)

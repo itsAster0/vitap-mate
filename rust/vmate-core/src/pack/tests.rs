@@ -431,7 +431,7 @@ fn metadata_parser_handles_repository_format_and_rejects_ambiguous_metadata() {
         format!("unknown = 3\n{raw}"),
         format!("{raw}\n[entries]"),
         format!("{raw}\nmain = \"../evil.luau\""),
-        raw.replace("version = 1", "version = 01"),
+        raw.replace("version = ", "version = 0"),
     ] {
         assert!(parse_pack_toml(&bad).is_err());
     }

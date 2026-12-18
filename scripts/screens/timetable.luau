@@ -1101,8 +1101,9 @@ local function class_card(view: Day, i: number, minute: number, att: AttCourse?,
 	end
 	return ui.timeline_row({
 		key = class.key, block = block_of(class), phase = phase, minute = if view.is_today then minute else nil,
-		first = not before or (not view.day_off and class.slot.start - before.slot["end"] >= MIN_BREAK),
-		last = not after or (not view.day_off and after.slot.start - class.slot["end"] >= MIN_BREAK),
+		-- The rail runs through breaks (a gap row dashes it); it ends only at the day's ends.
+		first = not before,
+		last = not after,
 		muted = class.off or (phase == "done" and not shown),
 		quiet = shown,
 	}, { #tags > 0 and ui.row({ gap = "sm", wrap = true, align = "center" }, tags) })

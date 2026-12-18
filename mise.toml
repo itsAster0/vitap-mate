@@ -197,13 +197,12 @@ flag "--verify" help="Read the archive back and check its file and size limits"
 run = 'python3 scripts/tools/pack_build.py ${usage_out:+--out "$usage_out"} ${usage_manifest_out:+--manifest-out "$usage_manifest_out"} ${usage_verify:+--verify}'
 
 [tasks.pack-publish-dev]
-description = "Build scripts/ and sign, upload, and publish it on the dev channel through Convex (admin:publishDevPack)"
+description = "Bump scripts/pack.toml above both local and live dev versions, then sign, upload and publish the dev pack through Convex"
 usage = '''
-flag "--version <version>" help="Pack version (default: live dev version + 1)"
 flag "--rollout-pct <pct>" help="Rollout percentage 0..100 (default: 100)"
 flag "--notes <notes>" help="Release notes for the dashboard history"
 '''
-run = 'python3 scripts/tools/pack_publish_dev.py ${usage_version:+--version "$usage_version"} ${usage_rollout_pct:+--rollout-pct "$usage_rollout_pct"} ${usage_notes:+--notes "$usage_notes"}'
+run = 'python3 scripts/tools/pack_publish_dev.py ${usage_rollout_pct:+--rollout-pct "$usage_rollout_pct"} ${usage_notes:+--notes "$usage_notes"}'
 
 [tasks.script-watch]
 description = "Rebuild the script pack on every .luau or pack.toml save and push it to the debug app's packs/dev_override/ (the running emulator, or --serial / $ANDROID_SERIAL)"

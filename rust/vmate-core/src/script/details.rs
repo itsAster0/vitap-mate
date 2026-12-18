@@ -16,18 +16,16 @@ impl Core {
             let cell = self.script_cell().map_err(error)?;
             let embedded = &cell.factory.pack.meta;
             let engine = self.opened_scripts();
-            let state = engine
+            let mut state = engine
                 .as_ref()
                 .map_or_else(|| self.read_pack_state(), |e| e.packs.snapshot());
+            state.discard_superseded(embedded);
             let running = engine.as_ref().map(|e| e.active());
             let assignment = self.pack_assignment();
             let dev = engine.as_ref().is_some_and(|e| e.is_override());
             // Mirror PackManager's 2-slot seeded A/B model even before the engine opens on disk.
             let mut slot_a = state.slot_a.clone();
             let mut slot_b = state.slot_b.clone();
-            if slot_a.is_none() && slot_b.is_none() {
-                slot_a = Some(embedded.clone());
-            }
             let factory_slot = if slot_a.as_ref().is_some_and(|m| m.sha256 == embedded.sha256) {
                 SlotId::A
             } else if slot_b.as_ref().is_some_and(|m| m.sha256 == embedded.sha256) {
@@ -46,7 +44,6 @@ impl Core {
                     };
                     if !state.safe_mode
                         && let Some((slot, m)) = candidate
-                        && m.version >= embedded.version
                         && (m.sha256 == embedded.sha256 || assignment.accepts(m.channel, &m.sha256))
                         && !state.quarantined.contains(&m.sha256)
                     {
@@ -61,9 +58,9 @@ impl Core {
                     SlotId::Embedded => factory_slot,
                 },
             );
-            if state.safe_mode && slot_a.is_none() && factory_slot == SlotId::A {
+            if active == factory_slot && slot_a.is_none() && factory_slot == SlotId::A {
                 slot_a = Some(embedded.clone());
-            } else if state.safe_mode && slot_b.is_none() && factory_slot == SlotId::B {
+            } else if active == factory_slot && slot_b.is_none() && factory_slot == SlotId::B {
                 slot_b = Some(embedded.clone());
             }
             let kind = |slot| match slot {

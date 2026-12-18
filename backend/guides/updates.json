@@ -165,7 +165,7 @@
   "releases": [
     {
       "version": "26.12.5",
-      "code": 26121805,
+      "code": 26121806,
       "summary": "26.12.5 adds signed over-the-air script packs with A/B slots and rollback, rebuilds Timetable, Attendance and Marks on them, and clears resolved urgent alerts from Needs a look.",
       "sections": [
         {
@@ -186,6 +186,7 @@
         {
           "title": "Fixed",
           "items": [
+            "Updating the app now replaces older downloaded script packs on every channel.",
             "Cleared resolved urgent alerts from Needs a look once fixed."
           ]
         }

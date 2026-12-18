@@ -462,7 +462,10 @@ async fn net_cookie_and_system_adapters_forward_to_ports() {
 
 #[test]
 fn factory_asset_is_read_once_and_only_valid_bytes_seed_slot_a() {
-    let archive = crate::script::test_factory_pack();
+    let archive = crate::script::repository_factory_pack();
+    let version = crate::pack::parse_pack_toml(include_str!("../../../../scripts/pack.toml"))
+        .unwrap()
+        .version;
     for asset in [None, Some(b"corrupt".to_vec()), Some(archive.to_vec())] {
         let dir = temp_dir("factory");
         let valid = asset.as_deref() == Some(archive);
@@ -478,11 +481,12 @@ fn factory_asset_is_read_once_and_only_valid_bytes_seed_slot_a() {
             },
         );
         let slot = dir.join("packs/slot_a/pack.tar.gz");
-        assert_eq!(core.kept_pack_version().is_some(), valid);
+        assert_eq!(core.kept_pack_version(), valid.then_some(version));
         assert!(!slot.exists());
         let status = core.script_pack_status();
         if valid {
             assert_eq!(status.active_slot, "A");
+            assert_eq!(status.version, version);
             assert_eq!(fs::read(slot).unwrap(), archive);
         } else {
             assert_eq!(status.active_slot, "Unavailable");

@@ -1,0 +1,6 @@
+• Fixes for VTOP, screens and themes can now arrive without a store update, with instant rollback.
+• Timetable, Attendance and Marks are rebuilt on this; they look and work as before.
+• Marks lets you browse another semester on its own.
+• Smaller download.
+• App updates replace older script packs on every channel.
+• Resolved urgent alerts now leave Needs a look.

@@ -68,6 +68,12 @@ Native Rust Engine (vmate-core + rust/vmate-script)
 
 ### Factory archive
 
+`scripts/pack.toml` sets the version for both bundled and published packs.
+`mise run pack-publish-dev` writes `max(local version, live dev version) + 1` to that file
+before each publish, so changed scripts get a new version even when the app is ahead of dev.
+For other releases, bump it above previously shipped and published versions when changing the pack.
+The bundled version is the minimum for every channel, including pinned rollbacks.
+
 `mise run factory-pack` runs the same verified ustar/gzip builder as `mise run pack-build`.
 The Android and iOS Rust build tasks and release tasks generate the gitignored
 `app/assets/factory_pack.tgz`. Android reads the asset with `AssetManager`.

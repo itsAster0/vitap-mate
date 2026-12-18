@@ -183,9 +183,6 @@ pub const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_ARCHIVE_FILES: usize = 256;
 pub const MAX_ARCHIVE_FILE_BYTES: usize = 256 * 1024;
 
-// The bundled fallback has no persisted metadata. Keep this in step with scripts/pack.toml.
-const EMBEDDED_PACK_VERSION: u32 = 1;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SlotId {
     /// Persisted name for the app bundle, before seeding a slot or while in safe mode.
@@ -207,10 +204,10 @@ pub struct SlotMeta {
 }
 
 impl SlotMeta {
-    /// True when this slot holds a factory-seeded pack from an older APK build.
-    pub fn is_stale_factory(&self, embedded: &SlotMeta) -> bool {
-        (self.factory || (self.installed_at_ms == 0 && self.version == embedded.version))
-            && self.sha256 != embedded.sha256
+    fn superseded_by(&self, embedded: &SlotMeta) -> bool {
+        self.version < embedded.version
+            || ((self.factory || (self.installed_at_ms == 0 && self.version == embedded.version))
+                && self.sha256 != embedded.sha256)
     }
 }
 
@@ -329,12 +326,25 @@ impl PackState {
         }
     }
 
+    /// Also used for the settings snapshot, which must not arm a boot attempt.
+    pub fn discard_superseded(&mut self, embedded: &SlotMeta) {
+        for slot in [&mut self.slot_a, &mut self.slot_b] {
+            if slot.as_ref().is_some_and(|m| m.superseded_by(embedded)) {
+                *slot = None;
+            }
+        }
+        if self
+            .confirmed_fallback
+            .is_some_and(|slot| slot != SlotId::Embedded && self.ota_meta(slot).is_none())
+        {
+            self.confirmed_fallback = None;
+        }
+    }
+
     fn usable_slot(&self, slot: SlotId, embedded: &SlotMeta) -> SlotId {
         match self.ota_meta(slot) {
             Some(meta)
-                if meta.version >= embedded.version
-                    && !meta.is_stale_factory(embedded)
-                    && !self.quarantined.contains(&meta.sha256) =>
+                if !meta.superseded_by(embedded) && !self.quarantined.contains(&meta.sha256) =>
             {
                 slot
             }
@@ -408,22 +418,7 @@ pub fn on_boot(mut state: PackState, embedded: &SlotMeta) -> (PackState, BootOut
             },
         );
     }
-    if state.active != SlotId::A
-        && state
-            .slot_a
-            .as_ref()
-            .is_some_and(|m| m.is_stale_factory(embedded))
-    {
-        state.slot_a = None;
-    }
-    if state.active != SlotId::B
-        && state
-            .slot_b
-            .as_ref()
-            .is_some_and(|m| m.is_stale_factory(embedded))
-    {
-        state.slot_b = None;
-    }
+    state.discard_superseded(embedded);
     let slot = state.usable_slot(state.active, embedded);
     if slot == SlotId::Embedded {
         match state.active {
@@ -609,10 +604,13 @@ pub fn activate_staged(
     mut state: PackState,
     target_slot: SlotId,
     meta: SlotMeta,
+    embedded: &SlotMeta,
 ) -> Result<PackState, PackTransitionError> {
     let previous = state
         .ota_meta(state.active)
-        .map_or(EMBEDDED_PACK_VERSION, |m| m.version);
+        .unwrap_or(embedded)
+        .version
+        .max(embedded.version);
     if meta.version > previous {
         state.safe_mode = false;
     }
@@ -689,16 +687,16 @@ mod tests {
     }
 
     fn pending() -> PackState {
-        activate_staged(PackState::default(), SlotId::A, meta(2)).unwrap()
+        activate_staged(PackState::default(), SlotId::A, meta(2), &meta(1)).unwrap()
     }
 
     #[test]
     fn third_pack_cannot_displace_the_confirmed_fallback() {
         let confirmed = on_healthy_run(pending()).0;
-        let b = activate_staged(confirmed, SlotId::B, meta(3)).unwrap();
+        let b = activate_staged(confirmed, SlotId::B, meta(3), &meta(1)).unwrap();
         assert_eq!(plan(&b, &ad(4)), StagePlan::Skip(SkipReason::Pending));
         assert_eq!(
-            activate_staged(b.clone(), SlotId::A, meta(4)),
+            activate_staged(b.clone(), SlotId::A, meta(4), &meta(1)),
             Err(PackTransitionError::Pending)
         );
         let (restored, _) = on_fatal_runtime_error(b, &meta(1));
@@ -760,7 +758,7 @@ mod tests {
         assert!(changed);
         assert!(!on_healthy_run(state.clone()).1);
         for version in 3..=21 {
-            state = activate_staged(state, SlotId::B, meta(version)).unwrap();
+            state = activate_staged(state, SlotId::B, meta(version), &meta(1)).unwrap();
             for attempt in 1..=2 {
                 let (armed, outcome) = on_boot(state, &embedded);
                 assert_eq!(
@@ -796,6 +794,27 @@ mod tests {
     }
 
     #[test]
+    fn bundled_upgrade_supersedes_every_channel_and_its_pinned_fallback() {
+        for channel in [PackChannel::Stable, PackChannel::Preview, PackChannel::Dev] {
+            let old = SlotMeta { channel, ..meta(5) };
+            let state = PackState {
+                slot_a: Some(old),
+                slot_b: Some(meta(4)),
+                ..pending()
+            };
+            let (next, _) = on_boot(state, &meta(6));
+            assert_eq!(next, PackState::default());
+            let mut candidate = ad(5);
+            candidate.channel = channel;
+            candidate.pinned_sha256 = Some(candidate.archive_sha256.clone());
+            assert_eq!(
+                plan_ota_stage(&next, &candidate, &meta(6), 0, 1, "id"),
+                StagePlan::Skip(SkipReason::BelowEmbedded)
+            );
+        }
+    }
+
+    #[test]
     fn upgrade_or_missing_slot_promotes_embedded_without_forgetting_quarantine() {
         for slot_a in [Some(meta(2)), None] {
             let state = PackState {
@@ -828,7 +847,7 @@ mod tests {
                 slot_a,
                 ..PackState::default()
             };
-            let state = activate_staged(state, SlotId::B, meta(4)).unwrap();
+            let state = activate_staged(state, SlotId::B, meta(4), &meta(1)).unwrap();
             let (back, result) = on_fatal_runtime_error(state, &meta(3));
             assert_eq!(
                 result,
@@ -880,30 +899,25 @@ mod tests {
 
     #[test]
     fn activation_protects_active_and_embedded_and_only_upgrades_leave_safe_mode() {
-        let version = include_str!("../../../scripts/pack.toml")
-            .lines()
-            .find_map(|line| line.strip_prefix("version = "))
-            .unwrap();
-        assert_eq!(version, EMBEDDED_PACK_VERSION.to_string());
         let safe = enter_safe_mode(PackState::default());
         assert!(
-            activate_staged(safe.clone(), SlotId::A, meta(1))
+            activate_staged(safe.clone(), SlotId::A, meta(6), &meta(6))
                 .unwrap()
                 .safe_mode
         );
-        let active = activate_staged(safe, SlotId::A, meta(2)).unwrap();
+        let active = activate_staged(safe, SlotId::A, meta(2), &meta(1)).unwrap();
         assert_eq!(active, pending());
         assert_eq!(
-            activate_staged(active.clone(), SlotId::Embedded, meta(3)),
+            activate_staged(active.clone(), SlotId::Embedded, meta(3), &meta(1)),
             Err(PackTransitionError::EmbeddedSlot)
         );
         assert_eq!(
-            activate_staged(active.clone(), SlotId::A, meta(3)),
+            activate_staged(active.clone(), SlotId::A, meta(3), &meta(1)),
             Err(PackTransitionError::ActiveSlot)
         );
         let safe = enter_safe_mode(on_healthy_run(active).0);
         for version in 1..=3 {
-            let next = activate_staged(safe.clone(), SlotId::B, meta(version)).unwrap();
+            let next = activate_staged(safe.clone(), SlotId::B, meta(version), &meta(1)).unwrap();
             assert_eq!(next.safe_mode, version <= 2);
             assert_eq!(next.slot_a, safe.slot_a);
             assert_eq!(
@@ -999,7 +1013,7 @@ mod tests {
             let expected = StagePlan::Stage { target_slot };
             prop_assert_eq!(plan(&state, &ad(version)), expected);
             prop_assert_ne!(target_slot, state.active);
-            let next = activate_staged(state.clone(), target_slot, meta(version)).unwrap();
+            let next = activate_staged(state.clone(), target_slot, meta(version), &meta(1)).unwrap();
             prop_assert_eq!(next.ota_meta(active), state.ota_meta(active));
             prop_assert_eq!(next.active, target_slot);
         }

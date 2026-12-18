@@ -1,5 +1,6 @@
 id = "vitapmate.core"
-version = 1
+# Bump before shipping or publishing changed scripts on any channel.
+version = 9
 api = 0
 min_engine = 1
 

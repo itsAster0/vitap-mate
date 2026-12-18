@@ -147,7 +147,7 @@ impl State {
             (None, Some(wire)) => evaluate_for_channel(
                 wire,
                 runtime,
-                self.active_pack_version.unwrap_or(1),
+                self.active_pack_version.unwrap_or_default(),
                 if self.dev_override {
                     PackChannel::Dev
                 } else {
