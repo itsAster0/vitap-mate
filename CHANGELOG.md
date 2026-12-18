@@ -11,50 +11,29 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
-## [26.12.8] - 2026-12-18
-<!-- release: code=26121804 priority=2 -->
-
-> 26.12.8 lets you manually switch between installed Slot A and Slot B script packs in Settings and fixes active Slot A labeling when both slots hold OTA packs.
-
-### New
-- You can now manually switch between installed Slot A and Slot B script packs from Settings → Advanced → Script packs.
-
-### Fixed
-- Fixed an issue in Settings → Advanced → Script packs where active Slot A could be mislabeled as Slot B when both slots held downloaded packs.
-
-## [26.12.7] - 2026-12-18
-<!-- release: code=26121803 priority=2 -->
-
-> 26.12.7 fixes Marks card spacing and local semester switching, and ensures app upgrades reseed the built-in script pack cleanly without entering Safe Mode.
-
-### Improved
-- Marks now lets you browse another semester locally without changing the app-wide semester, with cleaner card spacing.
-
-### Fixed
-- Fixed an app upgrade issue where updating to a newer built-in script pack at the same pack version could trigger Safe Mode instead of cleanly reseeding Slot A.
-
-## [26.12.6] - 2026-12-18
-<!-- release: code=26121802 priority=2 -->
-
-> 26.12.6 switches built-in screens to dynamic script-pack routing with automatic native fallback in Safe Mode or when a pack omits a screen.
-
-### Improved
-- Built-in screens now activate dynamically from the active script pack without needing an app update, and fall back cleanly to the built-in native screens in Safe Mode or when omitted from a pack.
-
 ## [26.12.5] - 2026-12-18
-<!-- release: code=26121801 priority=2 -->
+<!-- release: code=26121805 priority=2 -->
 
-> 26.12.5 adds signed over-the-air script packs with A/B slots and rollback, an Advanced Script packs screen with channel switching, and clears resolved urgent alerts from Needs a look.
+> 26.12.5 adds signed over-the-air script packs with A/B slots and rollback, rebuilds Timetable, Attendance and Marks on them, and clears resolved urgent alerts from Needs a look.
 
 ### New
 - Signed over-the-air script packs with A/B slots and instant rollback so VTOP fixes, screens, and themes can update without waiting for a store release.
-- Settings → Advanced → Script packs to inspect active A/B slots, pack health, and switch allowed channels (Stable, Preview, Dev).
+- Settings → Advanced → Script packs to inspect active A/B slots and pack health, switch slots by hand, and switch allowed channels (Stable, Preview, Dev).
 
 ### Improved
-- Updated academic screens and scriptable themes to run on the sandboxed script engine with smoother backgrounds.
+- Timetable, Attendance and Marks are rebuilt so future layout fixes can reach you without an app update. They look and work as before.
+- Marks lets you browse another semester without changing the app-wide semester.
+- Smaller app download: the built-in screens now ship as one bundled file.
 
 ### Fixed
 - Cleared resolved urgent alerts from Needs a look once fixed.
+
+### Play
+• Fixes for VTOP, screens and themes can now arrive without a store update, with instant rollback.
+• Timetable, Attendance and Marks are rebuilt on this; they look and work as before.
+• Marks lets you browse another semester on its own.
+• Smaller download.
+• Resolved urgent alerts now leave Needs a look.
 
 ## [26.12.4] - 2026-12-17
 <!-- release: code=26121702 priority=2 -->
