@@ -11,6 +11,17 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
+## [26.12.7] - 2026-12-18
+<!-- release: code=26121803 priority=2 -->
+
+> 26.12.7 fixes Marks card spacing and local semester switching, and ensures app upgrades reseed the built-in script pack cleanly without entering Safe Mode.
+
+### Improved
+- Marks now lets you browse another semester locally without changing the app-wide semester, with cleaner card spacing.
+
+### Fixed
+- Fixed an app upgrade issue where updating to a newer built-in script pack at the same pack version could trigger Safe Mode instead of cleanly reseeding Slot A.
+
 ## [26.12.6] - 2026-12-18
 <!-- release: code=26121802 priority=2 -->
 
