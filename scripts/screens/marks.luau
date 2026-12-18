@@ -181,7 +181,8 @@ local function assessments(course: Course, insights: boolean): UiNode
 			})
 		)
 	end
-	return ui.list_group({}, blocks)
+	-- A plain column, not a `list_group`: inside the card a group's own inset doubled the card's.
+	return ui.column({ gap = "lg" }, blocks)
 end
 
 --- Each assessed weight of the course, filled as far as it was scored, on a track of 100.

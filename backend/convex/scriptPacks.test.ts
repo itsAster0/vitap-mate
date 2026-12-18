@@ -37,6 +37,7 @@ async function fixture() {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 it("migrates a lone stable advertisement, keeps independent channels, and omits empty config keys", async () => {
@@ -586,4 +587,58 @@ it("holds the rollout at exactly 5% failures until the fifth distinct rollback",
     expect(current?.rolloutPct).toBe(i < 5 ? 5 : 0);
     if (i === 5) expect(current?.autoFreezeReason).toBe("Auto-frozen: 5 rollbacks (5%) — startup");
   }
+});
+
+it("signs, uploads, and publishes a dev pack through publishDevPack", async () => {
+  const { t, admin } = await fixture();
+  const keys = (await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"])) as CryptoKeyPair;
+  const base64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
+  const pkcs8 = base64(await crypto.subtle.exportKey("pkcs8", keys.privateKey));
+  const pubkeyB64 = base64(await crypto.subtle.exportKey("raw", keys.publicKey));
+  const archive = new TextEncoder().encode("fake-pack-tar-gz");
+  const archiveSha256 = await sha256Hex(archive);
+  const request = {
+    archiveB64: base64(archive.buffer), packId: "vitapmate.core", version: 2, api: 0, minEngine: 1,
+    rolloutPct: 100, notes: "fix marks padding",
+  };
+  const uploads: Array<{ url: string; method?: string; headers?: HeadersInit; body?: Uint8Array }> = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init?: RequestInit) => {
+    uploads.push({ url: String(url), method: init?.method, headers: init?.headers, body: init?.body as Uint8Array });
+    return new Response(null, { status: 200 });
+  }));
+
+  vi.stubEnv("PACK_DEV_SIGNING_KEY", "");
+  expect(await codeOf(t.action(internal.admin.publishDevPack, request))).toBe("bad_request");
+
+  vi.stubEnv("PACK_DEV_SIGNING_KEY", pkcs8);
+  vi.stubEnv("PACK_BUCKET_ENDPOINT", "");
+  expect(await codeOf(t.action(internal.admin.publishDevPack, request))).toBe("bad_request");
+
+  vi.stubEnv("PACK_BUCKET_ENDPOINT", "https://storage.railway.app");
+  vi.stubEnv("PACK_BUCKET_NAME", "vmate-packs");
+  vi.stubEnv("PACK_BUCKET_ACCESS_KEY_ID", "test-id");
+  vi.stubEnv("PACK_BUCKET_SECRET_ACCESS_KEY", "test-secret");
+  vi.stubEnv("PACK_CDN_URL", "https://packs.example.org");
+
+  // Wrong public key: must reject before uploading anything to the bucket.
+  vi.stubEnv("PACK_PUBLIC_KEYS", JSON.stringify({ "dev-k1": { pubkeyB64, channels: ["stable"] } }));
+  expect(await codeOf(t.action(internal.admin.publishDevPack, request))).toBe("bad_request");
+  expect(uploads).toHaveLength(0);
+
+  vi.stubEnv("PACK_PUBLIC_KEYS", JSON.stringify({ "dev-k1": { pubkeyB64, channels: ["dev"] } }));
+  const result = await t.action(internal.admin.publishDevPack, request);
+  expect(result).toEqual({
+    ok: true, version: 2, archiveSha256, url: `https://packs.example.org/packs/${archiveSha256}.tar.gz`,
+  });
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0].method).toBe("PUT");
+  expect(uploads[0].url).toContain(`/vmate-packs/packs/${archiveSha256}.tar.gz`);
+  expect(new Uint8Array(uploads[0].body ?? [])).toEqual(archive);
+
+  const live = (await t.query(api.config.status, {})).scriptPacks?.dev;
+  expect(live).toMatchObject({ channel: "dev", version: 2, archiveSha256, archiveBytes: archive.length, rolloutPct: 100 });
+  expect(JSON.parse(live!.manifestJson)).toMatchObject({ channel: "dev", schema: 2, packId: "vitapmate.core", version: 2, keyId: "dev-k1" });
+  expect((await admin.query(api.admin.scriptPackHistory, { channel: "dev" })).items[0]).toMatchObject({
+    status: "active", version: 2, keyId: "dev-k1", notes: "fix marks padding", publishedBy: "convex-run",
+  });
 });

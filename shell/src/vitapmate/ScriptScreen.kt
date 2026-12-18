@@ -6,12 +6,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.RotateCw
 import com.composables.icons.lucide.SendHorizontal
@@ -33,7 +31,6 @@ import vitapmate.data.problemOf
 import vitapmate.data.SemesterChoice
 import vitapmate.data.Settings
 import vitapmate.data.rememberScriptScreen
-import vitapmate.features.settings.SemesterPickerSheet
 import vitapmate.observability.Log
 import vitapmate.ui.AppDialog
 import vitapmate.ui.AppTheme
@@ -47,13 +44,13 @@ import vitapmate.ui.LocalOpenDetail
 import vitapmate.ui.Route
 import vitapmate.ui.ScriptRenderer
 import vitapmate.ui.ScriptSkeleton
+import vitapmate.ui.SemesterPicker
 import vitapmate.ui.SectionCard
 import vitapmate.ui.Space
 import vitapmate.ui.ToastTone
 import vitapmate.ui.rememberCopy
 import vitapmate.ui.rememberHaptics
 import vitapmate.ui.rememberOpenLink
-import vitapmate.ui.shortSemesterName
 import vitapmate.ui.showToast
 
 // A script says where a link goes, so only to what the student would open from a page.
@@ -68,7 +65,9 @@ private val SCRIPT_SWITCHES = mapOf("semester_picker" to SwitchKey.SEMESTER_PICK
  */
 @Composable
 fun ScriptScreen(screenId: String, item: String? = null) {
-    val params = remember(item) { listOfNotNull(item?.let { Kv("item", it) }) }
+    // Another semester than the app's, for this screen only, as `SemesterPicker` does natively.
+    var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
+    val params = remember(item, viewed) { listOfNotNull(item?.let { Kv("item", it) }, viewed.takeIf { it.isNotEmpty() }?.let { Kv("semester", it) }) }
     var proposal by remember { mutableStateOf<HostEffect.ProposeWrite?>(null) }
     val store = rememberScriptScreen(
         screenId,
@@ -84,7 +83,9 @@ fun ScriptScreen(screenId: String, item: String? = null) {
     Column(Modifier.fillMaxSize().testTag("$screenId.script")) {
         if (failed) ScriptProblem(store, if (drawn) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState()), compact = drawn)
         when {
-            drawn -> ScriptRenderer(store.tree, screenId, store::send, Modifier.weight(1f), store.scroll) { ScriptSemester(screenId) }
+            drawn -> ScriptRenderer(store.tree, screenId, store::send, Modifier.weight(1f), store.scroll) {
+                SemesterPicker(viewed.ifEmpty { SemesterChoice.selected.orEmpty() }, screenId) { id -> viewed = id.takeIf { it != SemesterChoice.selected }.orEmpty() }
+            }
             !failed -> ScriptSkeleton()
         }
     }
@@ -194,31 +195,6 @@ private fun Haptics.play(style: HapticStyle) = when (style) {
     HapticStyle.THRESHOLD -> threshold()
     HapticStyle.LONG_PRESS -> longPress()
     HapticStyle.OPEN -> open()
-}
-
-/**
- * The semester a scripted screen shows. Scripts know only the student's own semester, so unlike
- * `SemesterPicker` a pick here is for the whole app, and it opens the sheet that says so.
- */
-@Composable
-private fun ScriptSemester(screenId: String) {
-    if (!Settings.current.semesterPicker) return
-    val shown = SemesterChoice.semesters?.items?.firstOrNull { it.id == SemesterChoice.selected } ?: return
-    var open by remember { mutableStateOf(false) }
-    val haptics = rememberHaptics()
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.padding(horizontal = Space.sm).clip(MaterialTheme.shapes.small)
-            .clickable(onClickLabel = "Choose semester") { haptics.tick(); open = true }
-            .padding(horizontal = Space.sm, vertical = 6.dp)
-            .testTag("$screenId.semester"),
-        Arrangement.spacedBy(Space.xs),
-        Alignment.CenterVertically,
-    ) {
-        Text(listOf(shortSemesterName(shown), shown.note).filter { it.isNotBlank() }.joinToString(" "), style = MaterialTheme.typography.titleMedium, color = color, maxLines = 1)
-        Icon(Lucide.ChevronDown, null, Modifier.size(18.dp), tint = color)
-    }
-    if (open) SemesterPickerSheet { open = false }
 }
 
 /** A scripted screen that failed. [compact] above what it last drew, else in place of it. */

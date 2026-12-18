@@ -214,6 +214,13 @@ defaults to the manifest channel (otherwise `stable`) and 0% rollout.
 Paste its JSON output into **Publish pack**. Dry runs allow a blank signature
 and use a placeholder CDN URL when none is configured.
 
+For `dev`-channel OTA packs, the internal action `admin:publishDevPack`
+(`mise run pack-publish-dev`) signs the manifest server-side with
+`PACK_DEV_SIGNING_KEY` (base64 PKCS#8 Ed25519, key id `PACK_DEV_KEY_ID`,
+default `dev-k1`), checks it against `PACK_PUBLIC_KEYS`, uploads the archive to
+the pack bucket, and publishes it to `dev`. Stable and preview packs stay signed
+offline.
+
 ## Phone pack telemetry
 
 Compute `installHash` locally as the 64 lowercase hexadecimal digits of

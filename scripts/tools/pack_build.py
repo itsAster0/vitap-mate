@@ -227,10 +227,16 @@ def parse_toml(raw: str) -> PackToml:
     return PackToml(root["id"].strip('"'), *map(int, numbers), entries)
 
 
-def build(root: Path = SCRIPTS) -> Pack:
+def build(root: Path = SCRIPTS, version: int | None = None) -> Pack:
+    """`version` replaces pack.toml's, as an OTA must be newer than the app's own pack."""
     files = collect(root)
     if "pack.toml" not in files:
         raise PackError(f"no pack.toml in {root}")
+    if version is not None:
+        text, count = re.subn(r"(?m)^version = [0-9]+$", f"version = {version}", files["pack.toml"].decode())
+        if count != 1:
+            raise PackError("pack.toml: no single version line to replace")
+        files["pack.toml"] = text.encode()
     for path, data in files.items():
         check_source(path, data)
     toml = parse_toml(files["pack.toml"].decode())

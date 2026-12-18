@@ -10,7 +10,7 @@ import forwardingJson from "../guides/forwarding.json";
 import updatesJson from "../guides/updates.json";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { type ActionCtx, type MutationCtx, type QueryCtx, action, internalMutation, internalQuery, query } from "./_generated/server";
+import { type ActionCtx, type MutationCtx, type QueryCtx, action, internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import { type BackfillRolesResult, change as communityChange, loadPages, voteCounts } from "./community";
 import { INVITE_ONLY_FLAG, readAccessFlagsSnapshot } from "./lib/access";
 import { accountPacks } from "./lib/accountState";
@@ -32,6 +32,7 @@ import { fetchCiStatus, triggerReleaseWorkflow } from "./lib/githubApi";
 import { deviceFcmToken } from "./lib/identity";
 import { MAX_ICON_BYTES, iconProblem, readPicture } from "./lib/image";
 import { fetchAllPlayTracks, haltOrResumePlayRollout, promotePlayRelease } from "./lib/playApi";
+import { devManifest, signManifest } from "./lib/packSign";
 import { presignPackUpload } from "./lib/s3Presign";
 import { accountId, now, parseObject } from "./lib/util";
 import { proxyOrigin } from "./proxy";
@@ -2834,11 +2835,46 @@ export const publishScriptPack = action({
   },
 });
 
+/**
+ * Signs, uploads and publishes a dev pack in one step, from `mise run pack-publish-dev`
+ * (`bunx convex run`). Only dev: `PACK_DEV_SIGNING_KEY` holds a key the phones trust for dev
+ * builds, while stable and preview packs stay signed offline.
+ */
+export const publishDevPack = internalAction({
+  args: {
+    archiveB64: v.string(), packId: v.string(), version: v.number(), api: v.number(), minEngine: v.number(),
+    rolloutPct: v.number(), notes: nullableString,
+  },
+  handler: async (ctx, { archiveB64, notes, rolloutPct, ...fields }): Promise<{ ok: true; version: number; archiveSha256: string; url: string }> => {
+    const pkcs8 = process.env.PACK_DEV_SIGNING_KEY;
+    const keyId = process.env.PACK_DEV_KEY_ID?.trim() || "dev-k1";
+    if (!pkcs8) return badRequest("Set PACK_DEV_SIGNING_KEY to publish dev packs from here.");
+    const archive = fromBase64(archiveB64);
+    if (!archive?.length) return badRequest("Invalid archiveB64.");
+    const archiveSha256 = await sha256Hex(archive);
+    const upload = await presignPackUpload({ archiveSha256, archiveBytes: archive.length }, new Date());
+    if (!upload) return badRequest("The pack bucket is not configured.");
+    const manifestJson = devManifest({ ...fields, archiveSha256, archiveBytes: archive.length }, keyId, now() * 1000);
+    const signatureB64 = await signManifest(pkcs8, manifestJson) ?? badRequest("PACK_DEV_SIGNING_KEY is not a base64 PKCS#8 Ed25519 key.");
+    const pack = cleanScriptPack({
+      channel: "dev", version: fields.version, api: fields.api, minEngine: fields.minEngine, archiveSha256, archiveBytes: archive.length,
+      url: upload.publicUrl, manifestJson, signatureB64, rolloutPct,
+    });
+    // Before the upload, so a key the phones won't trust never reaches the bucket.
+    await verifyPackSignature(pack, keyId);
+    const put = await fetch(upload.uploadUrl, { method: "PUT", headers: upload.headers, body: new Uint8Array(archive) });
+    if (!put.ok) return badRequest(`Pack upload failed (HTTP ${put.status}).`);
+    await ctx.runMutation(internal.admin.publishPack, { ...pack, notes, keyId, by: { userId: "convex-run", username: "pack-publish-dev" } });
+    return { ok: true, version: pack.version, archiveSha256, url: pack.url };
+  },
+});
+
 // Nested config and audit writes share the history mutation's transaction.
 export const publishPack = internalMutation({
-  args: { ...publishArgs, keyId: v.string() },
-  handler: async (ctx, { notes, keyId, ...pack }): Promise<void> => {
-    const admin = await requireAdmin(ctx);
+  // `by`: the publisher when no admin is signed in, as for `publishDevPack`.
+  args: { ...publishArgs, keyId: v.string(), by: v.optional(v.object({ userId: v.string(), username: v.string() })) },
+  handler: async (ctx, { notes, keyId, by, ...pack }): Promise<void> => {
+    const admin = by ?? await requireAdmin(ctx);
     const { channel, version, archiveSha256 } = pack;
     const previous = await activeHistory(ctx, channel);
     if (previous) await ctx.db.patch(previous._id, { status: "superseded" });
