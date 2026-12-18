@@ -12,6 +12,27 @@ import { v } from "convex/values";
 const nullable = <T extends ReturnType<typeof v.string> | ReturnType<typeof v.number>>(t: T) => v.union(t, v.null());
 
 export const packChannel = v.union(v.literal("stable"), v.literal("preview"), v.literal("dev"));
+export const scopeMode = v.union(
+  v.literal("paused"), v.literal("cache_only"), v.literal("background_off"),
+  v.literal("route_direct"), v.literal("route_proxy"), v.literal("backup_first"),
+);
+export const packErrorPhase = v.union(
+  v.literal("compile"), v.literal("init"), v.literal("view"), v.literal("update"), v.literal("parse"),
+  v.literal("diff"), v.literal("theme"), v.literal("lower"), v.literal("budget"), v.literal("oom"),
+);
+export const packErrorKind = v.union(
+  v.literal("lua_error"), v.literal("prop_error"), v.literal("budget_exceeded"), v.literal("oom"),
+  v.literal("parse_error"), v.literal("ir_limit"), v.literal("timeout"),
+);
+export const packErrorInput = v.object({
+  entry: v.string(),
+  phase: packErrorPhase,
+  errorKind: packErrorKind,
+  message: v.string(),
+  count: v.number(),
+  quarantined: v.boolean(),
+  at: v.number(),
+});
 export const packSlot = v.union(v.literal("embedded"), v.literal("slot_a"), v.literal("slot_b"), v.literal("dev_override"));
 export const packHealth = v.union(v.literal("confirmed"), v.literal("pending"), v.literal("rolled_back"), v.literal("safe_mode"));
 
@@ -28,6 +49,7 @@ export const packReport = v.object({
   api: v.number(),
   engineVersion: v.number(),
   pendingAttempts: v.number(),
+  quarantined: v.optional(v.array(v.string())),
   lastRollback: v.optional(v.union(v.object({
     fromVersion: v.number(),
     fromSha256: v.string(),
@@ -58,6 +80,8 @@ export const scriptPack = v.object({
   manifestJson: v.string(),
   signatureB64: v.string(),
   rolloutPct: v.number(),
+  autoFrozenAt: v.optional(v.number()),
+  autoFreezeReason: v.optional(v.string()),
   pinnedSha256: v.optional(nullable(v.string())),
 });
 
@@ -521,6 +545,27 @@ export default defineSchema({
     .index("by_installHash", ["installHash"])
     .index("by_account", ["accountId"])
     .index("by_packChannelHealth", ["pack.channel", "pack.health"])
+    .index("by_packSha", ["pack.sha256"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  packErrors: defineTable({
+    accountId: v.optional(v.id("accounts")),
+    regno: v.optional(nullable(v.string())),
+    installHash: v.optional(v.string()),
+    deviceId: v.string(),
+    channel: packChannel,
+    version: v.number(),
+    sha256: v.string(),
+    ...packErrorInput.fields,
+    engineVersion: v.number(),
+    platform: v.string(),
+    expiresAt: v.number(),
+  })
+    .index("by_at", ["at"])
+    .index("by_channel_at", ["channel", "at"])
+    .index("by_sha_at", ["sha256", "at"])
+    .index("by_installHash", ["installHash"])
+    .index("by_account", ["accountId"])
     .index("by_expiresAt", ["expiresAt"]),
 
   packRollbacks: defineTable({
@@ -548,6 +593,7 @@ export default defineSchema({
   /** Remote kill-switches for VTOP features and parsers (`vtop_login`, `page:attendance`, …).
    * Cleared switches stay as `enabled: false` rows so the config's `updatedAt` keeps moving. */
   killSwitches: defineTable({
+    mode: v.optional(scopeMode),
     scope: v.string(),
     enabled: v.boolean(),
     /** Applies only to builds below this one; unset = every build. */
@@ -849,8 +895,9 @@ export default defineSchema({
   adminAuditLog: defineTable({
     at: v.number(),
     actor: v.string(),
+    actorDiscordId: v.optional(v.string()),
     actorName: v.optional(v.string()),
-    source: v.union(v.literal("web"), v.literal("discord")),
+    source: v.union(v.literal("web"), v.literal("discord"), v.literal("system")),
     action: v.string(),
     target: v.optional(v.string()),
     summary: v.string(),

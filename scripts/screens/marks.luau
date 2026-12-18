@@ -129,14 +129,14 @@ local function assessment_row(assessment: Assessment, key: string, latest: boole
 		ui.row({ gap = "sm", align = "center" }, {
 			lead,
 			ui.text({ text = assessment.title, style = "title_small", max_lines = 2, grow = true }),
-			insights and latest and ui.status_chip({ label = "Latest", tone = "accent" }),
-			insights and assessment.reevaluation and ui.status_chip({ label = "Re-evaluation", tone = "neutral" }),
+			insights and latest and ui.badge({ label = "Latest", tone = "accent", chip = true }),
+			insights and assessment.reevaluation and ui.badge({ label = "Re-evaluation", tone = "neutral", chip = true }),
 			if scored
 				then ui.row({ gap = "none" }, {
 					ui.text({ text = show(scored), style = "title_small", emphasized = true }),
 					ui.text({ text = " / " .. show(assessment.max), style = "title_small", tone = "neutral" }),
 				})
-				else ui.status_chip({ label = marks.score_label(assessment), tone = tone }),
+				else ui.badge({ label = marks.score_label(assessment), tone = tone, chip = true }),
 		}),
 		detail,
 		if remark then ui.text({ text = remark, style = "label_medium", tone = "neutral" }) else false,
@@ -181,7 +181,7 @@ local function assessments(course: Course, insights: boolean): UiNode
 			})
 		)
 	end
-	return ui.segmented({}, blocks)
+	return ui.list_group({}, blocks)
 end
 
 --- Each assessed weight of the course, filled as far as it was scored, on a track of 100.
@@ -237,16 +237,17 @@ local function course_card(course: Course, open: boolean, insights: boolean): Ui
 				}),
 				insights and ui.column({ gap = "xs", align = "end" }, {
 					ui.row({ gap = "none" }, {
-						ui.rolling_text({ text = show(course.weighted), style = "headline_medium", emphasized = true }),
-						ui.rolling_text({
+						ui.text({ text = show(course.weighted), style = "headline_medium", emphasized = true, roll = true }),
+						ui.text({
 							text = " / " .. show(course.max_weighted),
 							style = "headline_medium",
 							tone = "neutral",
 							emphasized = true,
+							roll = true,
 						}),
 					}),
 					if percent
-						then ui.status_chip({ label = marks.percent_label(percent), tone = marks.TONES[course.band] })
+						then ui.badge({ label = marks.percent_label(percent), tone = marks.TONES[course.band], chip = true })
 						else false,
 				}),
 			}),
@@ -385,10 +386,6 @@ return screen({
 				then ui.empty_state({ icon = "clipboard-list", title = "No marks yet" })
 				else course_tabs(courses, state, ctx.insights)
 		end
-		-- The picker stays above the page while it loads or fails, so another semester can be picked.
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ slot = "semester_picker" }),
-			ui.page({ page = "marks", pull_to_refresh = true, grow = true }, { body }),
-		})
+		return ui.page({ page = "marks", pull_to_refresh = true, semester = true }, { body })
 	end,
 })

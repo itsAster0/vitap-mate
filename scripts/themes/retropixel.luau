@@ -9,54 +9,50 @@ local NOTCH = "retro.notch"
 local SHADOW = "retro.shadow"
 local BEVEL = "retro.bevel"
 
--- The phone the pack's dp are for.
-local WIDTH = 411
--- A top bar's recipe is drawn over this much of the bar, and the rule is the last 4 dp of it.
+-- A top bar's recipe is drawn over this much of the bar.
 local BAR = 64
+-- Past the far edge of any surface, which clips what reaches beyond it.
+local FAR = 4096
 -- The pack draws its atmosphere at this strength.
 local INTENSITY = 0.5
--- The halftone's pitch, and a CRT line every so many dp down a phone 913 dp tall.
+-- The halftone's pitch and a CRT line's, in dp, and at most how many of each fit on a screen.
 local CELL = 12
-local SCANLINES = 152
+local SCANLINE = 6
+local MAX_CELLS = 80
+local MAX_SCANLINES = 240
 
 type Knobs = { shadow: number, bevel: number }
 
 --- Follows a slider while it moves; `rest` is what is left of it at 0.
 local function with(key: string, rest: number): { DrawAnim }
-	return { { prop = "alpha", source = { type = "param", key = key }, from = rest, to = 1 } }
+	return { draw.anim({ prop = "alpha", source = draw.param(key), from = rest, to = 1 }) }
 end
 
 -- Pixel frames -----------------------------------------------------------------------------------
 
---- A frame for a surface `width` by `height` dp: an ink border, a lit top and left edge, a shaded
---- bottom and right one, and, `depth` dp deep, the hard shadow that the app's own frame casts
---- outside it, here inside along the same two edges.
-local function frame(
-	width: number,
-	height: number,
-	depth: number,
-	ink: DrawColor,
-	light: DrawColor,
-	knobs: Knobs
-): DrawRecipe
-	local u, v = 1 / width, 1 / height
+--- A frame for a surface: an ink border, a lit top and left edge, a shaded bottom and right one,
+--- and, `depth` dp deep, the hard shadow that the app's own frame casts outside it, here inside
+--- along the same two edges. In dp, so the edges keep their width on a surface of any size; a
+--- negative `x` or `y` counts in from the right or bottom edge.
+local function frame(depth: number, ink: DrawColor, light: DrawColor, knobs: Knobs): DrawRecipe
 	local layers: { DrawLayer } = {}
 	local cast = depth * knobs.shadow
 	if cast > 0.2 then
 		table.insert(
 			layers,
-			draw.rect({ x = 1 - cast * u, y = 0, w = cast * u, h = 1, color = "on_surface", alpha = 0.12 })
+			draw.rect({ x = -cast, y = 0, w = cast, h = FAR, unit = "dp", color = "on_surface", alpha = 0.12 })
 		)
 		table.insert(
 			layers,
-			draw.rect({ x = 0, y = 1 - cast * v, w = 1, h = cast * v, color = "on_surface", alpha = 0.12 })
+			draw.rect({ x = 0, y = -cast, w = FAR, h = cast, unit = "dp", color = "on_surface", alpha = 0.12 })
 		)
 	end
 	if knobs.bevel > 0.01 then
 		table.insert(
 			layers,
 			draw.path({
-				points = { { x = 3 * u, y = 1 - 4 * v }, { x = 3 * u, y = 3 * v }, { x = 1 - 4 * u, y = 3 * v } },
+				points = { { x = 3, y = -4 }, { x = 3, y = 3 }, { x = -4, y = 3 } },
+				unit = "dp",
 				color = light,
 				alpha = 0.5 * knobs.bevel,
 				stroke = "medium",
@@ -66,11 +62,8 @@ local function frame(
 		table.insert(
 			layers,
 			draw.path({
-				points = {
-					{ x = 4 * u, y = 1 - 3 * v },
-					{ x = 1 - 3 * u, y = 1 - 3 * v },
-					{ x = 1 - 3 * u, y = 4 * v },
-				},
+				points = { { x = 4, y = -3 }, { x = -3, y = -3 }, { x = -3, y = 4 } },
+				unit = "dp",
 				color = "on_surface",
 				alpha = 0.18 * knobs.bevel,
 				stroke = "medium",
@@ -86,58 +79,76 @@ end
 --- A 2 dp ink ledge under the title, its shadow stepping in a run from the ends, accent and ink ticks
 --- at both ends and a dithered dash in the middle.
 local function ledge(): DrawRecipe
-	local u, v = 2 / WIDTH, 2 / BAR
-	local top = 1 - 2 * v
+	local cell = 2
 	local layers: { DrawLayer } = {
-		draw.rect({ x = 0, y = top, w = 1, h = v, color = "outline" }),
-		draw.rect({ x = 3 * u, y = top + v, w = 1 - 6 * u, h = v, color = "on_surface", alpha = 0.2 }),
+		draw.rect({ x = 0, y = -2 * cell, w = FAR, h = cell, unit = "dp", color = "outline" }),
+		-- The ticks at the right end cover the last of it.
+		draw.rect({ x = 3 * cell, y = -cell, w = FAR, h = cell, unit = "dp", color = "on_surface", alpha = 0.2 }),
 	}
 	for i = 0, 2 do
 		local ink: DrawColor = if i % 2 == 0 then "primary" else "outline"
-		table.insert(layers, draw.rect({ x = i * u, y = top + v, w = u, h = v, color = ink }))
-		table.insert(layers, draw.rect({ x = 1 - (i + 1) * u, y = top + v, w = u, h = v, color = ink }))
+		for _, x in { i * cell, -(i + 1) * cell } do
+			table.insert(layers, draw.rect({ x = x, y = -cell, w = cell, h = cell, unit = "dp", color = ink }))
+		end
 	end
-	-- Odd, so the dash starts and ends on a lit cell and sits centred.
-	local cells = 11
-	local start = 0.5 - cells * u / 2
-	for i = 0, cells - 1, 2 do
-		table.insert(layers, draw.rect({ x = start + i * u, y = top + v, w = u, h = v, alpha = 0.6 }))
-	end
+	-- Centred on the bar, so on its canvas: one dashed line in place of a cell each.
+	local y = 1 - cell / 2 / BAR
+	table.insert(
+		layers,
+		draw.line({
+			from = { x = 0.473, y = y },
+			to = { x = 0.527, y = y },
+			stroke = "medium",
+			dash = "dashed",
+			alpha = 0.6,
+		})
+	)
 	return { layers = layers }
 end
 
 local function surfaces(knobs: Knobs): { { role: ThemeSurfaceRole, recipe: DrawRecipe } }
 	return {
-		{ role = "card", recipe = frame(380, 120, 4, "outline", "card", knobs) },
-		{ role = "panel", recipe = frame(380, 64, 2.8, "outline", "card", knobs) },
-		{ role = "tile", recipe = frame(180, 110, 4, "outline", "card", knobs) },
-		{ role = "tile_primary", recipe = frame(180, 110, 4, "outline", "on_primary", knobs) },
-		{ role = "chip", recipe = frame(90, 32, 2.5, "outline", "card", knobs) },
-		{ role = "dialog", recipe = frame(312, 200, 5.2, "outline", "card", knobs) },
-		{ role = "sheet", recipe = frame(411, 400, 5.2, "outline", "card", knobs) },
-		{ role = "toast", recipe = frame(380, 64, 5.2, "outline", "card", knobs) },
-		{ role = "input", recipe = frame(380, 56, 1.8, "outline", "card", knobs) },
+		{ role = "card", recipe = frame(4, "outline", "card", knobs) },
+		{ role = "panel", recipe = frame(2.8, "outline", "card", knobs) },
+		{ role = "tile", recipe = frame(4, "outline", "card", knobs) },
+		{ role = "tile_primary", recipe = frame(4, "outline", "on_primary", knobs) },
+		{ role = "chip", recipe = frame(2.5, "outline", "card", knobs) },
+		{ role = "dialog", recipe = frame(5.2, "outline", "card", knobs) },
+		{ role = "sheet", recipe = frame(5.2, "outline", "card", knobs) },
+		{ role = "toast", recipe = frame(5.2, "outline", "card", knobs) },
+		{ role = "input", recipe = frame(1.8, "outline", "card", knobs) },
 		{ role = "top_bar", recipe = ledge() },
 	}
 end
 
 -- Atmosphere -------------------------------------------------------------------------------------
 
---- Cartridge-paper grain: 1 dp CRT lines, a halftone of 1 dp dots every 12 dp and, staggered from
---- it on a lattice twice as wide, double-size dots in the accent.
+--- Cartridge-paper grain: 1 dp CRT lines every 6 dp, a halftone of 1 dp dots every 12 dp and, on a
+--- lattice twice as wide, double-size dots in the accent. All at a dp pitch, so a bigger screen gets
+--- more of them and not bigger ones.
 local function atmosphere(): DrawRecipe
 	return {
 		layers = {
-			draw.lines({ count = SCANLINES, color = "on_surface", alpha = 0.05 * INTENSITY, stroke = "thin" }),
+			draw.lines({
+				count = MAX_SCANLINES,
+				pitch_dp = SCANLINE,
+				color = "on_surface",
+				alpha = 0.05 * INTENSITY,
+				stroke = "thin",
+			}),
 			draw.dot_grid({
-				columns = math.round(WIDTH / CELL),
-				r = 0.5 / WIDTH,
+				columns = MAX_CELLS,
+				pitch_dp = CELL,
+				r = 0.5,
+				unit = "dp",
 				color = "on_surface",
 				alpha = 0.08 * INTENSITY,
 			}),
 			draw.dot_grid({
-				columns = math.round(WIDTH / CELL / 2),
-				r = 1 / WIDTH,
+				columns = MAX_CELLS // 2,
+				pitch_dp = CELL * 2,
+				r = 1,
+				unit = "dp",
 				color = "primary",
 				alpha = 0.11 * INTENSITY,
 			}),
@@ -156,7 +167,7 @@ return theme({
 		{ key = SHADOW, label = "Hard shadow offset", default_value = 0.6, min = 0, max = 1 },
 		{ key = BEVEL, label = "Inner bevel strength", default_value = 0.7, min = 0, max = 1 },
 	},
-	recipe = function(params)
+	recipe = function(params, env)
 		local knobs: Knobs = { shadow = params[SHADOW], bevel = params[BEVEL] }
 		return {
 			-- Cartridge blue, #3B5DC9.
@@ -167,7 +178,8 @@ return theme({
 			border_scale = 1.25,
 			shadow_scale = 1.2,
 			surfaces = surfaces(knobs),
-			atmosphere = atmosphere(),
+			-- The grain lights a black screen's pixels; the frames carry the look there.
+			atmosphere = if env.pure_black then nil else atmosphere(),
 		}
 	end,
 })

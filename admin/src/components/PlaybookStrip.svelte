@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { IconName } from "./Icon.svelte";
-  import type { NoticeSeverity } from "../lib/types";
+  import type { NoticeSeverity, ScopeMode } from "../lib/types";
 
   type PresetId = "maintenance" | "login" | "parser";
 
@@ -11,6 +11,8 @@
     tone: "warn" | "danger";
     blurb: string;
     severity: NoticeSeverity;
+    /** Outages keep saved data on screen; a broken parser stops outright. */
+    mode: ScopeMode;
     noticeId: (scope: string) => string;
     scopes: (scope: string) => string[];
     title: (label: string) => string;
@@ -23,8 +25,9 @@
       name: "VTOP Maintenance",
       icon: "wrench",
       tone: "warn",
-      blurb: "Pauses vtop_all with a sticky warning.",
+      blurb: "Holds vtop_all on saved data with a sticky warning.",
       severity: "warning",
+      mode: "cache_only",
       noticeId: () => "vtop-maintenance",
       scopes: () => ["vtop_all"],
       title: () => "VTOP is under maintenance",
@@ -35,8 +38,9 @@
       name: "VTOP Login Outage",
       icon: "lock",
       tone: "danger",
-      blurb: "Pauses vtop_login with a sticky danger notice.",
+      blurb: "Holds vtop_login on saved data with a sticky danger notice.",
       severity: "danger",
+      mode: "cache_only",
       noticeId: () => "vtop-login-outage",
       scopes: () => ["vtop_login"],
       title: () => "VTOP sign-in is down",
@@ -49,6 +53,7 @@
       tone: "warn",
       blurb: "Pauses one page and links a warning.",
       severity: "warning",
+      mode: "paused",
       noticeId: (scope) => `parser-${scope.replace(/^page:/, "").replace(/_/g, "-")}`,
       scopes: (scope) => [scope],
       title: (label) => `${label} is temporarily unavailable`,
@@ -65,10 +70,10 @@
 <script lang="ts">
   import { callAdmin, toasts } from "../lib/convex.svelte";
   import { confirmAction } from "../lib/confirm.svelte";
-  import { allNoticesOf } from "../lib/clientConfig";
+  import { allNoticesOf, modeOf, SCOPE_MODE_HINT, SCOPE_MODE_LABEL, SCOPE_MODE_TONE } from "../lib/clientConfig";
   import { formatDateTime, formatRelative, parseDurationToUnix } from "../lib/format";
   import { CHANNEL_LABEL } from "../lib/packs";
-  import { PACK_CHANNELS, type AdminOverview, type KillSwitch } from "../lib/types";
+  import { PACK_CHANNELS, SCOPE_MODES, type AdminOverview, type KillSwitch } from "../lib/types";
   import DurationPicker from "./DurationPicker.svelte";
   import Icon from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
@@ -78,6 +83,7 @@
 
   let active = $state<Preset | null>(null);
   let pageScope = $state("");
+  let mode = $state<ScopeMode>("paused");
   let belowBuild = $state("");
   let belowPack = $state("");
   // "" means every pack channel.
@@ -104,6 +110,7 @@
       scopes: switches.map((k) => k.scope),
       belowPack: switches.find((k) => k.belowPack)?.belowPack ?? null,
       channel: switches.find((k) => k.channel)?.channel ?? null,
+      mode: modeOf(switches[0] ?? {}),
       notice: notices.get(noticeId) ?? null,
     }));
   });
@@ -111,6 +118,7 @@
   function start(p: Preset) {
     active = p;
     pageScope = data.knownScopes.pages[0] ?? "";
+    mode = p.mode;
     belowBuild = "";
     belowPack = "";
     packChannel = "";
@@ -167,6 +175,7 @@
       {
         name: p.name,
         scopes: p.scopes(scope),
+        ...(mode !== "paused" ? { mode } : {}),
         belowBuild: below,
         // Sent only when set, so playbooks that ignore packs keep their old shape.
         ...(bp !== null ? { belowPack: bp } : {}),
@@ -236,6 +245,7 @@
               <span class="mono faint small">{r.noticeId}</span>
             </div>
             <div class="faint small run-meta">
+              {#if r.mode !== "paused"}<span class="pill square {SCOPE_MODE_TONE[r.mode]}">{SCOPE_MODE_LABEL[r.mode]}</span>{/if}
               <span class="mono">{r.scopes.join(", ")}</span>
               {#if r.belowPack}<span class="mono"> · pack &lt;v{r.belowPack}</span>{/if}
               {#if r.channel}<span> · {r.channel} only</span>{/if}
@@ -286,9 +296,17 @@
       </div>
       <span class="hint">Set “Only packs below” to the fixed pack's version: publishing it resumes the page without a new build.</span>
     {/if}
+    <div class="field">
+      <span class="label">Mode</span>
+      <Picker
+        bind:value={() => mode, (v) => (mode = SCOPE_MODES.find((m) => m === v) ?? "paused")}
+        items={SCOPE_MODES.map((m) => ({ value: m, label: SCOPE_MODE_LABEL[m] }))}
+      />
+      <span class="hint">{SCOPE_MODE_HINT[mode]}</span>
+    </div>
     <div class="pb-summary">
-      <span class="faint small">Pauses</span>
-      {#each active.scopes(scope) as s (s)}<span class="pill square danger mono">{s}</span>{/each}
+      <span class="faint small">{mode === "paused" ? "Pauses" : SCOPE_MODE_LABEL[mode]}</span>
+      {#each active.scopes(scope) as s (s)}<span class="pill square {SCOPE_MODE_TONE[mode]} mono">{s}</span>{/each}
       <span class="faint small">· notice</span>
       <span class="pill square neutral mono">{active.noticeId(scope)}</span>
     </div>

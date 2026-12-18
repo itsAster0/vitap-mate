@@ -6,6 +6,8 @@ import { components } from "../_generated/api";
 export const rateLimits = new RateLimiter(components.rateLimiter, {
   /** Allow bursts during startup and rollback, then one report every five minutes per install. */
   anonymousPack: { kind: "token bucket", rate: 12, period: HOUR, capacity: 20 },
+  /** Error batches have their own allowance so a crash loop cannot suppress rollback reports. */
+  anonymousPackErrors: { kind: "token bucket", rate: 12, period: HOUR, capacity: 20 },
   /** Proofs an install starts (by device id): each holds a VTOP connection on the engine. One
    * every 5 s, 20 an hour. */
   proofGap: { kind: "token bucket", rate: 1, period: 5 * SECOND, capacity: 1 },

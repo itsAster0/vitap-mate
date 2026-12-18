@@ -2,13 +2,30 @@
   import { Field, FieldDescription, FieldLabel } from "@ui-sdk/svelte/field";
   import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import { onMount } from "svelte";
-  import { allNoticesOf, fromLocalInput, toLocalInput } from "../lib/clientConfig";
+  import {
+    allNoticesOf,
+    fromLocalInput,
+    modeOf,
+    SCOPE_MODE_HINT,
+    SCOPE_MODE_LABEL,
+    SCOPE_MODE_TONE,
+    toLocalInput,
+  } from "../lib/clientConfig";
   import { callAdmin, toasts } from "../lib/convex.svelte";
   import { confirmAction } from "../lib/confirm.svelte";
   import { formatDateTime, formatRelative, parseDurationToUnix } from "../lib/format";
   import { router } from "../lib/route.svelte";
   import { CHANNEL_LABEL } from "../lib/packs";
-  import { PACK_CHANNELS, type AdminClientNotice, type AdminOverview, type KillSwitch, type NoticeChannel, type NoticeSeverity } from "../lib/types";
+  import {
+    PACK_CHANNELS,
+    SCOPE_MODES,
+    type AdminClientNotice,
+    type AdminOverview,
+    type KillSwitch,
+    type NoticeChannel,
+    type NoticeSeverity,
+    type ScopeMode,
+  } from "../lib/types";
   import ConfigSimulator from "./ConfigSimulator.svelte";
   import DurationPicker from "./DurationPicker.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
@@ -161,6 +178,7 @@
 
   let ksOpen = $state(false);
   let ksScope = $state("");
+  let ksMode = $state<ScopeMode>("paused");
   let ksBelowBuild = $state("");
   let ksBelowPack = $state("");
   // "" means every pack channel.
@@ -174,6 +192,7 @@
     const target = scope ?? data.knownScopes.global[0] ?? data.knownScopes.pages[0] ?? "";
     const existing = activeSwitches.get(target);
     ksScope = target;
+    ksMode = existing ? modeOf(existing) : "paused";
     ksBelowBuild = existing?.belowBuild?.toString() ?? "";
     ksBelowPack = existing?.belowPack?.toString() ?? "";
     ksChannel = existing?.channel ?? "";
@@ -210,6 +229,8 @@
       "setKillSwitch",
       {
         scope: ksScope,
+        // Sent only when degraded, so plain pauses keep their old shape.
+        ...(ksMode !== "paused" ? { mode: ksMode } : {}),
         belowBuild,
         belowPack,
         channel,
@@ -218,7 +239,7 @@
         noticeId: ksNoticeId.trim() || null,
         expiresAt,
       },
-      `Paused ${ksScope}`,
+      ksMode === "paused" ? `Paused ${ksScope}` : `${SCOPE_MODE_LABEL[ksMode]}: ${ksScope}`,
     );
     busy = null;
     if (res) ksOpen = false;
@@ -381,6 +402,7 @@
       noticeScopes = [...p.scopes];
     } else {
       openKillSwitch(p.scope || undefined);
+      if (p.mode) ksMode = p.mode;
       ksBelowBuild = p.belowBuild?.toString() ?? ksBelowBuild;
       if (p.belowPack !== undefined) ksBelowPack = p.belowPack?.toString() ?? "";
       if (p.channel !== undefined) ksChannel = p.channel ?? "";
@@ -564,15 +586,17 @@
             <div class="ks-grid">
               {#each group.scopes as scope (scope)}
                 {@const ks = activeSwitches.get(scope)}
-                <div class="ks-tile" class:paused={!!ks}>
-                  <span class="dot {ks ? 'danger' : 'ok'}"></span>
+                {@const mode = ks ? modeOf(ks) : null}
+                <div class="ks-tile" class:paused={mode === "paused"} class:degraded={mode !== null && mode !== "paused"}>
+                  <span class="dot {mode === null ? 'ok' : mode === 'paused' ? 'danger' : 'warn'}"></span>
                   <div class="grow ks-text">
                     <div class="mono ks-scope truncate" title={scope}>
                       {#if scope.startsWith("page:")}<span class="faint">page:</span>{scope.slice(5)}{:else}{scope}{/if}
+                      {#if mode && mode !== "paused"}<span class="pill square {SCOPE_MODE_TONE[mode]} mode-pill">{SCOPE_MODE_LABEL[mode]}</span>{/if}
                     </div>
                     <div class="ks-meta truncate" title={ks?.message ?? undefined}>
                       {#if ks}
-                        Paused{#if ks.belowBuild} · &lt;{ks.belowBuild}{/if}{#if ks.belowPack} · pack &lt;v{ks.belowPack}{/if}{#if ks.channel} · {ks.channel} only{/if}{#if ks.expiresAt} · ends {formatRelative(ks.expiresAt)}{/if}{#if ks.title || ks.message} · {ks.title ?? ks.message}{/if}
+                        {SCOPE_MODE_LABEL[modeOf(ks)]}{#if ks.belowBuild} · &lt;{ks.belowBuild}{/if}{#if ks.belowPack} · pack &lt;v{ks.belowPack}{/if}{#if ks.channel} · {ks.channel} only{/if}{#if ks.expiresAt} · ends {formatRelative(ks.expiresAt)}{/if}{#if ks.title || ks.message} · {ks.title ?? ks.message}{/if}
                       {:else}
                         Running
                       {/if}
@@ -762,8 +786,16 @@
       <FieldLabel>Scope</FieldLabel>
       <Picker bind:value={ksScope} mono items={scopeItems} />
       {#if activeSwitches.has(ksScope)}
-        <FieldDescription class="hint">Already paused. Saving replaces its settings.</FieldDescription>
+        <FieldDescription class="hint">Already has a rule. Saving replaces its settings.</FieldDescription>
       {/if}
+    </Field>
+    <Field class="field">
+      <FieldLabel>Mode</FieldLabel>
+      <Picker
+        bind:value={() => ksMode, (v) => (ksMode = SCOPE_MODES.find((m) => m === v) ?? "paused")}
+        items={SCOPE_MODES.map((m) => ({ value: m, label: SCOPE_MODE_LABEL[m] }))}
+      />
+      <FieldDescription class="hint">{SCOPE_MODE_HINT[ksMode]}</FieldDescription>
     </Field>
     <div class="form-grid">
       <div class="field">
@@ -817,9 +849,9 @@
     {/if}
     <span class="spacer"></span>
     <button type="button" onclick={() => (ksOpen = false)}>Cancel</button>
-    <button type="submit" class="danger-solid" disabled={busy === "ks:add" || !ksScope}>
-      <Icon name="pause" size={12} />
-      Pause scope
+    <button type="submit" class={ksMode === "paused" ? "danger-solid" : "primary"} disabled={busy === "ks:add" || !ksScope}>
+      <Icon name={ksMode === "paused" ? "pause" : "sliders"} size={12} />
+      {ksMode === "paused" ? "Pause scope" : `Set ${SCOPE_MODE_LABEL[ksMode].toLowerCase()}`}
     </button>
   {/snippet}
 </Overlay>
@@ -1175,6 +1207,18 @@
   }
   .ks-tile.paused .ks-meta {
     color: var(--danger-fg);
+  }
+  .ks-tile.degraded {
+    background: linear-gradient(90deg, var(--warn-soft), transparent 90%), var(--surface-2);
+    border-color: var(--warn-line);
+  }
+  .ks-tile.degraded .ks-meta {
+    color: var(--warn-fg);
+  }
+  .mode-pill {
+    margin-left: 6px;
+    font-family: var(--sans);
+    vertical-align: 1px;
   }
   .ks-cfg {
     opacity: 0;

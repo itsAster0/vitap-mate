@@ -31,6 +31,278 @@ const fn one() -> f64 {
     1.0
 }
 
+/// Every icon the shell draws, sorted: the Lucide names `iconNamed` in
+/// `design/src/vitapmate/ui/ScriptRenderer.kt` knows, and `Icon` in `scripts/engine.d.luau`.
+/// Lowering refuses any other, as the shell would draw it as a plain dot.
+pub const KNOWN_ICONS: &[&str] = &[
+    "arrow-down",
+    "arrow-down-right",
+    "arrow-left",
+    "arrow-left-right",
+    "arrow-right",
+    "arrow-up",
+    "arrow-up-down",
+    "arrow-up-right",
+    "at-sign",
+    "award",
+    "badge-check",
+    "ban",
+    "banknote",
+    "bed",
+    "bed-double",
+    "bell",
+    "bell-off",
+    "bell-ring",
+    "book",
+    "book-open",
+    "book-open-check",
+    "book-open-text",
+    "book-x",
+    "bookmark",
+    "bookmark-plus",
+    "bot",
+    "briefcase",
+    "bug",
+    "building",
+    "building-2",
+    "bus",
+    "cake",
+    "calculator",
+    "calendar",
+    "calendar-check",
+    "calendar-clock",
+    "calendar-days",
+    "calendar-minus",
+    "calendar-off",
+    "calendar-plus",
+    "calendar-range",
+    "calendar-x",
+    "camera",
+    "car",
+    "chart-column",
+    "chart-line",
+    "chart-pie",
+    "check",
+    "check-check",
+    "chevron-down",
+    "chevron-left",
+    "chevron-right",
+    "chevron-up",
+    "chevrons-down",
+    "chevrons-up-down",
+    "circle",
+    "circle-alert",
+    "circle-check",
+    "circle-dot",
+    "circle-minus",
+    "circle-pause",
+    "circle-user",
+    "circle-x",
+    "clipboard",
+    "clipboard-list",
+    "clock",
+    "cloud",
+    "cloud-download",
+    "cloud-off",
+    "cloud-rain",
+    "code-xml",
+    "coffee",
+    "columns-3",
+    "construction",
+    "contact",
+    "cookie",
+    "copy",
+    "crown",
+    "database",
+    "door-open",
+    "dot",
+    "download",
+    "dumbbell",
+    "ellipsis",
+    "ellipsis-vertical",
+    "external-link",
+    "eye",
+    "eye-off",
+    "file",
+    "file-braces",
+    "file-code",
+    "file-plus",
+    "file-spreadsheet",
+    "file-text",
+    "file-x",
+    "files",
+    "fingerprint-pattern",
+    "flag",
+    "flame",
+    "flask-conical",
+    "folder-archive",
+    "folder-down",
+    "folder-open",
+    "footprints",
+    "forward",
+    "funnel",
+    "gauge",
+    "gift",
+    "github",
+    "globe",
+    "graduation-cap",
+    "grip-vertical",
+    "hash",
+    "heart",
+    "history",
+    "hourglass",
+    "house",
+    "id-card",
+    "image",
+    "image-plus",
+    "inbox",
+    "indian-rupee",
+    "info",
+    "instagram",
+    "key-round",
+    "key-square",
+    "keyboard",
+    "languages",
+    "laptop",
+    "layers",
+    "layout-grid",
+    "leaf",
+    "library",
+    "lightbulb",
+    "link",
+    "list",
+    "list-todo",
+    "locate-fixed",
+    "lock",
+    "lock-keyhole",
+    "log-in",
+    "log-out",
+    "luggage",
+    "mail",
+    "mail-check",
+    "map-pin",
+    "medal",
+    "megaphone",
+    "message-circle",
+    "message-square",
+    "message-square-text",
+    "microscope",
+    "minimize-2",
+    "minus",
+    "monitor",
+    "moon",
+    "music",
+    "network",
+    "notebook-pen",
+    "package",
+    "palette",
+    "panel-bottom",
+    "paperclip",
+    "party-popper",
+    "pause",
+    "pen-line",
+    "pencil",
+    "pencil-line",
+    "percent",
+    "phone",
+    "pin",
+    "pizza",
+    "plane",
+    "play",
+    "plus",
+    "pointer",
+    "presentation",
+    "printer",
+    "puzzle",
+    "qr-code",
+    "radio",
+    "receipt",
+    "refresh-ccw",
+    "refresh-cw",
+    "repeat",
+    "reply",
+    "rocket",
+    "rotate-ccw",
+    "rotate-cw",
+    "route",
+    "save",
+    "scale",
+    "scan",
+    "scan-face",
+    "school",
+    "search",
+    "send-horizontal",
+    "server",
+    "server-crash",
+    "settings",
+    "shapes",
+    "share",
+    "share-2",
+    "sheet",
+    "shield",
+    "shield-check",
+    "shield-x",
+    "sigma",
+    "signature",
+    "sliders-horizontal",
+    "smartphone",
+    "smile",
+    "snowflake",
+    "soup",
+    "sparkles",
+    "split",
+    "square-activity",
+    "square-check-big",
+    "star",
+    "stethoscope",
+    "sun",
+    "sun-medium",
+    "sun-moon",
+    "sunrise",
+    "sunset",
+    "tag",
+    "target",
+    "thermometer",
+    "thumbs-down",
+    "thumbs-up",
+    "ticket",
+    "timer",
+    "timer-off",
+    "trash",
+    "trash-2",
+    "trending-down",
+    "trending-up",
+    "triangle-alert",
+    "trophy",
+    "umbrella",
+    "undo-2",
+    "unlink",
+    "unplug",
+    "user",
+    "user-check",
+    "user-plus",
+    "user-round",
+    "user-x",
+    "users",
+    "utensils",
+    "utensils-crossed",
+    "vibrate",
+    "volleyball",
+    "wallet",
+    "wallpaper",
+    "wand-sparkles",
+    "wifi",
+    "wrench",
+    "x",
+    "zap",
+    "zoom-in",
+];
+
+/// True for a name in [`KNOWN_ICONS`].
+pub fn is_known_icon(name: &str) -> bool {
+    KNOWN_ICONS.binary_search(&name).is_ok()
+}
+
 // --- vocabulary ---------------------------------------------------------------------------------
 
 /// One entry of a string map.
@@ -338,10 +610,6 @@ pub struct UiFrame {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "most ops of a frame are puts, and boxing each node would cost more than it saves"
-)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum UiOp {
     /// Adds node `id`, or replaces its content and keeps its children.
@@ -435,12 +703,18 @@ pub struct ChartPoint {
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum UiNodeKind {
     // Structure and paging
-    /// `PageScaffold`, the root of a screen. With `page` it follows that page: skeleton while
-    /// loading, the problem when nothing is saved, a toast when a refresh fails.
+    /// `PageScaffold`, the root of a screen. It follows `pages`: skeleton while loading, the
+    /// problem when nothing is saved, a toast when a refresh fails. Lowering puts `page`, the one
+    /// whose status leads, first in `pages`, and sets it to the first of `pages` when left out.
     Page {
         page: Option<String>,
         #[serde(default)]
+        pages: Vec<String>,
+        #[serde(default)]
         pull_to_refresh: bool,
+        /// The semester picker above it, which stays while the page loads or fails.
+        #[serde(default)]
+        semester: bool,
     },
     /// A `LazyColumn` that clears the nav bar.
     LazyList {
@@ -452,6 +726,8 @@ pub enum UiNodeKind {
         gap: Gap,
         #[serde(default)]
         align: UiAlign,
+        /// Read out for the whole, in place of its children's own.
+        label: Option<String>,
     },
     /// A `Row`, or a `FlowRow` when it wraps.
     Row {
@@ -461,12 +737,16 @@ pub enum UiNodeKind {
         align: UiAlign,
         #[serde(default)]
         wrap: bool,
+        /// As a column's.
+        label: Option<String>,
     },
     /// `SectionCard`.
     SectionCard {
         title: Option<String>,
         subtitle: Option<String>,
         on_press: Option<UiAction>,
+        /// As a column's.
+        label: Option<String>,
     },
     /// `SectionHeader`.
     SectionHeader {
@@ -475,14 +755,12 @@ pub enum UiNodeKind {
         #[serde(default)]
         sticky: bool,
     },
-    /// `ListGroup`.
+    /// `ListGroup`: a `GroupItem` child is a row of it, any other child sits in a `GroupSegment`.
     ListGroup {
         title: Option<String>,
         title_end: Option<String>,
         footer: Option<String>,
     },
-    /// `Segmented` under its `SectionTitle`, each child in its own `Segment`.
-    Segmented { title: Option<String> },
     /// `rememberSyncedPager` and a `HorizontalPager`: one child a page, `selected` by key.
     Pager {
         selected: String,
@@ -505,15 +783,12 @@ pub enum UiNodeKind {
         max_lines: Option<u32>,
         /// A search query to mark in the text (`HighlightedText`).
         highlight: Option<String>,
-    },
-    /// `RollingText`: digits that roll to a new value.
-    RollingText {
-        text: String,
+        /// Digits that roll to a new value (`RollingText`).
         #[serde(default)]
-        style: TextStyle,
-        tone: Option<Tone>,
+        roll: bool,
+        /// Read out as a heading.
         #[serde(default)]
-        emphasized: bool,
+        heading: bool,
     },
     /// An `Icon`, on an `IconCircle` when `circle`.
     Icon {
@@ -524,7 +799,7 @@ pub enum UiNodeKind {
         /// Read out; `None` for decoration.
         label: Option<String>,
     },
-    /// `ToneBadge`.
+    /// `ToneBadge`, or `StatusChip` for a state with `chip`.
     Badge {
         label: String,
         #[serde(default)]
@@ -532,15 +807,8 @@ pub enum UiNodeKind {
         icon: Option<String>,
         #[serde(default)]
         solid: bool,
-    },
-    /// `StatusChip`.
-    StatusChip {
-        label: String,
         #[serde(default)]
-        tone: Tone,
-        icon: Option<String>,
-        #[serde(default)]
-        solid: bool,
+        chip: bool,
     },
     /// `KindChip`.
     KindChip { course: CourseKind },
@@ -577,6 +845,12 @@ pub enum UiNodeKind {
         highlight: bool,
         #[serde(default)]
         disabled: bool,
+        /// A long press copies `value`.
+        #[serde(default)]
+        copy: bool,
+        /// `value` is masked until tapped.
+        #[serde(default)]
+        secret: bool,
         on_press: Option<UiAction>,
     },
     /// `InfoRow`.
@@ -589,22 +863,6 @@ pub enum UiNodeKind {
         /// What its copy button copies; `None` has no button.
         copy: Option<String>,
         on_press: Option<UiAction>,
-    },
-    /// `FieldRow`: a label and a value that copies on a long press.
-    FieldRow {
-        label: String,
-        value: String,
-        /// Masked until tapped.
-        #[serde(default)]
-        secret: bool,
-    },
-    /// `TimelineItem`.
-    TimelineItem {
-        title: String,
-        at: String,
-        supporting: Option<String>,
-        #[serde(default)]
-        failed: bool,
     },
     /// `Callout`, with a `Below` slot.
     Callout {
@@ -738,16 +996,6 @@ pub enum UiNodeKind {
         error: Option<String>,
         on_pick: UiAction,
     },
-    /// `SlideToConfirm`.
-    SlideToConfirm {
-        label: String,
-        confirmed_label: Option<String>,
-        #[serde(default)]
-        confirmed: bool,
-        #[serde(default)]
-        disabled: bool,
-        on_confirm: UiAction,
-    },
 
     // Overlays and native slots
     /// `AppSheet`: open while in the tree.
@@ -758,22 +1006,11 @@ pub enum UiNodeKind {
         half_stop: bool,
         on_dismiss: UiAction,
     },
-    /// `AppDialog`: open while in the tree.
-    Dialog {
-        title: String,
-        confirm: String,
-        dismiss: Option<String>,
-        icon: Option<String>,
-        #[serde(default)]
-        danger: bool,
-        #[serde(default)]
-        confirm_disabled: bool,
-        on_confirm: UiAction,
-        on_dismiss: UiAction,
-    },
     NativeSlot {
         slot: NativeSlotKind,
         arg: Option<String>,
+        /// Sent when the student closes a part that can close, as the faculty sheet.
+        on_dismiss: Option<UiAction>,
     },
 
     // Drawn and animated natively at the display's rate, without calling the script
@@ -853,6 +1090,27 @@ impl UiNodeKind {
     /// state (scroll, focus, animation) to its neighbour.
     pub const fn children_need_keys(&self) -> bool {
         matches!(self, Self::LazyList { .. } | Self::Pager { .. })
+    }
+
+    /// Every icon the node names, to check against [`KNOWN_ICONS`].
+    pub fn icons(&self) -> Vec<&str> {
+        match self {
+            Self::Icon { icon, .. }
+            | Self::Tile { icon, .. }
+            | Self::InfoRow { icon, .. }
+            | Self::Callout { icon, .. }
+            | Self::EmptyState { icon, .. }
+            | Self::IconButton { icon, .. } => vec![icon],
+            Self::Badge { icon, .. }
+            | Self::StatTile { icon, .. }
+            | Self::GroupItem { icon, .. }
+            | Self::Button { icon, .. }
+            | Self::ChoiceChip { icon, .. } => icon.iter().map(String::as_str).collect(),
+            Self::ConnectedChoice { options, .. } => {
+                options.iter().filter_map(|o| o.icon.as_deref()).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -1006,7 +1264,32 @@ pub enum DrawStroke {
     Bold,
 }
 
-/// A point, 0 to 1 across and down the canvas.
+/// What a layer's lengths are in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum DrawUnit {
+    /// 0 to 1 of the canvas, as [`DrawOp`] says.
+    #[default]
+    Canvas,
+    /// Density-independent pixels, whatever the canvas's size: positions, sizes, radii, and how
+    /// fast particles drift, in dp a second. A negative `x` or `y` counts in from the right or
+    /// bottom edge, so `-16` is 16 dp from it.
+    Dp,
+}
+
+/// How an outline is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum DrawDash {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+/// A point, 0 to 1 across and down the canvas, or dp in a [`DrawUnit::Dp`] layer.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct DrawPoint {
@@ -1025,7 +1308,8 @@ pub struct DrawStop {
 }
 
 /// One shape. Positions, widths and heights are 0 to 1 of the canvas; radii, `corner` and `size`
-/// are 0 to 1 of its shorter side; angles are degrees clockwise.
+/// are 0 to 1 of its shorter side; angles are degrees clockwise. A [`DrawUnit::Dp`] layer has them
+/// all in dp instead.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -1059,12 +1343,16 @@ pub enum DrawOp {
     DotGrid {
         columns: u32,
         r: f64,
+        /// Dots this many dp apart, whatever the canvas's size; `columns` then caps them across.
+        pitch_dp: Option<f64>,
     },
     /// `count` parallel lines, evenly over the canvas.
     Lines {
         count: u32,
         #[serde(default)]
         angle: f64,
+        /// Lines this many dp apart, whatever the canvas's size; `count` then caps them.
+        pitch_dp: Option<f64>,
     },
     /// Fills the canvas along `angle`, or out from its centre when `radial`.
     Gradient {
@@ -1073,8 +1361,15 @@ pub enum DrawOp {
         angle: f64,
         #[serde(default)]
         radial: bool,
+        /// A radial gradient's centre, in place of the canvas's.
+        center: Option<DrawPoint>,
+        /// A radial gradient's reach, in place of the farthest corner; 0 to 1 of the shorter side.
+        radius: Option<f64>,
+        /// A linear gradient's ends, both or neither, in place of `angle`.
+        from: Option<DrawPoint>,
+        to: Option<DrawPoint>,
     },
-    /// Dots placed by `seed`. They drift `dx`, `dy` canvases a second and wrap at the edges.
+    /// Dots placed by `seed`. They drift `dx`, `dy` canvases (or dp) a second and wrap at the edges.
     Particles {
         count: u32,
         seed: u32,
@@ -1118,9 +1413,9 @@ impl DrawOp {
 pub enum AnimProp {
     /// Times the layer's own.
     Alpha,
-    /// In canvas widths.
+    /// In canvas widths, whatever the layer's unit, so a shape drawn in dp can still cross it.
     TranslateX,
-    /// In canvas heights.
+    /// In canvas heights, as `TranslateX`.
     TranslateY,
     /// About the shape's centre.
     Scale,
@@ -1184,6 +1479,11 @@ pub struct DrawLayer {
     pub alpha: f64,
     /// `None` fills the shape.
     pub stroke: Option<DrawStroke>,
+    /// Dashes or dots along an outline: a line, an open path or a stroked shape.
+    #[serde(default)]
+    pub dash: DrawDash,
+    #[serde(default)]
+    pub unit: DrawUnit,
     #[serde(default)]
     pub anims: Vec<DrawAnim>,
 }
@@ -1193,6 +1493,17 @@ pub struct DrawLayer {
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct DrawRecipe {
     pub layers: Vec<DrawLayer>,
+}
+
+/// What a theme's `recipe` is told of where it is drawn, so an atmosphere can stay out of the way.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct ThemeEnv {
+    pub dark: bool,
+    /// A black background, on an AMOLED screen: anything lit costs power and shows.
+    pub pure_black: bool,
+    /// The student has motion reduced; `Time` animations stand still anyway.
+    pub reduced_motion: bool,
 }
 
 /// A colour a palette grows from: a CAM16 hue in degrees and how vivid, 0 to 1. The shell makes the
@@ -1591,10 +1902,48 @@ fn check_layer(layer: &DrawLayer) -> Result<(), &'static str> {
     })?;
     match &layer.op {
         DrawOp::DotGrid { columns: 0, .. } => return Err("a dot grid needs a column"),
+        DrawOp::DotGrid {
+            pitch_dp: Some(pitch),
+            ..
+        }
+        | DrawOp::Lines {
+            pitch_dp: Some(pitch),
+            ..
+        } if *pitch <= 0.0 => return Err("a pitch must be more than 0"),
         DrawOp::Gradient { stops, .. } if stops.len() < 2 => {
             return Err("a gradient needs two stops");
         }
+        DrawOp::Gradient {
+            radial,
+            center,
+            radius,
+            from,
+            to,
+            ..
+        } => {
+            if radius.is_some_and(|r| r <= 0.0) {
+                return Err("a gradient's radius must be more than 0");
+            }
+            if from.is_some() != to.is_some() {
+                return Err("a gradient needs both ends or neither");
+            }
+            if *radial && from.is_some() {
+                return Err("a radial gradient has a centre, not ends");
+            }
+            if !radial && (center.is_some() || radius.is_some()) {
+                return Err("only a radial gradient has a centre and radius");
+            }
+        }
         _ => {}
+    }
+    let outline = layer.stroke.is_some()
+        || match &layer.op {
+            DrawOp::Line { .. } | DrawOp::Lines { .. } => true,
+            DrawOp::Path { closed, .. } => !closed,
+            _ => false,
+        };
+    if layer.dash != DrawDash::Solid && !outline {
+        return Err("a dash needs a line or a stroke");
     }
     if layer.anims.len() > MAX_DRAW_ANIMS {
         return Err("too many animations");
@@ -1814,6 +2163,7 @@ mod tests {
     const COLUMN: UiNodeKind = UiNodeKind::Column {
         gap: Gap::Sm,
         align: UiAlign::Start,
+        label: None,
     };
 
     fn put(id: u32, key: &str, kind: UiNodeKind) -> UiOp {
@@ -1879,6 +2229,8 @@ mod tests {
             color: DrawColor::Primary,
             alpha: 1.0,
             stroke: None,
+            dash: DrawDash::Solid,
+            unit: DrawUnit::Canvas,
             anims: Vec::new(),
         }
     }
@@ -1920,27 +2272,26 @@ mod tests {
         let recipe = recipe(vec![path(3)]);
         serde_json::from_value(serde_json::json!([
             {"type": "page"},
+            {"type": "page", "page": "marks", "pages": ["marks", "grades"], "semester": true},
             {"type": "lazy_list"},
             {"type": "column"},
             {"type": "row"},
             {"type": "section_card"},
             {"type": "section_header", "title": "Today"},
             {"type": "list_group"},
-            {"type": "segmented"},
             {"type": "pager", "selected": "theory"},
             {"type": "reveal", "open": true},
             {"type": "text", "text": "Hi"},
-            {"type": "rolling_text", "text": "84%"},
+            {"type": "text", "text": "84%", "roll": true, "heading": true},
             {"type": "icon", "icon": "book-open"},
             {"type": "badge", "label": "New"},
-            {"type": "status_chip", "label": "Approved"},
+            {"type": "badge", "label": "Approved", "chip": true},
             {"type": "kind_chip", "course": "lab"},
             {"type": "stat_tile", "value": "8.91", "label": "CGPA"},
             {"type": "tile", "title": "Marks", "text": "2 new", "icon": "chart-column"},
             {"type": "group_item", "title": "Semester"},
             {"type": "info_row", "icon": "mail", "text": "a@b.c"},
-            {"type": "field_row", "label": "Room", "value": "114"},
-            {"type": "timeline_item", "title": "Synced", "at": "9:30"},
+            {"type": "group_item", "title": "Room", "value": "114", "copy": true, "secret": true},
             {"type": "callout", "icon": "info", "text": "Posted at night"},
             {"type": "hero", "title": "Free day"},
             {"type": "empty_state", "icon": "inbox", "title": "Nothing yet"},
@@ -1954,10 +2305,9 @@ mod tests {
             {"type": "stepper", "label": "Skip", "value": 1, "min": 0, "max": 9, "on_change": go},
             {"type": "text_field", "label": "Place", "value": "", "on_change": go},
             {"type": "day_picker", "label": "Day", "first": 1, "last": 9, "on_pick": go},
-            {"type": "slide_to_confirm", "label": "Slide to send", "on_confirm": go},
             {"type": "sheet", "on_dismiss": go},
-            {"type": "dialog", "title": "Cancel it?", "confirm": "Cancel", "on_confirm": go, "on_dismiss": go},
             {"type": "native_slot", "slot": "semester_picker"},
+            {"type": "native_slot", "slot": "faculty_sheet", "arg": "70001", "on_dismiss": go},
             {"type": "progress_bar", "value": 0.84},
             {"type": "pips", "filled": 2, "total": 5},
             {"type": "span_bar", "spans": [{"from": 540.0, "to": 590.0, "fill": 0.0, "tone": "lab"}], "from": 540.0, "to": 1_000.0},
@@ -1988,8 +2338,10 @@ mod tests {
     fn a_kind_refuses_a_prop_it_does_not_have() {
         for json in [
             r#"{"type": "text", "text": "Hi", "color": "red"}"#,
-            r#"{"type": "segmented", "gap": "md"}"#,
+            r#"{"type": "list_group", "gap": "md"}"#,
             r#"{"type": "marquee"}"#,
+            r#"{"type": "segmented"}"#,
+            r#"{"type": "status_chip", "label": "Approved"}"#,
             r#"{"type": "text", "text": "Hi", "tone": "puce"}"#,
         ] {
             assert!(serde_json::from_str::<UiNodeKind>(json).is_err(), "{json}");
@@ -2052,7 +2404,10 @@ mod tests {
         let mut dots = layer(DrawOp::DotGrid {
             columns: 40,
             r: 0.004,
+            pitch_dp: Some(12.0),
         });
+        dots.unit = DrawUnit::Dp;
+        dots.dash = DrawDash::Dotted;
         dots.anims = vec![
             anim(AnimSource::Time { period_ms: 4_000 }),
             anim(AnimSource::Press),
@@ -2090,8 +2445,14 @@ mod tests {
         let dots = layer(DrawOp::DotGrid {
             columns: 40,
             r: 0.004,
+            pitch_dp: None,
         });
         assert_eq!(theme.atmosphere, Some(recipe(vec![dots])));
+        roundtrip(&ThemeEnv {
+            dark: true,
+            pure_black: true,
+            reduced_motion: false,
+        });
         let span: BarSpan = serde_json::from_str(r#"{"from": 540, "to": 590}"#).unwrap();
         assert_eq!((span.fill, span.tone), (1.0, Tone::Neutral));
     }
@@ -2232,6 +2593,7 @@ mod tests {
                         name: "open".into(),
                         arg: Some(over.clone()),
                     }),
+                    label: None,
                 },
             ),
         ] {
@@ -2387,17 +2749,100 @@ mod tests {
             alpha: f64::NAN,
             ..path(2)
         };
-        let dots = layer(DrawOp::DotGrid { columns: 0, r: 0.1 });
-        let gradient = layer(DrawOp::Gradient {
-            stops: Vec::new(),
-            angle: 0.0,
-            radial: false,
+        let dots = layer(DrawOp::DotGrid {
+            columns: 0,
+            r: 0.1,
+            pitch_dp: None,
         });
+        let gradient = |radial, center, radius, from, to| {
+            let stop = |at| DrawStop {
+                at,
+                color: DrawColor::Primary,
+                alpha: 1.0,
+            };
+            layer(DrawOp::Gradient {
+                stops: vec![stop(0.0), stop(1.0)],
+                angle: 0.0,
+                radial,
+                center,
+                radius,
+                from,
+                to,
+            })
+        };
+        let at = Some(DrawPoint { x: -24.0, y: 0.5 });
+        let pitched = |pitch| {
+            layer(DrawOp::Lines {
+                count: 8,
+                angle: 0.0,
+                pitch_dp: Some(pitch),
+            })
+        };
+        let dashed = |op| DrawLayer {
+            dash: DrawDash::Dashed,
+            ..layer(op)
+        };
+        let disc = || DrawOp::Circle {
+            x: -16.0,
+            y: 16.0,
+            r: 4.0,
+        };
+        for good in [
+            gradient(true, at, Some(0.5), None, None),
+            gradient(false, None, None, at, at),
+            pitched(12.0),
+            dashed(DrawOp::Lines {
+                count: 3,
+                angle: 0.0,
+                pitch_dp: None,
+            }),
+            DrawLayer {
+                stroke: Some(DrawStroke::Thin),
+                unit: DrawUnit::Dp,
+                ..dashed(disc())
+            },
+        ] {
+            assert_eq!(
+                validate_draw_recipe(&recipe(vec![good.clone()])),
+                Ok(()),
+                "{good:?}"
+            );
+        }
         let good = animated(MAX_DRAW_ANIMS, AnimSource::Time { period_ms: 1 });
         for (bad, why) in [
             (faint, "a number is not finite"),
             (dots, "a dot grid needs a column"),
-            (gradient, "a gradient needs two stops"),
+            (
+                layer(DrawOp::Gradient {
+                    stops: Vec::new(),
+                    angle: 0.0,
+                    radial: false,
+                    center: None,
+                    radius: None,
+                    from: None,
+                    to: None,
+                }),
+                "a gradient needs two stops",
+            ),
+            (
+                gradient(true, at, Some(0.0), None, None),
+                "a gradient's radius must be more than 0",
+            ),
+            (
+                gradient(false, None, None, at, None),
+                "a gradient needs both ends or neither",
+            ),
+            (
+                gradient(true, None, None, at, at),
+                "a radial gradient has a centre, not ends",
+            ),
+            (
+                gradient(false, at, None, None, None),
+                "only a radial gradient has a centre and radius",
+            ),
+            (pitched(0.0), "a pitch must be more than 0"),
+            (pitched(f64::INFINITY), "a number is not finite"),
+            (dashed(disc()), "a dash needs a line or a stroke"),
             (
                 animated(1, AnimSource::Time { period_ms: 0 }),
                 "an animation has no period",
@@ -2412,5 +2857,15 @@ mod tests {
                 Err(UiValidationError::BadLayer { layer: 1, why })
             );
         }
+    }
+
+    #[test]
+    fn known_icons_are_sorted_and_named_by_nodes() {
+        assert!(KNOWN_ICONS.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(is_known_icon("book-open") && !is_known_icon("check-circle"));
+        let kinds = every_kind();
+        let icons: Vec<&str> = kinds.iter().flat_map(UiNodeKind::icons).collect();
+        assert!(icons.iter().all(|icon| is_known_icon(icon)), "{icons:?}");
+        assert!(icons.contains(&"chart-column"));
     }
 }

@@ -216,7 +216,7 @@ local notifications: { Group } = {
 				icon = "radio",
 				default = false,
 			}),
-			native("settings.live_updates.kinds", "list-checks", "What to show", "Classes, Exams, Outings"),
+			native("settings.live_updates.kinds", "list-todo", "What to show", "Classes, Exams, Outings"),
 			native(
 				"settings.live_updates.allow",
 				"external-link",
@@ -311,7 +311,7 @@ local calendar_apps: { Group } = {
 		items = {
 			native(
 				"settings.calendar_sync",
-				"calendar-sync",
+				"calendar-plus",
 				"Add to my calendar",
 				"Classes for the next two weeks, exams and holidays, in Google Calendar and on your watch"
 			),
@@ -790,7 +790,7 @@ local developer: { Group } = {
 		page = "developer",
 		title = "Recovery",
 		items = {
-			native("dev.safe_mode", "life-buoy", "Safe mode", "Only the scripts that came with the app"),
+			native("dev.safe_mode", "shield", "Safe mode", "Only the scripts that came with the app"),
 		},
 	},
 }

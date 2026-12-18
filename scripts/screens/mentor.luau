@@ -156,7 +156,12 @@ local function mentor_card(data: Data, name: string, open: boolean): UiNode
 			shown = shown or string.find(label, word, 1, true) ~= nil
 		end
 		if not shown and has_value(field.value) then
-			table.insert(more, ui.field_row({ key = `{i}.{field.label}`, label = clip(trim(field.label)), value = clip(trim(field.value)) }))
+			table.insert(more, ui.group_item({
+				key = `{i}.{field.label}`,
+				title = clip(trim(field.label)),
+				value = clip(trim(field.value)),
+				copy = true,
+			}))
 		end
 	end
 	return ui.list_group({ key = "mentor", title = "Mentor" }, {

@@ -112,10 +112,10 @@ function switchLines(config: ClientConfigPayload): string {
   const byScope = switchesByScope(config);
   const lines = GLOBAL_ORDER.map((scope) => {
     const ks = byScope.get(scope);
-    return ks ? `🔴 \`${scope}\` paused (${pausedDetail(ks)})` : `🟢 \`${scope}\` active`;
+    return ks ? `🔴 \`${scope}\` ${ks.mode ?? "paused"} (${pausedDetail(ks)})` : `🟢 \`${scope}\` active`;
   });
   const others = config.killSwitches.filter((ks) => !isGlobalScope(ks.scope));
-  lines.push(...(others.length === 0 ? ["No pages paused."] : others.map((ks) => `⏸️ \`${ks.scope}\` paused (${pausedDetail(ks)})`)));
+  lines.push(...(others.length === 0 ? ["No pages paused."] : others.map((ks) => `⏸️ \`${ks.scope}\` ${ks.mode ?? "paused"} (${pausedDetail(ks)})`)));
   return lines.join("\n");
 }
 

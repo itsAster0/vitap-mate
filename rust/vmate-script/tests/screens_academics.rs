@@ -261,15 +261,8 @@ impl Screen {
     }
 
     fn picker_above_page(&self) {
-        let picker = nodes(&self.frame).any(|node| {
-            matches!(
-                node.kind,
-                UiNodeKind::NativeSlot {
-                    slot: NativeSlotKind::SemesterPicker,
-                    ..
-                }
-            )
-        });
+        let picker = nodes(&self.frame)
+            .any(|node| matches!(node.kind, UiNodeKind::Page { semester: true, .. }));
         assert!(picker);
     }
 }
@@ -332,9 +325,9 @@ fn timetable_from_loading_through_a_day_to_a_class_sheet() -> Result<()> {
     assert!(screen.has(
         |kind| matches!(kind, UiNodeKind::Badge { label, tone: Tone::Lab, .. } if label == "305")
     ));
-    assert!(
-        screen.has(|kind| matches!(kind, UiNodeKind::StatusChip { label, .. } if label == "Clash"))
-    );
+    assert!(screen.has(
+        |kind| matches!(kind, UiNodeKind::Badge { label, chip: true, .. } if label == "Clash")
+    ));
     assert!(texts(&screen.frame).contains(&"Dr. Lab Faculty"));
 
     // The class ends: the countdown says so, and the next render, a minute on, counts to the lab's end.
@@ -401,10 +394,9 @@ fn timetable_demo_week_without_insights_and_a_day_off() -> Result<()> {
         countdown(&screen.frame),
         Some((dates::ist_unix_ms(tuesday.into(), 661), false))
     );
-    assert!(
-        !screen
-            .has(|kind| matches!(kind, UiNodeKind::StatusChip { label, .. } if label == "Clash"))
-    );
+    assert!(!screen.has(
+        |kind| matches!(kind, UiNodeKind::Badge { label, chip: true, .. } if label == "Clash")
+    ));
     // Monday has no classes in the demo.
     assert!(screen.send(number("day", tuesday - 1))?);
     assert!(
@@ -497,7 +489,7 @@ fn exams_count_down_switch_tabs_and_fold_written_papers() -> Result<()> {
             "{label}"
         );
     }
-    assert!(screen.has(|kind| matches!(kind, UiNodeKind::StatusChip { label, tone: Tone::Danger, .. } if label == "Today")));
+    assert!(screen.has(|kind| matches!(kind, UiNodeKind::Badge { label, tone: Tone::Danger, chip: true, .. } if label == "Today")));
     assert!(screen.has(|kind| matches!(
         kind,
         UiNodeKind::Pips {
@@ -619,7 +611,9 @@ fn grades_semester_and_history_from_fixtures() -> Result<()> {
     assert!(screen.page("grades", ready(view))?);
     // Credits come from History: A in a 4-credit course is all there is to the GPA.
     assert!(
-        screen.has(|kind| matches!(kind, UiNodeKind::RollingText { text, .. } if text == "8.00"))
+        screen.has(
+            |kind| matches!(kind, UiNodeKind::Text { text, roll: true, .. } if text == "8.00")
+        )
     );
     assert!(screen.has(|kind| matches!(kind, UiNodeKind::Chart { chart: ChartKind::Stack, points, .. } if points.len() == 2)));
     assert!(
@@ -643,7 +637,9 @@ fn grades_semester_and_history_from_fixtures() -> Result<()> {
     assert_eq!(trend.len(), 2);
     assert_eq!(trend[0].label, "Jan '23");
     assert!(
-        screen.has(|kind| matches!(kind, UiNodeKind::RollingText { text, .. } if text == "9.12"))
+        screen.has(
+            |kind| matches!(kind, UiNodeKind::Text { text, roll: true, .. } if text == "9.12")
+        )
     );
 
     // A grade narrows the list; a second tap on it shows all again.
@@ -789,11 +785,9 @@ fn calendar_month_days_and_the_tapped_day() -> Result<()> {
     // A tapped day shows what VTOP lists on it; a second tap puts it away.
     assert!(screen.send(number("day", october + 1))?);
     assert!(screen.has(|kind| matches!(kind, UiNodeKind::Callout { title: Some(title), tone: Tone::Success, .. } if title == "Holiday")));
-    assert!(
-        screen.has(
-            |kind| matches!(kind, UiNodeKind::StatusChip { label, .. } if label == "Tomorrow")
-        )
-    );
+    assert!(screen.has(
+        |kind| matches!(kind, UiNodeKind::Badge { label, chip: true, .. } if label == "Tomorrow")
+    ));
     screen.restores()?;
     assert!(screen.send(number("day", october + 1))?);
     assert!(!screen.has(|kind| matches!(kind, UiNodeKind::Callout { .. })));

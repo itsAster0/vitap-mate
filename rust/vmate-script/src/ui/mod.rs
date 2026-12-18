@@ -4,11 +4,12 @@ mod lower;
 mod runtime;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use mlua::{Error, Lua, LuaSerdeExt, Result, Table, Value};
 use serde_json::Value as Json;
+use vmate_domain::ui_ir::{DrawAnim, is_known_icon};
 
 pub use diff::{apply_frame, diff_frames};
 pub use lower::{lower_effects, lower_frame, lower_theme};
@@ -109,27 +110,21 @@ const CONTAINERS: &[&str] = &[
     "row",
     "section_card",
     "list_group",
-    "segmented",
     "pager",
     "reveal",
     "hero",
     "sheet",
-    "dialog",
 ];
 const LEAVES: &[&str] = &[
     "section_header",
     "text",
-    "rolling_text",
     "icon",
     "badge",
-    "status_chip",
     "kind_chip",
     "stat_tile",
     "tile",
     "group_item",
     "info_row",
-    "field_row",
-    "timeline_item",
     "callout",
     "empty_state",
     "updated_line",
@@ -142,7 +137,6 @@ const LEAVES: &[&str] = &[
     "stepper",
     "text_field",
     "day_picker",
-    "slide_to_confirm",
     "native_slot",
     "progress_bar",
     "pips",
@@ -164,6 +158,21 @@ const SHAPES: &[&str] = &[
     "particles",
     "text_mark",
 ];
+/// Prop sets already checked, so a screen pays for a check once per shape of call, not per render.
+const CHECKED_LIMIT: usize = 4_096;
+
+/// `file:line` of the script that called the running Rust function.
+fn caller(lua: &Lua) -> String {
+    lua.inspect_stack(1, |debug| {
+        let source = debug.source();
+        let file = source.short_src.as_deref().unwrap_or("?").to_owned();
+        match debug.current_line() {
+            Some(line) => format!("{file}:{line}"),
+            None => file,
+        }
+    })
+    .unwrap_or_else(|| "?".into())
+}
 
 fn tagged(lua: &Lua, name: &str, props: Table, children: Option<Table>) -> Result<Table> {
     let node = lua.create_table()?;
@@ -174,32 +183,114 @@ fn tagged(lua: &Lua, name: &str, props: Table, children: Option<Table>) -> Resul
     Ok(node)
 }
 
-fn constructors(lua: &Lua, names: impl IntoIterator<Item = &'static str>) -> Result<Table> {
-    let library = lua.create_table()?;
+/// What a constructor checks of its props, `tag` (`type` or `shape`) added to them.
+type Check = fn(lower::Object) -> Result<()>;
+
+fn check_node(mut props: lower::Object) -> Result<()> {
+    let kind = props
+        .get("type")
+        .and_then(Json::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    for name in ["key", "grow"]
+        .into_iter()
+        .chain(lower::slots(&kind).iter().map(|(name, _)| *name))
+    {
+        props.remove(name);
+    }
+    lower::lower_kind(props).map(drop)
+}
+
+/// A library of constructors that check their props when called, so a misspelt or mistyped one
+/// fails at the script's own line. Each set of prop names that passed is remembered; lowering checks
+/// every value again.
+fn constructors(
+    lua: &Lua,
+    library: &str,
+    tag: &'static str,
+    names: impl IntoIterator<Item = &'static str>,
+    check: Check,
+) -> Result<Table> {
+    let table = lua.create_table()?;
+    let checked: Rc<RefCell<BTreeSet<String>>> = Rc::default();
     for name in names {
-        library.set(
+        let checked = checked.clone();
+        let library = library.to_owned();
+        table.set(
             name,
             lua.create_function(move |lua, (props, children): (Table, Option<Table>)| {
+                let fail = |why: &dyn std::fmt::Display| {
+                    Error::runtime(format!("{}: {library}.{name}: {why}", caller(lua)))
+                };
                 if children.is_some() && !CONTAINERS.contains(&name) {
-                    return Err(Error::runtime(format!("{name} cannot have children")));
+                    return Err(fail(&"cannot have children"));
+                }
+                let mut keys = Vec::new();
+                props.for_each(|key: Value, _: Value| {
+                    keys.push(match key {
+                        Value::String(key) => key.to_str()?.to_owned(),
+                        _ => return Err(fail(&"props take only names")),
+                    });
+                    Ok(())
+                })?;
+                keys.sort_unstable();
+                let seen = format!("{name}\0{}", keys.join("\0"));
+                if !checked.borrow().contains(&seen) {
+                    let mut data = lower::plain_data(lua, Value::Table(props.clone()))
+                        .and_then(lower::object)
+                        .map_err(|e| fail(&message(&e)))?;
+                    if data.insert(tag.into(), name.into()).is_some() {
+                        return Err(fail(&format!("reserved field '{tag}'")));
+                    }
+                    check(data).map_err(|e| fail(&message(&e)))?;
+                    let mut checked = checked.borrow_mut();
+                    if checked.len() >= CHECKED_LIMIT {
+                        checked.clear();
+                    }
+                    checked.insert(seen);
                 }
                 tagged(lua, name, props, children)
             })?,
         )?;
     }
-    Ok(library)
+    Ok(table)
+}
+
+/// An error's own words, without mlua's "runtime error: " before them.
+fn message(error: &Error) -> String {
+    match error {
+        Error::RuntimeError(message) => message.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// A function that hands back the record it is given once it reads as a `T`.
+fn record<T: serde::de::DeserializeOwned + serde::Serialize>(
+    lua: &Lua,
+    name: &'static str,
+) -> Result<mlua::Function> {
+    lua.create_function(move |lua, spec: Table| {
+        let data = lower::plain_data(lua, Value::Table(spec.clone()))?;
+        lower::strict::<T>(data)
+            .map_err(|e| Error::runtime(format!("{}: {name}: {}", caller(lua), message(&e))))?;
+        Ok(spec)
+    })
 }
 
 /// Install before sandboxing, via `Vm::with_setup`. Without a host store the VM
 /// still has a private, ephemeral namespace.
 pub fn install_ui_globals(lua: &Lua, store: Option<Rc<RefCell<ScriptKvStore>>>) -> Result<()> {
     let globals = lua.globals();
-    let ui = constructors(lua, CONTAINERS.iter().chain(LEAVES).copied())?;
-    ui.set("col", ui.get::<mlua::Function>("column")?)?;
-    globals.set("ui", ui)?;
-    let draw = constructors(lua, SHAPES.iter().copied())?;
-    // The declaration also accepts animation and source records as literals.
-    draw.set("anim", lua.create_function(|_, spec: Table| Ok(spec))?)?;
+    let nodes = CONTAINERS.iter().chain(LEAVES).copied();
+    globals.set("ui", constructors(lua, "ui", "type", nodes, check_node)?)?;
+    let draw = constructors(
+        lua,
+        "draw",
+        "shape",
+        SHAPES.iter().copied(),
+        lower::check_layer,
+    )?;
+    draw.set("anim", record::<DrawAnim>(lua, "draw.anim")?)?;
     for (name, field) in [
         ("time", Some("period_ms")),
         ("param", Some("key")),
@@ -230,14 +321,23 @@ pub fn install_ui_globals(lua: &Lua, store: Option<Rc<RefCell<ScriptKvStore>>>) 
         setting.set(
             name,
             lua.create_function(move |lua, props: Table| {
-                props.for_each(|key: mlua::String, _: Value| {
+                let fail =
+                    |why: String| Error::runtime(format!("{}: setting.{name}: {why}", caller(lua)));
+                props.for_each(|key: mlua::String, value: Value| {
                     let key = key.to_str()?;
-                    if matches!(key.as_ref(), "key" | "title" | "note" | "icon" | "default")
+                    if key.as_ref() == "icon" {
+                        let icon = value.as_string().map(|icon| icon.to_string_lossy());
+                        return match icon {
+                            Some(icon) if is_known_icon(&icon) => Ok(()),
+                            _ => Err(fail(format!("unknown icon {value:?}"))),
+                        };
+                    }
+                    if matches!(key.as_ref(), "key" | "title" | "note" | "default")
                         || extra.contains(&key.as_ref())
                     {
                         Ok(())
                     } else {
-                        Err(Error::runtime(format!("unknown setting field '{key}'")))
+                        Err(fail(format!("unknown setting field '{key}'")))
                     }
                 })?;
                 tagged(lua, name, props, None)
@@ -245,7 +345,7 @@ pub fn install_ui_globals(lua: &Lua, store: Option<Rc<RefCell<ScriptKvStore>>>) 
         )?;
     }
     globals.set("setting", setting)?;
-    for name in ["screen", "theme", "settings_layout"] {
+    for name in ["screen", "theme"] {
         globals.set(name, lua.create_function(|_, spec: Table| Ok(spec))?)?;
     }
     globals.set("store", store_library(lua, store.unwrap_or_default())?)

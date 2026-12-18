@@ -391,3 +391,199 @@ it("alerts on one rollback only once the active hash reaches five devices and ag
   advance(86401);
   expect((await overview()).alerts).toHaveLength(0);
 });
+
+const parseError = {
+  entry: "attendance", phase: "parse", errorKind: "parse_error", message: "Missing table",
+  count: 2, quarantined: true, at: T0,
+} as const;
+const crash = { ...parseError, phase: "view", errorKind: "lua_error", message: "nil", count: 1, quarantined: false } as const;
+const batch = { flow, platform: "android", channel: pack.channel, version: pack.version, engineVersion: 3, sha256: sha };
+
+it("links errors even before the first pack report, verifies hashes and groups filtered events for admins", async () => {
+  const { t, admin } = await fixture();
+  const p = await phone(1);
+  const installHash = await sha256Hex(`vmate:install:v1\n${REGNO}\n${p.deviceId}`);
+  const request = { ...batch, installHash, errors: [parseError] };
+  expect(await codeOf(t.mutation(api.devices.reportPackErrors, request))).toBe("unauthenticated");
+  await t.mutation(api.devices.reportAnonymousPackErrors, request);
+  expect((await admin.query(api.admin.scriptPackErrors, {})).events).toMatchObject([
+    { ...parseError, regno: null, deviceId: installHash.slice(0, 16), installHash },
+  ]);
+  const { as, account } = await prove(t, p);
+  expect(await codeOf(as.query(api.admin.scriptPackErrors, {}))).toBe("unauthenticated");
+  expect(await codeOf(as.mutation(api.devices.reportPackErrors, { ...request, installHash: sha }))).toBe("bad_request");
+  await as.mutation(api.devices.reportPack, { flow, installHash, pack: { ...pack, quarantined: [" attendance ", "marks"] } });
+  expect(await as.query(api.account.view, {})).toMatchObject({ phones: [{ pack: { quarantined: ["attendance", "marks"] } }] });
+  advance(1);
+  await as.mutation(api.devices.reportPackErrors, { ...batch, errors: [{ ...parseError, at: T0 + 1 }, crash] });
+  await t.mutation(api.devices.reportAnonymousPackErrors, request);
+  const linked = await t.run((ctx) => ctx.db.query("packErrors").collect());
+  expect(linked).toHaveLength(4);
+  for (const row of linked) expect(row).toMatchObject({ accountId: account, regno: REGNO, deviceId: p.deviceId, installHash });
+  await t.mutation(api.devices.reportAnonymousPackErrors, { ...request, installHash: sha });
+  const filter = { channel: pack.channel, entry: "attendance", sha256: sha, phase: "parse" as const };
+  const { groups, events } = await admin.query(api.admin.scriptPackErrors, filter);
+  expect(groups).toEqual([{
+    ...filter, version: 1, errorKind: "parse_error", message: "Missing table",
+    uniqueInstalls: 2, totalHits: 8, quarantinedCount: 2, lastAt: T0 + 1,
+  }]);
+  expect(events).toHaveLength(4);
+  expect(events[0]).toMatchObject({ at: T0 + 1, regno: REGNO, installHash, deviceId: p.deviceId });
+  expect(events[0]).not.toHaveProperty("accountId");
+  expect((await admin.query(api.admin.scriptPackErrors, { ...filter, limit: 1 })).groups[0].totalHits).toBe(2);
+  for (const changes of [{ entry: "other" }, { channel: "stable" as const }, { sha256: contentSha256 }]) {
+    expect((await admin.query(api.admin.scriptPackErrors, { ...filter, ...changes })).events).toEqual([]);
+  }
+  expect((await admin.query(api.admin.scriptPacksOverview, {})).quarantinedDevices).toBe(1);
+  await as.mutation(api.account.remove, { flow });
+  expect((await admin.query(api.admin.scriptPackErrors, {})).events).toMatchObject([{ installHash: sha }]);
+  advance(30 * 86400 - 1);
+  await t.mutation(internal.sweeps.fiveMinutes, {});
+  expect((await admin.query(api.admin.scriptPackErrors, {})).events).toHaveLength(1);
+  advance(1);
+  await t.mutation(internal.sweeps.fiveMinutes, {});
+  expect((await admin.query(api.admin.scriptPackErrors, {})).events).toEqual([]);
+});
+
+it("bounds quarantine and error fields, rejects invalid batches atomically and rate-limits per install", async () => {
+  const { t, admin } = await fixture();
+  const anon = { flow, installHash: sha, platform: "ios" };
+  for (const quarantined of [[" "], ["x".repeat(81)], Array(33).fill("x")]) {
+    expect(await codeOf(t.mutation(api.devices.reportAnonymousPack, { ...anon, pack: { ...pack, quarantined } }))).toBe("bad_request");
+  }
+  const report = (installHash: string) => t.mutation(api.devices.reportAnonymousPackErrors, {
+    ...batch, installHash, errors: [crash],
+  });
+  for (const errors of [
+    [], Array(21).fill(crash), ...[
+      { entry: "" }, { entry: "x".repeat(81) }, { message: "x".repeat(241) },
+      { at: -1 }, { count: 0 }, { count: 10001 }, { count: 1.5 },
+    ].map((change) => [crash, { ...crash, ...change }]),
+  ]) {
+    expect(await codeOf(t.mutation(api.devices.reportAnonymousPackErrors, { ...batch, ...anon, errors }))).toBe("bad_request");
+  }
+  expect((await admin.query(api.admin.scriptPackErrors, {})).events).toEqual([]);
+  for (let i = 0; i < 20; i++) await report(sha);
+  expect(await codeOf(report(sha))).toBe("rate_limited");
+  await report(contentSha256);
+  await t.mutation(api.devices.reportAnonymousPack, { ...anon, pack: { ...pack, quarantined: ["attendance"] } });
+  expect(await admin.query(api.admin.scriptPacksOverview, {})).toMatchObject({
+    quarantinedDevices: 1, totalErrors24h: 21, errorAlerts: [],
+  });
+});
+
+it("separates VTOP parse and script spikes by entry, channel and archive, with distinct time windows", async () => {
+  const { t, admin } = await fixture();
+  const overview = () => admin.query(api.admin.scriptPacksOverview, {});
+  const report = (installHash: string) => t.mutation(api.devices.reportAnonymousPackErrors, {
+    ...batch, installHash, errors: [parseError, crash],
+  });
+  await report(sha);
+  await report(sha);
+  await report(contentSha256);
+  const installHash = rollback.fromSha256;
+  for (const change of [{ channel: "dev" as const }, { sha256: contentSha256 }]) {
+    await t.mutation(api.devices.reportAnonymousPackErrors, { ...batch, ...change, installHash, errors: [parseError, crash] });
+  }
+  await t.mutation(api.devices.reportAnonymousPackErrors, {
+    ...batch, installHash, errors: [parseError, crash].map((error) => ({ ...error, entry: "marks" })),
+  });
+  expect((await overview()).errorAlerts).toEqual([]);
+  await t.mutation(api.devices.reportAnonymousPackErrors, {
+    ...batch, installHash, errors: [{ ...parseError, message: "No rows", count: 7 }, { ...crash, phase: "init" }],
+  });
+  const common = { channel: pack.channel, entry: "attendance", sha256: sha, version: 1, uniqueInstalls: 3, lastAt: T0 };
+  const script = { ...common, kind: "script_crash_spike", totalHits: 4, topMessage: "nil" };
+  expect(await overview()).toMatchObject({
+    totalErrors24h: 26,
+    errorAlerts: expect.arrayContaining([script, { ...common, kind: "vtop_parse_spike", totalHits: 13, topMessage: "No rows" }]),
+  });
+  advance(900);
+  expect((await overview()).errorAlerts).toHaveLength(2);
+  advance(1);
+  expect((await overview()).errorAlerts).toEqual([script]);
+  advance(2700);
+  expect((await overview()).errorAlerts).toEqual([]);
+  advance(86400 - 3600);
+  expect((await overview()).totalErrors24h).toBe(0);
+});
+
+it("freezes the active stable archive once, mirrors history and clears the freeze when widened", async () => {
+  const { t, admin } = await fixture();
+  const channel = "stable";
+  const active = advertisement(channel);
+  await admin.action(api.admin.publishScriptPack, active);
+  const overview = () => admin.query(api.admin.scriptPacksOverview, {});
+  const history = async () => (await admin.query(api.admin.scriptPackHistory, { channel })).items[0];
+  const report = (id: number, lastRollback?: typeof rollback) => t.mutation(api.devices.reportAnonymousPack, {
+    flow, installHash: id.toString(16).padStart(64, "0"), platform: "ios",
+    pack: { ...pack, channel, sha256: lastRollback ? sha : active.archiveSha256, lastRollback },
+  });
+  await report(1);
+  await report(2);
+  await report(3, { ...rollback, at: T0 - 1 });
+  await report(3, rollback);
+  await report(4, rollback);
+  await report(5, { ...rollback, at: T0 - 86401 });
+  await report(6, { ...rollback, fromSha256: sha });
+  expect((await overview()).autoFrozen).toEqual([]);
+  const { as } = await prove(t, await phone(1));
+  await as.mutation(api.devices.reportPack, { flow, pack: { ...pack, channel, lastRollback: { ...rollback, reason: "oom" } } });
+  const reason = "Auto-frozen: 3 rollbacks (60%) — startup";
+  const frozen = { ...active, rolloutPct: 0, autoFrozenAt: T0, autoFreezeReason: reason };
+  expect(await t.query(api.config.status, {})).toMatchObject({ scriptPack: frozen, scriptPacks: { stable: frozen } });
+  expect(await history()).toMatchObject(frozen);
+  expect((await overview()).autoFrozen).toEqual([{ channel, version: 2, sha256: active.archiveSha256, reason, frozenAt: T0 }]);
+  await report(7, rollback);
+  const logs = await t.run((ctx) => ctx.db.query("adminAuditLog").collect());
+  expect(logs.filter((row) => row.action === "script_pack.auto_freeze")).toMatchObject([
+    { actorDiscordId: "system", actorName: "circuit-breaker", target: channel, summary: reason },
+  ]);
+  await admin.action(api.admin.setScriptPackRollout, { channel, rolloutPct: 25 });
+  expect((await t.query(api.config.status, {})).scriptPack).toEqual({ ...active, rolloutPct: 25 });
+  expect(await history()).not.toHaveProperty("autoFrozenAt");
+  expect(await history()).not.toHaveProperty("autoFreezeReason");
+  expect((await overview()).autoFrozen).toEqual([]);
+  await report(7, rollback);
+  expect((await overview()).autoFrozen).toEqual([]);
+});
+
+it("requires five exposed installs, freezes at five rollbacks and starts a new publication clean", async () => {
+  const { t, admin } = await fixture();
+  const channel = "preview";
+  await admin.action(api.admin.publishScriptPack, advertisement(channel));
+  for (let i = 1; i <= 5; i++) {
+    await t.mutation(api.devices.reportAnonymousPack, {
+      flow, platform: "ios", installHash: String(i).repeat(64), pack: { ...pack, lastRollback: rollback },
+    });
+    expect((await admin.query(api.admin.scriptPacksOverview, {})).autoFrozen).toHaveLength(i === 5 ? 1 : 0);
+  }
+  const next = advertisement(channel, 3);
+  await admin.action(api.admin.publishScriptPack, next);
+  expect((await t.query(api.config.status, {})).scriptPacks?.preview).toEqual(next);
+  expect((await admin.query(api.admin.scriptPacksOverview, {})).autoFrozen).toEqual([]);
+});
+
+it("holds the rollout at exactly 5% failures until the fifth distinct rollback", async () => {
+  const { t, admin } = await fixture();
+  const active = advertisement("preview");
+  await admin.action(api.admin.publishScriptPack, active);
+  const install = (i: number) => i.toString(16).padStart(64, "0");
+  let exposed = 0;
+  for (let i = 1; i <= 5; i++) {
+    await t.run(async (ctx) => {
+      while (exposed < i * 20) {
+        await ctx.db.insert("packInstalls", {
+          installHash: install(++exposed), platform: "ios", firstSeenAt: T0, updatedAt: T0,
+          pack: { ...pack, version: 2, sha256: active.archiveSha256, reportedAt: T0 },
+        });
+      }
+    });
+    await t.mutation(api.devices.reportAnonymousPack, {
+      flow, platform: "ios", installHash: install(i), pack: { ...pack, lastRollback: rollback },
+    });
+    const current = (await t.query(api.config.status, {})).scriptPacks?.preview;
+    expect(current?.rolloutPct).toBe(i < 5 ? 5 : 0);
+    if (i === 5) expect(current?.autoFreezeReason).toBe("Auto-frozen: 5 rollbacks (5%) — startup");
+  }
+});

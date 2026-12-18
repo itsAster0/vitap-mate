@@ -1,4 +1,12 @@
-import type { PackChannel, PackHealth, PackSlot, PublishScriptPackArgs, ScriptPackConfig } from "./types";
+import type {
+  PackChannel,
+  PackErrorKind,
+  PackErrorPhase,
+  PackHealth,
+  PackSlot,
+  PublishScriptPackArgs,
+  ScriptPackConfig,
+} from "./types";
 
 export type Tone = "ok" | "warn" | "danger" | "info" | "accent" | "neutral";
 
@@ -23,6 +31,41 @@ export const SLOT_LABEL: Record<PackSlot, string> = {
   slot_a: "Slot A",
   slot_b: "Slot B",
   dev_override: "Dev override",
+};
+
+export const PHASE_LABEL: Record<PackErrorPhase, string> = {
+  compile: "Compile",
+  init: "Init",
+  view: "View",
+  update: "Update",
+  parse: "Parse",
+  diff: "Diff",
+  theme: "Theme",
+  lower: "Lower",
+  budget: "Budget",
+  oom: "Out of memory",
+};
+/** `parse` failures usually mean VTOP's HTML changed rather than a script bug. */
+export const PHASE_TONE: Record<PackErrorPhase, Tone> = {
+  compile: "danger",
+  init: "danger",
+  view: "danger",
+  update: "danger",
+  parse: "warn",
+  diff: "danger",
+  theme: "neutral",
+  lower: "danger",
+  budget: "warn",
+  oom: "danger",
+};
+export const ERROR_KIND_LABEL: Record<PackErrorKind, string> = {
+  lua_error: "Lua error",
+  prop_error: "Prop error",
+  budget_exceeded: "Budget exceeded",
+  oom: "Out of memory",
+  parse_error: "Parse error",
+  ir_limit: "IR limit",
+  timeout: "Timeout",
 };
 
 export const ROLLOUT_PRESETS = [10, 25, 50, 100] as const;

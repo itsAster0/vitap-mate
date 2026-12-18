@@ -1264,13 +1264,16 @@ pub(crate) mod tests {
 
     #[test]
     fn script_embedded_theme_builds_with_defaults_and_overrides() {
-        use vmate_domain::ui_ir::ThemeParamVal;
+        use vmate_domain::ui_ir::{ThemeEnv, ThemeParamVal, ThemeRecipe};
 
         let core = core();
+        let env = ThemeEnv::default();
         let themes = core.list_script_themes();
         assert!(themes.iter().any(|theme| theme.id == "nothing"));
         for theme in themes {
-            let recipe = core.build_script_theme(theme.id.clone(), vec![]).unwrap();
+            let recipe = core
+                .build_script_theme(theme.id.clone(), vec![], env)
+                .unwrap();
             assert_eq!(recipe.id, theme.id);
             let defaults = theme
                 .params
@@ -1281,19 +1284,37 @@ pub(crate) mod tests {
                 })
                 .collect();
             assert_eq!(
-                core.build_script_theme(theme.id.clone(), defaults).unwrap(),
+                core.build_script_theme(theme.id.clone(), defaults, env)
+                    .unwrap(),
                 recipe
             );
+            // On a black screen an atmosphere lights as little as it can.
+            let black = ThemeEnv {
+                dark: true,
+                pure_black: true,
+                reduced_motion: false,
+            };
+            let lit =
+                |recipe: &ThemeRecipe| recipe.atmosphere.as_ref().map_or(0, |a| a.layers.len());
+            let amoled = core
+                .build_script_theme(theme.id.clone(), vec![], black)
+                .unwrap();
+            assert!(lit(&amoled) < lit(&recipe).max(1), "{}", theme.id);
             if theme.id == "nothing" {
                 let no_led = ThemeParamVal {
                     key: "nothing.red".into(),
                     value: 0.0,
                 };
-                let changed = core.build_script_theme(theme.id, vec![no_led]).unwrap();
+                let changed = core
+                    .build_script_theme(theme.id, vec![no_led], env)
+                    .unwrap();
                 assert_ne!(recipe.atmosphere, changed.atmosphere);
             }
         }
-        assert!(core.build_script_theme("missing".into(), vec![]).is_err());
+        assert!(
+            core.build_script_theme("missing".into(), vec![], env)
+                .is_err()
+        );
     }
 
     pub(crate) fn seed(core: &Core) {

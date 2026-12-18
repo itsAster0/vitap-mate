@@ -216,14 +216,15 @@ local function focus(view: Day, class: Class, insights: boolean): UiNode
 		mood = if view.is_today then "live" else "calm",
 	}, {
 		ui.row({ gap = "sm", align = "center", wrap = true }, {
-			ui.status_chip({
+			ui.badge({
 				label = if live then "Now" elseif view.is_today then "Up next" else "First class",
 				tone = tone_of(slot),
 				solid = live,
+				chip = true,
 			}),
 			ui.kind_chip({ course = slot.kind }),
 			place_of(slot) ~= "" and ui.badge({ label = place_of(slot), tone = tone_of(slot), icon = "map-pin" }),
-			insights and class.clash and ui.status_chip({ label = "Clash", tone = "danger", icon = "triangle-alert" }),
+			insights and class.clash and ui.badge({ label = "Clash", tone = "danger", icon = "triangle-alert", chip = true }),
 		}),
 		-- On reaching it the screen draws again, so the next class takes its place.
 		view.is_today and ui.countdown({
@@ -262,10 +263,11 @@ local function rest(view: Day, coming: Meeting?): UiNode
 		subtitle = if after ~= "" then after else nil,
 		mood = if count == 0 then "celebrate" else "calm",
 	}, {
-		ui.status_chip({
+		ui.badge({
 			label = if count == 0 then "Free day" else `{count} {if count == 1 then "class" else "classes"}`,
 			tone = if count == 0 then "success" else "neutral",
 			icon = if count == 0 then "sun-medium" else "circle-check",
+			chip = true,
 		}),
 	})
 end
@@ -281,8 +283,8 @@ local function class_card(class: Class, phase: Phase, insights: boolean): UiNode
 			ui.column({ gap = "xs" }, {
 				ui.text({ text = clock(slot.start), style = "label_large", tone = muted, emphasized = true }),
 				ui.text({ text = clock(slot["end"]), style = "body_small", tone = "neutral" }),
-				now and ui.status_chip({ label = "Now", tone = tone, solid = true }),
-				phase == "next" and ui.status_chip({ label = "Next", tone = tone }),
+				now and ui.badge({ label = "Now", tone = tone, solid = true, chip = true }),
+				phase == "next" and ui.badge({ label = "Next", tone = tone, chip = true }),
 				done and ui.icon({ icon = "circle-check", tone = "neutral", label = "Done" }),
 			}),
 			ui.column({ gap = "xs", grow = true }, {
@@ -299,7 +301,7 @@ local function class_card(class: Class, phase: Phase, insights: boolean): UiNode
 					ui.kind_chip({ course = slot.kind }),
 					insights
 						and class.clash
-						and ui.status_chip({ label = "Clash", tone = "danger", icon = "triangle-alert" }),
+						and ui.badge({ label = "Clash", tone = "danger", icon = "triangle-alert", chip = true }),
 				}),
 			}),
 			room ~= "" and ui.column({ gap = "xs", align = "end" }, {
@@ -382,7 +384,7 @@ local function class_sheet(class: Class): UiNode
 				ui.text({ text = slot.code, style = "label_large", tone = tone_of(slot), grow = true }),
 				slot.room ~= "" and ui.badge({ label = slot.room, tone = tone_of(slot), solid = true }),
 			}),
-			ui.segmented({}, {
+			ui.list_group({}, {
 				ui.info_row({
 					key = "when",
 					icon = "clock",
@@ -512,10 +514,8 @@ return screen({
 				body, sheet = week(all, state, ctx)
 			end
 		end
-		-- The picker stays above the page while it loads or fails, so another semester can be picked.
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ slot = "semester_picker" }),
-			ui.page({ page = "timetable", pull_to_refresh = true, grow = true }, { body }),
+		return ui.page({ page = "timetable", pull_to_refresh = true, semester = true }, {
+			body,
 			sheet,
 		})
 	end,

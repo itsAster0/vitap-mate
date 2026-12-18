@@ -9,8 +9,8 @@
 -- `TextStyle`, and the student's theme decides the rest. Nothing calls a script per frame: motion is
 -- described once and runs natively.
 --
--- The names match `rust/vmate-domain/src/ui_ir.rs`. The engine refuses a misspelt prop when it renders;
--- the type checker lets an extra one through, so render a screen before you ship it.
+-- The names match `rust/vmate-domain/src/ui_ir.rs`. A `ui.*` or `draw.*` call refuses a misspelt or
+-- mistyped prop at once, naming your file and line; the type checker lets an extra one through.
 --
 -- Check scripts with Luau's new type solver: the old one takes `tone = "accent"` for any string.
 
@@ -317,8 +317,270 @@ export type TextStyle =
 
 export type Align = "start" | "center" | "end"
 
---- A Lucide icon in kebab case, as "book-open". One the app does not have draws a plain dot.
-export type Icon = string
+--- A Lucide icon in kebab case, as "book-open": only those the app draws. The engine refuses any
+--- other. Kept in step with `KNOWN_ICONS` in `rust/vmate-domain/src/ui_ir.rs`.
+export type Icon =
+	"arrow-down"
+	| "arrow-down-right"
+	| "arrow-left"
+	| "arrow-left-right"
+	| "arrow-right"
+	| "arrow-up"
+	| "arrow-up-down"
+	| "arrow-up-right"
+	| "at-sign"
+	| "award"
+	| "badge-check"
+	| "ban"
+	| "banknote"
+	| "bed"
+	| "bed-double"
+	| "bell"
+	| "bell-off"
+	| "bell-ring"
+	| "book"
+	| "book-open"
+	| "book-open-check"
+	| "book-open-text"
+	| "book-x"
+	| "bookmark"
+	| "bookmark-plus"
+	| "bot"
+	| "briefcase"
+	| "bug"
+	| "building"
+	| "building-2"
+	| "bus"
+	| "cake"
+	| "calculator"
+	| "calendar"
+	| "calendar-check"
+	| "calendar-clock"
+	| "calendar-days"
+	| "calendar-minus"
+	| "calendar-off"
+	| "calendar-plus"
+	| "calendar-range"
+	| "calendar-x"
+	| "camera"
+	| "car"
+	| "chart-column"
+	| "chart-line"
+	| "chart-pie"
+	| "check"
+	| "check-check"
+	| "chevron-down"
+	| "chevron-left"
+	| "chevron-right"
+	| "chevron-up"
+	| "chevrons-down"
+	| "chevrons-up-down"
+	| "circle"
+	| "circle-alert"
+	| "circle-check"
+	| "circle-dot"
+	| "circle-minus"
+	| "circle-pause"
+	| "circle-user"
+	| "circle-x"
+	| "clipboard"
+	| "clipboard-list"
+	| "clock"
+	| "cloud"
+	| "cloud-download"
+	| "cloud-off"
+	| "cloud-rain"
+	| "code-xml"
+	| "coffee"
+	| "columns-3"
+	| "construction"
+	| "contact"
+	| "cookie"
+	| "copy"
+	| "crown"
+	| "database"
+	| "door-open"
+	| "dot"
+	| "download"
+	| "dumbbell"
+	| "ellipsis"
+	| "ellipsis-vertical"
+	| "external-link"
+	| "eye"
+	| "eye-off"
+	| "file"
+	| "file-braces"
+	| "file-code"
+	| "file-plus"
+	| "file-spreadsheet"
+	| "file-text"
+	| "file-x"
+	| "files"
+	| "fingerprint-pattern"
+	| "flag"
+	| "flame"
+	| "flask-conical"
+	| "folder-archive"
+	| "folder-down"
+	| "folder-open"
+	| "footprints"
+	| "forward"
+	| "funnel"
+	| "gauge"
+	| "gift"
+	| "github"
+	| "globe"
+	| "graduation-cap"
+	| "grip-vertical"
+	| "hash"
+	| "heart"
+	| "history"
+	| "hourglass"
+	| "house"
+	| "id-card"
+	| "image"
+	| "image-plus"
+	| "inbox"
+	| "indian-rupee"
+	| "info"
+	| "instagram"
+	| "key-round"
+	| "key-square"
+	| "keyboard"
+	| "languages"
+	| "laptop"
+	| "layers"
+	| "layout-grid"
+	| "leaf"
+	| "library"
+	| "lightbulb"
+	| "link"
+	| "list"
+	| "list-todo"
+	| "locate-fixed"
+	| "lock"
+	| "lock-keyhole"
+	| "log-in"
+	| "log-out"
+	| "luggage"
+	| "mail"
+	| "mail-check"
+	| "map-pin"
+	| "medal"
+	| "megaphone"
+	| "message-circle"
+	| "message-square"
+	| "message-square-text"
+	| "microscope"
+	| "minimize-2"
+	| "minus"
+	| "monitor"
+	| "moon"
+	| "music"
+	| "network"
+	| "notebook-pen"
+	| "package"
+	| "palette"
+	| "panel-bottom"
+	| "paperclip"
+	| "party-popper"
+	| "pause"
+	| "pen-line"
+	| "pencil"
+	| "pencil-line"
+	| "percent"
+	| "phone"
+	| "pin"
+	| "pizza"
+	| "plane"
+	| "play"
+	| "plus"
+	| "pointer"
+	| "presentation"
+	| "printer"
+	| "puzzle"
+	| "qr-code"
+	| "radio"
+	| "receipt"
+	| "refresh-ccw"
+	| "refresh-cw"
+	| "repeat"
+	| "reply"
+	| "rocket"
+	| "rotate-ccw"
+	| "rotate-cw"
+	| "route"
+	| "save"
+	| "scale"
+	| "scan"
+	| "scan-face"
+	| "school"
+	| "search"
+	| "send-horizontal"
+	| "server"
+	| "server-crash"
+	| "settings"
+	| "shapes"
+	| "share"
+	| "share-2"
+	| "sheet"
+	| "shield"
+	| "shield-check"
+	| "shield-x"
+	| "sigma"
+	| "signature"
+	| "sliders-horizontal"
+	| "smartphone"
+	| "smile"
+	| "snowflake"
+	| "soup"
+	| "sparkles"
+	| "split"
+	| "square-activity"
+	| "square-check-big"
+	| "star"
+	| "stethoscope"
+	| "sun"
+	| "sun-medium"
+	| "sun-moon"
+	| "sunrise"
+	| "sunset"
+	| "tag"
+	| "target"
+	| "thermometer"
+	| "thumbs-down"
+	| "thumbs-up"
+	| "ticket"
+	| "timer"
+	| "timer-off"
+	| "trash"
+	| "trash-2"
+	| "trending-down"
+	| "trending-up"
+	| "triangle-alert"
+	| "trophy"
+	| "umbrella"
+	| "undo-2"
+	| "unlink"
+	| "unplug"
+	| "user"
+	| "user-check"
+	| "user-plus"
+	| "user-round"
+	| "user-x"
+	| "users"
+	| "utensils"
+	| "utensils-crossed"
+	| "vibrate"
+	| "volleyball"
+	| "wallet"
+	| "wallpaper"
+	| "wand-sparkles"
+	| "wifi"
+	| "wrench"
+	| "x"
+	| "zap"
+	| "zoom-in"
 
 --- What an interaction sends to `update`: a name, with `arg` for which item. A plain string is a name.
 export type Action = string | { name: string, arg: string? }
@@ -529,8 +791,27 @@ declare setting: {
 	) -> Setting,
 }
 
---- What `settings.luau` returns.
-export type SettingGroups = { { title: string?, footer: string?, items: { Setting } } }
+--- A page of Settings: `main` is Settings itself, the others open from a row.
+export type SettingsPage =
+	"main"
+	| "notifications"
+	| "appearance"
+	| "insights"
+	| "calendar_apps"
+	| "mess_downloads"
+	| "advanced"
+	| "developer"
+
+--- One rounded group of rows. A `ui` node sits beside the settings, as a row that opens a page.
+export type SettingGroup = {
+	page: SettingsPage,
+	title: string?,
+	footer: string?,
+	items: { Setting | UiNode },
+}
+
+--- What `settings.luau` returns: every group, in order.
+export type SettingGroups = { SettingGroup }
 
 -- UI ---------------------------------------------------------------------------------------------
 
@@ -545,19 +826,25 @@ export type NodeProps = {
 }
 
 export type PageProps = NodeProps & {
-	--- A page in the screen's `pages` to follow.
+	--- A page in the screen's `pages` to follow: its skeleton, problem and age are the page's.
 	page: string?,
+	--- Every page it follows, when there are more. `page` leads; without it, the first does.
+	pages: { string }?,
 	pull_to_refresh: boolean?,
+	--- The semester picker above it, which stays while the page loads or fails.
+	semester: boolean?,
 	--- Buttons of the top bar.
 	trailing: Children?,
 }
 export type LazyListProps = NodeProps & { gap: Gap? }
-export type ColumnProps = NodeProps & { gap: Gap?, align: Align? }
-export type RowProps = NodeProps & { gap: Gap?, align: Align?, wrap: boolean? }
+--- `label` is read out for the whole, in place of its children's own.
+export type ColumnProps = NodeProps & { gap: Gap?, align: Align?, label: string? }
+export type RowProps = NodeProps & { gap: Gap?, align: Align?, wrap: boolean?, label: string? }
 export type SectionCardProps = NodeProps & {
 	title: string?,
 	subtitle: string?,
 	on_press: Action?,
+	label: string?,
 	trailing: UiNode?,
 }
 export type SectionHeaderProps = NodeProps & {
@@ -572,7 +859,6 @@ export type ListGroupProps = NodeProps & {
 	title_end: string?,
 	footer: string?,
 }
-export type SegmentedProps = NodeProps & { title: string? }
 export type PagerProps = NodeProps & {
 	--- The key of the page shown.
 	selected: string,
@@ -590,12 +876,10 @@ export type TextProps = NodeProps & {
 	max_lines: number?,
 	--- A search to mark in the text.
 	highlight: string?,
-}
-export type RollingTextProps = NodeProps & {
-	text: string,
-	style: TextStyle?,
-	tone: Tone?,
-	emphasized: boolean?,
+	--- Digits that roll to a new value.
+	roll: boolean?,
+	--- Read out as a heading.
+	heading: boolean?,
 }
 export type IconProps = NodeProps & {
 	icon: Icon,
@@ -604,7 +888,14 @@ export type IconProps = NodeProps & {
 	--- Read out. Leave it out for decoration.
 	label: string?,
 }
-export type BadgeProps = NodeProps & { label: string, tone: Tone?, icon: Icon?, solid: boolean? }
+export type BadgeProps = NodeProps & {
+	label: string,
+	tone: Tone?,
+	icon: Icon?,
+	solid: boolean?,
+	--- A state, as "Approved", in place of a plain pill.
+	chip: boolean?,
+}
 export type KindChipProps = NodeProps & { course: "theory" | "lab" | "project" }
 export type StatTileProps = NodeProps & { value: string, label: string, tone: Tone?, icon: Icon? }
 export type TileProps = NodeProps & {
@@ -626,6 +917,10 @@ export type GroupItemProps = NodeProps & {
 	on: boolean?,
 	highlight: boolean?,
 	disabled: boolean?,
+	--- A long press copies `value`.
+	copy: boolean?,
+	--- `value` is masked until tapped.
+	secret: boolean?,
 	on_press: Action?,
 	--- In place of the icon.
 	lead: UiNode?,
@@ -640,18 +935,6 @@ export type InfoRowProps = NodeProps & {
 	--- What its copy button copies. Without it there is no button.
 	copy: string?,
 	on_press: Action?,
-}
-export type FieldRowProps = NodeProps & {
-	label: string,
-	value: string,
-	--- Masked until tapped.
-	secret: boolean?,
-}
-export type TimelineItemProps = NodeProps & {
-	title: string,
-	at: string,
-	supporting: string?,
-	failed: boolean?,
 }
 export type CalloutProps = NodeProps & {
 	icon: Icon,
@@ -762,13 +1045,6 @@ export type DayPickerProps = NodeProps & {
 	error: string?,
 	on_pick: Action,
 }
-export type SlideToConfirmProps = NodeProps & {
-	label: string,
-	confirmed_label: string?,
-	confirmed: boolean?,
-	disabled: boolean?,
-	on_confirm: Action,
-}
 
 export type SheetProps = NodeProps & {
 	title: string?,
@@ -776,20 +1052,12 @@ export type SheetProps = NodeProps & {
 	half_stop: boolean?,
 	on_dismiss: Action,
 }
-export type DialogProps = NodeProps & {
-	title: string,
-	confirm: string,
-	dismiss: string?,
-	icon: Icon?,
-	danger: boolean?,
-	confirm_disabled: boolean?,
-	on_confirm: Action,
-	on_dismiss: Action,
-}
 export type NativeSlotProps = NodeProps & {
 	slot: "semester_picker" | "insights_hint" | "invite_only" | "download_folder" | "faculty_sheet",
 	--- For `faculty_sheet`, the employee id.
 	arg: string?,
+	--- Sent when the student closes a part that can close, as the faculty sheet: leave it out then.
+	on_dismiss: Action?,
 }
 
 export type ProgressBarProps = NodeProps & {
@@ -866,10 +1134,9 @@ declare ui: {
 	section_card: (props: SectionCardProps, children: Children) -> UiNode,
 	--- Design: `SectionHeader`.
 	section_header: (props: SectionHeaderProps) -> UiNode,
-	--- Rows in one rounded group, as in Settings. Design: `ListGroup`.
+	--- Rows in one rounded group, as in Settings. A child that is not a `group_item` sits in a block of
+	--- its own. Design: `ListGroup`, `GroupSegment`.
 	list_group: (props: ListGroupProps, children: Children) -> UiNode,
-	--- Blocks of any content in one rounded group. Design: `Segmented`, `Segment`, `SectionTitle`.
-	segmented: (props: SegmentedProps, children: Children) -> UiNode,
 	--- One child a page, each with a key, swiped natively. Name it in a `connected_choice` or
 	--- `week_strip` and their pill follows the finger. Design: `rememberSyncedPager`.
 	pager: (props: PagerProps, children: Children) -> UiNode,
@@ -878,30 +1145,23 @@ declare ui: {
 
 	-- Data display
 
-	--- Design: `Text`, or `HighlightedText` with `highlight`.
+	--- Design: `Text`, `HighlightedText` with `highlight`, or `RollingText` with `roll`.
 	text: (props: TextProps) -> UiNode,
-	--- Digits that roll to a new value. Design: `RollingText`.
-	rolling_text: (props: RollingTextProps) -> UiNode,
 	--- Design: `Icon`, or `IconCircle` with `circle`.
 	icon: (props: IconProps) -> UiNode,
-	--- A small pill of text. Design: `ToneBadge`.
+	--- A small pill of text. Design: `ToneBadge`, or `StatusChip` with `chip`.
 	badge: (props: BadgeProps) -> UiNode,
-	--- A state, as "Approved". Design: `StatusChip`.
-	status_chip: (props: BadgeProps) -> UiNode,
 	--- Theory, lab or project. Design: `KindChip`.
 	kind_chip: (props: KindChipProps) -> UiNode,
 	--- One figure and what it is. Design: `StatTile`.
 	stat_tile: (props: StatTileProps) -> UiNode,
 	--- A large tile to tap, two to a row. Design: `Tile`.
 	tile: (props: TileProps) -> UiNode,
-	--- A row of a `list_group`. Design: `GroupItem`, `TrailingValue`, `Chevron`.
+	--- A row of a `list_group`; with `copy`, a label and its value. Design: `GroupItem`,
+	--- `TrailingValue`, `Chevron`, `FieldRow`.
 	group_item: (props: GroupItemProps) -> UiNode,
 	--- A fact with an icon. Design: `InfoRow`.
 	info_row: (props: InfoRowProps) -> UiNode,
-	--- A label and its value; a long press copies it. Design: `FieldRow`.
-	field_row: (props: FieldRowProps) -> UiNode,
-	--- One step of a history. Design: `TimelineItem`.
-	timeline_item: (props: TimelineItemProps) -> UiNode,
 	--- A quiet tinted note. Design: `Callout`.
 	callout: (props: CalloutProps) -> UiNode,
 	--- The header of a screen, with the theme's watermark behind it. Design: `Modifier.heroCookie`.
@@ -931,15 +1191,11 @@ declare ui: {
 	text_field: (props: TextFieldProps) -> UiNode,
 	--- A field that opens a calendar. Sends `number`, a day. Design: `PickerField` and `DayPicker`.
 	day_picker: (props: DayPickerProps) -> UiNode,
-	--- For what cannot be undone. Design: `SlideToConfirm`.
-	slide_to_confirm: (props: SlideToConfirmProps) -> UiNode,
 
 	-- Overlays and native slots
 
 	--- Open while it is in the tree: on `on_dismiss`, leave it out. Design: `AppSheet`.
 	sheet: (props: SheetProps, children: Children) -> UiNode,
-	--- Open while it is in the tree. Design: `AppDialog`.
-	dialog: (props: DialogProps, children: Children?) -> UiNode,
 	--- A part the app owns; the script only places it. Design: `SemesterPicker`, `InsightsHint`,
 	--- `InviteOnlyView`, `DownloadFolderDialog`, `FacultySheet`.
 	native_slot: (props: NativeSlotProps) -> UiNode,
@@ -982,7 +1238,7 @@ export type DrawColor =
 	| "outline"
 	| "shadow"
 
---- 0 to 1 across and down the canvas.
+--- 0 to 1 across and down the canvas, or dp with `unit = "dp"`.
 export type DrawPoint = { x: number, y: number }
 
 --- What drives an animation from 0 to 1.
@@ -998,8 +1254,9 @@ export type AnimSource =
 
 --- Moves one property between `from` and `to`. Worked out natively each frame, never in Lua.
 export type DrawAnim = {
-	--- `alpha` times the layer's own; `translate_x` and `translate_y` in canvases; `scale`; `rotate` in
-	--- degrees; `trim`, how much of a line or path is drawn. One animation each.
+	--- `alpha` times the layer's own; `translate_x` and `translate_y` in canvases, whatever the
+	--- layer's `unit`; `scale`; `rotate` in degrees; `trim`, how much of a line or path is drawn. One
+	--- animation each.
 	prop: "alpha" | "translate_x" | "translate_y" | "scale" | "rotate" | "trim",
 	source: AnimSource,
 	from: number,
@@ -1018,6 +1275,12 @@ export type DrawPaint = {
 	alpha: number?,
 	--- Draws the outline. Without it the shape is filled; a line or open path is then `thin`.
 	stroke: ("hairline" | "thin" | "medium" | "bold")?,
+	--- Along an outline: a line, an open path or a stroked shape. `solid` when left out.
+	dash: ("solid" | "dashed" | "dotted")?,
+	--- `canvas` (0 to 1, the default) or `dp`, which keeps a size whatever the screen: particles then
+	--- drift in dp a second. In dp, a negative `x` or `y` counts in from the right or bottom edge:
+	--- `x = -16` is 16 dp from it.
+	unit: ("canvas" | "dp")?,
 	anims: { DrawAnim }?,
 }
 
@@ -1039,29 +1302,38 @@ export type DrawProps = NodeProps & {
 }
 
 --- Shapes. Positions, widths and heights are 0 to 1 of the canvas. Radii, `corner` and `size` are 0
---- to 1 of its shorter side. Angles are degrees clockwise.
+--- to 1 of its shorter side. Angles are degrees clockwise. With `unit = "dp"` they are all dp.
 declare draw: {
 	line: (shape: DrawPaint & { from: DrawPoint, to: DrawPoint }) -> DrawLayer,
 	rect: (shape: DrawPaint & { x: number, y: number, w: number, h: number, corner: number? }) -> DrawLayer,
 	circle: (shape: DrawPaint & { x: number, y: number, r: number }) -> DrawLayer,
 	--- `smooth` curves through the points. Each costs one of the 512.
 	path: (shape: DrawPaint & { points: { DrawPoint }, closed: boolean?, smooth: boolean? }) -> DrawLayer,
-	--- A square grid, `columns` dots across. Costs `columns`.
-	dot_grid: (shape: DrawPaint & { columns: number, r: number }) -> DrawLayer,
-	--- `count` parallel lines, evenly over the canvas. Costs `count`.
-	lines: (shape: DrawPaint & { count: number, angle: number? }) -> DrawLayer,
-	--- Fills the canvas along `angle`, or out from the centre when `radial`. Two stops or more; they
-	--- bring their own colours.
+	--- A square grid, `columns` dots across, or `pitch_dp` apart with at most `columns` across.
+	--- Costs `columns`.
+	dot_grid: (shape: DrawPaint & { columns: number, r: number, pitch_dp: number? }) -> DrawLayer,
+	--- `count` parallel lines, evenly over the canvas, or `pitch_dp` apart with at most `count`.
+	--- Costs `count`.
+	lines: (shape: DrawPaint & { count: number, angle: number?, pitch_dp: number? }) -> DrawLayer,
+	--- Fills the canvas along `angle`, or from `from` to `to`; or out from the centre when `radial`,
+	--- or from `center` as far as `radius`. Two stops or more; they bring their own colours.
 	gradient: (
 		shape: {
 			stops: { { at: number, color: DrawColor, alpha: number? } },
 			angle: number?,
 			radial: boolean?,
+			center: DrawPoint?,
+			--- 0 to 1 of the shorter side, or dp.
+			radius: number?,
+			--- Both or neither, in place of `angle`.
+			from: DrawPoint?,
+			to: DrawPoint?,
+			unit: ("canvas" | "dp")?,
 			alpha: number?,
 			anims: { DrawAnim }?,
 		}
 	) -> DrawLayer,
-	--- Dots placed by `seed`. They drift `dx`, `dy` canvases a second and wrap. Costs `count`.
+	--- Dots placed by `seed`. They drift `dx`, `dy` canvases (or dp) a second and wrap. Costs `count`.
 	particles: (
 		shape: DrawPaint & { count: number, seed: number, r: number, dx: number?, dy: number? }
 	) -> DrawLayer,
@@ -1069,6 +1341,14 @@ declare draw: {
 	text_mark: (
 		shape: DrawPaint & { text: string, x: number, y: number, size: number, angle: number? }
 	) -> DrawLayer,
+
+	--- An animation, checked at once. A literal record does as well.
+	anim: (anim: DrawAnim) -> DrawAnim,
+	--- Sources, as `source = draw.time(4000)`.
+	time: (period_ms: number) -> AnimSource,
+	param: (key: string) -> AnimSource,
+	press: () -> AnimSource,
+	progress: () -> AnimSource,
 }
 
 --- A colour a palette grows from: its hue in degrees (27 red, 142 green, 265 blue) and how vivid, 0 to
@@ -1107,6 +1387,10 @@ export type ThemeRecipe = {
 	atmosphere: DrawRecipe?,
 }
 
+--- Where the theme is drawn now. An atmosphere on a `pure_black` screen lights pixels that were off,
+--- so leave it out there or keep it faint; with `reduced_motion`, leave out `time` animations.
+export type ThemeEnv = { dark: boolean, pure_black: boolean, reduced_motion: boolean }
+
 export type ThemeSpec = {
 	--- Never rename one that has shipped.
 	id: string,
@@ -1117,8 +1401,9 @@ export type ThemeSpec = {
 	params: {
 		{ key: string, label: string, default_value: number, min: number, max: number, unit: string? }
 	}?,
-	--- Called when the theme is picked and when a slider is let go, with each param's value.
-	recipe: (params: { [string]: number }) -> ThemeRecipe,
+	--- Called when the theme is picked, when a slider is let go, and when `env` changes, with each
+	--- param's value.
+	recipe: (params: { [string]: number }, env: ThemeEnv) -> ThemeRecipe,
 }
 
 --- Design: `ThemePack`, `DesignPreset`.

@@ -362,6 +362,13 @@
                     <span class="pill {HEALTH_TONE[p.health]}">{HEALTH_LABEL[p.health]}{#if p.health === "pending" && p.pendingAttempts > 0}&nbsp;· {p.pendingAttempts} boot{p.pendingAttempts === 1 ? "" : "s"}{/if}</span>
                     <span class="faint small">{p.channel} · engine {p.engineVersion} · api {p.api} · <span title={formatDateTime(p.reportedAt)}>{formatRelative(p.reportedAt)}</span></span>
                   </div>
+                  {#if p.quarantined && p.quarantined.length > 0}
+                    <div class="quarantine-note small" title="These entries crashed on this phone and now run the baseline screen">
+                      <Icon name="ban" size={11} />
+                      <span>Quarantined:</span>
+                      {#each p.quarantined as entry (entry)}<span class="pill square warn mono">{entry}</span>{/each}
+                    </div>
+                  {/if}
                   {#if p.lastRollback}
                     <div class="rollback-note small">
                       <Icon name="rotate-ccw" size={11} />
@@ -592,6 +599,18 @@
   .dev-pack {
     gap: 6px;
     margin-top: 3px;
+  }
+  .quarantine-note {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--warn-line);
+    background: var(--warn-soft);
+    color: var(--warn-fg);
   }
   .rollback-note {
     display: flex;

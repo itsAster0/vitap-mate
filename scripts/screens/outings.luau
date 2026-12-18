@@ -368,8 +368,8 @@ local function request_card(kind: Kind, request: Request, state: State, ctx: Scr
 			}),
 			ui.row({ gap = "sm", align = "center" }, times),
 			ui.row({ gap = "xs", align = "center", wrap = true }, {
-				ui.status_chip({ label = look.label or request.status, tone = look.tone }),
-				if request.highlight then ui.status_chip({ label = request.highlight, tone = "accent" }) else false,
+				ui.badge({ label = look.label or request.status, tone = look.tone, chip = true }),
+				if request.highlight then ui.badge({ label = request.highlight, tone = "accent", chip = true }) else false,
 				request.standing == "pending" and request.status ~= "" and ui.text({
 					text = request.status,
 					style = "label_medium",
@@ -608,7 +608,7 @@ local function time_slider(key: string, label: string, minute: number, hours: { 
 	return ui.column({ key = key, gap = "xs" }, {
 		ui.row({ gap = "sm", align = "center" }, {
 			ui.text({ text = label, style = "label_large", tone = "neutral", grow = true }),
-			ui.rolling_text({ text = clock(minute), style = "title_medium", emphasized = true }),
+			ui.text({ text = clock(minute), style = "title_medium", emphasized = true, roll = true }),
 		}),
 		ui.slider({
 			label = label,

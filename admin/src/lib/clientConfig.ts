@@ -1,4 +1,44 @@
-import type { AdminClientNotice, AdminOverview, ClientNotice, KillSwitch, NoticeChannel, NoticeSeverity, PackChannel } from "./types";
+import type { Tone } from "./packs";
+import type {
+  AdminClientNotice,
+  AdminOverview,
+  ClientNotice,
+  KillSwitch,
+  NoticeChannel,
+  NoticeSeverity,
+  PackChannel,
+  ScopeMode,
+} from "./types";
+
+export const SCOPE_MODE_LABEL: Record<ScopeMode, string> = {
+  paused: "Paused",
+  cache_only: "Cache only",
+  background_off: "Background off",
+  route_direct: "Direct route",
+  route_proxy: "Proxy route",
+  backup_first: "VITian backup first",
+};
+
+export const SCOPE_MODE_HINT: Record<ScopeMode, string> = {
+  paused: "Stops the scope; students see the message and saved data.",
+  cache_only: "Shows saved data only and sends nothing to VTOP for this scope.",
+  background_off: "Loads when the student opens it, but skips background sync.",
+  route_direct: "Forces the direct VTOP route and skips the proxy.",
+  route_proxy: "Forces the proxy route and skips direct.",
+  backup_first: "Serves the VITian backup first and asks VTOP after.",
+};
+
+export const SCOPE_MODE_TONE: Record<ScopeMode, Tone> = {
+  paused: "danger",
+  cache_only: "warn",
+  background_off: "info",
+  route_direct: "accent",
+  route_proxy: "accent",
+  backup_first: "info",
+};
+
+/** A switch without a mode predates graduated modes and pauses its scope. */
+export const modeOf = (ks: Pick<KillSwitch, "mode">): ScopeMode => ks.mode ?? "paused";
 
 // Mirrors ROUTE_SCOPES in rust/vmate-domain/src/client_config.rs.
 const ROUTE_SCOPES: Record<string, string> = {
@@ -19,6 +59,15 @@ export function routeToScope(route: string | null | undefined): string | null {
   return ROUTE_SCOPES[route.trim().toLowerCase()] ?? null;
 }
 
+/** `screens/attendance.luau` → `page:attendance`, when the entry names a known page scope. */
+export function entryToPageScope(entry: string, pages: readonly string[]): string | null {
+  const base = entry.split("/").pop()?.replace(/\.luau?$/, "").trim().toLowerCase() ?? "";
+  if (!base) return null;
+  const routed = routeToScope(base);
+  if (routed && pages.includes(routed)) return routed;
+  return pages.find((p) => p === `page:${base}`) ?? pages.find((p) => p.slice(5).startsWith(base)) ?? null;
+}
+
 const SEVERITY_RANK: Record<NoticeSeverity, number> = { info: 0, warning: 1, danger: 2 };
 
 export type UpdateStatus = "required" | "optional" | "current";
@@ -34,7 +83,10 @@ export interface SimulatedConfig {
   update: UpdateStatus;
   notices: AdminClientNotice[];
   skipped: Array<{ notice: AdminClientNotice; reason: NoticeSkip }>;
+  /** Every switch that applies to this phone, one per scope; `modeOf` gives how it degrades. */
   paused: KillSwitch[];
+  /** Effective mode per matching scope. */
+  modes: Record<string, ScopeMode>;
   /** Switches this phone escapes only because of its script pack (version or channel). */
   spared: Array<{ ks: KillSwitch; reason: "pack-version" | "pack-channel" }>;
 }
@@ -109,7 +161,10 @@ export function simulateConfig(
     return true;
   });
 
-  return { update: required ? "required" : optional ? "optional" : "current", notices, skipped, paused, spared };
+  const modes: Record<string, ScopeMode> = {};
+  for (const ks of paused) modes[ks.scope.trim()] = modeOf(ks);
+
+  return { update: required ? "required" : optional ? "optional" : "current", notices, skipped, paused, modes, spared };
 }
 
 /** Unix seconds → value for `<input type="datetime-local">`, in local time. */

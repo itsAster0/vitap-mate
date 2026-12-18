@@ -1,13 +1,14 @@
 <script lang="ts" module>
-  import type { CohortFilter, PackChannel } from "../lib/types";
+  import type { CohortFilter, PackChannel, PackErrorPhase } from "../lib/types";
 
-  const TABS = ["fleet", "history", "rollbacks", "cohorts"] as const;
+  const TABS = ["fleet", "history", "rollbacks", "crashes", "cohorts"] as const;
   type Tab = (typeof TABS)[number];
 
   /** Channels in rollout order: a pack proves itself on dev, then preview, then stable. */
   const ORDER: PackChannel[] = ["dev", "preview", "stable"];
   const CHANNEL_FILTERS: Array<PackChannel | "all"> = ["all", ...ORDER];
   const COHORTS: CohortFilter[] = ["preview", "dev", "pinned"];
+  const PHASE_FILTERS: Array<PackErrorPhase | "all"> = ["all", "parse", "view", "update", "compile", "theme", "lower", "budget", "oom"];
 
   const HISTORY_TONE = { active: "ok", superseded: "neutral", rolled_back: "danger", cleared: "warn" } as const;
   const HISTORY_LABEL = { active: "Active", superseded: "Superseded", rolled_back: "Rolled back", cleared: "Cleared" } as const;
@@ -16,6 +17,7 @@
 <script lang="ts">
   import { Input, InputClear, InputGroup } from "@ui-sdk/svelte/input";
   import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/svelte/tabs";
+  import { entryToPageScope } from "../lib/clientConfig";
   import { confirmAction, promptText } from "../lib/confirm.svelte";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
@@ -23,9 +25,13 @@
     CHANNEL_LABEL,
     CHANNEL_TONE,
     configuredPacks,
+    ERROR_KIND_LABEL,
     formatBytes,
     HEALTH_LABEL,
     HEALTH_TONE,
+    isSha256,
+    PHASE_LABEL,
+    PHASE_TONE,
     prettyJson,
     ROLLOUT_PRESETS,
     shortSha,
@@ -35,12 +41,14 @@
   import type {
     AdminOverview,
     AdminScriptPackCohorts,
+    AdminScriptPackErrors,
     AdminScriptPackHistory,
     AdminScriptPackRollbacks,
     AdminScriptPacksOverview,
     ScriptPackAlert,
     ScriptPackChannelStats,
     ScriptPackConfig,
+    ScriptPackErrorAlert,
     ScriptPackHistoryItem,
   } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
@@ -115,7 +123,10 @@
   }
 
   /** Rolls a channel back to its previous pack, to a chosen history entry, or clears it (embedded pack). */
-  async function rollback(ch: PackChannel, opts: { clear?: boolean; target?: ScriptPackHistoryItem; alert?: ScriptPackAlert } = {}) {
+  async function rollback(
+    ch: PackChannel,
+    opts: { clear?: boolean; target?: ScriptPackHistoryItem; alert?: ScriptPackAlert; extra?: string[] } = {},
+  ) {
     const pack = live[ch];
     const what = opts.clear
       ? "Clear"
@@ -137,6 +148,7 @@
         pack ? `Live now: v${pack.version} · ${shortSha(pack.archiveSha256)} at ${pack.rolloutPct}%` : "Nothing live on this channel",
         ...(opts.target ? [`Target: v${opts.target.version} · ${shortSha(opts.target.archiveSha256)}`] : []),
         ...(opts.alert ? [`${opts.alert.rollbacks} rollbacks on ${opts.alert.devices} phones (${opts.alert.ratePct}%)`, `Top reason: ${opts.alert.topReason}`] : []),
+        ...(opts.extra ?? []),
       ],
       confirmLabel: what,
       tone: ch === "stable" || opts.clear ? "danger" : "warn",
@@ -169,6 +181,64 @@
   const rollbacksQ = useQuery<AdminScriptPackRollbacks>("scriptPackRollbacks", () =>
     tab === "rollbacks" ? { limit: 100, ...(rollbackChannel !== "all" ? { channel: rollbackChannel } : {}) } : null,
   );
+
+  // ---------- Crashes ----------
+  let crashChannel = $state<PackChannel | "all">("all");
+  let crashPhase = $state<PackErrorPhase | "all">("all");
+  let crashSearchInput = $state("");
+  let crashSearch = $state("");
+  $effect(() => {
+    const next = crashSearchInput.trim();
+    const t = window.setTimeout(() => (crashSearch = next), 220);
+    return () => window.clearTimeout(t);
+  });
+  // A banner's "Inspect errors" lands here with its entry and channel.
+  $effect(() => {
+    if (tab !== "crashes") return;
+    const f = router.takeCrashFilter();
+    if (!f) return;
+    crashChannel = f.channel ?? "all";
+    crashPhase = "all";
+    crashSearchInput = crashSearch = f.entry ?? "";
+  });
+  const crashesQ = useQuery<AdminScriptPackErrors>("scriptPackErrors", () => {
+    if (tab !== "crashes") return null;
+    const term = crashSearch.toLowerCase();
+    return {
+      limit: 100,
+      ...(crashChannel !== "all" ? { channel: crashChannel } : {}),
+      ...(crashPhase !== "all" ? { phase: crashPhase } : {}),
+      // Exact matches go to the server; anything partial filters the rows below.
+      ...(isSha256(term) ? { sha256: term } : /\.luau?$/.test(term) ? { entry: crashSearch } : {}),
+    };
+  });
+  const crashMatch = (r: { entry: string; sha256: string; message: string }) => {
+    const term = crashSearch.toLowerCase();
+    return !term || r.entry.toLowerCase().includes(term) || r.sha256.startsWith(term) || r.message.toLowerCase().includes(term);
+  };
+  const crashGroups = $derived(crashesQ.data?.groups.filter(crashMatch) ?? []);
+  const crashEvents = $derived(crashesQ.data?.events.filter(crashMatch) ?? []);
+
+  /** Hands a prefilled `cache_only` rule for the broken page to the Control Panel. */
+  function holdOnSavedData(al: ScriptPackErrorAlert) {
+    const scope = entryToPageScope(al.entry, overview?.knownScopes.pages ?? []);
+    const name = (scope ?? al.entry).replace(/^page:/, "").replace(/^.*\//, "").replace(/\.luau?$/, "").replace(/_/g, " ");
+    const label = name.charAt(0).toUpperCase() + name.slice(1);
+    router.handoff({
+      kind: "killSwitch",
+      source: `the VTOP breakage alert on ${al.entry}`,
+      scope: scope ?? "",
+      mode: "cache_only",
+      belowBuild: null,
+      // A fixed pack (any later version) lifts the rule without a new app build.
+      belowPack: al.version + 1,
+      channel: null,
+      title: `${label} shows saved data for now`,
+      message: `VTOP changed the ${label.toLowerCase()} page. Your saved data still shows while a fix rolls out.`,
+    });
+  }
+
+  const errorAlertKey = (al: ScriptPackErrorAlert) => `${al.kind}:${al.channel}:${al.sha256}:${al.entry}`;
 
   // ---------- Cohorts ----------
   let cohortFilter = $state<CohortFilter>("preview");
@@ -235,7 +305,13 @@
     if (!d) return null;
     let cohorts = 0;
     for (const ch of ORDER) if (ch !== "stable") cohorts += d.channels[ch]?.cohortCount ?? 0;
-    return { reported: d.totalReportedDevices, unhealthy: d.totalUnhealthyDevices, cohorts };
+    return {
+      reported: d.totalReportedDevices,
+      unhealthy: d.totalUnhealthyDevices,
+      cohorts,
+      errors24h: d.totalErrors24h ?? 0,
+      quarantined: d.quarantinedDevices ?? 0,
+    };
   });
 
   function segments(s: ScriptPackChannelStats): Array<{ key: string; n: number; tone: string; label: string }> {
@@ -274,6 +350,16 @@
     {#if totals.unhealthy > 0}
       <span class="pill danger"><span class="dot danger pulse"></span><span class="num">{totals.unhealthy}</span> unhealthy</span>
     {/if}
+    {#if totals.errors24h > 0}
+      <a class="pill danger kpi-link" href={hrefFor("packs", "crashes")} title="Script errors reported in the last 24 hours">
+        <Icon name="alert-circle" size={11} /><span class="num">{totals.errors24h.toLocaleString()}</span> errors / 24h
+      </a>
+    {/if}
+    {#if totals.quarantined > 0}
+      <span class="pill warn" title="Phones running at least one entry on the baseline after it crashed">
+        <Icon name="ban" size={11} /><span class="num">{totals.quarantined.toLocaleString()}</span> quarantined
+      </span>
+    {/if}
   {/if}
   <button type="button" class="primary" onclick={() => openPublish("dev")}>
     <Icon name="upload" size={14} />
@@ -285,6 +371,72 @@
   {#if q.error && !q.data}
     <div class="banner danger"><Icon name="alert-circle" size={15} /><span>{q.error}</span></div>
   {/if}
+
+  <!-- Auto-frozen rollouts -->
+  {#each q.data?.autoFrozen ?? [] as fz (`${fz.channel}:${fz.sha256}`)}
+    {@const pack = live[fz.channel] ?? null}
+    <div class="alert-banner freeze" role="alert">
+      <span class="alert-icon"><Icon name="pause" size={16} /></span>
+      <div class="grow alert-text">
+        <strong>{CHANNEL_LABEL[fz.channel]} v{fz.version} was frozen at 0% automatically</strong>
+        <span class="small">
+          No new phones get this pack until you resume or roll back ·
+          <span class="mono">{shortSha(fz.sha256)}</span> ·
+          <span title={formatDateTime(fz.frozenAt)}>{formatRelative(fz.frozenAt)}</span>
+        </span>
+        <span class="mono small reason">{fz.reason}</span>
+      </div>
+      <button type="button" class="sm danger-solid" disabled={busy !== null} onclick={() => rollback(fz.channel, { extra: [`Auto-frozen: ${fz.reason}`] })}>
+        {@render spinOr(`rollback:${fz.channel}`, "rotate-ccw")}Roll back
+      </button>
+      {#if pack && pack.archiveSha256 === fz.sha256}
+        <button type="button" class="sm" disabled={busy !== null} onclick={() => setRollout(fz.channel, pack, 10)}>
+          {@render spinOr(`rollout:${fz.channel}`, "play")}Resume 10%
+        </button>
+      {/if}
+    </div>
+  {/each}
+
+  <!-- VTOP breakage and crash spikes -->
+  {#each q.data?.errorAlerts ?? [] as al (errorAlertKey(al))}
+    {@const vtop = al.kind === "vtop_parse_spike"}
+    <div class="alert-banner" class:vtop role="alert">
+      <span class="alert-icon"><Icon name={vtop ? "globe" : "zap"} size={16} /></span>
+      <div class="grow alert-text">
+        {#if vtop}
+          <strong>
+            VTOP HTML likely changed on <span class="mono">{al.entry}</span>
+            ({al.uniqueInstalls} phone{al.uniqueInstalls === 1 ? "" : "s"}, {al.totalHits} error{al.totalHits === 1 ? "" : "s"})
+          </strong>
+        {:else}
+          <strong>Crash spike in <span class="mono">{al.entry}</span> on {CHANNEL_LABEL[al.channel]} v{al.version}</strong>
+        {/if}
+        <span class="small">
+          {#if !vtop}{al.uniqueInstalls} phone{al.uniqueInstalls === 1 ? "" : "s"} · {al.totalHits} hit{al.totalHits === 1 ? "" : "s"} ·{/if}
+          <span class="mono">{CHANNEL_LABEL[al.channel]} v{al.version} · {shortSha(al.sha256)}</span> ·
+          <span title={formatDateTime(al.lastAt)}>last {formatRelative(al.lastAt)}</span>
+        </span>
+        <code class="msg">{al.topMessage}</code>
+      </div>
+      {#if vtop}
+        <button type="button" class="sm primary" onclick={() => holdOnSavedData(al)} title="Open a prefilled cache-only rule in the Control Panel">
+          <Icon name="sliders" size={12} />Set <span class="mono">cache_only</span>…
+        </button>
+      {:else}
+        <button
+          type="button"
+          class="sm danger-solid"
+          disabled={busy !== null}
+          onclick={() => rollback(al.channel, { extra: [`${al.totalHits} errors on ${al.uniqueInstalls} phones in ${al.entry}`, `Top error: ${al.topMessage}`] })}
+        >
+          {@render spinOr(`rollback:${al.channel}`, "rotate-ccw")}Roll back
+        </button>
+      {/if}
+      <button type="button" class="sm" onclick={() => router.inspectCrashes({ entry: al.entry, channel: al.channel })}>
+        <Icon name="search" size={12} />Inspect errors
+      </button>
+    </div>
+  {/each}
 
   <!-- Rollback alerts -->
   {#each q.data?.alerts ?? [] as al (`${al.channel}:${al.sha256}`)}
@@ -426,6 +578,10 @@
       <TabsTab class="ui-tabs-tab" value="rollbacks">
         <Icon name="rotate-ccw" size={13} />Rollbacks
         {#if q.data && q.data.alerts.length > 0}<span class="count danger">{q.data.alerts.length}</span>{/if}
+      </TabsTab>
+      <TabsTab class="ui-tabs-tab" value="crashes">
+        <Icon name="alert-circle" size={13} />Crashes
+        {#if (q.data?.errorAlerts?.length ?? 0) > 0}<span class="count danger">{q.data?.errorAlerts?.length}</span>{/if}
       </TabsTab>
       <TabsTab class="ui-tabs-tab" value="cohorts"><Icon name="users" size={13} />Cohorts</TabsTab>
       <TabsIndicator class="ui-tabs-indicator" />
@@ -598,6 +754,118 @@
                           v{e.fromVersion} <span class="faint">{shortSha(e.fromSha256)}</span> → v{e.toVersion} <span class="faint">{shortSha(e.toSha256)}</span>
                         </td>
                         <td class="mono small reason-cell">{e.reason}</td>
+                        <td class="mono small">{e.engineVersion}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          {/if}
+        {/if}
+      </div>
+    </TabsPanel>
+
+    <!-- Crashes -->
+    <TabsPanel value="crashes">
+      <div class="stack">
+        <div class="crash-tools">
+          {@render channelFilter(crashChannel, (v) => (crashChannel = v))}
+          <div class="chips" role="group" aria-label="Phase">
+            {#each PHASE_FILTERS as ph (ph)}
+              <button type="button" class="chip" aria-pressed={crashPhase === ph} onclick={() => (crashPhase = ph)}>
+                {ph === "all" ? "All phases" : PHASE_LABEL[ph]}
+              </button>
+            {/each}
+          </div>
+          <InputGroup class="ui-input-group crash-search">
+            <Icon name="search" size={14} />
+            <Input type="search" placeholder="Entry, SHA or message" aria-label="Filter errors" bind:value={crashSearchInput} />
+            <InputClear class="ui-input-clear" aria-label="Clear filter"><Icon name="x" size={12} /></InputClear>
+          </InputGroup>
+        </div>
+        <span class="faint small">
+          Scripts that throw fall back to the baseline screen for that entry. Same pack, entry, phase and message group into one card.
+        </span>
+        {#if crashesQ.loading && !crashesQ.data}
+          <div class="skeleton" style="height: 180px;"></div>
+        {:else if crashesQ.error && !crashesQ.data}
+          <div class="banner danger"><Icon name="alert-circle" size={14} /><span>{crashesQ.error}</span></div>
+        {:else if crashGroups.length === 0 && crashEvents.length === 0}
+          <div class="card empty">
+            <span class="empty-icon"><Icon name="check-circle" size={18} /></span>
+            <strong>No script errors</strong>
+            <p>{crashSearch || crashChannel !== "all" || crashPhase !== "all" ? "Nothing matches these filters." : "Every entry ran cleanly."}</p>
+          </div>
+        {:else}
+          {#if crashGroups.length > 0}
+            <div class="incidents crash-cards">
+              {#each crashGroups as g (`${g.channel}:${g.sha256}:${g.entry}:${g.phase}:${g.errorKind}:${g.message}`)}
+                <article class="incident crash">
+                  <header class="crash-head">
+                    <span class="mono crash-entry truncate" title={g.entry}>{g.entry}</span>
+                    <span class="spacer"></span>
+                    <span class="count danger" title="Total hits">{g.totalHits}</span>
+                  </header>
+                  <div class="row wrap-row">
+                    <span class="pill square {PHASE_TONE[g.phase]}">{PHASE_LABEL[g.phase]}</span>
+                    <span class="pill square neutral">{ERROR_KIND_LABEL[g.errorKind]}</span>
+                    <span class="pill square {CHANNEL_TONE[g.channel]}">{CHANNEL_LABEL[g.channel]}</span>
+                    <span class="mono small">v{g.version}</span>
+                    <CopyChip value={g.sha256} display={shortSha(g.sha256)} title="Copy pack SHA-256" />
+                  </div>
+                  <pre class="code wrap crash-msg">{g.message}</pre>
+                  <footer class="row wrap-row small">
+                    <span><Icon name="smartphone" size={11} class="inline" /> <span class="num">{g.uniqueInstalls}</span> phone{g.uniqueInstalls === 1 ? "" : "s"}</span>
+                    <span class="faint">·</span>
+                    <span><span class="num">{g.totalHits}</span> hit{g.totalHits === 1 ? "" : "s"}</span>
+                    {#if g.quarantinedCount > 0}
+                      <span class="pill warn"><Icon name="ban" size={10} />{g.quarantinedCount} quarantined</span>
+                    {/if}
+                    <span class="spacer"></span>
+                    <span class="faint" title={formatDateTime(g.lastAt)}>Last {formatRelative(g.lastAt)}</span>
+                  </footer>
+                </article>
+              {/each}
+            </div>
+          {/if}
+          {#if crashEvents.length > 0}
+            <section class="card">
+              <header class="card-head"><h3><span class="card-title-icon"><Icon name="list" size={14} /></span>Recent errors</h3></header>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>When</th><th>Account</th><th>Phone</th><th>Entry</th><th>Phase / kind</th><th>Message</th><th>Hits</th><th>Engine</th></tr>
+                  </thead>
+                  <tbody>
+                    {#each crashEvents as e (e.id)}
+                      <tr>
+                        <td class="small num" title={formatDateTime(e.at)}>{formatRelative(e.at)}</td>
+                        <td>
+                          {#if e.regno}
+                            <a class="regno-link mono" href={hrefFor("accounts", e.regno)}>{e.regno}</a>
+                          {:else if e.installHash}
+                            <CopyChip value={e.installHash} display={`anon:${e.installHash.slice(0, 8)}`} title="Anonymous install hash (not linked to regno yet)" />
+                          {:else}
+                            <span class="faint">—</span>
+                          {/if}
+                        </td>
+                        <td class="small nowrap-cell"><span class="mono">{e.deviceId.slice(0, 8)}</span> <span class="faint">{e.platform}</span></td>
+                        <td class="small">
+                          <div class="mono">{e.entry}</div>
+                          <div class="faint mono">{CHANNEL_LABEL[e.channel]} v{e.version} · {shortSha(e.sha256)}</div>
+                        </td>
+                        <td class="small">
+                          <div class="row nowrap">
+                            <span class="pill square {PHASE_TONE[e.phase]}">{PHASE_LABEL[e.phase]}</span>
+                            <span class="faint">{ERROR_KIND_LABEL[e.errorKind]}</span>
+                          </div>
+                        </td>
+                        <td class="mono small reason-cell">{e.message}</td>
+                        <td class="num small">
+                          {e.count}
+                          {#if e.quarantined}<span class="pill warn q-badge" title="This entry now runs on the baseline on this phone">quarantined</span>{/if}
+                        </td>
                         <td class="mono small">{e.engineVersion}</td>
                       </tr>
                     {/each}
@@ -814,6 +1082,77 @@
   }
   .alert-text .small {
     color: var(--text-2);
+  }
+
+  .alert-banner.freeze,
+  .alert-banner.vtop {
+    border-color: var(--warn-line);
+    background: linear-gradient(90deg, var(--warn-soft), transparent 80%), var(--surface);
+  }
+  .alert-banner.freeze .alert-icon,
+  .alert-banner.vtop .alert-icon {
+    background: var(--warn-soft);
+    border-color: var(--warn-line);
+    color: var(--warn-fg);
+  }
+  .alert-banner.freeze .alert-text strong,
+  .alert-banner.vtop .alert-text strong {
+    color: var(--warn-fg);
+  }
+  .alert-text .msg {
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--hairline);
+    background: var(--bg-sunken);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-2);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .alert-text .reason {
+    font-size: 11.5px;
+  }
+  .kpi-link {
+    text-decoration: none;
+  }
+
+  /* ---------- Crashes ---------- */
+  .crash-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .crash-tools :global(.crash-search) {
+    flex: 1;
+    min-width: 220px;
+  }
+  .crash-cards {
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  }
+  .crash-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .crash-entry {
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 0;
+  }
+  .wrap-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .crash-msg {
+    max-height: 140px;
+    color: var(--danger-fg);
+  }
+  .q-badge {
+    margin-left: 4px;
   }
 
   /* ---------- Matrix ---------- */

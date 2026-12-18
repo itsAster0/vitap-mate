@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use vmate_domain::pack_state::PackStatusView;
 use vmate_domain::policy::problem::CoreError;
-use vmate_domain::ui_ir::{Kv, ScreenMeta, ThemeMeta, ThemeParamVal, ThemeRecipe, UiEvent};
+use vmate_domain::ui_ir::{
+    Kv, ScreenMeta, ThemeEnv, ThemeMeta, ThemeParamVal, ThemeRecipe, UiEvent,
+};
 
 use crate::{Core, UiListener, host};
 
@@ -48,8 +50,9 @@ impl Core {
         &self,
         theme_id: String,
         params: Vec<ThemeParamVal>,
+        env: ThemeEnv,
     ) -> Result<ThemeRecipe, CoreError> {
-        self.0.build_script_theme(theme_id, params)
+        self.0.build_script_theme(theme_id, params, env)
     }
 
     pub fn script_pack_status(&self) -> PackStatusView {

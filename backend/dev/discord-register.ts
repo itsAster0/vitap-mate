@@ -28,6 +28,7 @@ export type DiscordCommandDef = {
   options?: DiscordCommandOption[];
 };
 
+import { scopeMode } from "../convex/schema";
 import { KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES } from "../convex/lib/clientConfig";
 
 const TEXT_CHANNEL_TYPES = [0, 5]; // GUILD_TEXT, GUILD_ANNOUNCEMENT
@@ -318,8 +319,15 @@ export const DISCORD_COMMANDS: DiscordCommandDef[] = [
           {
             type: 5,
             name: "paused",
-            description: "True to pause (enable kill-switch), false to resume",
+            description: "True to enable the switch, false to resume",
             required: true,
+          },
+          {
+            type: 3,
+            name: "mode",
+            description: "Switch mode (keeps the current mode on edits, defaults to paused)",
+            required: false,
+            choices: scopeMode.members.map(({ value }) => ({ name: value, value })),
           },
           {
             type: 3,

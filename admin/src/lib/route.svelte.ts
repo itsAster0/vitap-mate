@@ -1,4 +1,4 @@
-import type { NoticeSeverity, PackChannel } from "./types";
+import type { NoticeSeverity, PackChannel, ScopeMode } from "./types";
 
 export const SECTIONS = [
   "control",
@@ -40,6 +40,8 @@ export type ControlPrefill =
       kind: "killSwitch";
       source: string;
       scope: string;
+      /** Defaults to `paused`. */
+      mode?: ScopeMode;
       belowBuild: number | null;
       belowPack?: number | null;
       channel?: PackChannel | null;
@@ -51,6 +53,8 @@ class Router {
   section = $state<SectionId>("control");
   param = $state<string | null>(null);
   prefill = $state<ControlPrefill | null>(null);
+  /** Filters another panel hands to the Script Packs crash inspector. */
+  crashFilter = $state<{ entry?: string; channel?: PackChannel } | null>(null);
   /** Search text another panel hands to the Accounts list, such as a pack hash. */
   accountSearch = $state<string | null>(null);
 
@@ -81,6 +85,18 @@ class Router {
   searchAccounts(text: string) {
     this.accountSearch = text;
     this.go("accounts");
+  }
+
+  /** Opens the Script Packs crash inspector filtered to one entry. */
+  inspectCrashes(filter: { entry?: string; channel?: PackChannel }) {
+    this.crashFilter = filter;
+    this.go("packs", "crashes");
+  }
+
+  takeCrashFilter(): { entry?: string; channel?: PackChannel } | null {
+    const f = this.crashFilter;
+    this.crashFilter = null;
+    return f;
   }
 
   takeAccountSearch(): string | null {

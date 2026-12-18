@@ -394,6 +394,46 @@ const control = (sub: string, userId = ADMIN_ID, options?: unknown[]) => ({ ...b
 const button = (customId: string, userId = ADMIN_ID) => ({ ...base(3, userId), data: { custom_id: customId, component_type: 2 } });
 
 describe("Minimal Discord /control", () => {
+  it("round-trips every scope mode across config, admin, playbooks and Discord, preserving partial edits", async () => {
+    const { t, send } = await setupDiscord();
+    const admin = t.withIdentity({ subject: ADMIN_ID, kind: "admin", name: "admin" });
+    const scope = "page:marks";
+    const playbook = {
+      name: "marks", scopes: [scope],
+      notice: { noticeId: "marks", severity: "warning" as const, title: "Marks", shortMessage: "Maintenance" },
+    };
+    const discord = (mode?: string) => send(control("switch", ADMIN_ID, [
+      { name: "scope", type: 3, value: scope },
+      { name: "paused", type: 5, value: true },
+      ...(mode ? [{ name: "mode", type: 3, value: mode }] : []),
+    ]));
+    for (const mode of ["cache_only", "background_off", "route_direct", "route_proxy", "backup_first", "paused"] as const) {
+      const check = async () => {
+        const [rule] = (await status(t)).killSwitches;
+        if (mode === "paused") expect(rule).not.toHaveProperty("mode");
+        else expect(rule.mode).toBe(mode);
+      };
+      const reset = () => t.mutation(internal.config.setKillSwitch, { scope, mode: mode === "paused" ? "cache_only" : "paused" });
+      await t.mutation(internal.config.setKillSwitch, { scope, mode });
+      await check();
+      await reset();
+      await admin.action(api.admin.setKillSwitch, { scope, mode });
+      await check();
+      await reset();
+      await admin.action(api.admin.applyPlaybook, { ...playbook, mode });
+      await check();
+      await reset();
+      await discord(mode);
+      await check();
+      expect((await send(control("status"))).data.content).toContain(`\`${scope}\` ${mode}`);
+      await discord();
+      await admin.action(api.admin.setKillSwitch, { scope, message: "Edited" });
+      await admin.action(api.admin.applyPlaybook, playbook);
+      await check();
+    }
+    expect((await discord("invalid")).data.content).toContain("valid switch mode");
+  });
+
   it("answers /control status and toggles kill-switches with /control switch", async () => {
     const { t, send } = await setupDiscord();
 

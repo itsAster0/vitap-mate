@@ -63,6 +63,7 @@ Public, no auth. The HTTP route and the zero-arg Convex query `config:status`
 
 ```ts
 type PackChannel = "stable" | "preview" | "dev";
+type ScopeMode = "paused" | "cache_only" | "background_off" | "route_direct" | "route_proxy" | "backup_first";
 type ScriptPackConfig = {
   channel: PackChannel;
   version: number;
@@ -75,6 +76,8 @@ type ScriptPackConfig = {
   manifestJson: string; // preserve the exact signed UTF-8 bytes
   signatureB64: string;
   rolloutPct: number; // integer from 0 to 100
+  autoFrozenAt?: number; // Unix seconds, present during an automatic freeze
+  autoFreezeReason?: string;
   pinnedSha256?: string | null;
 };
 
@@ -95,6 +98,7 @@ type ClientConfigPayload = {
   scriptPack?: ScriptPackConfig; // mirrors scriptPacks.stable for older clients
   killSwitches: Array<{ // enabled and unexpired only, by scope asc
     scope: string; // vtop_all, vtop_login, vtop_writes, background_sync, vitian_backup, page:<name>, ...
+    mode?: ScopeMode; // omitted for paused
     belowBuild: number | null; // null = every build, else builds < belowBuild
     belowPack?: number; // versions strictly below this pack
     channel?: PackChannel; // only this channel
@@ -131,9 +135,17 @@ Clients should also honour `expiresAt` themselves, as a cached copy can
 outlive it. Scopes and notice ids are `[a-z0-9_:.-]{1,64}`; builds are
 positive integers.
 
-A kill-switch applies when all specified conditions match. Admin and Discord
-edits retain omitted pack conditions. Explicit null removes a condition in
-the dashboard API. Direct `config:setKillSwitch` replaces the entire rule by default.
+A kill-switch applies when all specified conditions match. The default mode
+`paused` keeps the legacy JSON shape. Other modes restrict reads to cached data
+(`cache_only`), disable background work (`background_off`), select a route
+(`route_direct` or `route_proxy`) or prefer backup data (`backup_first`).
+
+`admin:setKillSwitch`, `admin:applyPlaybook` and Discord `/control switch`
+retain an active rule's mode and pack conditions on partial edits. Pass
+`mode: "paused"` to restore a full pause, or explicit null to remove a pack
+condition in the dashboard API. In Discord, `paused: true` enables the selected
+mode and `paused: false` clears the rule. Direct `config:setKillSwitch`
+replaces the entire rule by default.
 
 The signed manifest must name the advertised channel for schema 2. Schema 1
 may omit the channel. Any supplied channel must match exactly. The dashboard
@@ -164,7 +176,7 @@ assignment. Linked installs receive the account's assignments.
 
 Authenticated phones call `devices:reportPack({ flow, pack, installHash? })`.
 The server verifies the hash against the authenticated student and device,
-links the install and prior anonymous rollbacks, removes the install expiry,
+links the install and prior anonymous rollbacks and errors, removes the install expiry,
 and copies any channel or pin the account lacks. Older clients may omit the
 hash. The mutation returns null.
 
@@ -172,6 +184,7 @@ Both mutations accept the same pack fields. The pack contains
 `channel`, `version`, `api`, `engineVersion`, `sha256`, optional `contentSha256`,
 `slot`, `health`, `pendingAttempts`, and optional `lastRollback` with
 `fromVersion`, `fromSha256`, `reason` (up to 160 characters) and `at` (Unix seconds).
+Optional `quarantined` lists up to 32 entry names, each 1–80 characters after trimming.
 The server supplies `reportedAt`. Pack hashes are 64 hexadecimal digits or `embedded`.
 Only newer rollback timestamps create events, retained for 30 days from receipt.
 
@@ -181,6 +194,69 @@ Each phone in `account:view` and the result of `devices:info` include
 `installHash` or null.
 Feedback diagnostics can include `packVersion`, `packSha256`, `packChannel`
 and `packHealth`.
+
+### Pack errors and quarantine
+
+Send 1–20 errors per batch to `devices:reportAnonymousPackErrors` (required
+`installHash`, rate-limited separately per hash) or `devices:reportPackErrors`
+(authenticated, optional `installHash`). Both accept the following fields and
+return null.
+
+```ts
+type PackErrorBatch = {
+  flow: string;
+  installHash?: string;
+  channel: PackChannel;
+  version: number;
+  sha256: string;
+  engineVersion: number;
+  platform: string;
+  errors: Array<{
+    entry: string; // 1–80 characters after trimming
+    phase: "compile" | "init" | "view" | "update" | "parse" | "diff" | "theme" | "lower" | "budget" | "oom";
+    errorKind: "lua_error" | "prop_error" | "budget_exceeded" | "oom" | "parse_error" | "ir_limit" | "timeout";
+    message: string; // up to 240 characters
+    count: number; // integer from 1 to 10000
+    quarantined: boolean;
+    at: number; // Unix seconds of the error
+  }>;
+};
+```
+
+Keep messages and rollback reasons free of personal data, HTML, credentials
+and tokens. The most common rollback reason can appear in public config.
+Anonymous errors inherit an existing install link. Authenticated reports verify
+the supplied or previously linked hash and record the account and device.
+Errors expire 30 days after receipt. Account deletion removes linked errors.
+
+### Fleet monitoring
+
+The admin-only query `admin:scriptPackErrors({ channel?, entry?, sha256?, phase?, limit? })`
+returns the newest matching `events` (default 100, range 1–500) and `groups`
+computed over those events. Each event includes its `id`, nullable `regno` and
+`installHash`, `deviceId`, pack and platform metadata and error fields. Groups
+share channel, version, archive hash, entry, phase, error kind and message.
+They include `uniqueInstalls`, summed `totalHits`, distinct `quarantinedCount`
+and the latest `lastAt`.
+
+`admin:scriptPacksOverview({})` adds `totalErrors24h` (sum of counts),
+`quarantinedDevices` (latest pack status has quarantined entries), `autoFrozen`
+(channel, version, sha256, reason and frozenAt) and `errorAlerts`. Each alert
+groups a channel, entry and archive hash across at least three unique installs.
+A `vtop_parse_spike` counts phase `parse` with kind `parse_error` in the last
+15 minutes. A `script_crash_spike` counts other errors in the last hour. Alerts
+include version, unique installs, total hits, the most frequent message by hit
+count and the latest event time.
+
+Each new rollback from the active archive triggers a check while rollout is
+positive. The server counts distinct installs that rolled back on this channel
+and archive in the last 24 hours. Exposure includes those installs and phones
+still reporting that archive, counted once by install hash or device ID.
+Five rollbacks freeze the rollout regardless of rate. Three or four freeze it
+when at least five installs were exposed and the rate exceeds 5%. A freeze
+sets rollout to zero in config and active history and records a
+`script_pack.auto_freeze` audit event. Widening via `admin:setScriptPackRollout`
+or publishing a new pack clears the active freeze.
 
 ## Access keys & pairing (extension, MCP)
 

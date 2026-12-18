@@ -52,7 +52,7 @@ use vmate_domain::pack_state::{
     self, MAX_ARCHIVE_BYTES, PackAdvertisement, PackChannel, PackHealth, PackState, PackStatusView,
     SlotId, SlotMeta, StagePlan,
 };
-use vmate_domain::ui_ir::{ScreenMeta, ThemeMeta, ThemeParamVal, ThemeRecipe};
+use vmate_domain::ui_ir::{ScreenMeta, ThemeEnv, ThemeMeta, ThemeParamVal, ThemeRecipe};
 use vmate_script::{ScriptClock, TracingSink, ui};
 use vtop_client::client::Hop;
 
@@ -627,10 +627,11 @@ impl Core {
         &self,
         theme_id: String,
         params: Vec<ThemeParamVal>,
+        env: ThemeEnv,
     ) -> Result<ThemeRecipe, CoreError> {
         let pack = self.script_engine()?.active();
         let path = pack.entry(&format!("theme_{theme_id}"))?;
-        ui::build_theme(&self.catalog_vm(&pack)?, path, &params).map_err(error)
+        ui::build_theme(&self.catalog_vm(&pack)?, path, &params, env).map_err(error)
     }
 
     pub fn script_pack_status(&self) -> PackStatusView {

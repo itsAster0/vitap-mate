@@ -10,21 +10,22 @@ local RED = "nothing.red"
 local GLYPH = "nothing.glyph"
 local DENSITY = "nothing.density"
 
--- Columns across a phone at the pack's 14 dp pitch. The sizes below are for a screen this wide.
+-- Columns across a 411 dp phone at the pack's 14 dp pitch. Density sets the pitch from it, so a wider
+-- screen gets more columns at the same pitch.
 local COLUMNS = 28
-local WIDTH = 411
--- A phone's width over its height, so a ring on it comes out round.
-local ASPECT = 0.45
+local PHONE_DP = 411
+-- At most this many dots across any surface, which is what a grid costs of a recipe's budget.
+local MAX_ACROSS = 80
 -- The pack draws its atmosphere at this strength.
 local INTENSITY = 0.6
 -- There and back, one breath.
 local BREATH_MS = 8400
 
-type Knobs = { red: number, glyph: number, density: number }
+type Knobs = { red: number, glyph: number, pitch: number, still: boolean }
 
 --- Follows the perforation slider while it moves; `rest` is what is left of it at 0.
 local function with_dots(rest: number): { DrawAnim }
-	return { { prop = "alpha", source = { type = "param", key = DOTS }, from = rest, to = 1 } }
+	return { draw.anim({ prop = "alpha", source = draw.param(DOTS), from = rest, to = 1 }) }
 end
 
 --- The status LED: a soft halo and its core, which never goes fully dark.
@@ -52,11 +53,13 @@ end
 
 -- Perforated surfaces ----------------------------------------------------------------------------
 
---- A surface `width` by `height` dp with the matrix punched into it, at the pitch of the one behind.
-local function matrix(width: number, height: number, ink: DrawColor, alpha: number, knobs: Knobs): DrawLayer
+--- The matrix punched into a surface, at the pitch of the one behind whatever the surface's size.
+local function matrix(ink: DrawColor, alpha: number, knobs: Knobs): DrawLayer
 	return draw.dot_grid({
-		columns = math.max(2, math.round(width / WIDTH * knobs.density)),
-		r = 0.7 / math.min(width, height),
+		columns = MAX_ACROSS,
+		pitch_dp = knobs.pitch,
+		r = 0.7,
+		unit = "dp",
 		color = ink,
 		alpha = alpha,
 		anims = with_dots(0),
@@ -65,68 +68,61 @@ end
 
 --- A dotted rule under the title, a bracket at each end and the LED in the middle.
 local function top_bar(knobs: Knobs): DrawRecipe
-	local layers: { DrawLayer } = {}
 	local y = 0.96
-	for _, x in { 0.015, 0.024, 0.976, 0.985 } do
-		table.insert(layers, draw.circle({ x = x, y = y, r = 0.018, color = "on_surface", alpha = 0.55 }))
+	local function rule(from: number, to: number, stroke: "thin" | "medium", alpha: number, rest: number?): DrawLayer
+		return draw.line({
+			from = { x = from, y = y },
+			to = { x = to, y = y },
+			stroke = stroke,
+			dash = "dotted",
+			color = "on_surface",
+			alpha = alpha,
+			anims = if rest then with_dots(rest) else nil,
+		})
 	end
-	local steps = 40
-	for i = 0, steps do
+	local layers: { DrawLayer } = {
+		rule(0.015, 0.024, "medium", 0.55),
+		rule(0.976, 0.985, "medium", 0.55),
 		-- The LED has the middle to itself.
-		if i ~= steps / 2 then
-			table.insert(
-				layers,
-				draw.circle({
-					x = 0.045 + 0.91 * i / steps,
-					y = y,
-					r = 0.011,
-					color = "on_surface",
-					alpha = 0.38,
-					anims = with_dots(0.26),
-				})
-			)
-		end
-	end
+		rule(0.045, 0.48, "thin", 0.38, 0.26),
+		rule(0.52, 0.955, "thin", 0.38, 0.26),
+	}
 	add(layers, led(0.5, y, 0.03, math.max(knobs.red, 0.35), knobs.glyph * 0.6))
 	return { layers = layers }
 end
 
 --- A dotted ring with the LED at its top, behind a hero.
 local function watermark(knobs: Knobs): DrawRecipe
-	local layers: { DrawLayer } = {}
-	local count = 40
-	for i = 1, count do
-		local angle = 2 * math.pi * i / count
-		table.insert(
-			layers,
-			draw.circle({
-				x = 0.5 + 0.41 * math.cos(angle),
-				y = 0.5 + 0.41 * math.sin(angle),
-				r = 0.011,
-				color = "on_surface",
-				alpha = 0.44,
-				anims = with_dots(0.27),
-			})
-		)
-	end
+	local layers: { DrawLayer } = {
+		draw.circle({
+			x = 0.5,
+			y = 0.5,
+			r = 0.41,
+			stroke = "thin",
+			dash = "dotted",
+			color = "on_surface",
+			alpha = 0.44,
+			anims = with_dots(0.27),
+		}),
+	}
 	add(layers, led(0.5, 0.09, 0.04, knobs.red, knobs.glyph))
 	return { layers = layers }
 end
 
 local function surfaces(knobs: Knobs): { { role: ThemeSurfaceRole, recipe: DrawRecipe } }
-	local tile: { DrawLayer } = { matrix(180, 110, "on_primary", 0.12, knobs) }
+	local tile: { DrawLayer } = { matrix("on_primary", 0.12, knobs) }
 	add(tile, led(0.91, 0.15, 0.018, knobs.red, knobs.glyph))
-	local dialog: { DrawLayer } = { matrix(312, 200, "on_surface", 0.08, knobs) }
+	local dialog: { DrawLayer } = { matrix("on_surface", 0.08, knobs) }
 	add(dialog, led(0.95, 0.08, 0.01, knobs.red, knobs.glyph))
 	return {
-		{ role = "card", recipe = { layers = { matrix(380, 120, "on_surface", 0.08, knobs) } } },
+		{ role = "card", recipe = { layers = { matrix("on_surface", 0.08, knobs) } } },
 		-- Rows stack up, so theirs is lighter.
-		{ role = "panel", recipe = { layers = { matrix(380, 64, "on_surface", 0.05, knobs) } } },
-		{ role = "tile", recipe = { layers = { matrix(180, 110, "on_surface", 0.08, knobs) } } },
+		{ role = "panel", recipe = { layers = { matrix("on_surface", 0.05, knobs) } } },
+		{ role = "tile", recipe = { layers = { matrix("on_surface", 0.08, knobs) } } },
 		{ role = "tile_primary", recipe = { layers = tile } },
 		{ role = "dialog", recipe = { layers = dialog } },
-		{ role = "toast", recipe = { layers = { matrix(380, 64, "on_surface", 0.08, knobs) } } },
-		{ role = "nav_bar", recipe = { layers = { matrix(388, 64, "on_surface", 0.08, knobs) } } },
+		{ role = "toast", recipe = { layers = { matrix("on_surface", 0.08, knobs) } } },
+		{ role = "nav_bar", recipe = { layers = { matrix("on_surface", 0.08, knobs) } } },
 		{ role = "top_bar", recipe = top_bar(knobs) },
 		{ role = "watermark", recipe = watermark(knobs) },
 	}
@@ -134,32 +130,36 @@ end
 
 -- Atmosphere -------------------------------------------------------------------------------------
 
---- A breath between `low` and full, `phase` of one ahead. Still when there is nothing to breathe.
-local function breath(low: number, phase: number): { DrawAnim }?
-	if low >= 0.995 then
+--- A breath between `low` and full, `phase` of one ahead. Still when there is nothing to breathe, or
+--- when the student has motion reduced.
+local function breath(low: number, phase: number, knobs: Knobs): { DrawAnim }?
+	if low >= 0.995 or knobs.still then
 		return nil
 	end
 	return {
-		{
+		draw.anim({
 			prop = "alpha",
-			source = { type = "time", period_ms = BREATH_MS },
+			source = draw.time(BREATH_MS),
 			from = low,
 			to = 1,
 			curve = "sine",
 			phase = phase,
-		},
+		}),
 	}
 end
 
 --- The matrix over the whole app, with two clusters of LEDs that breathe in turn: an arc against the
---- right edge and a short bar low on the left. It is over the content, so all of it is faint.
+--- right edge and a short bar low on the left. It is over the content, so all of it is faint. All in
+--- dp, so the clusters keep to the grid's pitch on any screen.
 local function atmosphere(knobs: Knobs): DrawRecipe
-	local pitch = 1 / knobs.density
+	local pitch = knobs.pitch
 	local low = 1 - 0.55 * knobs.glyph
 	local layers: { DrawLayer } = {
 		draw.dot_grid({
-			columns = knobs.density,
-			r = 0.7 / WIDTH,
+			columns = MAX_ACROSS,
+			pitch_dp = pitch,
+			r = 0.7,
+			unit = "dp",
 			color = "on_surface",
 			alpha = 0.065 * INTENSITY,
 		}),
@@ -170,26 +170,29 @@ local function atmosphere(knobs: Knobs): DrawRecipe
 			draw.circle({
 				x = x,
 				y = y,
-				r = 1.5 / WIDTH,
+				r = 1.5,
+				unit = "dp",
 				color = "on_surface",
 				alpha = 0.09 * INTENSITY,
-				anims = breath(low, phase),
+				anims = breath(low, phase, knobs),
 			})
 		)
 	end
 
-	-- A quarter of a ring whose centre is just off the screen.
+	-- A quarter of a ring whose centre is just off the right edge; a negative x counts in from it.
 	local arc = 9
+	local top = 260
 	local tip_x, tip_y = 0, 0
 	for i = 0, arc - 1 do
 		local angle = math.rad(140 + 80 * i / (arc - 1))
-		tip_x = 1 + pitch + 4.5 * pitch * math.cos(angle)
-		tip_y = 0.30 + 4.5 * pitch * ASPECT * math.sin(angle)
+		tip_x = pitch * (1 + 4.5 * math.cos(angle))
+		tip_y = top + 4.5 * pitch * math.sin(angle)
 		cluster_dot(tip_x, tip_y, 0)
 	end
-	-- Half a breath behind, so one brightens while the other dims.
+	-- Half a breath behind, so one brightens while the other dims. A negative y counts up from the
+	-- bottom edge.
 	for i = 0, 4 do
-		cluster_dot((i + 0.5) * pitch, 0.78, 0.5)
+		cluster_dot((i + 0.5) * pitch, -200, 0.5)
 	end
 	-- Far below the LEDs of the controls, so it never reads as a notification.
 	if knobs.red > 0.01 then
@@ -198,10 +201,11 @@ local function atmosphere(knobs: Knobs): DrawRecipe
 			draw.circle({
 				x = tip_x,
 				y = tip_y,
-				r = 2 / WIDTH,
+				r = 2,
+				unit = "dp",
 				color = "danger",
 				alpha = 0.30 * INTENSITY * knobs.red,
-				anims = if knobs.glyph > 0.01 then breath(0.5, 0) else nil,
+				anims = if knobs.glyph > 0.01 then breath(0.5, 0, knobs) else nil,
 			})
 		)
 	end
@@ -219,12 +223,13 @@ return theme({
 		{ key = GLYPH, label = "Glyph pulse", default_value = 0.50, min = 0, max = 1 },
 		{ key = DENSITY, label = "Dot density", default_value = COLUMNS, min = 20, max = 40 },
 	},
-	recipe = function(params)
+	recipe = function(params, env)
 		local knobs: Knobs = {
 			red = params[RED],
 			glyph = params[GLYPH],
-			-- A grid takes whole columns.
-			density = math.round(params[DENSITY]),
+			-- Density is columns across a phone; the pitch keeps them square on any screen.
+			pitch = PHONE_DP / math.round(params[DENSITY]),
+			still = env.reduced_motion,
 		}
 		return {
 			-- Red's hue with none of its colour: black, white and the greys between.
@@ -233,7 +238,8 @@ return theme({
 			motion = "snappy",
 			shadow_scale = 0.6,
 			surfaces = surfaces(knobs),
-			atmosphere = atmosphere(knobs),
+			-- On a black screen every lit dot shows and costs power: the surfaces carry the matrix.
+			atmosphere = if env.pure_black then nil else atmosphere(knobs),
 		}
 	end,
 })

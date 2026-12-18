@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Value as Json, json};
-use vmate_domain::ui_ir::{UiAction, UiEvent, UiFrame, validate_frame};
+use vmate_domain::ui_ir::{AnimSource, ThemeEnv, UiAction, UiEvent, UiFrame, validate_frame};
 use vmate_script::ui::{
     ScreenCtx, ScreenHost, apply_frame, build_theme, install_ui_globals, list_theme_meta,
 };
@@ -147,8 +147,32 @@ fn all_six_luau_themes_lower_and_validate() {
     let metas = list_theme_meta(&vm, paths).unwrap();
     assert_eq!(metas.len(), 6);
     for (path, meta) in paths.iter().zip(metas.iter()) {
-        let recipe = build_theme(&vm, path, &[]).unwrap();
-        assert_eq!(recipe.id, meta.id);
+        for (dark, pure_black, reduced_motion) in [
+            (false, false, false),
+            (true, false, false),
+            (true, true, false),
+            (false, false, true),
+        ] {
+            let env = ThemeEnv {
+                dark,
+                pure_black,
+                reduced_motion,
+            };
+            let recipe = build_theme(&vm, path, &[], env).unwrap();
+            assert_eq!(recipe.id, meta.id);
+            let atmosphere = recipe.atmosphere.as_ref();
+            // A black screen stays black, and reduced motion leaves out the clock's animations.
+            assert_eq!(atmosphere.is_none(), pure_black, "{path} {env:?}");
+            let timed = atmosphere
+                .into_iter()
+                .flat_map(|a| &a.layers)
+                .flat_map(|layer| &layer.anims)
+                .any(|anim| matches!(anim.source, AnimSource::Time { .. }));
+            assert!(
+                !(timed && reduced_motion),
+                "{path} moves with motion reduced"
+            );
+        }
     }
 }
 

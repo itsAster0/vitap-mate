@@ -184,6 +184,7 @@ export const ACCOUNT_OWNED_TABLES = [
   "feedbackLogs",
   "packInstalls",
   "packRollbacks",
+  "packErrors",
 ] as const;
 
 export type AccountOwnedTable = (typeof ACCOUNT_OWNED_TABLES)[number];

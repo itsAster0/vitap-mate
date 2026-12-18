@@ -11,21 +11,22 @@ local SPARKLE = "holiday.sparkle"
 local FROST = "holiday.frost"
 local GOLD = "holiday.gold"
 
--- The phone the pack's dp are for.
-local WIDTH = 411
-local HEIGHT = 913
 -- A top bar's recipe is drawn over this much of the bar, and the rule is the last 6 dp of it.
 local BAR = 64
+-- shortcut: the garland centres on the bar, so it is drawn on the bar's canvas and its star is made
+-- round for a phone's bar, this many times as wide as it is high; draw it in dp once a layer can
+-- be placed from the centre.
+local BAR_ASPECT = 411 / BAR
 -- The pack draws its atmosphere at this strength.
 local INTENSITY = 0.72
 -- At full sliders: far and mid flakes, near crystals and gold stars.
 local FLAKES, CRYSTALS, STARS = 64, 8, 18
 
-type Knobs = { snow: number, wind: number, sparkle: number, frost: number, gold: number }
+type Knobs = { snow: number, wind: number, sparkle: number, frost: number, gold: number, still: boolean }
 
 --- Follows a slider while it moves; `rest` is what is left of it at 0.
 local function with(key: string, rest: number): { DrawAnim }
-	return { { prop = "alpha", source = { type = "param", key = key }, from = rest, to = 1 } }
+	return { draw.anim({ prop = "alpha", source = draw.param(key), from = rest, to = 1 }) }
 end
 
 --- A number from 0 to 1 for the `i`th of something, the same on every phone and every start.
@@ -45,16 +46,26 @@ local function star(x: number, y: number, arm: number, aspect: number): { DrawPo
 	return points
 end
 
+--- A place on the screen in dp for the `i`th of something: `x` in from the left edge for even `i`
+--- and the right for odd, so both edges get some on a screen of any width, and `y` likewise from the
+--- top or bottom.
+local function scatter(i: number, h1: number, h2: number): (number, number)
+	local x = 16 + 180 * h1
+	local y = 32 + 380 * h2
+	return if i % 2 == 0 then x else -x, if (i // 2) % 2 == 0 then y else -y
+end
+
 -- Frosted surfaces -------------------------------------------------------------------------------
 
---- Frost along the top, a gold-touched rim and a glint of gold on the top edge.
-local function frosted(height: number, frost: number, gold: number, knobs: Knobs): DrawRecipe
-	-- Shallow, so the text under it stays crisp.
-	local cap = math.clamp(0.22, 10 / height, 34 / height)
+--- Frost `cap` dp deep along the top, a gold-touched rim and a glint of gold on the top edge.
+local function frosted(cap: number, frost: number, gold: number, knobs: Knobs): DrawRecipe
 	local layers: { DrawLayer } = {
+		-- Shallow, so the text under it stays crisp.
 		draw.gradient({
-			stops = { { at = 0, color = "muted", alpha = 0.32 }, { at = cap, color = "muted", alpha = 0 } },
-			angle = 90,
+			stops = { { at = 0, color = "muted", alpha = 0.32 }, { at = 1, color = "muted", alpha = 0 } },
+			from = { x = 0, y = 0 },
+			to = { x = 0, y = cap },
+			unit = "dp",
 			alpha = frost * knobs.frost,
 		}),
 		draw.rect({
@@ -71,8 +82,8 @@ local function frosted(height: number, frost: number, gold: number, knobs: Knobs
 		table.insert(
 			layers,
 			draw.line({
-				from = { x = 0.2, y = 0.5 / height },
-				to = { x = 0.8, y = 0.5 / height },
+				from = { x = 0.2, y = 0 },
+				to = { x = 0.8, y = 0 },
 				color = "warning",
 				alpha = 0.5 * gold * knobs.gold,
 				stroke = "medium",
@@ -86,7 +97,8 @@ end
 local function garland(knobs: Knobs): DrawRecipe
 	local y = 1 - 3 / BAR
 	local strength = 0.35 + 0.65 * knobs.gold
-	local inset, gap = 20 / WIDTH, 19 / WIDTH
+	-- Of the bar's width: the rule's ends and the gap it leaves the star.
+	local inset, gap = 0.049, 0.046
 	local layers: { DrawLayer } = {}
 	-- Three overlapping lengths, so the rule is brightest by the star.
 	for i = 0, 2 do
@@ -104,17 +116,14 @@ local function garland(knobs: Knobs): DrawRecipe
 		end
 	end
 	for _, side in { -1, 1 } do
-		table.insert(
-			layers,
-			draw.circle({ x = 0.5 + side * 9 / WIDTH, y = y, r = 1.3 / BAR, color = "danger", alpha = 0.8 })
-		)
-		table.insert(layers, draw.circle({ x = 0.5 + side * 14 / WIDTH, y = y, r = 1.05 / BAR, alpha = 0.75 }))
+		table.insert(layers, draw.circle({ x = 0.5 + side * 0.022, y = y, r = 1.3 / BAR, color = "danger", alpha = 0.8 }))
+		table.insert(layers, draw.circle({ x = 0.5 + side * 0.034, y = y, r = 1.05 / BAR, alpha = 0.75 }))
 	end
 	table.insert(layers, draw.circle({ x = 0.5, y = y, r = 3.75 / BAR, color = "warning", alpha = 0.17 * knobs.gold }))
 	table.insert(
 		layers,
 		draw.path({
-			points = star(0.5, y, 3 / WIDTH, WIDTH / BAR),
+			points = star(0.5, y, 3 / BAR / BAR_ASPECT, BAR_ASPECT),
 			closed = true,
 			color = "warning",
 			alpha = 0.95 * strength,
@@ -125,15 +134,15 @@ end
 
 local function surfaces(knobs: Knobs): { { role: ThemeSurfaceRole, recipe: DrawRecipe } }
 	return {
-		{ role = "card", recipe = frosted(120, 1, 1, knobs) },
-		{ role = "panel", recipe = frosted(64, 1, 0.8, knobs) },
-		{ role = "tile", recipe = frosted(110, 0.78, 0.8, knobs) },
-		{ role = "tile_primary", recipe = frosted(110, 0.78, 0.8, knobs) },
-		{ role = "chip", recipe = frosted(32, 0.55, 0.72, knobs) },
-		{ role = "dialog", recipe = frosted(200, 1, 1, knobs) },
-		{ role = "sheet", recipe = frosted(400, 1, 1, knobs) },
-		{ role = "toast", recipe = frosted(64, 0.78, 1, knobs) },
-		{ role = "input", recipe = frosted(56, 0.35, 0.42, knobs) },
+		{ role = "card", recipe = frosted(26, 1, 1, knobs) },
+		{ role = "panel", recipe = frosted(14, 1, 0.8, knobs) },
+		{ role = "tile", recipe = frosted(24, 0.78, 0.8, knobs) },
+		{ role = "tile_primary", recipe = frosted(24, 0.78, 0.8, knobs) },
+		{ role = "chip", recipe = frosted(10, 0.55, 0.72, knobs) },
+		{ role = "dialog", recipe = frosted(34, 1, 1, knobs) },
+		{ role = "sheet", recipe = frosted(34, 1, 1, knobs) },
+		{ role = "toast", recipe = frosted(14, 0.78, 1, knobs) },
+		{ role = "input", recipe = frosted(12, 0.35, 0.42, knobs) },
 		{ role = "top_bar", recipe = garland(knobs) },
 	}
 end
@@ -141,13 +150,13 @@ end
 -- Atmosphere -------------------------------------------------------------------------------------
 
 --- Snow in three depths: far and mid flakes drift as dots, and near ones are six-armed crystals that
---- turn and sway as they fall.
+--- turn and sway as they fall. Flakes keep their size and speed in dp on any screen.
 local function snow(layers: { DrawLayer }, knobs: Knobs)
-	local wind = (0.25 + 1.35 * knobs.wind) * 14 / WIDTH
+	local wind = if knobs.still then 0 else (0.25 + 1.35 * knobs.wind) * 14
 	local count = math.round(FLAKES * knobs.snow)
 	local depths = {
-		{ share = 0.7, r = 1.3, fall = 0.042, drift = wind * 0.5, alpha = 0.3 },
-		{ share = 0.3, r = 2.2, fall = 0.073, drift = wind, alpha = 0.48 },
+		{ share = 0.7, r = 1.3, fall = 38, drift = wind * 0.5, alpha = 0.3 },
+		{ share = 0.3, r = 2.2, fall = 67, drift = wind, alpha = 0.48 },
 	}
 	for i, depth in depths do
 		local n = math.round(count * depth.share)
@@ -157,25 +166,32 @@ local function snow(layers: { DrawLayer }, knobs: Knobs)
 				draw.particles({
 					count = n,
 					seed = 20 + i,
-					r = depth.r / WIDTH,
+					r = depth.r,
 					dx = depth.drift,
-					dy = depth.fall,
+					dy = if knobs.still then 0 else depth.fall,
+					unit = "dp",
 					color = "muted",
 					alpha = depth.alpha * INTENSITY,
 				})
 			)
 		end
 	end
+	-- Still, a crystal is only a mark at the top of the screen.
+	if knobs.still then
+		return
+	end
 	for i = 0, math.round(CRYSTALS * knobs.snow) - 1 do
-		local arm = (4.6 + 2.4 * hash(i, 59, 13, 89)) / WIDTH
-		local x, y = 0.05 + 0.9 * hash(i, 73, 19, 101), -arm * WIDTH / HEIGHT
+		local arm = 4.6 + 2.4 * hash(i, 59, 13, 89)
+		local x = 16 + 180 * hash(i, 73, 19, 101)
+		x = if i % 2 == 0 then x else -x
 		local points: { DrawPoint } = {}
-		-- Each arm and back through the middle, so the crystal is one stroke.
+		-- Each arm and back through the middle, so the crystal is one stroke. It starts just under
+		-- the top edge and falls in canvases, past the bottom.
 		for k = 0, 2 do
 			local angle = math.pi / 3 * k
-			local dx, dy = arm * math.cos(angle), arm * math.sin(angle) * WIDTH / HEIGHT
-			table.insert(points, { x = x - dx, y = y - dy })
-			table.insert(points, { x = x + dx, y = y + dy })
+			local dx, dy = arm * math.cos(angle), arm * math.sin(angle)
+			table.insert(points, { x = x - dx, y = arm - dy })
+			table.insert(points, { x = x + dx, y = arm + dy })
 		end
 		local fall = math.round(1000 / (0.095 + 0.045 * hash(i, 41, 29, 97)))
 		local phase = hash(i, 41, 29, 97)
@@ -183,27 +199,22 @@ local function snow(layers: { DrawLayer }, knobs: Knobs)
 			layers,
 			draw.path({
 				points = points,
+				unit = "dp",
 				color = "muted",
 				alpha = 0.72 * INTENSITY,
 				stroke = "thin",
 				anims = {
-					{
-						prop = "translate_y",
-						source = { type = "time", period_ms = fall },
-						from = 0,
-						to = 1.02,
-						phase = phase,
-					},
-					{
+					draw.anim({ prop = "translate_y", source = draw.time(fall), from = -0.02, to = 1.02, phase = phase }),
+					draw.anim({
 						prop = "translate_x",
-						source = { type = "time", period_ms = 5200 + 1600 * i },
-						from = -knobs.wind * 28 / WIDTH,
-						to = knobs.wind * 28 / WIDTH,
+						source = draw.time(5200 + 1600 * i),
+						from = -knobs.wind * 0.07,
+						to = knobs.wind * 0.07,
 						curve = "sine",
 						phase = phase,
-					},
+					}),
 					-- A crystal looks the same a sixth of a turn on.
-					{ prop = "rotate", source = { type = "time", period_ms = 9000 + 1300 * i }, from = 0, to = 60 },
+					draw.anim({ prop = "rotate", source = draw.time(9000 + 1300 * i), from = 0, to = 60 }),
 				},
 			})
 		)
@@ -214,39 +225,42 @@ end
 local function sparkles(layers: { DrawLayer }, knobs: Knobs)
 	local lit = (0.45 + 0.55 * knobs.gold) * INTENSITY
 	for i = 0, math.round(STARS * knobs.sparkle) - 1 do
-		local x, y = 0.05 + 0.9 * hash(i, 67, 23, 97), 0.04 + 0.86 * hash(i, 53, 11, 89)
-		local arm = (3.6 + 3.4 * hash(i, 37, 17, 83)) / WIDTH
+		local x, y = scatter(i, hash(i, 67, 23, 97), hash(i, 53, 11, 89))
+		local arm = 3.6 + 3.4 * hash(i, 37, 17, 83)
 		local twinkle = math.round(1000 / (0.34 + 0.52 * hash(i, 37, 17, 83)))
 		local phase = hash(i, 67, 23, 97)
-		local glimmer: { DrawAnim } = {
-			{
-				prop = "alpha",
-				source = { type = "time", period_ms = twinkle },
-				from = 0.22,
-				to = 1,
-				curve = "sine",
-				phase = phase,
-			},
-			{
-				prop = "scale",
-				source = { type = "time", period_ms = twinkle },
-				from = 0.72,
-				to = 1.08,
-				curve = "sine",
-				phase = phase,
-			},
-		}
+		local glimmer: { DrawAnim }? = if knobs.still
+			then nil
+			else {
+				draw.anim({
+					prop = "alpha",
+					source = draw.time(twinkle),
+					from = 0.22,
+					to = 1,
+					curve = "sine",
+					phase = phase,
+				}),
+				draw.anim({
+					prop = "scale",
+					source = draw.time(twinkle),
+					from = 0.72,
+					to = 1.08,
+					curve = "sine",
+					phase = phase,
+				}),
+			}
 		table.insert(
 			layers,
 			draw.path({
-				points = star(x, y, arm, WIDTH / HEIGHT),
+				points = star(x, y, arm, 1),
 				closed = true,
+				unit = "dp",
 				color = "warning",
 				alpha = 0.6 * lit,
 				anims = glimmer,
 			})
 		)
-		if arm * WIDTH > 5.6 then
+		if arm > 5.6 then
 			local ray = arm * 1.75
 			table.insert(
 				layers,
@@ -255,9 +269,10 @@ local function sparkles(layers: { DrawLayer }, knobs: Knobs)
 						{ x = x - ray, y = y },
 						{ x = x + ray, y = y },
 						{ x = x, y = y },
-						{ x = x, y = y - ray * WIDTH / HEIGHT },
-						{ x = x, y = y + ray * WIDTH / HEIGHT },
+						{ x = x, y = y - ray },
+						{ x = x, y = y + ray },
 					},
+					unit = "dp",
 					color = "warning",
 					alpha = 0.2 * lit,
 					stroke = "hairline",
@@ -270,14 +285,16 @@ end
 
 local function atmosphere(knobs: Knobs): DrawRecipe
 	local layers: { DrawLayer } = {
-		-- A cold glow along the top of the screen.
+		-- A cold glow along the top of the screen, 76 dp deep.
 		draw.gradient({
 			stops = {
 				{ at = 0, color = "muted", alpha = 1 },
-				{ at = 0.03, color = "muted", alpha = 0.35 },
-				{ at = 0.083, color = "muted", alpha = 0 },
+				{ at = 0.36, color = "muted", alpha = 0.35 },
+				{ at = 1, color = "muted", alpha = 0 },
 			},
-			angle = 90,
+			from = { x = 0, y = 0 },
+			to = { x = 0, y = 76 },
+			unit = "dp",
 			alpha = 0.14 * INTENSITY,
 			anims = with(FROST, 0.45),
 		}),
@@ -299,13 +316,14 @@ return theme({
 		{ key = FROST, label = "Frost edge sheen", default_value = 0.65, min = 0, max = 1 },
 		{ key = GOLD, label = "Warm gold rim", default_value = 0.75, min = 0, max = 1 },
 	},
-	recipe = function(params)
+	recipe = function(params, env)
 		local knobs: Knobs = {
 			snow = params[SNOW],
 			wind = params[WIND],
 			sparkle = params[SPARKLE],
 			frost = params[FROST],
 			gold = params[GOLD],
+			still = env.reduced_motion,
 		}
 		return {
 			-- Evergreen, #165B33.
@@ -314,7 +332,8 @@ return theme({
 			corner_scale = 1.05,
 			border_scale = 1.1,
 			surfaces = surfaces(knobs),
-			atmosphere = atmosphere(knobs),
+			-- Snow over black lights pixels that were off; the frost and gold stay on the surfaces.
+			atmosphere = if env.pure_black then nil else atmosphere(knobs),
 		}
 	end,
 })

@@ -35,7 +35,7 @@ import { fetchAllPlayTracks, haltOrResumePlayRollout, promotePlayRelease } from 
 import { accountId, now, parseObject } from "./lib/util";
 import { proxyOrigin } from "./proxy";
 import { buildNotificationPush, sendFcm } from "./push";
-import { communityKind, feedbackStatus, packChannel, scriptPack } from "./schema";
+import { communityKind, feedbackStatus, packChannel, packErrorPhase, scopeMode, scriptPack } from "./schema";
 
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
 const nullableString = v.optional(v.union(v.string(), v.null()));
@@ -1457,6 +1457,7 @@ export const setVersionPolicy = action({
 export const setKillSwitch = action({
   args: {
     scope: v.string(),
+    mode: v.optional(scopeMode),
     belowPack: nullableNumber,
     channel: v.optional(v.union(packChannel, v.null())),
     belowBuild: nullableNumber,
@@ -1471,7 +1472,7 @@ export const setKillSwitch = action({
     await audit(ctx, admin, {
       action: "config.kill_switch.set",
       target: args.scope,
-      summary: `Paused scope ${args.scope}${args.belowBuild ? ` (<${args.belowBuild})` : ""}`,
+      summary: `Set ${args.scope} to ${res.mode ?? "paused"}${args.belowBuild ? ` (<${args.belowBuild})` : ""}`,
     });
     return res;
   },
@@ -2278,11 +2279,12 @@ export const runSweep = action({
 
 // ---- Wave 2: Incident Playbooks, Discord Bot Wiring & Deployed Guides -----------------------
 
-/** Atomically applies an incident playbook: creates/updates a notice and pauses 1+ scopes linked to it. */
+/** Applies a notice and its linked scope rules. */
 export const applyPlaybook = action({
   args: {
     name: v.string(),
     scopes: v.array(v.string()),
+    mode: v.optional(scopeMode),
     belowPack: nullableNumber,
     channel: v.optional(v.union(packChannel, v.null())),
     belowBuild: nullableNumber,
@@ -2309,11 +2311,12 @@ export const applyPlaybook = action({
       affectedScopes: args.scopes,
       expiresAt: args.expiresAt,
     });
-    const pausedScopes: string[] = [];
+    const appliedScopes: string[] = [];
     for (const scope of args.scopes) {
       const ks = await ctx.runMutation(internal.config.setKillSwitch, {
         scope,
         preservePackRules: true,
+        mode: args.mode,
         belowPack: args.belowPack,
         channel: args.channel,
         belowBuild: args.belowBuild,
@@ -2322,15 +2325,15 @@ export const applyPlaybook = action({
         noticeId: savedNotice.id,
         expiresAt: args.expiresAt,
       });
-      pausedScopes.push(ks.scope);
+      appliedScopes.push(ks.scope);
     }
     await audit(ctx, admin, {
       action: "playbook.apply",
       target: savedNotice.id,
-      summary: `Applied playbook "${args.name}" (${pausedScopes.length} scope${pausedScopes.length === 1 ? "" : "s"})`,
-      details: pausedScopes.join(", "),
+      summary: `Applied playbook "${args.name}" (${appliedScopes.length} scope${appliedScopes.length === 1 ? "" : "s"})`,
+      details: appliedScopes.join(", "),
     });
-    return { noticeId: savedNotice.id, scopes: pausedScopes };
+    return { noticeId: savedNotice.id, scopes: appliedScopes };
   },
 });
 
@@ -2557,18 +2560,52 @@ function channelStats(active: ScriptPackConfig | undefined) {
   };
 }
 
+type PackError = Doc<"packErrors">;
+
+function packErrorAlerts(errors: PackError[], at: number) {
+  const groups = new Map<string, {
+    kind: "vtop_parse_spike" | "script_crash_spike";
+    channel: PackChannel; entry: string; sha256: string; version: number;
+    installs: Set<string>; messages: Map<string, number>; totalHits: number; lastAt: number;
+  }>();
+  for (const error of errors) {
+    const { channel, entry, sha256, version, message, count } = error;
+    const parse = error.phase === "parse" && error.errorKind === "parse_error";
+    if (error.at < at - (parse ? 900 : 3600)) continue;
+    const kind = parse ? "vtop_parse_spike" : "script_crash_spike";
+    const key = JSON.stringify([kind, channel, entry, sha256]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { kind, channel, entry, sha256, version, installs: new Set(), messages: new Map(), totalHits: 0, lastAt: error.at };
+      groups.set(key, group);
+    }
+    group.installs.add(error.installHash ?? error.deviceId);
+    group.messages.set(message, (group.messages.get(message) ?? 0) + count);
+    group.totalHits += count;
+    group.lastAt = Math.max(group.lastAt, error.at);
+  }
+  const alerts = [];
+  for (const { installs, messages, ...group } of groups.values()) {
+    if (installs.size < 3) continue;
+    const topMessage = [...messages].sort((a, b) => b[1] - a[1])[0][0];
+    alerts.push({ ...group, uniqueInstalls: installs.size, topMessage });
+  }
+  return alerts.sort((a, b) => b.lastAt - a.lastAt);
+}
+
 export const scriptPacksOverview = query({
   args: {},
   handler: async (ctx) => {
     await requireAdmin(ctx);
     const at = now();
-    const [config, accounts, linked, anonymous, events] = await Promise.all([
+    const [config, accounts, linked, anonymous, events, errors] = await Promise.all([
       versionPolicyRow(ctx),
       ctx.db.query("accounts").collect(),
       ctx.db.query("devices").withIndex("by_packSha", (q) => q.gt("pack.sha256", undefined))
         .filter((q) => q.neq(q.field("accountId"), undefined)).collect(),
       ctx.db.query("packInstalls").withIndex("by_account", (q) => q.eq("accountId", undefined)).collect(),
       ctx.db.query("packRollbacks").withIndex("by_at", (q) => q.gte("at", at - DAY_SECS).lte("at", at)).collect(),
+      ctx.db.query("packErrors").withIndex("by_at", (q) => q.gte("at", at - DAY_SECS).lte("at", at)).collect(),
     ]);
     const packs = packsOf(config);
     const channels = {
@@ -2577,8 +2614,10 @@ export const scriptPacksOverview = query({
     for (const account of accounts) channels[account.packChannel ?? "stable"].cohortCount++;
     const hashes = new Map<string, ReturnType<typeof channelStats>["bySha"][number]>();
     let totalUnhealthyDevices = 0;
+    let quarantinedDevices = 0;
     for (const { pack } of [...linked, ...anonymous]) {
       if (!pack) continue;
+      if (pack.quarantined?.length) quarantinedDevices++;
       const { channel, sha256, version, health } = pack;
       const stats = channels[channel];
       stats.deviceCount++;
@@ -2602,6 +2641,7 @@ export const scriptPacksOverview = query({
       }
     }
     const alerts = [];
+    const autoFrozen = [];
     for (const channel of PACK_CHANNELS) {
       const stats = channels[channel];
       stats.bySha.sort((a, b) => b.count - a.count);
@@ -2611,6 +2651,9 @@ export const scriptPacksOverview = query({
       if (!active) continue;
       // An incident with a superseded archive must not flag its replacement.
       const sha256 = active.archiveSha256;
+      if (active.autoFrozenAt != null && active.autoFreezeReason != null) {
+        autoFrozen.push({ channel, version: active.version, sha256, reason: active.autoFreezeReason, frozenAt: active.autoFrozenAt });
+      }
       const failures = recent.filter((event) => event.fromSha256 === sha256);
       const rollbacks = failures.length;
       const devices = hashes.get(`${channel}:${sha256}`)?.count ?? 0;
@@ -2625,6 +2668,8 @@ export const scriptPacksOverview = query({
     return {
       channels, totalReportedDevices: linked.length + anonymous.length,
       anonymousReportedDevices: anonymous.length, totalUnhealthyDevices, alerts,
+      totalErrors24h: errors.reduce((total, error) => total + error.count, 0),
+      quarantinedDevices, autoFrozen, errorAlerts: packErrorAlerts(errors, at),
     };
   },
 });
@@ -2665,6 +2710,45 @@ export const scriptPackRollbacks = query({
       return { id: _id, ...event, regno: event.regno ?? null, installHash: event.installHash ?? null };
     });
     return { groups: [...groups.values()].sort((a, b) => b.count - a.count), events };
+  },
+});
+
+export const scriptPackErrors = query({
+  args: { ...packListArgs, entry: v.optional(v.string()), sha256: v.optional(v.string()), phase: v.optional(packErrorPhase) },
+  handler: async (ctx, { channel, entry, sha256, phase, limit }) => {
+    await requireAdmin(ctx);
+    const rows = ctx.db.query("packErrors");
+    const hash = sha256 === undefined ? undefined : cleanPackHash(sha256);
+    let recent = hash !== undefined ? rows.withIndex("by_sha_at", (q) => q.eq("sha256", hash))
+      : channel ? rows.withIndex("by_channel_at", (q) => q.eq("channel", channel)) : rows.withIndex("by_at");
+    if (hash && channel) recent = recent.filter((q) => q.eq(q.field("channel"), channel));
+    if (entry !== undefined) recent = recent.filter((q) => q.eq(q.field("entry"), entry.trim()));
+    if (phase) recent = recent.filter((q) => q.eq(q.field("phase"), phase));
+    const entries = await recent.order("desc").take(Math.max(1, Math.min(500, Math.trunc(limit ?? 100))));
+    const groups = new Map<string, Pick<PackError, "channel" | "version" | "sha256" | "entry" | "phase" | "errorKind" | "message"> & {
+      installs: Set<string>; quarantined: Set<string>; totalHits: number; lastAt: number;
+    }>();
+    const events = entries.map(({ _id, _creationTime, accountId, expiresAt, ...event }) => {
+      const { channel, version, sha256, entry, phase, errorKind, message } = event;
+      const fields = { channel, version, sha256, entry, phase, errorKind, message };
+      const key = JSON.stringify(fields);
+      let group = groups.get(key);
+      if (!group) {
+        group = { ...fields, installs: new Set(), quarantined: new Set(), totalHits: 0, lastAt: event.at };
+        groups.set(key, group);
+      }
+      const install = event.installHash ?? event.deviceId;
+      group.installs.add(install);
+      if (event.quarantined) group.quarantined.add(install);
+      group.totalHits += event.count;
+      return { id: _id, ...event, regno: event.regno ?? null, installHash: event.installHash ?? null };
+    });
+    return {
+      groups: [...groups.values()].map(({ installs, quarantined, ...group }) => ({
+        ...group, uniqueInstalls: installs.size, quarantinedCount: quarantined.size,
+      })).sort((a, b) => b.totalHits - a.totalHits),
+      events,
+    };
   },
 });
 
@@ -2725,6 +2809,8 @@ export const publishScriptPack = action({
   handler: async (ctx, { notes, ...args }): Promise<{ ok: true; channel: PackChannel; version: number; archiveSha256: string }> => {
     await requireAdmin(ctx);
     const pack = cleanScriptPack(args);
+    delete pack.autoFrozenAt;
+    delete pack.autoFreezeReason;
     const { keyId } = JSON.parse(pack.manifestJson) as { keyId: string };
     await verifyPackSignature(pack, keyId);
     await ctx.runMutation(internal.admin.publishPack, { ...pack, notes, keyId });

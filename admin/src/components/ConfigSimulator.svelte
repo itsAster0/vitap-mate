@@ -19,7 +19,14 @@
 <script lang="ts">
   import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/svelte/collapsible";
   import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
-  import { allNoticesOf, fromLocalInput, simulateConfig, toLocalInput } from "../lib/clientConfig";
+  import {
+    allNoticesOf,
+    fromLocalInput,
+    SCOPE_MODE_LABEL,
+    SCOPE_MODE_TONE,
+    simulateConfig,
+    toLocalInput,
+  } from "../lib/clientConfig";
   import { formatDateTime, formatRelative } from "../lib/format";
   import { CHANNEL_LABEL, configuredPacks } from "../lib/packs";
   import { PACK_CHANNELS, type AdminOverview, type NoticeChannel, type PackChannel } from "../lib/types";
@@ -94,7 +101,7 @@
     <span class="card-title-icon"><Icon name="smartphone" size={15} /></span>
     <span class="grow sim-head">
       <span class="sim-title">Config simulator</span>
-      <span class="sub">See exactly what one phone gets: update prompt, banners and paused scopes.</span>
+      <span class="sub">See exactly what one phone gets: update prompt, banners and scope rules.</span>
     </span>
     <Icon name="chevron-down" size={14} class="sim-chev" />
   </CollapsibleTrigger>
@@ -204,15 +211,17 @@
           </div>
 
           <div class="out-block">
-            <span class="section-label">Paused scopes <span class="count {result.paused.length > 0 ? 'danger' : ''}">{result.paused.length}</span></span>
+            <span class="section-label">Scope rules <span class="count {result.paused.length > 0 ? 'danger' : ''}">{result.paused.length}</span></span>
             {#if result.paused.length === 0}
               <span class="faint small">Everything runs.</span>
             {:else}
               <ul class="out-list">
                 {#each result.paused as ks (ks.scope)}
+                  {@const mode = result.modes[ks.scope.trim()] ?? "paused"}
                   <li>
-                    <span class="dot danger"></span>
+                    <span class="dot {mode === 'paused' ? 'danger' : 'warn'}"></span>
                     <span class="mono small grow truncate">{ks.scope}</span>
+                    <span class="pill square {SCOPE_MODE_TONE[mode]}" title="Effective mode on this phone">{SCOPE_MODE_LABEL[mode]}</span>
                     {#if ks.belowPack}<span class="faint small mono">pack &lt;v{ks.belowPack}</span>{/if}
                     {#if ks.channel}<span class="faint small">{ks.channel}</span>{/if}
                     {#if ks.expiresAt}<span class="faint small">ends {formatRelative(ks.expiresAt)}</span>{/if}

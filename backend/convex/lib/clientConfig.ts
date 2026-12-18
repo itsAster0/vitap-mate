@@ -53,7 +53,10 @@ export type ScriptPackConfig = NonNullable<Doc<"clientConfig">["scriptPack"]>;
 export type PackChannel = ScriptPackConfig["channel"];
 export const PACK_CHANNELS = ["stable", "preview", "dev"] as const;
 
+export type ScopeMode = NonNullable<Doc<"killSwitches">["mode"]>;
+
 export type KillSwitch = {
+  mode?: ScopeMode;
   channel?: PackChannel;
   scope: string;
   belowBuild: number | null;
@@ -235,6 +238,7 @@ export type AdminClientNotice = ClientNotice & {
 function killSwitchView(row: Doc<"killSwitches">): KillSwitch {
   return {
     scope: row.scope,
+    ...(row.mode && row.mode !== "paused" && { mode: row.mode }),
     ...(row.channel && { channel: row.channel }),
     belowBuild: row.belowBuild ?? null,
     ...(row.belowPack == null ? {} : { belowPack: row.belowPack }),

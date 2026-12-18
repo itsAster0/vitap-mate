@@ -363,7 +363,7 @@ local function day_cards(calendar: Calendar, day: number, today: number): UiNode
 	local cards: Children = {
 		ui.row({ key = "date", gap = "sm", align = "center" }, {
 			ui.text({ text = date_label(day), style = "title_small", emphasized = true, grow = true }),
-			ui.status_chip({ label = away(day, today), tone = "accent" }),
+			ui.badge({ label = away(day, today), tone = "accent", chip = true }),
 		}),
 	}
 	local said: { [string]: boolean } = {}
@@ -496,7 +496,7 @@ local function event_row(event: Event, key: string, next: boolean, today: number
 		local starts = event.first - today
 		table.insert(
 			below,
-			ui.status_chip({
+			ui.badge({
 				key = "next",
 				label = if starts < 0
 					then "Now"
@@ -504,6 +504,7 @@ local function event_row(event: Event, key: string, next: boolean, today: number
 					else `Next · in {starts} {if starts == 1 then "day" else "days"}`,
 				tone = tone,
 				solid = true,
+				chip = true,
 			})
 		)
 	end
@@ -617,12 +618,8 @@ return screen({
 				})
 				else content(calendar, settled(saved, ctx), ctx)
 		end
-		-- The picker stays above the page while it loads or fails, so another semester can be picked.
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ slot = "semester_picker" }),
-			-- The app's own name for `academic_calendar`, the only one its page scaffold knows: by the
-			-- other it would show neither a skeleton nor what went wrong.
-			ui.page({ page = "calendar", pull_to_refresh = true, grow = true }, { body }),
-		})
+		-- The app's own name for `academic_calendar`, the only one its page scaffold knows: by the
+		-- other it would show neither a skeleton nor what went wrong.
+		return ui.page({ page = "calendar", pull_to_refresh = true, semester = true }, { body })
 	end,
 })

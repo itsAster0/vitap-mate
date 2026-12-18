@@ -571,9 +571,8 @@ return screen({
 				body = ui.lazy_list({ gap = "md" }, cards)
 			end
 		end
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ slot = "semester_picker" }),
-			ui.page({ page = "coursepage", pull_to_refresh = true, grow = true }, { body }),
+		return ui.page({ page = "coursepage", pull_to_refresh = true, semester = true }, {
+			body,
 			plan_sheet(ctx, state),
 		})
 	end,

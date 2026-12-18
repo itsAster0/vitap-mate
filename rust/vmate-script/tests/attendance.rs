@@ -119,7 +119,7 @@ fn attendance_demo_insights_and_course_projection() -> Result<()> {
     let update = host.update_ctx(&ctx)?;
     let ready = advance(&host, &loading, update)?;
     let advice = |frame: &UiFrame| {
-        kinds(frame).any(|kind| matches!(kind, UiNodeKind::StatusChip { label, .. } if label.starts_with("Can skip ")))
+        kinds(frame).any(|kind| matches!(kind, UiNodeKind::Badge { label, chip: true, .. } if label.starts_with("Can skip ")))
     };
     assert!(!advice(&ready));
     ctx.settings.insert("show_skip_advice".into(), true.into());

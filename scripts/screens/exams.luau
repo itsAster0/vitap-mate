@@ -138,7 +138,7 @@ local function next_card(paper: Paper, key: string, ctx: ScreenCtx): UiNode
 	local at = paper.target_ms
 	return ui.hero({ key = key, title = name_of(paper), subtitle = code_line(paper), mood = "live" }, {
 		ui.row({ gap = "sm", align = "center" }, {
-			ui.status_chip({ label = "Next", tone = "accent", solid = true }),
+			ui.badge({ label = "Next", tone = "accent", solid = true, chip = true }),
 			ui.kind_chip({ course = paper.kind }),
 			ui.column({ gap = "none", align = "end", grow = true }, { when_column(paper) }),
 		}),
@@ -218,7 +218,7 @@ local function day_header(day: number, count: number, today: number): UiNode
 		sticky = true,
 		trailing = ui.row({ gap = "sm", align = "center" }, {
 			count > 1 and ui.text({ text = `{count} exams`, style = "label_medium", tone = "neutral" }),
-			ui.status_chip({ label = label, tone = tone }),
+			ui.badge({ label = label, tone = tone, chip = true }),
 		}),
 	})
 end
@@ -403,10 +403,6 @@ return screen({
 				then exam_tabs(groups, opens, settled(saved, ctx), ctx)
 				else ui.empty_state({ icon = "calendar-x", title = "No exam schedule yet" })
 		end
-		-- The picker stays above the page while it loads or fails, so another semester can be picked.
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ slot = "semester_picker" }),
-			ui.page({ page = "exams", pull_to_refresh = true, grow = true }, { body }),
-		})
+		return ui.page({ page = "exams", pull_to_refresh = true, semester = true }, { body })
 	end,
 })

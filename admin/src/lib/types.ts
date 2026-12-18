@@ -12,8 +12,14 @@ export interface VersionPolicy {
   note: string | null;
 }
 
+/** How a kill-switch degrades its scope; `paused` (the default) stops it outright. */
+export const SCOPE_MODES = ["paused", "cache_only", "background_off", "route_direct", "route_proxy", "backup_first"] as const;
+export type ScopeMode = (typeof SCOPE_MODES)[number];
+
 export interface KillSwitch {
   scope: string;
+  /** Absent means `paused`. */
+  mode?: ScopeMode;
   belowBuild: number | null;
   /** Pauses only phones whose active script pack is older than this version. */
   belowPack?: number | null;
@@ -773,6 +779,9 @@ export interface ScriptPackConfig {
   /** 0–100. */
   rolloutPct: number;
   pinnedSha256?: string | null;
+  /** Set when the server froze this pack's rollout to 0% on a crash spike. */
+  autoFrozenAt?: number | null;
+  autoFreezeReason?: string | null;
 }
 
 export interface DevicePackStatus {
@@ -786,6 +795,8 @@ export interface DevicePackStatus {
   health: PackHealth;
   pendingAttempts: number;
   lastRollback?: { fromVersion: number; fromSha256: string; reason: string; at: number } | null;
+  /** Entry paths (like `screens/biometric.luau`) that crashed and now fall back to the baseline. */
+  quarantined?: string[];
   reportedAt: number;
 }
 
@@ -837,6 +848,69 @@ export interface AdminScriptPacksOverview {
   anonymousReportedDevices?: number;
   totalUnhealthyDevices: number;
   alerts: ScriptPackAlert[];
+  totalErrors24h?: number;
+  quarantinedDevices?: number;
+  autoFrozen?: ScriptPackAutoFrozen[];
+  errorAlerts?: ScriptPackErrorAlert[];
+}
+
+export interface ScriptPackAutoFrozen {
+  channel: PackChannel;
+  version: number;
+  sha256: string;
+  reason: string;
+  frozenAt: number;
+}
+
+export interface ScriptPackErrorAlert {
+  kind: "vtop_parse_spike" | "script_crash_spike";
+  channel: PackChannel;
+  entry: string;
+  sha256: string;
+  version: number;
+  uniqueInstalls: number;
+  totalHits: number;
+  topMessage: string;
+  lastAt: number;
+}
+
+export const PACK_ERROR_PHASES = ["compile", "init", "view", "update", "parse", "diff", "theme", "lower", "budget", "oom"] as const;
+export type PackErrorPhase = (typeof PACK_ERROR_PHASES)[number];
+export type PackErrorKind = "lua_error" | "prop_error" | "budget_exceeded" | "oom" | "parse_error" | "ir_limit" | "timeout";
+
+/** `admin:scriptPackErrors`. */
+export interface AdminScriptPackErrors {
+  groups: Array<{
+    channel: PackChannel;
+    version: number;
+    sha256: string;
+    entry: string;
+    phase: PackErrorPhase;
+    errorKind: PackErrorKind;
+    message: string;
+    uniqueInstalls: number;
+    totalHits: number;
+    quarantinedCount: number;
+    lastAt: number;
+  }>;
+  events: Array<{
+    id: string;
+    regno: string | null;
+    installHash: string | null;
+    deviceId: string;
+    channel: PackChannel;
+    version: number;
+    sha256: string;
+    entry: string;
+    phase: PackErrorPhase;
+    errorKind: PackErrorKind;
+    message: string;
+    count: number;
+    quarantined: boolean;
+    engineVersion: number;
+    platform: string;
+    at: number;
+  }>;
 }
 
 export type ScriptPackHistoryStatus = "active" | "superseded" | "rolled_back" | "cleared";

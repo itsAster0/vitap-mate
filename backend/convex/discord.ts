@@ -33,6 +33,7 @@ import {
   verifyDiscordSignature,
 } from "./lib/discordVerify";
 import type { ClientConfigPayload } from "./lib/clientConfig";
+import { scopeMode } from "./schema";
 import {
   type ApplyId,
   CLOSED,
@@ -1347,20 +1348,23 @@ async function handleControlCommand(
     const expires = parseExpiry(str(opts.duration), now());
     if (!expires.ok) return ephemeral(expires.error);
     const message = str(opts.message)?.trim() || null;
+    const mode = scopeMode.members.find((option) => option.value === opts.mode)?.value;
+    if (opts.mode !== undefined && !mode) return ephemeral("Choose a valid switch mode.");
     try {
-      await ctx.runMutation(internal.config.setKillSwitch, {
-        scope,
+      const saved = await ctx.runMutation(internal.config.setKillSwitch, {
+        scope, mode,
         preservePackRules: true,
         expiresAt: expires.value,
         message,
       });
+      log({}, `discord: ${params.actorUserId} set ${scope} to ${saved.mode ?? "paused"}`);
+      const result = saved.mode ? `Set \`${scope}\` to \`${saved.mode}\`` : `Paused \`${scope}\``;
+      return ephemeral(`${result}${expires.value ? ` (lifts <t:${expires.value}:R>)` : ""}.`);
     } catch (e) {
       const data = errorData(e);
       if (data) return ephemeral(data.error);
       throw e;
     }
-    log({}, `discord: ${params.actorUserId} paused ${scope}`);
-    return ephemeral(`Paused \`${scope}\`${expires.value ? ` (lifts <t:${expires.value}:R>)` : ""}.`);
   }
   if (subName === "updates-channel") {
     const opts = optionsToMap(top?.options);

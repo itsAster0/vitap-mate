@@ -317,7 +317,12 @@ local function sheet(member: Member, ctx: ScreenCtx): UiNode
 		local more: Children = {}
 		for i, field in detail.extra do
 			if has_value(field.value) then
-				table.insert(more, ui.field_row({ key = `{i}.{field.label}`, label = clip(nice_case(field.label)), value = clip(trim(field.value)) }))
+				table.insert(more, ui.group_item({
+					key = `{i}.{field.label}`,
+					title = clip(nice_case(field.label)),
+					value = clip(trim(field.value)),
+					copy = true,
+				}))
 			end
 		end
 		if #more > 0 then
@@ -483,6 +488,8 @@ return screen({
 		elseif name == "close" and state.open then
 			table.insert(effects, unwatch(state.open))
 			next.open = nil
+		elseif name == "close_full" and state.full then
+			next.full = nil
 		elseif name == "open_url" and arg then
 			table.insert(effects, open_url(arg))
 		else
@@ -516,7 +523,14 @@ return screen({
 						}),
 						list(members, schools, state),
 						if open then sheet(open, ctx) else false,
-						if state.full then ui.native_slot({ key = "full", slot = "faculty_sheet", arg = state.full }) else false,
+						if state.full
+							then ui.native_slot({
+								key = "full",
+								slot = "faculty_sheet",
+								arg = state.full,
+								on_dismiss = "close_full",
+							})
+							else false,
 					})
 			end
 		end

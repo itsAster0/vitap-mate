@@ -8,6 +8,7 @@
     { value: "op:poll-play", label: "Poll Google Play", icon: "refresh", keywords: ["release", "watcher", "announce"] },
     { value: "op:publish-pack", label: "Publish script pack", icon: "package", keywords: ["luau", "ota", "script", "channel", "upload"] },
     { value: "op:pack-rollbacks", label: "Script pack rollbacks", icon: "rotate-ccw", keywords: ["luau", "ota", "safe mode", "crash"] },
+    { value: "op:pack-crashes", label: "Script pack crashes", icon: "alert-circle", keywords: ["luau", "error", "crash", "quarantine", "vtop", "parse", "telemetry"] },
     { value: "op:pack-cohorts", label: "Script pack cohorts", icon: "users", keywords: ["preview", "dev", "pin", "channel"] },
     { value: "op:probes", label: "Run service probes", icon: "server", keywords: ["health", "engine", "verifier", "proxy", "ping"] },
     { value: "op:discord", label: "Jump to Discord wiring", icon: "discord", keywords: ["channel", "role", "bot", "panel"] },
@@ -65,6 +66,8 @@
       router.go("packs", "publish");
     } else if (value === "op:pack-rollbacks") {
       router.go("packs", "rollbacks");
+    } else if (value === "op:pack-crashes") {
+      router.go("packs", "crashes");
     } else if (value === "op:pack-cohorts") {
       router.go("packs", "cohorts");
     } else if (value === "op:discord") {

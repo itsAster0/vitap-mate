@@ -312,10 +312,11 @@ local function field_rows(fields: { Field }): (Children, number)
 		-- VTOP may list a label twice.
 		local nth = (repeats[field.label] or 0) + 1
 		repeats[field.label] = nth
-		table.insert(rows, ui.field_row({
+		table.insert(rows, ui.group_item({
 			key = `{field.label}.{nth}`,
-			label = clip(nice_label(field.label)),
+			title = clip(nice_label(field.label)),
 			value = clip(nice_case(field.value)),
+			copy = true,
 			secret = is_secret(field.label),
 		}))
 	end
@@ -397,11 +398,16 @@ local function details(parts: Parts, state: State): Children
 		end
 		local key = `details.{i}.{section.title}`
 		local open = table.find(state.open, key) ~= nil and count <= room
+		local icon: Icon = "user"
+		local named = DETAIL_ICONS[title]
+		if named then
+			icon = named
+		end
 		local blocks: Children = {
 			ui.group_item({
 				key = "header",
 				title = clip(title),
-				icon = DETAIL_ICONS[title] or "user",
+				icon = icon,
 				value = if open then nil else tostring(count),
 				trailing = ui.icon({ icon = if open then "chevron-up" else "chevron-down", tone = "neutral" }),
 				on_press = { name = "toggle", arg = key },

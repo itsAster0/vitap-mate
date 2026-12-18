@@ -46,7 +46,10 @@
       invites: { n: d.counts.pendingInvites, tone: "warn" },
       feedback: { n: d.counts.openFeedback, tone: "accent" },
       releases: { n: d.counts.pendingReleases, tone: "warn" },
-      packs: { n: packsQ.data?.alerts.length ?? 0, tone: "danger" },
+      packs: {
+        n: (packsQ.data?.alerts.length ?? 0) + (packsQ.data?.autoFrozen?.length ?? 0) + (packsQ.data?.errorAlerts?.length ?? 0),
+        tone: "danger",
+      },
     };
     const badge = map[id];
     return badge && badge.n > 0 ? badge : null;

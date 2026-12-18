@@ -6,7 +6,8 @@ use mlua::{Error, Function, Lua, LuaSerdeExt, Result, SerializeOptions, Table, V
 use serde::Serialize;
 use serde_json::Value as Json;
 use vmate_domain::ui_ir::{
-    HostEffect, ScreenMeta, ThemeMeta, ThemeParamVal, ThemeRecipe, UiEvent, UiFrame,
+    HostEffect, ScreenMeta, ThemeEnv, ThemeMeta, ThemeParamVal, ThemeRecipe, UiEvent, UiFrame,
+    is_known_icon,
 };
 
 use super::lower::{DATA_LIMIT, plain_data, strict};
@@ -53,11 +54,18 @@ fn metadata(lua: &Lua, spec: &Table, skip: &[&str]) -> Result<Json> {
 }
 
 fn screen_meta(lua: &Lua, spec: &Table) -> Result<ScreenMeta> {
-    strict(metadata(
+    let meta: ScreenMeta = strict(metadata(
         lua,
         spec,
         &["init", "view", "render", "update", "reduce", "pages"],
-    )?)
+    )?)?;
+    if !is_known_icon(&meta.icon) {
+        let (id, icon) = (&meta.id, &meta.icon);
+        return Err(Error::runtime(format!(
+            "screen {id}: unknown icon '{icon}'"
+        )));
+    }
+    Ok(meta)
 }
 
 fn theme_meta(lua: &Lua, spec: &Table) -> Result<ThemeMeta> {
@@ -91,7 +99,13 @@ pub fn list_theme_meta(
         .collect()
 }
 
-pub fn build_theme(vm: &Vm, module_path: &str, params: &[ThemeParamVal]) -> Result<ThemeRecipe> {
+/// Calls the theme's `recipe(params, env)`; one that takes only `params` ignores `env`.
+pub fn build_theme(
+    vm: &Vm,
+    module_path: &str,
+    params: &[ThemeParamVal],
+    env: ThemeEnv,
+) -> Result<ThemeRecipe> {
     let spec = import(vm, module_path)?;
     let meta = theme_meta(vm.lua(), &spec)?;
     let values = vm.lua().create_table()?;
@@ -104,7 +118,8 @@ pub fn build_theme(vm: &Vm, module_path: &str, params: &[ThemeParamVal]) -> Resu
         }
         values.set(param.key.as_str(), param.value)?;
     }
-    let recipe = spec.raw_get::<Function>("recipe")?.call(values)?;
+    let env = script_value(vm.lua(), &env)?;
+    let recipe = spec.raw_get::<Function>("recipe")?.call((values, env))?;
     lower_theme(vm.lua(), &meta.id, recipe)
 }
 

@@ -3,7 +3,7 @@
 
 import { v } from "convex/values";
 import { internalMutation, internalQuery, query } from "./_generated/server";
-import { packChannel, scriptPack } from "./schema";
+import { packChannel, scopeMode, scriptPack } from "./schema";
 import { badRequest } from "./lib/errors";
 import {
   CLIENT_CONFIG_KEY,
@@ -57,12 +57,18 @@ export const setScriptPack = internalMutation({
   args: scriptPack.fields,
   handler: async (ctx, args): Promise<ScriptPackConfig> => {
     const next = cleanScriptPack(args);
+    if (next.rolloutPct > 0) {
+      delete next.autoFrozenAt;
+      delete next.autoFreezeReason;
+    }
     const existing = await versionPolicyRow(ctx);
     const scriptPacks = packsOf(existing);
     const history = await activeHistory(ctx, next.channel);
     if (history) {
-      if (history.manifestJson === next.manifestJson) await ctx.db.patch(history._id, next);
-      else await ctx.db.patch(history._id, { status: "superseded" });
+      if (history.manifestJson === next.manifestJson) {
+        // Explicit undefined clears stale fields on patch when an admin resumes rollout.
+        await ctx.db.patch(history._id, { ...next, autoFrozenAt: next.autoFrozenAt, autoFreezeReason: next.autoFreezeReason });
+      } else await ctx.db.patch(history._id, { status: "superseded" });
     }
     scriptPacks[next.channel] = next;
     const fields = { scriptPacks, scriptPack: scriptPacks.stable, updatedAt: now() };
@@ -97,6 +103,7 @@ export const clearScriptPack = internalMutation({
 export const setKillSwitch = internalMutation({
   args: {
     scope: v.string(),
+    mode: v.optional(scopeMode),
     belowBuild: nullableNumber,
     belowPack: nullableNumber,
     channel: v.optional(v.union(packChannel, v.null())),
@@ -117,8 +124,10 @@ export const setKillSwitch = internalMutation({
     const previous = args.preservePackRules ? existing : null;
     const belowPack = args.belowPack === undefined ? previous?.belowPack : args.belowPack;
     const channel = args.channel === undefined ? previous?.channel : args.channel;
+    const mode = args.mode ?? (previous?.enabled && (previous.expiresAt ?? Infinity) > at ? previous.mode : undefined);
     const view: KillSwitch = {
       scope,
+      ...(mode && mode !== "paused" && { mode }),
       belowBuild: args.belowBuild == null ? null : cleanBuild(args.belowBuild, "belowBuild"),
       ...(belowPack == null ? {} : { belowPack: packInteger(belowPack, "belowPack", 1) }),
       ...(channel && { channel }),
@@ -129,6 +138,7 @@ export const setKillSwitch = internalMutation({
     };
     const fields = {
       enabled: true,
+      mode: view.mode,
       belowBuild: orUndefined(view.belowBuild),
       belowPack: view.belowPack,
       channel: view.channel,

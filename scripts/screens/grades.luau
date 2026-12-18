@@ -146,7 +146,7 @@ end
 local function figure(label: string, value: string): UiNode
 	return ui.column({ gap = "none" }, {
 		ui.text({ text = label, style = "label_medium" }),
-		ui.rolling_text({ text = value, style = "display_large", emphasized = true }),
+		ui.text({ text = value, style = "display_large", emphasized = true, roll = true }),
 	})
 end
 
@@ -236,11 +236,7 @@ local function semester_view(ctx: ScreenCtx): UiNode
 			then ui.empty_state({ icon = "school", title = "No grades for this semester" })
 			else semester_list(data.courses, ready(ctx, "grade_history"), ctx.insights)
 	end
-	-- The picker stays above the page while it loads or fails, so another semester can be picked.
-	return ui.column({ key = "semester", gap = "none" }, {
-		ui.native_slot({ slot = "semester_picker" }),
-		ui.page({ page = "grades", pull_to_refresh = true, grow = true }, { body }),
-	})
+	return ui.page({ key = "semester", page = "grades", pull_to_refresh = true, semester = true }, { body })
 end
 
 -- The history -----------------------------------------------------------------------------------

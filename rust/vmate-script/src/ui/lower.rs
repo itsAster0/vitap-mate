@@ -5,13 +5,13 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value as Json};
 use sha2::{Digest, Sha256};
 use vmate_domain::ui_ir::{
-    HostEffect, MAX_UI_DEPTH, MAX_UI_NODES, ThemeRecipe, UiFrame, UiNode, UiOp, UiSlot,
-    validate_draw_recipe, validate_frame,
+    DrawLayer, DrawRecipe, HostEffect, MAX_UI_DEPTH, MAX_UI_NODES, ThemeRecipe, UiFrame, UiNode,
+    UiNodeKind, UiOp, UiSlot, is_known_icon, validate_draw_recipe, validate_frame,
 };
 
 use super::CONTAINERS;
 
-type Object = Map<String, Json>;
+pub(super) type Object = Map<String, Json>;
 pub(super) const DATA_LIMIT: usize = 8 << 20;
 
 // A Lua table can be both a map and a sequence. Reject mixed or sparse data
@@ -82,7 +82,7 @@ pub(super) fn plain_data(lua: &Lua, value: Value) -> Result<Json> {
     read(value, &lua.array_metatable(), 0, &mut { DATA_LIMIT })
 }
 
-fn object(value: Json) -> Result<Object> {
+pub(super) fn object(value: Json) -> Result<Object> {
     match value {
         Json::Object(map) => Ok(map),
         _ => Err(Error::runtime("expected a record")),
@@ -144,7 +144,7 @@ pub(super) fn strict<T: DeserializeOwned + Serialize>(value: Json) -> Result<T> 
     Ok(result)
 }
 
-fn tagged(value: Json, tag: &str) -> Result<(Object, Option<Json>)> {
+pub(super) fn tagged(value: Json, tag: &str) -> Result<(Object, Option<Json>)> {
     let mut record = object(value)?;
     let Some(Json::String(name)) = record.remove("_kind") else {
         return Err(Error::runtime("expected a tagged constructor"));
@@ -158,29 +158,42 @@ fn tagged(value: Json, tag: &str) -> Result<(Object, Option<Json>)> {
     Ok((props, children))
 }
 
+/// A `draw.*` shape, `shape` included, as a layer: its paint beside its op. Gradients bring their
+/// own colours, so a `color` or `stroke` on one stays in the op, which refuses it.
+pub(super) fn layer(mut shape: Object) -> Result<Json> {
+    let mut paint = Object::new();
+    let gradient = shape.get("shape").and_then(Json::as_str) == Some("gradient");
+    for key in ["alpha", "anims", "color", "stroke", "dash", "unit"] {
+        if gradient && matches!(key, "color" | "stroke" | "dash") {
+            continue;
+        }
+        if let Some(v) = shape.remove(key) {
+            paint.insert(key.into(), v);
+        }
+    }
+    lists(&mut paint, &["anims"])?;
+    lists(&mut shape, &["points", "stops"])?;
+    paint.insert("op".into(), shape.into());
+    Ok(paint.into())
+}
+
+/// Checks one shape as `draw.*` makes it, so a bad one fails where it is written.
+pub(super) fn check_layer(shape: Object) -> Result<()> {
+    let layer: DrawLayer = strict(layer(shape)?)?;
+    let layers = vec![layer];
+    validate_draw_recipe(&DrawRecipe { layers }).map_err(Error::external)
+}
+
 fn recipe(value: &mut Json) -> Result<()> {
     let layers = value
         .get_mut("layers")
         .ok_or_else(|| Error::runtime("expected draw layers"))?;
-    for layer in list(layers)? {
-        let (mut shape, children) = tagged(layer.take(), "shape")?;
+    for (index, item) in list(layers)?.iter_mut().enumerate() {
+        let (shape, children) = tagged(item.take(), "shape")?;
         if children.is_some() {
             return Err(Error::runtime("draw layers cannot have children"));
         }
-        let mut paint = Object::new();
-        let gradient = shape.get("shape").and_then(Json::as_str) == Some("gradient");
-        for key in ["alpha", "anims", "color", "stroke"] {
-            if gradient && matches!(key, "color" | "stroke") {
-                continue;
-            }
-            if let Some(v) = shape.remove(key) {
-                paint.insert(key.into(), v);
-            }
-        }
-        lists(&mut paint, &["anims"])?;
-        lists(&mut shape, &["points", "stops"])?;
-        paint.insert("op".into(), shape.into());
-        *layer = paint.into();
+        *item = layer(shape).map_err(|e| context(&format!("layer {}", index + 1), &e))?;
     }
     Ok(())
 }
@@ -225,6 +238,93 @@ pub fn lower_effects(lua: &Lua, value: Value) -> Result<Vec<HostEffect>> {
     strict(effects)
 }
 
+/// The props a kind takes as nodes of its own, besides its children, and the slot each fills.
+pub(super) fn slots(kind: &str) -> &'static [(&'static str, UiSlot)] {
+    match kind {
+        "page" | "section_card" | "section_header" => &[("trailing", UiSlot::Trailing)],
+        "group_item" => &[
+            ("lead", UiSlot::Lead),
+            ("trailing", UiSlot::Trailing),
+            ("below", UiSlot::Below),
+        ],
+        "callout" | "empty_state" => &[("below", UiSlot::Below)],
+        _ => &[],
+    }
+}
+
+/// One node's own props, `type` included and `key`, `grow` and slots taken out, as its kind.
+pub(super) fn lower_kind(mut props: Object) -> Result<UiNodeKind> {
+    for (key, value) in &mut props {
+        if key.starts_with("on_") && value.is_string() {
+            let mut action = Object::new();
+            action.insert("name".into(), value.take());
+            *value = action.into();
+        }
+    }
+    lists(
+        &mut props,
+        &["options", "spans", "cells", "days", "points", "pages"],
+    )?;
+    if let Some(draw) = props.get_mut("recipe") {
+        recipe(draw)?;
+    }
+    // UiNodeKind itself denies unknown fields. Only nested records need the additional key check.
+    let nested = props.values().any(|v| v.is_object() || v.is_array());
+    let mut kind: UiNodeKind = if nested {
+        strict(props.into())?
+    } else {
+        serde_json::from_value(props.into()).map_err(Error::external)?
+    };
+    if let UiNodeKind::Page { page, pages, .. } = &mut kind {
+        // The leading page goes first, so the shell and the watches read one list.
+        match page {
+            Some(lead) => {
+                pages.retain(|p| p != lead);
+                pages.insert(0, lead.clone());
+            }
+            None => page.clone_from(&pages.first().cloned()),
+        }
+    }
+    if let Some(icon) = kind.icons().into_iter().find(|icon| !is_known_icon(icon)) {
+        return Err(Error::runtime(format!(
+            "unknown icon '{icon}' (engine.d.luau's `Icon` lists them)"
+        )));
+    }
+    Ok(kind)
+}
+
+/// `key` and `grow`, which every node takes.
+fn common(props: &mut Object) -> Result<(String, bool)> {
+    let key = match props.remove("key") {
+        None => String::new(),
+        Some(Json::String(key)) => key,
+        Some(_) => return Err(Error::runtime("'key' must be a string")),
+    };
+    let grow = match props.remove("grow") {
+        None => false,
+        Some(Json::Bool(grow)) => grow,
+        Some(_) => return Err(Error::runtime("'grow' must be a boolean")),
+    };
+    Ok((key, grow))
+}
+
+/// `e` under `what`, without the "runtime error" each wrapping would add.
+pub(super) fn context(what: &str, e: &Error) -> Error {
+    match e {
+        Error::RuntimeError(message) => Error::runtime(format!("{what}: {message}")),
+        other => Error::runtime(format!("{what}: {other}")),
+    }
+}
+
+/// How an error names the node: its kind, and its key or index under its parent.
+fn step(kind: &str, key: &str, index: usize) -> String {
+    if key.is_empty() {
+        format!("{kind}[{}]", index + 1)
+    } else {
+        format!("{kind}({key:?})")
+    }
+}
+
 #[derive(Default)]
 struct Builder {
     ids: BTreeSet<u32>,
@@ -264,72 +364,56 @@ impl Builder {
             return Err(Error::runtime("UI tree exceeds node or depth budget"));
         }
         let (mut props, children) = tagged(value, "type")?;
-        let mut common = Object::new();
-        for key in ["key", "grow"] {
-            if let Some(value) = props.remove(key) {
-                common.insert(key.into(), value);
-            }
+        let kind = props
+            .get("type")
+            .and_then(Json::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        let (key, grow) = common(&mut props)?;
+        let here = step(&kind, &key, index);
+        let at = |e: Error| context(&here, &e);
+        if children.is_some() && !CONTAINERS.contains(&kind.as_str()) {
+            return Err(at(Error::runtime("cannot have children")));
         }
-        let kind = props.get("type").and_then(Json::as_str).unwrap_or_default();
-        if children.is_some() && !CONTAINERS.contains(&kind) {
-            return Err(Error::runtime(format!("{kind} cannot have children")));
-        }
-        let slots: &[_] = match kind {
-            "page" | "section_card" | "section_header" => &[("trailing", UiSlot::Trailing)],
-            "group_item" => &[
-                ("lead", UiSlot::Lead),
-                ("trailing", UiSlot::Trailing),
-                ("below", UiSlot::Below),
-            ],
-            "callout" | "empty_state" => &[("below", UiSlot::Below)],
-            _ => &[],
-        };
         let page = kind == "page";
         let mut groups = Vec::new();
         if let Some(mut content) = children {
             groups.push((UiSlot::Content, std::mem::take(list(&mut content)?)));
         }
-        for &(key, slot) in slots {
-            if let Some(mut child) = props.remove(key) {
+        for &(name, slot) in slots(&kind) {
+            if let Some(mut child) = props.remove(name) {
                 let group = if page {
-                    std::mem::take(list(&mut child)?)
+                    std::mem::take(list(&mut child).map_err(at)?)
                 } else {
                     if !child.is_object() {
-                        return Err(Error::runtime(format!("expected a node for {key}")));
+                        return Err(at(Error::runtime(format!("expected a node for {name}"))));
                     }
                     vec![child]
                 };
                 groups.push((slot, group));
             }
         }
-        for (key, value) in &mut props {
-            if key.starts_with("on_") && value.is_string() {
-                let mut action = Object::new();
-                action.insert("name".into(), value.take());
-                *value = action.into();
-            }
-        }
-        lists(&mut props, &["options", "spans", "cells", "days", "points"])?;
-        if let Some(draw) = props.get_mut("recipe") {
-            recipe(draw)?;
-        }
-        // UiNodeKind itself denies unknown fields. Only nested records
-        // need the additional key check.
-        let nested = props.values().any(|v| v.is_object() || v.is_array());
-        common.insert("kind".into(), props.into());
-        let mut node: UiNode = if nested {
-            strict(common.into())?
-        } else {
-            serde_json::from_value(common.into()).map_err(Error::external)?
+        let kind = lower_kind(props).map_err(at)?;
+        let node = UiNode {
+            key,
+            slot,
+            grow,
+            kind,
         };
-        node.slot = slot;
         let id = self.id(parent, slot, index, &node.key);
         self.ops.push(UiOp::Put { id, node });
         let mut ids = Vec::new();
         for (slot, group) in groups {
             for (index, child) in group.into_iter().enumerate() {
                 if child != Json::Bool(false) {
-                    ids.push(self.node(child, id, slot, index, depth + 1)?);
+                    // Errors below already name their node; prefix the way down to it.
+                    let child =
+                        self.node(child, id, slot, index, depth + 1)
+                            .map_err(|e| match e {
+                                Error::RuntimeError(m) => Error::runtime(format!("{here} > {m}")),
+                                other => context(&here, &other),
+                            })?;
+                    ids.push(child);
                 }
             }
         }

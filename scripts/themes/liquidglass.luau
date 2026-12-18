@@ -18,11 +18,8 @@ local BAR = 64
 local INTENSITY = 0.45
 -- Once round for both glows.
 local DRIFT_MS = 14000
--- A gradient fills its canvas; at this scale a glow can sit anywhere on the screen and still fade
--- out before the edge of its own.
-local SPREAD = 2.6
 
-type Knobs = { refraction: number, dispersion: number, tint: number, rim: number }
+type Knobs = { refraction: number, dispersion: number, tint: number, rim: number, still: boolean }
 
 -- Glass surfaces ---------------------------------------------------------------------------------
 
@@ -102,7 +99,8 @@ end
 
 -- Atmosphere -------------------------------------------------------------------------------------
 
---- A soft glow of `ink`, `size` screen widths across, that swings round its place once a drift.
+--- A soft glow of `ink`, `size` screen widths across and centred on `x`, `y`, that swings `swing`
+--- widths either side of its place once a drift, unless motion is reduced.
 local function glow(
 	ink: DrawColor,
 	alpha: number,
@@ -110,33 +108,32 @@ local function glow(
 	x: number,
 	y: number,
 	swing: number,
-	phase: number
+	phase: number,
+	knobs: Knobs
 ): DrawLayer
-	-- The canvas, scaled up by SPREAD about its centre, is this many screens from side to side.
-	local edge = size / (SPREAD * math.sqrt(1 + (1 / 0.45) ^ 2) / 2)
-	local function at(): DrawAnim
-		return { prop = "scale", source = { type = "time", period_ms = DRIFT_MS }, from = SPREAD, to = SPREAD }
-	end
 	return draw.gradient({
 		stops = {
 			{ at = 0, color = ink, alpha = 1 },
-			{ at = edge * 0.5, color = ink, alpha = 0.35 },
-			{ at = edge, color = ink, alpha = 0 },
+			{ at = 0.5, color = ink, alpha = 0.35 },
+			{ at = 1, color = ink, alpha = 0 },
 		},
 		radial = true,
+		center = { x = x, y = y },
+		-- Of the shorter side, which on a phone is its width.
+		radius = size / 2,
 		alpha = alpha * INTENSITY,
-		anims = {
-			at(),
-			{
-				prop = "translate_x",
-				source = { type = "time", period_ms = DRIFT_MS },
-				from = x - swing - 0.5,
-				to = x + swing - 0.5,
-				curve = "sine",
-				phase = phase,
+		anims = if knobs.still or swing <= 0
+			then nil
+			else {
+				draw.anim({
+					prop = "translate_x",
+					source = draw.time(DRIFT_MS),
+					from = -swing,
+					to = swing,
+					curve = "sine",
+					phase = phase,
+				}),
 			},
-			{ prop = "translate_y", source = { type = "time", period_ms = DRIFT_MS }, from = y - 0.5, to = y - 0.5 },
-		},
 	})
 end
 
@@ -144,11 +141,14 @@ end
 --- right, crossing slowly, with a third that splits off as the colour disperses.
 local function atmosphere(knobs: Knobs): DrawRecipe
 	local layers: { DrawLayer } = {
-		glow("primary", 0.18, 0.65, 0.25, 0.08, 0.18, 0),
-		glow("lab", 0.15, 0.55, 0.78, 0.14, 0.14, 0.25),
+		glow("primary", 0.18, 0.65, 0.25, 0.08, 0.18, 0, knobs),
+		glow("lab", 0.15, 0.55, 0.78, 0.14, 0.14, 0.25, knobs),
 	}
 	if knobs.dispersion > 0.01 then
-		table.insert(layers, glow("accent", 0.08 * knobs.dispersion, 0.4, 0.5, 0.9, 0.22 * knobs.refraction, 0.6))
+		table.insert(
+			layers,
+			glow("accent", 0.08 * knobs.dispersion, 0.4, 0.5, 0.9, 0.22 * knobs.refraction, 0.6, knobs)
+		)
 	end
 	return { layers = layers }
 end
@@ -166,12 +166,13 @@ return theme({
 		{ key = TINT, label = "Frost tint", default_value = 0.28, min = 0, max = 1 },
 		{ key = RIM, label = "Specular rim", default_value = 0.75, min = 0, max = 1 },
 	},
-	recipe = function(params)
+	recipe = function(params, env)
 		local knobs: Knobs = {
 			refraction = params[REFRACTION],
 			dispersion = params[DISPERSION],
 			tint = params[TINT],
 			rim = params[RIM],
+			still = env.reduced_motion,
 		}
 		return {
 			-- Crystal blue, #0070DC.
@@ -179,7 +180,8 @@ return theme({
 			motion = "fluid",
 			corner_scale = 1.1,
 			surfaces = surfaces(knobs),
-			atmosphere = atmosphere(knobs),
+			-- Glows over black light pixels that were off; the lenses still catch the light.
+			atmosphere = if env.pure_black then nil else atmosphere(knobs),
 		}
 	end,
 })

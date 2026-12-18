@@ -13,9 +13,9 @@ type State = {
 
 type SlideId = "overview" | "attendance" | "marks" | "grades" | "schedule"
 
-local SLIDES: { { id: SlideId, label: string, icon: string } } = {
+local SLIDES: { { id: SlideId, label: string, icon: Icon } } = {
 	{ id = "overview", label = "Overview", icon = "sparkles" },
-	{ id = "attendance", label = "Attendance", icon = "check-circle" },
+	{ id = "attendance", label = "Attendance", icon = "circle-check" },
 	{ id = "marks", label = "Marks", icon = "award" },
 	{ id = "grades", label = "Grades", icon = "graduation-cap" },
 	{ id = "schedule", label = "Schedule", icon = "calendar" },
@@ -113,7 +113,7 @@ local function attendance_slide(ctx: ScreenCtx): UiNode
 	if not att or not att.records or #att.records == 0 then
 		return ui.empty_state({
 			key = "att_empty",
-			icon = "check-circle",
+			icon = "circle-check",
 			title = "No attendance yet",
 			message = "Open Attendance once to include it in your Semester Wrapped.",
 		})
@@ -196,7 +196,7 @@ local function grades_slide(ctx: ScreenCtx): UiNode
 			message = "Semester GPA and CGPA trends show here once grades arrive.",
 		})
 	end
-	local chart_entries: { ChartEntry } = {}
+	local chart_entries: { ChartPoint } = {}
 	if hist and hist.trend then
 		for i, point in hist.trend do
 			chart_entries[i] = {
@@ -263,7 +263,7 @@ local function schedule_slide(ctx: ScreenCtx): UiNode
 			busiest_label = DAY_LABELS[day] or ""
 		end
 	end
-	local entries: { ChartEntry } = {}
+	local entries: { ChartPoint } = {}
 	for day = 1, 7 do
 		entries[day] = {
 			label = DAY_LABELS[day] or tostring(day),
@@ -313,30 +313,27 @@ return screen({
 		for i, item in SLIDES do
 			options[i] = { id = item.id, label = item.label, icon = item.icon }
 		end
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ key = "sem_picker", slot = "semester_picker" }),
-			ui.page({ key = "wrapped_page", pull_to_refresh = true, grow = true }, {
-				ui.column({ key = "body", gap = "sm", grow = true }, {
-					ui.connected_choice({
-						key = "slide_choice",
-						options = options,
-						selected = state.slide,
-						label_on_selected = true,
-						pager = "slides",
-						on_select = "slide",
-					}),
-					ui.pager({
-						key = "slides",
-						selected = state.slide,
-						on_select = "swipe",
-						grow = true,
-					}, {
-						overview_slide(ctx),
-						attendance_slide(ctx),
-						marks_slide(ctx),
-						grades_slide(ctx),
-						schedule_slide(ctx),
-					}),
+		return ui.page({ key = "wrapped_page", pull_to_refresh = true, semester = true }, {
+			ui.column({ key = "body", gap = "sm", grow = true }, {
+				ui.connected_choice({
+					key = "slide_choice",
+					options = options,
+					selected = state.slide,
+					label_on_selected = true,
+					pager = "slides",
+					on_select = "slide",
+				}),
+				ui.pager({
+					key = "slides",
+					selected = state.slide,
+					on_select = "swipe",
+					grow = true,
+				}, {
+					overview_slide(ctx),
+					attendance_slide(ctx),
+					marks_slide(ctx),
+					grades_slide(ctx),
+					schedule_slide(ctx),
 				}),
 			}),
 		})

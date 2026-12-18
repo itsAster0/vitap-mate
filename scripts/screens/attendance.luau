@@ -155,12 +155,12 @@ end
 local function verdict(course: Course, shown: Shown, insights: boolean): UiNode | false
 	-- VTOP's line may be that one word already.
 	if course.debarred and (insights or course.raw_debar_status:lower() ~= "debarred") then
-		return ui.status_chip({ label = "Debarred", tone = "danger", icon = "ban", solid = true })
+		return ui.badge({ label = "Debarred", tone = "danger", icon = "ban", solid = true, chip = true })
 	end
 	local advice = shown.advice
 	-- "Don't skip" on a safe course is a nudge, not an alarm.
 	return if advice
-		then ui.status_chip({ label = advice, tone = if course.band == "edge" then "neutral" else shown.tone })
+		then ui.badge({ label = advice, tone = if course.band == "edge" then "neutral" else shown.tone, chip = true })
 		else false
 end
 
@@ -187,8 +187,8 @@ local function course_card(course: Course, ctx: ScreenCtx): UiNode
 				if course.total == 0
 					then ui.text({ text = "No classes yet", tone = "neutral", grow = true })
 					else ui.row({ gap = "none", grow = true }, {
-						ui.rolling_text({ text = tostring(shown.attended), style = "body_medium", emphasized = true }),
-						ui.rolling_text({ text = `/{shown.held}`, style = "body_medium", tone = "neutral" }),
+						ui.text({ text = tostring(shown.attended), style = "body_medium", emphasized = true, roll = true }),
+						ui.text({ text = `/{shown.held}`, style = "body_medium", tone = "neutral", roll = true }),
 						rest ~= "" and ui.text({ text = rest, tone = "neutral", max_lines = 1 }),
 					}),
 				verdict(course, shown, insights),
@@ -265,11 +265,12 @@ local function what_if(course: Course, state: State): UiNode
 	}, {
 		ui.column({ gap = "md" }, {
 			ui.row({ gap = "md", align = "end" }, {
-				ui.rolling_text({
+				ui.text({
 					text = result.label .. "%",
 					style = "display_medium",
 					tone = if changed then tone else nil,
 					emphasized = true,
+					roll = true,
 				}),
 				if delta then ui.badge({ label = delta, tone = tone, solid = true }) else false,
 				changed and ui.text({
@@ -457,10 +458,8 @@ return screen({
 				end
 			end
 		end
-		-- The picker stays above the page while it loads or fails, so another semester can be picked.
-		return ui.column({ gap = "none" }, {
-			ui.native_slot({ slot = "semester_picker" }),
-			ui.page({ page = "attendance", pull_to_refresh = true, grow = true }, { body }),
+		return ui.page({ page = "attendance", pull_to_refresh = true, semester = true }, {
+			body,
 			sheet,
 		})
 	end,
