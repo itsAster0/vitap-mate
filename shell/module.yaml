@@ -19,8 +19,6 @@ dependencies:
   - //features/developer: exported
   - //features/settings: exported
   - //features/login: exported
-  - //features/attendance: exported
-  - //features/timetable: exported
   - //features/calendar: exported
   - //features/marks: exported
   - //features/exams: exported

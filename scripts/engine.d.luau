@@ -311,7 +311,8 @@ declare function public_source<T>(spec: PublicSourceSpec<T>): PublicSourceSpec<T
 
 --- A colour role. `accent` is live or selected, `lab` sets labs apart from theory, the others are
 --- states. Design: `AppTheme.tones`.
-export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "lab"
+--- `quiet` is the grey of what has no state yet, as a class not posted.
+export type Tone = "neutral" | "accent" | "success" | "warning" | "danger" | "lab" | "quiet"
 
 --- A step of the spacing scale. Design: `Space`.
 export type Gap = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "xxl"
@@ -613,6 +614,8 @@ export type PageView<T> =
 	| { status: "failed", message: string }
 
 export type ScreenCtx = {
+	--- Optional per-course and per-meeting results. See SCRIPT_ENGINE.md for keys.
+	analytics: { [string]: any },
 	--- What a detail screen was opened for.
 	item: string?,
 	--- The semester the student picked.
@@ -659,6 +662,8 @@ declare function unwatch_page(props: { page: string, args: { Kv }? }): Effect
 export type Effect =
 	{ type: "refresh_page", page: string, args: { Kv }? }
 	--- Follows a page that `pages` does not name, as one for a picked item.
+	--- Mark a recorded absence in the watched history. Index is one-based.
+	| { type: "toggle_pending", day: number, index: number? }
 	| { type: "watch_page", page: string, args: { Kv }? }
 	| { type: "unwatch_page", page: string, args: { Kv }? }
 	| { type: "set_setting", key: string, value: SettingValue }
@@ -839,6 +844,10 @@ export type SettingGroups = { SettingGroup }
 -- UI ---------------------------------------------------------------------------------------------
 
 --- Props every node takes.
+--- Room around a node in dp, 0 to 64: one number for every side, or the sides by name. `x` is
+--- start and end, `y` top and bottom; a named side overrides them.
+export type Pad = number | { x: number?, y: number?, start: number?, top: number?, ["end"]: number?, bottom: number? }
+
 export type NodeProps = {
 	--- Which sibling this is, between renders: its scroll, focus and animation follow the key.
 	--- Required, not empty and unique for every child of a `lazy_list` or `pager`, and for any
@@ -846,7 +855,42 @@ export type NodeProps = {
 	key: string?,
 	--- Takes the room its siblings leave.
 	grow: boolean?,
+	--- Its share of that room beside other growing siblings, as a bar split by count; implies
+	--- `grow`.
+	share: number?,
+	--- The box it is drawn in, inside `pad`: see `Frame`.
+	frame: Frame?,
+	--- Exact room around the node, in place of the inset the shell gives a node at the screen's
+	--- edge. On a `lazy_list` it is the room inside the scroll, around the rows. Use it with a
+	--- `spacer` to match a native layout to the dp; `gap` is enough elsewhere.
+	pad: Pad?,
 }
+
+--- What fills a frame. `card`, `surface`, `low`, `container`, `high` and `highest` are the
+--- theme's surfaces; `veil` is the ink around it at 12%, as a row on a tinted card; `ink` is that
+--- ink itself, and what is in it is written in the fill around it, to turn a chip over on a solid
+--- card; `accent` is the accent, solid; `tonal` and `faded` are a tonal button, live and off.
+export type Fill = "card" | "surface" | "low" | "container" | "high" | "highest" | "veil" | "ink" | "accent" | "tonal" | "faded"
+--- A frame's outline from the theme: its corner scale, the cookie, and its two badge shapes.
+export type Shape = "pill" | "small" | "medium" | "large" | "large_increased" | "extra_large" | "extra_large_increased"
+	| "tile" | "card" | "dialog" | "cookie" | "hero_badge" | "icon_badge"
+--- The box a node is drawn in. A `tone` fills it with the tone's tint, or its base when `solid`,
+--- over `fill`. What is in it is written in the fill's ink: leave a text's tone out to take it.
+--- Sizes are dp, up to 480; `inset` is the room inside, written like `pad`. `center` centres
+--- what is in it, which is then only as big as itself. In a `joined` row or column a frame
+--- without a `shape` takes its place's.
+export type Frame = {
+	fill: Fill?, tone: Tone?, solid: boolean?, shape: Shape?, inset: Pad?,
+	width: number?, height: number?, min_height: number?, center: boolean?,
+	on_press: Action?,
+	--- Read out for the press.
+	label: string?,
+	--- An outline in the tone, as an open slot beside filled ones.
+	border: Tone?,
+}
+--- Children whose frames meet, as a connected button group: the ends round by `outer` dp, the
+--- seams by `inner`.
+export type Joined = { outer: number, inner: number }
 
 export type PageProps = NodeProps & {
 	--- A page in the screen's `pages` to follow: its skeleton, problem and age are the page's.
@@ -861,8 +905,10 @@ export type PageProps = NodeProps & {
 }
 export type LazyListProps = NodeProps & { gap: Gap? }
 --- `label` is read out for the whole, in place of its children's own.
-export type ColumnProps = NodeProps & { gap: Gap?, align: Align?, label: string? }
-export type RowProps = NodeProps & { gap: Gap?, align: Align?, wrap: boolean?, label: string? }
+--- `space` is an exact gap in dp (0 to 64), over `gap`.
+export type ColumnProps = NodeProps & { gap: Gap?, space: number?, joined: Joined?, align: Align?, label: string? }
+--- `scrolls` scrolls sideways when the children do not fit, in place of wrapping.
+export type RowProps = NodeProps & { gap: Gap?, space: number?, joined: Joined?, align: Align?, wrap: boolean?, scrolls: boolean?, label: string? }
 export type SectionCardProps = NodeProps & {
 	title: string?,
 	subtitle: string?,
@@ -889,8 +935,15 @@ export type PagerProps = NodeProps & {
 }
 export type RevealProps = NodeProps & { open: boolean }
 
+--- A piece of a text in its own weight, tone (`deep` for the tone's deep shade), size or
+--- letter spacing.
+export type TextRun = { text: string, weight: Weight?, tone: Tone?, deep: boolean?, size: number?, tracking: number? }
+export type Weight = "regular" | "medium" | "semi_bold" | "bold" | "extra_bold"
 export type TextProps = NodeProps & {
-	text: string,
+	--- Leave it out with `runs`.
+	text: string?,
+	--- Pieces in their own look, in place of `text`.
+	runs: { TextRun }?,
 	style: TextStyle?,
 	--- `neutral` is muted.
 	tone: Tone?,
@@ -903,6 +956,20 @@ export type TextProps = NodeProps & {
 	roll: boolean?,
 	--- Read out as a heading.
 	heading: boolean?,
+	--- Tabular figures, so digits line up. On unless `false`; turn it off for prose, where
+	--- tabular spaces read wide.
+	nums: boolean?,
+	--- The colour's opacity, 0 to 1: a secondary line on a tinted card is 0.82.
+	alpha: number?,
+	--- The tone's deep shade, as on its own tint, in place of its base.
+	deep: boolean?,
+	--- A weight over the style's own.
+	weight: Weight?,
+	--- Size and letter spacing in sp over the style's (6 to 96, -8 to 8), and line height as a
+	--- multiple of the size (0.5 to 3).
+	size: number?,
+	tracking: number?,
+	leading: number?,
 }
 export type IconProps = NodeProps & {
 	icon: Icon,
@@ -910,6 +977,8 @@ export type IconProps = NodeProps & {
 	circle: boolean?,
 	--- Read out. Leave it out for decoration.
 	label: string?,
+	--- In dp, 8 to 64; 16 when nil.
+	size: number?,
 }
 export type BadgeProps = NodeProps & {
 	label: string,
@@ -918,8 +987,15 @@ export type BadgeProps = NodeProps & {
 	solid: boolean?,
 	--- A state, as "Approved", in place of a plain pill.
 	chip: boolean?,
+	--- Animated 62dp numeric badge for short labels such as "85%". Overrides chip and icon.
+	--- Neutral draws a circle, warning a sun, danger a burst, other tones a cookie. Use solid for emphasis.
+	status: boolean?,
+	--- Turned over: filled with the ink around it and written in the fill around it, as a chip on
+	--- a solid card.
+	inverse: boolean?,
 }
-export type KindChipProps = NodeProps & { course: "theory" | "lab" | "project" }
+--- `fill` replaces its tint, as `card` on a tinted card.
+export type KindChipProps = NodeProps & { course: "theory" | "lab" | "project", fill: Fill? }
 export type StatTileProps = NodeProps & { value: string, label: string, tone: Tone?, icon: Icon? }
 export type TileProps = NodeProps & {
 	title: string,
@@ -1001,6 +1077,8 @@ export type IconButtonProps = NodeProps & {
 	label: string,
 	style: ("plain" | "tonal" | "outline" | "filled")?,
 	disabled: boolean?,
+	--- A 24 dp icon, as a top bar's own; a new icon turns in.
+	large: boolean?,
 	on_press: Action,
 }
 export type ChoiceChipProps = NodeProps & {
@@ -1073,7 +1151,16 @@ export type SheetProps = NodeProps & {
 	title: string?,
 	--- Also stops half way up.
 	half_stop: boolean?,
+	--- Nine tenths of the screen high on the page's colour, with a slim handle, as a detail sheet;
+	--- its children lay themselves out (a growing pager or list fills it).
+	tall: boolean?,
 	on_dismiss: Action,
+}
+--- One day of a `day_grid`: a tone, up to four `marks` under it or a `badge` such as "OD", and
+--- a `corner` text or `icon` at its top end. `label` is read out and names the press.
+export type DayCell = {
+	day: number, tone: Tone?, marks: { Tone }?, badge: string?, corner: string?, icon: Icon?,
+	label: string?, on_press: Action?,
 }
 export type NativeSlotProps = NodeProps & {
 	slot: "semester_picker" | "insights_hint" | "invite_only" | "download_folder" | "faculty_sheet",
@@ -1083,6 +1170,16 @@ export type NativeSlotProps = NodeProps & {
 	on_dismiss: Action?,
 }
 
+--- Minutes from midnight. Use a named action record for nested blocks.
+export type TimeBlock = {
+	start: number, ["end"]: number, title: string, subtitle: string,
+	value: string, caption: string, tone: Tone, prefix: string?, icon: Icon?,
+	--- Read out, in place of "title, start, value".
+	label: string?,
+	on_press: { name: string, arg: string? },
+}
+export type TimeColumn = { day: number, label: string, note: string?, blocks: { TimeBlock } }
+
 export type ProgressBarProps = NodeProps & {
 	--- 0 to 1, as are `threshold` (a tick to clear, as 75%) and `marker` (where it was before).
 	value: number,
@@ -1091,6 +1188,15 @@ export type ProgressBarProps = NodeProps & {
 	marker: number?,
 	--- Read out.
 	label: string?,
+	--- In dp, 2 to 32; 6 when nil.
+	height: number?,
+	--- A track of the ink around it, as on a tinted card.
+	veil: boolean?,
+	--- Written under the threshold, as "75%".
+	threshold_label: string?,
+	--- Unix ms: a live wavy line in the ink around it, from `from_ms` to `to_ms`, over `value`.
+	from_ms: number?,
+	to_ms: number?,
 }
 export type PipsProps = NodeProps & { filled: number, total: number }
 export type BarSpan = { from: number, to: number, fill: number?, tone: Tone? }
@@ -1115,6 +1221,9 @@ export type MonthGridProps = NodeProps & {
 }
 export type WeekCell = { day: number, count: number?, marked: boolean? }
 export type WeekStripProps = NodeProps & {
+	--- Swipe across the strip to request an adjacent week.
+	on_previous: Action?,
+	on_next: Action?,
 	days: { WeekCell },
 	selected: number,
 	--- As in `connected_choice`.
@@ -1223,6 +1332,38 @@ declare ui: {
 	--- `InviteOnlyView`, `DownloadFolderDialog`, `FacultySheet`.
 	native_slot: (props: NativeSlotProps) -> UiNode,
 
+	--- A rounded clickable column. Omit tone for a neutral card.
+	--- `corner` picks its corners (a card's own when unset); `raised` fills an untoned one a
+	--- step above what it is on, as a box in a sheet.
+	panel: (props: NodeProps & {
+		tone: Tone?, solid: boolean?, gap: Gap?, corner: ("large" | "extra_large" | "extra_large_increased")?,
+		raised: boolean?, on_press: Action?,
+	}, children: Children) -> UiNode,
+	--- A short value and its caption, sized to fit.
+	--- `label` is read out in place of "value, caption".
+	--- `fill` puts it over a surface, or `ink` turns it over on a solid card.
+	medallion: (props: NodeProps & { value: string, caption: string, large: boolean?, tone: Tone?, label: string?, fill: Fill? }) -> UiNode,
+	--- Fraction in [0, 1] followed by a label and optional hint.
+	--- `said` is read out as one, in place of the label and hint.
+	ring_label: (props: NodeProps & { value: number, label: string, hint: string?, tone: Tone, backed: boolean?, centered: boolean?, said: string? }) -> UiNode,
+	--- Equal widths. Each key is the caption below its value.
+	metric_strip: (props: NodeProps & { metrics: { Kv } }) -> UiNode,
+	--- A hairline across, `faint` on a card. Design: `HorizontalDivider`.
+	divider: (props: NodeProps & { faint: boolean? }) -> UiNode,
+	--- Connected info_row tiles. split_last puts the last two side by side at 3:2.
+	fact_grid: (props: NodeProps & { split_last: boolean? }, children: Children) -> UiNode,
+	--- A dashed connector between timeline rows, with a label and duration.
+	timeline_gap: (props: NodeProps & { icon: Icon, label: string, hint: string, active: boolean?, done: boolean? }) -> UiNode,
+	--- A shared vertical minute axis for dated columns.
+	time_grid: (props: NodeProps & { columns: { TimeColumn } }) -> UiNode,
+	--- First and last trim the rail. Children supply additional block content.
+	timeline_row: (props: NodeProps & {
+		block: TimeBlock, phase: "done" | "later" | "now" | "next",
+		minute: number?, first: boolean, last: boolean, muted: boolean,
+		--- No length or countdown under the times, as once the row says how it went.
+		quiet: boolean?,
+	}, children: Children) -> UiNode,
+
 	-- Drawn and animated natively at the display's rate
 
 	--- Design: `ProgressBar`, and `AttendanceLine` with `threshold` or `marker`.
@@ -1237,6 +1378,15 @@ declare ui: {
 	week_strip: (props: WeekStripProps) -> UiNode,
 	--- Ticks by itself. Design: `Countdown`.
 	countdown: (props: CountdownProps) -> UiNode,
+	--- A circle filled `value` (0 to 1) round in the tone, `size` dp across (32) and `stroke` thick
+	--- (4), on the tone's tint or a grey track when `grey`. Design: `CircularProgressIndicator`.
+	ring: (props: NodeProps & { value: number, tone: Tone, size: number?, stroke: number?, grey: boolean? }) -> UiNode,
+	--- One month (`first` is its first day) under weekday initials, sliding when it changes. A
+	--- record dims weekends and rings today; `pick` outlines only the listed days, which can be
+	--- pressed, and fades the rest; `square` gives rounded squares for pills.
+	day_grid: (props: NodeProps & { first: number, cells: { DayCell }, pick: boolean?, square: boolean? }) -> UiNode,
+	--- Empty room, `size` dp (0 to 64) high in a column or wide in a row. Design: `Spacer`.
+	spacer: (props: NodeProps & { size: number }) -> UiNode,
 	--- Design: `GpaTrend` for `line` and `GradeMix` for `stack`.
 	chart: (props: ChartProps) -> UiNode,
 	--- A drawing of your own. Design: `Modifier.drawWithCache`.

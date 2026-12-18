@@ -1,4 +1,4 @@
-package vitapmate.features.timetable
+package vitapmate
 
 import vitapmate.core.ClassKind
 import vitapmate.data.AppCore
@@ -7,6 +7,8 @@ import vitapmate.data.SemesterChoice
 import vitapmate.platform.Platform
 import vitapmate.platform.is24HourClock
 import vitapmate.ui.clock
+
+private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 internal suspend fun timetablePdf(flow: String): String? {
     val tt = AppCore.await().cachedTimetable(flow)?.takeIf { it.slots.isNotEmpty() } ?: return null

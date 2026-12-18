@@ -107,6 +107,7 @@ fn failed() -> Json {
 
 fn base_ctx(pages: BTreeMap<String, Json>) -> ScreenCtx {
     ScreenCtx {
+        analytics: BTreeMap::new(),
         item: None,
         semester: Some("AP2025264".into()),
         now_ms: 1_750_000_000_000,

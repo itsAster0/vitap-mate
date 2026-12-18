@@ -402,7 +402,7 @@ fn constructors_match_declarations() -> Result<()> {
             kinds.push(kind);
         }
     }
-    assert_eq!(kinds.len(), 40);
+    assert_eq!(kinds.len(), 52);
     let listed: u32 = vm.eval_source("local n=0 for _ in ui do n+=1 end return n")?;
     assert_eq!(listed as usize, kinds.len());
     // `Icon` lists exactly the icons the shell draws.

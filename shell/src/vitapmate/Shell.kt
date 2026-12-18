@@ -232,6 +232,11 @@ fun Shell(nav: Nav) {
     val hideTabs by remember { derivedStateOf { !atTabsRoot && tabsProgress.value >= 0.999f } }
 
     val scriptScreens = rememberScriptScreens()
+    // An unresolved pack must not mount native pages and start their fetches.
+    if (scriptScreens == null) {
+        vitapmate.ui.ScriptSkeleton()
+        return
+    }
     val design = AppTheme.design
     CompositionLocalProvider(LocalScriptScreens provides scriptScreens) {
     BackdropHost(
@@ -502,10 +507,12 @@ private fun Entry(route: Route, tabStates: SaveableStateHolder) {
                 }
                 val nav = LocalNav.current
                 val openDetail = remember(f.id, nav) { DetailOpener(f.id) { feature, item, title -> nav.push(Route.Detail(feature, item, title)) } }
-                Page(f.label, f.id, f.actions) { padding ->
+                val toolbar = remember(f.id) { vitapmate.ui.ScriptToolbar() }
+                Page(f.label, f.id, { f.actions(this); toolbar.Content() }) { padding ->
                     Box(Modifier.padding(top = padding.calculateTopPadding()).padding(horizontal = 8.dp)) {
                         CompositionLocalProvider(
                             LocalContentPadding provides PaddingValues(bottom = padding.calculateBottomPadding()),
+                            vitapmate.ui.LocalScriptToolbar provides toolbar,
                             LocalOpenDetail provides openDetail,
                         ) {
                             tabStates.SaveableStateProvider("tab.${f.id}") {
@@ -526,10 +533,12 @@ internal const val SCRIPT_ROUTE = "script:"
 internal val LocalScriptScreens = compositionLocalOf<Map<String, ScreenMeta>> { emptyMap() }
 
 @Composable
-private fun rememberScriptScreens(): Map<String, ScreenMeta> {
-    val status = rememberScriptPackStatus()
+private fun rememberScriptScreens(): Map<String, ScreenMeta>? {
+    var failed by remember { mutableStateOf(false) }
+    val status = rememberScriptPackStatus { failed = true }
     val key = status?.let { "${it.version}:${it.sha256Short}:${it.safeMode}" }
-    return produceState(emptyMap<String, ScreenMeta>(), key) {
+    if (failed && status == null) return emptyMap()
+    return produceState<Map<String, ScreenMeta>?>(null, key) {
         val current = status ?: return@produceState
         if (current.safeMode) {
             value = emptyMap()

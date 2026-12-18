@@ -9,7 +9,7 @@ import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.Shapes
 import com.composables.icons.lucide.SquareActivity
 import com.composables.icons.lucide.Utensils
-import vitapmate.features.attendance.attendanceFeature
+import com.composables.icons.lucide.UserCheck
 import vitapmate.features.biometric.biometricFeature
 import vitapmate.features.calendar.calendarFeature
 import vitapmate.features.coursepage.coursePageFeature
@@ -21,7 +21,7 @@ import vitapmate.features.grades.gradesFeature
 import vitapmate.features.marks.marksFeature
 import vitapmate.features.outing.outingFeature
 import vitapmate.features.profile.profileFeature
-import vitapmate.features.timetable.timetableFeature
+import com.composables.icons.lucide.CalendarDays
 import vitapmate.features.vtop.vtopFeature
 import vitapmate.features.wrapped.wrappedFeature
 import vitapmate.ui.COMMUNITY
@@ -33,8 +33,10 @@ import vitapmate.ui.SETTINGS
 
 val featureGroups: List<Pair<String, List<Feature>>> = listOf(
     "Academics" to listOf(
-        timetableFeature,
-        attendanceFeature,
+        Feature("timetable", "Timetable", Lucide.CalendarDays, pdf = ::timetablePdf) { ScriptScreen("timetable") },
+        Feature("attendance", "Attendance", Lucide.UserCheck, detail = { item -> ScriptScreen("attendance", item) }) {
+            ScriptScreen("attendance")
+        },
         coursePageFeature,
         examsFeature,
         marksFeature,

@@ -197,7 +197,7 @@ pub struct CourseOutlook {
 
 /// What the rest of the semester, or the time until an exam, holds for a
 /// course; labs in sessions. From the saved timetable and academic calendar.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendancePlan {
     /// The exam's name ("CAT-II", "FAT"), or none for the semester's end.
@@ -259,7 +259,7 @@ pub struct GoalSplit {
 }
 
 /// A day still to come with classes of the course (sessions for labs).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct PlanDay {
     /// Days since 1970-01-01.
@@ -267,7 +267,7 @@ pub struct PlanDay {
     pub classes: i32,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub struct AttendedClass {
     /// Days since 1970-01-01.
@@ -357,7 +357,7 @@ pub struct DayClass {
     pub posted: Option<ClassStatus>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassDay {
     Held,
@@ -376,7 +376,7 @@ pub enum CalendarMark {
     Classes,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum ClassStatus {
     Present,

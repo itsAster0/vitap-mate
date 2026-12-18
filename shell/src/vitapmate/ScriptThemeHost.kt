@@ -37,13 +37,16 @@ private const val PACK_CHECK_MS = 5_000L
  * so OTA swaps, rollbacks and Safe Mode toggles take effect live without restarting.
  */
 @Composable
-internal fun rememberScriptPackStatus(): PackStatusView? = produceState<PackStatusView?>(null, Foreground.resumes) {
+internal fun rememberScriptPackStatus(onFailure: () -> Unit = {}): PackStatusView? = produceState<PackStatusView?>(null, Foreground.resumes) {
     val core = AppCore.await()
     // In the background nothing is drawn: the next resume asks again.
     do {
         attempt { withContext(Dispatchers.IO) { core.scriptPackStatus() } }
             .onSuccess { value = it }
-            .onFailure { Log.warn("ui.shell", "scriptPackStatus failed: ${it::class.simpleName}: ${it.message}") }
+            .onFailure {
+                onFailure()
+                Log.warn("ui.shell", "scriptPackStatus failed: ${it::class.simpleName}: ${it.message}")
+            }
         delay(PACK_CHECK_MS)
     } while (Foreground.shown)
 }.value

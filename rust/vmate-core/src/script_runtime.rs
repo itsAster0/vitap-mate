@@ -216,6 +216,7 @@ pub(crate) struct ScreenRuntime {
 }
 
 struct Mount {
+    clock_24h: bool,
     id: u64,
     screen: String,
     path: String,
@@ -236,7 +237,7 @@ impl Mount {
 
     /// A withdrawn entry retires the mount and all its watches immediately.
     fn adopt(&mut self) -> Result<bool, ()> {
-        let pack = self.engine.active();
+        let pack = self.engine.screen_pack(&self.screen);
         if Arc::ptr_eq(&pack, &self.pack) {
             return Ok(false);
         }
@@ -285,6 +286,7 @@ enum Update {
         status: PageStatus,
     },
     Fetched(Arc<ItemPage>, bool),
+    Histories(String),
 }
 
 /// A mounted screen: drawing, or what it needs to draw once a pack that can arrives.
@@ -295,6 +297,7 @@ enum Slot {
 
 /// What a screen keeps from one pack to the next.
 struct Resume {
+    history: Option<String>,
     state: Option<String>,
     kv: Rc<Kv>,
     visible: bool,
@@ -392,6 +395,7 @@ fn work(commands: mpsc::Receiver<Command>) {
                     })
                 });
                 let mut slot = Slot::Down(Resume {
+                    history: None,
                     state: None,
                     kv: shared.unwrap_or_else(|| Rc::new(Kv::open(&mount.core, &mount.screen))),
                     visible: true,
@@ -425,6 +429,19 @@ fn work(commands: mpsc::Receiver<Command>) {
                     }
                     slot.run(mount, |screen| {
                         screen.subscribe(mount, &flow);
+                        if mount.screen == "attendance"
+                            && let Some(key) = &mount.item
+                            && key != "guide"
+                        {
+                            screen.watch_item(
+                                mount,
+                                &flow,
+                                "attendance_detail".into(),
+                                ItemPage::History(key.clone()),
+                                false,
+                            );
+                            screen.redraw(mount, false)?;
+                        }
                         screen.redraw_if_visible(mount)
                     });
                 }
@@ -486,7 +503,7 @@ impl Core {
         listener: Arc<dyn UiListener>,
     ) -> Result<u64, CoreError> {
         let engine = self.script_engine()?;
-        let pack = engine.active();
+        let pack = engine.screen_pack(&screen_id);
         let path = pack.entry(&format!("screen_{screen_id}"))?.to_owned();
         let id = engine
             .screens
@@ -494,6 +511,9 @@ impl Core {
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| error("Screen IDs exhausted"))?;
         let mount = Mount {
+            clock_24h: params
+                .iter()
+                .any(|p| p.key == "clock_24h" && p.value == "true"),
             id,
             screen: screen_id,
             path,
@@ -559,6 +579,7 @@ impl Core {
 /// and coalescing fetch queue. One current item per ctx.pages[name] per mount.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum ItemPage {
+    History(String),
     Biometric(i32),
     Faculty(String),
     Classes(String),
@@ -585,6 +606,7 @@ impl ItemPage {
                 let day = vtop_client::dates::parse_iso_date(&format!("{y}-{m}-{d}"))?;
                 Some(Self::Biometric(day.try_into().ok()?))
             }
+            ("attendance_detail", 1) => Some(Self::History(arg("course_key")?.to_owned())),
             ("faculty_detail", 1) => Some(Self::Faculty(id("emp_id")?)),
             ("course_page_classes", 1) => Some(Self::Classes(id("course_id")?)),
             ("course_page_detail", 2) => Some(Self::Detail {
@@ -598,6 +620,15 @@ impl ItemPage {
     fn cached(&self, core: &Core, semester: Option<&str>) -> Option<Value> {
         use vtop_client::types::{CoursePageClasses, CoursePageDetail, FacultyDetailData};
         match self {
+            Self::History(key) => {
+                let detail =
+                    core.cached_attendance_detail(mint_flow_id("script.history"), key.clone())?;
+                Some(
+                    json!({"key":key,"update_time":detail.updated_at,"classes":detail.classes,
+                    "present":detail.present,"absent":detail.absent,"on_duty":detail.on_duty,
+                    "streak":detail.streak,"last_missed":detail.last_missed,"plans":detail.plans}),
+                )
+            }
             Self::Biometric(day) => serde_json::to_value(core.cached_day(*day)?).ok(),
             Self::Faculty(id) => read_raw::<FacultyDetailData>(
                 core,
@@ -635,6 +666,10 @@ impl ItemPage {
     ) -> Result<(), CoreError> {
         crate::traced("script.page", flow, async {
             match self {
+                Self::History(key) => core
+                    .fetch_attendance_detail(flow.into(), key.clone())
+                    .await
+                    .map(drop),
                 Self::Biometric(day) => core.fetch_day(*day).await.map(drop),
                 Self::Faculty(id) => core
                     .fetch_faculty_detail(flow.into(), id.clone())
@@ -826,12 +861,67 @@ impl Drop for Screen {
     }
 }
 
+fn analytics(mount: &Mount, ctx: &mut ScreenCtx) {
+    ctx.analytics.clear();
+    if !ctx.insights || mount.semester.is_some() {
+        return;
+    }
+    let core = &mount.core;
+    match mount.screen.as_str() {
+        "attendance" => {
+            let flow = mint_flow_id("script.outlook");
+            for entry in core.attendance_outlook(flow.clone()) {
+                ctx.analytics
+                    .insert(format!("plan.{}", entry.key), json!(entry.plan));
+            }
+            for pending in core.od_pending(flow) {
+                ctx.analytics.insert(
+                    format!("od.{}", pending.key),
+                    json!({"count":pending.count,"label":pending.label}),
+                );
+            }
+            ctx.analytics
+                .insert("pending".into(), json!(core.settings().od_marks));
+        }
+        "timetable" => {
+            let monday = ctx.today - (ctx.today + 3).rem_euclid(7);
+            for day in core.timetable_days(mint_flow_id("script.days"), monday, 28) {
+                ctx.analytics.insert(
+                    format!("day.{}", day.day),
+                    json!({
+                        "last_class_day": day.last_class_day,
+                        "holds_theory": day.holds_theory,
+                        "class_days_left": day.class_days_left,
+                        "upcoming_exam": day.upcoming_exam.map(|e| json!({"name": e.name, "day": e.day})),
+                    }),
+                );
+                for class in day.classes {
+                    let s = class.slot;
+                    ctx.analytics.insert(
+                        format!("{}.{}.{}", day.day, s.start, s.code),
+                        json!({"last":class.last_class,"posted":class.posted,"state":class.state}),
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn context(core: &Core, ctx: &mut ScreenCtx) {
     ctx.now_ms = core.schedule.runtime.now_ms();
     ctx.today = vtop_analytics::records::ist_day(ctx.now_ms);
     ctx.demo = core.is_demo();
     let settings = core.settings();
     ctx.insights = settings.calculated_insights;
+    ctx.settings.insert(
+        "weekly".into(),
+        matches!(
+            settings.timetable_view,
+            vmate_domain::policy::settings_rows::TimetableViewMode::Weekly
+        )
+        .into(),
+    );
     ctx.settings
         .insert("semester_picker".into(), settings.semester_picker.into());
     ctx.settings
@@ -908,12 +998,15 @@ impl Screen {
             ..ScreenCtx::default()
         };
         context(&mount.core, &mut ctx);
+        ctx.settings
+            .insert("clock_24h".into(), json!(mount.clock_24h));
         let vm = open_vm(mount, &resume.kv)?;
         let pages = declared(&vm, mount)?;
         for followed in &pages {
             let view = followed.page.view(&mount.core, &ctx, None);
             ctx.pages.insert(followed.name.clone(), view);
         }
+        analytics(mount, &mut ctx);
         let (host, meta) = boot(mount, &resume.kv, vm, resume.state.as_deref(), &ctx)?;
         if meta.id != mount.screen {
             return Err("Screen metadata does not match the pack entry".into());
@@ -931,6 +1024,19 @@ impl Screen {
         };
         screen.frame(mount, frame)?;
         screen.subscribe(mount, &flow);
+        if mount.screen == "attendance"
+            && let Some(key) = mount.item.as_ref().or(resume.history.as_ref())
+            && key != "guide"
+        {
+            screen.watch_item(
+                mount,
+                &flow,
+                "attendance_detail".into(),
+                ItemPage::History(key.clone()),
+                false,
+            );
+            screen.redraw(mount, false)?;
+        }
         Ok(screen)
     }
 
@@ -941,6 +1047,12 @@ impl Screen {
             VmState::Saved(state) => (Some(state.clone()), 0),
         };
         Resume {
+            history: self.items.get("attendance_detail").and_then(|item| {
+                match item.page.as_ref() {
+                    ItemPage::History(key) => Some(key.clone()),
+                    _ => None,
+                }
+            }),
             state,
             kv: self.kv.clone(),
             visible: self.visible,
@@ -1145,6 +1257,7 @@ impl Screen {
     /// Draws the current context: a patch, or a whole frame when `full` or just restored.
     fn redraw(&mut self, mount: &Mount, full: bool) -> Result<(), String> {
         self.refresh_ctx(mount);
+        analytics(mount, &mut self.ctx);
         let ctx = self.ctx.clone();
         let status_changed = self.sent != self.statuses(mount);
         let (host, restored) = self.running(mount)?;
@@ -1170,6 +1283,16 @@ impl Screen {
 
     fn update(&mut self, mount: &Mount, update: Update) -> Result<(), String> {
         match update {
+            Update::Histories(semester) => {
+                if self.ctx.semester.as_ref() == Some(&semester) {
+                    if let Some(item) = self.items.get("attendance_detail") {
+                        let view = self.item_view(mount, &item.page, false, false);
+                        self.ctx.pages.insert("attendance_detail".into(), view);
+                    }
+                    self.redraw_if_visible(mount)?;
+                }
+                Ok(())
+            }
             Update::Fetched(page, failed) => {
                 if let Some((name, _)) = self
                     .items
@@ -1190,6 +1313,17 @@ impl Screen {
                     if matches!(&followed.watch, Some((current, _)) if Arc::ptr_eq(current, &key))
                         && !self.items.contains_key(&followed.name)
                     {
+                        if followed.name == mount.screen
+                            && matches!(
+                                status,
+                                PageStatus::Ready {
+                                    activity: PageActivity::Idle,
+                                    ..
+                                }
+                            )
+                        {
+                            self.refresh_histories(mount);
+                        }
                         let view = followed
                             .page
                             .view(&mount.core, &self.ctx, Some(status.clone()));
@@ -1345,6 +1479,62 @@ impl Screen {
                         self.refresh(mount, flow, &page);
                     }
                 }
+                HostEffect::SetSetting {
+                    key,
+                    value: vmate_domain::ui_ir::SettingValue::Bool { on },
+                } if key == "weekly" && mount.screen == "timetable" => {
+                    use vmate_domain::policy::settings_rows::{SettingChange, TimetableViewMode};
+                    mount.core.settings.set(SettingChange::TimetableView {
+                        value: if on {
+                            TimetableViewMode::Weekly
+                        } else {
+                            TimetableViewMode::Agenda
+                        },
+                    });
+                }
+                HostEffect::TogglePending { day, index } => {
+                    use vmate_domain::policy::{od_marks::OdMark, settings_rows::SettingChange};
+                    use vtop_analytics::records::ClassStatus;
+                    if mount.screen != "attendance" || !self.ctx.insights {
+                        continue;
+                    }
+                    let Some(ItemPage::History(key)) =
+                        self.items.get("attendance_detail").map(|w| w.page.as_ref())
+                    else {
+                        continue;
+                    };
+                    let Some(detail) = mount
+                        .core
+                        .cached_attendance_detail(flow.into(), key.clone())
+                    else {
+                        continue;
+                    };
+                    let marks: Vec<_> = detail
+                        .classes
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, c)| {
+                            c.day == day
+                                && c.status == Some(ClassStatus::Absent)
+                                && index.is_none_or(|n| n as usize == i + 1)
+                        })
+                        .map(|(_, c)| OdMark {
+                            course_key: key.clone(),
+                            day,
+                            slot: c.slot.clone(),
+                            start: c.start,
+                        })
+                        .collect();
+                    if !marks.is_empty() {
+                        let current = mount.core.settings().od_marks;
+                        let on = !marks.iter().any(|m| current.contains(m));
+                        mount
+                            .core
+                            .settings
+                            .set(SettingChange::OdMarked { marks, on });
+                        changed = true;
+                    }
+                }
                 effect => notify(|| mount.listener.on_effect(effect)),
             }
         }
@@ -1352,6 +1542,48 @@ impl Screen {
             self.redraw_if_visible(mount)?;
         }
         Ok(())
+    }
+
+    fn refresh_histories(&self, mount: &Mount) {
+        if !self.visible
+            || !self.ctx.insights
+            || mount.semester.is_some()
+            || !matches!(mount.screen.as_str(), "attendance" | "timetable")
+        {
+            return;
+        }
+        let Some(semester) = self.ctx.semester.clone() else {
+            return;
+        };
+        let src = mount.screen.clone();
+        let core = mount.core.clone();
+        let tx = mount.engine.screens.tx.clone();
+        let id = mount.id;
+        let monday = self.ctx.today - (self.ctx.today + 3).rem_euclid(7);
+        let flow = mint_flow_id("script.histories");
+        mount
+            .core
+            .schedule
+            .runtime
+            .spawn(&flow.clone(), async move {
+                if core.selected_semester().as_ref() != Some(&semester) {
+                    return;
+                }
+                let keys = if src == "timetable" {
+                    core.stale_attendance_details(flow.clone(), monday, 7)
+                } else {
+                    core.mismatched_attendance_details(flow.clone())
+                };
+                if !keys.is_empty()
+                    && !core
+                        .histories_refresh(flow, src, Some(semester.clone()), keys)
+                        .await
+                        .is_empty()
+                {
+                    drop(tx.send(Command::Update(id, Update::Histories(semester))));
+                }
+            })
+            .detach();
     }
 
     fn refresh(&self, mount: &Mount, flow: &str, page: &str) {
@@ -1427,11 +1659,10 @@ pub(crate) mod tests {
             decode_pack_archive(&encode_pack_archive(&files).unwrap()).unwrap(),
             files
         );
-        assert!(
-            core.list_script_screens()
-                .iter()
-                .any(|meta| meta.id == "marks")
-        );
+        let screens = core.list_script_screens();
+        for id in ["marks", "attendance", "timetable"] {
+            assert!(screens.iter().any(|meta| meta.id == id), "missing {id}");
+        }
         assert_eq!(core.script_pack_status().active_slot, "A");
         assert!(core.set_script_safe_mode(true).unwrap().safe_mode);
         assert!(!core.set_script_safe_mode(false).unwrap().safe_mode);

@@ -67,7 +67,14 @@ private val SCRIPT_SWITCHES = mapOf("semester_picker" to SwitchKey.SEMESTER_PICK
 fun ScriptScreen(screenId: String, item: String? = null) {
     // Another semester than the app's, for this screen only, as `SemesterPicker` does natively.
     var viewed by remember(SemesterChoice.selected) { mutableStateOf("") }
-    val params = remember(item, viewed) { listOfNotNull(item?.let { Kv("item", it) }, viewed.takeIf { it.isNotEmpty() }?.let { Kv("semester", it) }) }
+    val clock24h = vitapmate.ui.is24Hour()
+    val params = remember(item, viewed, clock24h) {
+        listOfNotNull(
+            Kv("clock_24h", clock24h.toString()),
+            item?.let { Kv("item", it) },
+            viewed.takeIf { it.isNotEmpty() }?.let { Kv("semester", it) },
+        )
+    }
     var proposal by remember { mutableStateOf<HostEffect.ProposeWrite?>(null) }
     val store = rememberScriptScreen(
         screenId,
@@ -144,6 +151,7 @@ private fun rememberHostEffects(screenId: String, onPropose: ScreenStore.(HostEf
     val src = "ui.$screenId"
     return { effect ->
         when (effect) {
+            is HostEffect.TogglePending -> Unit // Handled by the runtime against the open history.
             is HostEffect.Toast -> showToast(effect.title, effect.message, tone = effect.tone.toast())
             is HostEffect.Copy -> copy(effect.text)
             is HostEffect.OpenUrl ->
@@ -185,7 +193,7 @@ private fun Tone.toast(): ToastTone = when (this) {
     Tone.SUCCESS -> ToastTone.Success
     Tone.WARNING -> ToastTone.Warning
     Tone.DANGER -> ToastTone.Error
-    Tone.NEUTRAL, Tone.ACCENT, Tone.LAB -> ToastTone.Neutral
+    Tone.NEUTRAL, Tone.ACCENT, Tone.LAB, Tone.QUIET -> ToastTone.Neutral
 }
 
 private fun Haptics.play(style: HapticStyle) = when (style) {

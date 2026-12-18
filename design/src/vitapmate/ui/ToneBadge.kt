@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +20,10 @@ import vitapmate.ui.system.SurfaceRole
 
 val neutralTone: Tone
     @Composable get() = AppTheme.colors.run { Tone(mutedForeground, secondary, mutedForeground) }
+
+/** Grey for what has no state yet, as a class not posted: an outline dot on a raised fill. */
+val quietTone: Tone
+    @Composable get() = MaterialTheme.colorScheme.run { Tone(outline, surfaceContainerHigh, onSurfaceVariant) }
 
 /** A small pill of text. [highlights] marks the parts of [label] that a search matched. */
 @Composable

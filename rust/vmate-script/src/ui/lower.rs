@@ -5,8 +5,8 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value as Json};
 use sha2::{Digest, Sha256};
 use vmate_domain::ui_ir::{
-    DrawLayer, DrawRecipe, HostEffect, MAX_UI_DEPTH, MAX_UI_NODES, ThemeRecipe, UiFrame, UiNode,
-    UiNodeKind, UiOp, UiSlot, is_known_icon, validate_draw_recipe, validate_frame,
+    DrawLayer, DrawRecipe, HostEffect, MAX_UI_DEPTH, MAX_UI_NODES, ThemeRecipe, UiBox, UiFrame,
+    UiNode, UiNodeKind, UiOp, UiPad, UiSlot, is_known_icon, validate_draw_recipe, validate_frame,
 };
 
 use super::CONTAINERS;
@@ -105,6 +105,17 @@ fn lists(map: &mut Object, names: &[&str]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// `on_x = "name"` is short for `on_x = {name = "name"}`.
+fn actions(map: &mut Object) {
+    for (key, value) in map {
+        if key.starts_with("on_") && value.is_string() {
+            let mut action = Object::new();
+            action.insert("name".into(), value.take());
+            *value = action.into();
+        }
+    }
 }
 
 fn no_extra(map: &Object) -> Result<()> {
@@ -254,17 +265,26 @@ pub(super) fn slots(kind: &str) -> &'static [(&'static str, UiSlot)] {
 
 /// One node's own props, `type` included and `key`, `grow` and slots taken out, as its kind.
 pub(super) fn lower_kind(mut props: Object) -> Result<UiNodeKind> {
-    for (key, value) in &mut props {
-        if key.starts_with("on_") && value.is_string() {
-            let mut action = Object::new();
-            action.insert("name".into(), value.take());
-            *value = action.into();
-        }
-    }
+    actions(&mut props);
     lists(
         &mut props,
-        &["options", "spans", "cells", "days", "points", "pages"],
+        &[
+            "options", "spans", "cells", "days", "points", "pages", "metrics", "runs",
+        ],
     )?;
+    if let Some(cells) = props.get_mut("cells") {
+        for cell in list(cells)?.iter_mut().filter_map(Json::as_object_mut) {
+            actions(cell);
+            lists(cell, &["marks"])?;
+        }
+    }
+    if let Some(columns) = props.get_mut("columns") {
+        for column in list(columns)? {
+            if let Some(blocks) = column.get_mut("blocks") {
+                list(blocks)?;
+            }
+        }
+    }
     if let Some(draw) = props.get_mut("recipe") {
         recipe(draw)?;
     }
@@ -285,6 +305,43 @@ pub(super) fn lower_kind(mut props: Object) -> Result<UiNodeKind> {
             None => page.clone_from(&pages.first().cloned()),
         }
     }
+    if let UiNodeKind::Spacer { size } = kind
+        && !(0.0..=UiPad::MAX).contains(&size)
+    {
+        return Err(Error::runtime(format!(
+            "'size' must be from 0 to {}",
+            UiPad::MAX
+        )));
+    }
+    match &kind {
+        UiNodeKind::Row { space, .. } | UiNodeKind::Column { space, .. } => {
+            within("row", "space", *space, 0.0..=UiPad::MAX)?
+        }
+        UiNodeKind::Text {
+            size,
+            tracking,
+            leading,
+            runs,
+            ..
+        } => {
+            within("text", "size", *size, 6.0..=96.0)?;
+            within("text", "tracking", *tracking, -8.0..=8.0)?;
+            within("text", "leading", *leading, 0.5..=3.0)?;
+            for run in runs {
+                within("run", "size", run.size, 6.0..=96.0)?;
+                within("run", "tracking", run.tracking, -8.0..=8.0)?;
+            }
+        }
+        UiNodeKind::Icon { size, .. } => within("icon", "size", *size, 8.0..=64.0)?,
+        UiNodeKind::ProgressBar { height, .. } => {
+            within("progress_bar", "height", *height, 2.0..=32.0)?
+        }
+        UiNodeKind::Ring { size, stroke, .. } => {
+            within("ring", "size", *size, 8.0..=160.0)?;
+            within("ring", "stroke", *stroke, 1.0..=24.0)?;
+        }
+        _ => {}
+    }
     if let Some(icon) = kind.icons().into_iter().find(|icon| !is_known_icon(icon)) {
         return Err(Error::runtime(format!(
             "unknown icon '{icon}' (engine.d.luau's `Icon` lists them)"
@@ -293,8 +350,107 @@ pub(super) fn lower_kind(mut props: Object) -> Result<UiNodeKind> {
     Ok(kind)
 }
 
-/// `key` and `grow`, which every node takes.
-fn common(props: &mut Object) -> Result<(String, bool)> {
+/// `pad` as a number, the same on every side, or `{x, y, start, top, end, bottom}`, the sides
+/// overriding `x` and `y`.
+pub(super) fn pad(value: Json) -> Result<UiPad> {
+    let side = |v: &Json| -> Result<f64> {
+        match v.as_f64() {
+            Some(n) if (0.0..=UiPad::MAX).contains(&n) => Ok(n),
+            _ => Err(Error::runtime(format!(
+                "'pad' sides must be numbers from 0 to {}",
+                UiPad::MAX
+            ))),
+        }
+    };
+    match value {
+        Json::Number(_) => {
+            let n = side(&value)?;
+            Ok(UiPad {
+                start: n,
+                top: n,
+                end: n,
+                bottom: n,
+            })
+        }
+        Json::Object(map) => {
+            let mut pad = UiPad::default();
+            for (name, v) in &map {
+                let n = side(v)?;
+                match name.as_str() {
+                    "x" => (pad.start, pad.end) = (n, n),
+                    "y" => (pad.top, pad.bottom) = (n, n),
+                    "start" | "top" | "end" | "bottom" => {}
+                    other => return Err(Error::runtime(format!("'pad' has no side '{other}'"))),
+                }
+            }
+            for (name, v) in &map {
+                let n = side(v)?;
+                match name.as_str() {
+                    "start" => pad.start = n,
+                    "top" => pad.top = n,
+                    "end" => pad.end = n,
+                    "bottom" => pad.bottom = n,
+                    _ => {}
+                }
+            }
+            Ok(pad)
+        }
+        _ => Err(Error::runtime("'pad' must be a number or a table of sides")),
+    }
+}
+
+/// `frame`: the box a node is drawn in, its `inset` written like `pad`.
+pub(super) fn frame(value: Json) -> Result<UiBox> {
+    let Json::Object(mut map) = value else {
+        return Err(Error::runtime("'frame' must be a table"));
+    };
+    actions(&mut map);
+    if let Some(inset) = map.remove("inset") {
+        map.insert(
+            "inset".into(),
+            serde_json::to_value(pad(inset)?).map_err(Error::external)?,
+        );
+    }
+    for side in ["width", "height", "min_height"] {
+        if let Some(n) = map.get(side)
+            && !n.as_f64().is_some_and(|n| (0.0..=UiBox::MAX).contains(&n))
+        {
+            return Err(Error::runtime(format!(
+                "'frame.{side}' must be from 0 to {}",
+                UiBox::MAX
+            )));
+        }
+    }
+    strict(map.into()).map_err(|e| context("frame", &e))
+}
+
+/// A number prop of a kind, checked to lie in `range`.
+fn within(
+    kind: &str,
+    name: &str,
+    value: Option<f64>,
+    range: std::ops::RangeInclusive<f64>,
+) -> Result<()> {
+    match value {
+        Some(n) if !range.contains(&n) => Err(Error::runtime(format!(
+            "{kind}'s '{name}' must be from {} to {}",
+            range.start(),
+            range.end()
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// The props every node takes.
+struct Common {
+    key: String,
+    grow: bool,
+    pad: Option<UiPad>,
+    share: Option<f64>,
+    frame: Option<UiBox>,
+}
+
+fn common(props: &mut Object) -> Result<Common> {
     let key = match props.remove("key") {
         None => String::new(),
         Some(Json::String(key)) => key,
@@ -305,7 +461,22 @@ fn common(props: &mut Object) -> Result<(String, bool)> {
         Some(Json::Bool(grow)) => grow,
         Some(_) => return Err(Error::runtime("'grow' must be a boolean")),
     };
-    Ok((key, grow))
+    let pad = props.remove("pad").map(pad).transpose()?;
+    let share = match props.remove("share") {
+        None => None,
+        Some(w) => match w.as_f64() {
+            Some(w) if w > 0.0 && w <= 1e6 => Some(w),
+            _ => return Err(Error::runtime("'share' must be a number above 0")),
+        },
+    };
+    let frame = props.remove("frame").map(frame).transpose()?;
+    Ok(Common {
+        key,
+        grow: grow || share.is_some(),
+        pad,
+        share,
+        frame,
+    })
 }
 
 /// `e` under `what`, without the "runtime error" each wrapping would add.
@@ -369,7 +540,13 @@ impl Builder {
             .and_then(Json::as_str)
             .unwrap_or_default()
             .to_owned();
-        let (key, grow) = common(&mut props)?;
+        let Common {
+            key,
+            grow,
+            pad,
+            share,
+            frame,
+        } = common(&mut props)?;
         let here = step(&kind, &key, index);
         let at = |e: Error| context(&here, &e);
         if children.is_some() && !CONTAINERS.contains(&kind.as_str()) {
@@ -398,6 +575,9 @@ impl Builder {
             key,
             slot,
             grow,
+            pad,
+            share,
+            frame,
             kind,
         };
         let id = self.id(parent, slot, index, &node.key);

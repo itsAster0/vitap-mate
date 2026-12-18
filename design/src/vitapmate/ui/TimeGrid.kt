@@ -1,4 +1,4 @@
-package vitapmate.features.timetable
+package vitapmate.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -15,23 +15,11 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import vitapmate.observability.trace
-import com.composables.icons.lucide.FlaskConical
-import com.composables.icons.lucide.Lucide
+import vitapmate.core.TimeBlock
+import vitapmate.core.TimeColumn
 import kotlin.math.floor
-import vitapmate.core.CalendarMark
-import vitapmate.core.ClassDay
-import vitapmate.core.ClassKind
-import vitapmate.core.ClassSlot
-import vitapmate.core.TimetableDay
 import vitapmate.data.istDay
 import vitapmate.data.istMinute
-import vitapmate.ui.AppTheme
-import vitapmate.ui.LocalContentPadding
-import vitapmate.ui.PressScale
-import vitapmate.ui.clock
-import vitapmate.ui.dayOfMonth
-import vitapmate.ui.isoWeekday
-import vitapmate.ui.nums
 
 private val GUTTER = 32.dp
 private val HEADER = 60.dp
@@ -39,60 +27,30 @@ private val NOTE = 14.dp
 private val HOUR = 80.dp
 private val MIN_DAY = 108.dp
 private val GRID_TOP = 10.dp
-private val DAY_NAMES = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+private class Block(val slot: TimeBlock, val column: Int)
 
-private class Block(val slot: ClassSlot, val column: Int, val labFat: Boolean)
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun WeeklyGrid(
-    classDays: List<Int>,
-    slots: List<ClassSlot>,
-    window: List<TimetableDay>?,
-    now: State<Long>,
-    h24: Boolean,
-    onOpen: (ClassSlot) -> Unit,
-    modifier: Modifier = Modifier,
-) {
+internal fun TimeGrid(days: List<TimeColumn>, modifier: Modifier, onOpen: (TimeBlock) -> Unit) {
+    val now = rememberNow()
+    val h24 = is24Hour()
     val scheme = MaterialTheme.colorScheme
-    val today by remember { derivedStateOf { istDay(now.value) } }
-    val weekday = if (window == null) 0 else isoWeekday(today)
-    // On Sundays the grid shows the coming week, since the current one is over.
-    val dates = window?.let { if (weekday == 7) it.subList(7, 14) else it.subList(0, 7) }
-    val start = slots.minOf { it.start } / 60 * 60
-    val end = (slots.maxOf { it.end } + 59) / 60 * 60
-    val gridHeight = HOUR * (maxOf(60, end - start) / 60f)
-    // A working day that follows another day's order (a Saturday on Monday's timetable) gets a
-    // column of its own, with that day's classes.
-    val days = remember(classDays, dates) {
-        (classDays + dates?.mapIndexedNotNull { i, d -> if (d.classes.any { it.slot.day != i }) i + 1 else null }.orEmpty()).distinct().sorted()
+    val today = istDay(now.value)
+    val todayIndex = days.indexOfFirst { it.day == today }
+    val blocks = remember(days) {
+        days.flatMapIndexed { col, day -> day.blocks.filter { it.start in 0..1439 && it.end in (it.start + 1)..1440 }.map { Block(it, col) } }
     }
-    val todayIndex = days.indexOf(weekday)
+    if (blocks.isEmpty()) return
+    val start = blocks.minOf { it.slot.start } / 60 * 60
+    val end = (blocks.maxOf { it.slot.end } + 59) / 60 * 60
+    val gridHeight = HOUR * ((end - start) / 60f)
     fun yOf(minute: Int): Dp = HOUR * ((minute - start) / 60f)
-    val blocks = remember(slots, days, dates) {
-        days.flatMapIndexed { col, day ->
-            val classes = dates?.get(day - 1)?.classes
-            val shifted = classes?.takeIf { cs -> cs.any { it.slot.day + 1 != day } }
-            shifted?.map { Block(it.slot, col, it.state == ClassDay.LAB_FAT) }
-                ?: slots.filter { it.day + 1 == day }.map { s -> Block(s, col, classes?.firstOrNull { it.slot == s }?.state == ClassDay.LAB_FAT) }
-        }
-    }
-    // The class under way changes a few times a day; only then do blocks recompose.
     val liveSlot by remember(blocks, todayIndex) {
         derivedStateOf {
             val m = istMinute(now.value)
             if (todayIndex < 0) null else blocks.firstOrNull { it.column == todayIndex && it.slot.start <= m && it.slot.end > m }?.slot
         }
     }
-    val notes = if (dates == null) emptyMap() else days.associateWith { d ->
-        val date = dates[d - 1]
-        when (date.mark) {
-            CalendarMark.HOLIDAY -> "Holiday"
-            CalendarMark.NO_CLASSES -> "No class"
-            CalendarMark.EXAM -> date.title
-            else -> null
-        }
-    }.filterValues { it != null }
+    val notes = days.mapNotNull { it.note }
     val headerHeight = HEADER + if (notes.isEmpty()) 0.dp else NOTE
     val bottom = LocalContentPadding.current.calculateBottomPadding()
 
@@ -133,12 +91,12 @@ fun WeeklyGrid(
                         ) {
                             for (day in days) {
                                 DayHeader(
-                                    name = DAY_NAMES[day - 1],
-                                    date = dates?.get(day - 1)?.day,
-                                    isToday = day == weekday,
+                                    name = day.label,
+                                    date = day.day,
+                                    isToday = day.day == today,
                                     count = blocks.count { it.column == days.indexOf(day) },
                                     // An empty note keeps every header aligned when one day has a note.
-                                    note = if (notes.isEmpty()) null else notes[day] ?: "",
+                                    note = if (notes.isEmpty()) null else day.note.orEmpty(),
                                     modifier = Modifier.width(dayWidth).fillMaxHeight(),
                                 )
                             }
@@ -152,14 +110,14 @@ fun WeeklyGrid(
                     Box(Modifier.weight(1f).horizontalScroll(horizontal)) {
                         Layout(
                             content = {
-                                for (b in blocks) key(b.column, b.slot.start) {
-                                    GridBlock(b.slot, b.labFat, live = b.slot == liveSlot, height = blockHeight(b.slot, ::yOf), h24 = h24) { onOpen(b.slot) }
+                                for (b in blocks) key(b.column, b.slot.onPress, b.slot.start) {
+                                    GridBlock(b.slot, live = b.slot == liveSlot, height = blockHeight(b.slot, ::yOf), h24 = h24) { onOpen(b.slot) }
                                 }
                             },
                             modifier = Modifier
                                 .size(gridWidth, gridHeight + 8.dp)
                                 .drawBehind {
-                                    trace("timetable.weekly.draw") {
+                                    trace("time_grid.draw") {
                                         if (todayIndex >= 0) {
                                             drawRoundRect(
                                                 scheme.surfaceContainerHigh,
@@ -184,7 +142,7 @@ fun WeeklyGrid(
                                     drawRoundRect(scheme.primary, Offset(x + dot / 2, y - 1.dp.toPx()), Size(dayWidth.toPx() - dot / 2, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
                                 },
                         ) { measurables, constraints ->
-                            trace("timetable.weekly.layout") {
+                            trace("time_grid.layout") {
                                 val placeables = measurables.mapIndexed { i, m ->
                                     m.measure(Constraints.fixed((dayWidth - 4.dp).roundToPx(), blockHeight(blocks[i].slot, ::yOf).roundToPx()))
                                 }
@@ -203,7 +161,7 @@ fun WeeklyGrid(
     }
 }
 
-private fun blockHeight(slot: ClassSlot, yOf: (Int) -> Dp): Dp = max(30.dp, yOf(slot.end) - yOf(slot.start) - 3.dp)
+private fun blockHeight(slot: TimeBlock, yOf: (Int) -> Dp): Dp = max(30.dp, yOf(slot.end) - yOf(slot.start) - 3.dp)
 
 @Composable
 private fun HourLabels(start: Int, end: Int, h24: Boolean, yOf: (Int) -> Dp, now: State<Long>?, modifier: Modifier) = Box(modifier) {
@@ -265,14 +223,12 @@ private fun DayHeader(name: String, date: Int?, isToday: Boolean, count: Int, no
     }
 }
 
-/** One class in the grid: the kind's quiet fill (opaque, so grid lines don't show through), solid while live. */
+/** One interval in the grid: the kind's quiet fill (opaque, so grid lines don't show through), solid while live. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun GridBlock(slot: ClassSlot, labFat: Boolean, live: Boolean, height: Dp, h24: Boolean, onPress: () -> Unit) {
+private fun GridBlock(slot: TimeBlock, live: Boolean, height: Dp, h24: Boolean, onPress: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val tones = AppTheme.tones
-    val isLab = slot.kind == ClassKind.LAB
-    val tone = if (labFat) tones.warning else if (isLab) tones.lab else tones.accentTone
+    val tone = slot.tone.tone()
     val fill = if (live) tone.base else tone.subtle
     val ink = if (live) scheme.surface else scheme.onSurface
     val accent = if (live) scheme.surface else tone.onSubtle
@@ -282,8 +238,8 @@ private fun GridBlock(slot: ClassSlot, labFat: Boolean, live: Boolean, height: D
     val blockRadius = AppTheme.shapes.cornerRadius(14.dp)
     PressScale(
         onPress,
-        Modifier.fillMaxSize().testTag(classTag(slot)),
-        semanticsLabel = "${slot.name}, ${clock(slot.start, h24)}, room ${slot.room}",
+        Modifier.fillMaxSize().testTag(slot.onPress.arg ?: slot.title),
+        semanticsLabel = slot.label ?: "${slot.title}, ${clock(slot.start, h24)}, ${slot.value}",
         scale = 0.95f,
     ) {
         Column(
@@ -293,20 +249,20 @@ private fun GridBlock(slot: ClassSlot, labFat: Boolean, live: Boolean, height: D
                 .padding(start = 9.dp, top = 5.dp, end = 4.dp, bottom = 4.dp),
         ) {
             val small = MaterialTheme.typography.labelSmall.nums(fontSize = 10.sp)
-            Text(slot.code, Modifier.fitDown(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMediumEmphasized.nums(fontSize = 12.sp), color = ink)
-            Text(slot.room, maxLines = 1, overflow = TextOverflow.Clip, style = MaterialTheme.typography.labelMediumEmphasized.nums(fontSize = 11.5.sp), color = accent)
+            Text(slot.subtitle, Modifier.fitDown(), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMediumEmphasized.nums(fontSize = 12.sp), color = ink)
+            Text(slot.value, maxLines = 1, overflow = TextOverflow.Clip, style = MaterialTheme.typography.labelMediumEmphasized.nums(fontSize = 11.5.sp), color = accent)
             Row(Modifier.fitDown(), verticalAlignment = Alignment.CenterVertically) {
-                if (labFat) {
-                    Text("LAB FAT ", style = small, color = accent)
-                } else if (isLab) {
-                    Icon(Lucide.FlaskConical, null, Modifier.size(10.dp), tint = if (live) scheme.surface else tone.base)
+                if (slot.prefix != null) {
+                    Text(slot.prefix.orEmpty(), style = small, color = accent)
+                } else if (slot.icon != null) {
+                    Icon(scriptIcon(slot.icon.orEmpty()), null, Modifier.size(10.dp), tint = if (live) scheme.surface else tone.base)
                     Spacer(Modifier.width(2.dp))
                 }
                 Text("${short(slot.start)}–${short(slot.end)}", style = small, color = muted)
             }
             if (nameLines > 0) {
                 Spacer(Modifier.height(2.dp))
-                Text(slot.name, maxLines = nameLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = muted)
+                Text(slot.title, maxLines = nameLines, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp), color = muted)
             }
         }
     }

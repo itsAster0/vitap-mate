@@ -123,6 +123,17 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Engine {
+    /// These routes have no compiled screen. A pack predating them uses the bundled entry.
+    pub(crate) fn screen_pack(&self, id: &str) -> Arc<LoadedPack> {
+        let pack = self.active();
+        if matches!(id, "attendance" | "timetable") && pack.entry(&format!("screen_{id}")).is_err()
+        {
+            self.packs.embedded()
+        } else {
+            pack
+        }
+    }
+
     /// The pack everything runs from.
     pub(crate) fn active(&self) -> Arc<LoadedPack> {
         #[cfg(any(test, feature = "dev-override"))]

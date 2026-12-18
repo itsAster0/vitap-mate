@@ -3,7 +3,7 @@ use std::path::Path;
 
 use mlua::Result;
 use serde_json::{Value, json};
-use vmate_domain::ui_ir::{UiEvent, UiFrame, UiNodeKind, UiOp, validate_frame};
+use vmate_domain::ui_ir::{UiEvent, UiFrame, UiNode, UiNodeKind, UiOp, validate_frame};
 use vmate_script::protocol::{Args, RawPayload, VtopPageMachine, install_protocol_globals};
 use vmate_script::ui::{ScreenCtx, ScreenHost, apply_frame, diff_frames};
 use vmate_script::{Capabilities, FixedClock, PackSource, TracingSink, Vm, VmProfile};
@@ -72,11 +72,15 @@ fn attendance_matches_rust_on_original_and_trimmed_fixtures() -> Result<()> {
     Ok(())
 }
 
-fn kinds(frame: &UiFrame) -> impl Iterator<Item = &UiNodeKind> {
+fn nodes(frame: &UiFrame) -> impl Iterator<Item = &UiNode> {
     frame.ops.iter().filter_map(|op| match op {
-        UiOp::Put { node, .. } => Some(&node.kind),
+        UiOp::Put { node, .. } => Some(node),
         _ => None,
     })
+}
+
+fn kinds(frame: &UiFrame) -> impl Iterator<Item = &UiNodeKind> {
+    nodes(frame).map(|node| &node.kind)
 }
 
 fn advance(host: &ScreenHost, prev: &UiFrame, patch: Option<UiFrame>) -> Result<UiFrame> {
@@ -119,29 +123,86 @@ fn attendance_demo_insights_and_course_projection() -> Result<()> {
     let update = host.update_ctx(&ctx)?;
     let ready = advance(&host, &loading, update)?;
     let advice = |frame: &UiFrame| {
-        kinds(frame).any(|kind| matches!(kind, UiNodeKind::Badge { label, chip: true, .. } if label.starts_with("Can skip ")))
+        kinds(frame).any(
+            |kind| matches!(kind, UiNodeKind::Text { text, .. } if text.starts_with("Can skip ")),
+        )
     };
     assert!(!advice(&ready));
     ctx.settings.insert("show_skip_advice".into(), true.into());
     let update = host.update_ctx(&ctx)?;
     let insights = advance(&host, &ready, update)?;
     assert!(advice(&insights));
-    assert!(kinds(&insights).any(|kind| matches!(kind, UiNodeKind::Hero { .. })));
+    assert!(!kinds(&insights).any(|kind| matches!(kind, UiNodeKind::Hero { .. })));
+    assert!(kinds(&insights).any(|kind| matches!(kind, UiNodeKind::Badge { status: true, .. })));
+
+    let tap = |name: &str, arg: Option<&str>| UiEvent::Action {
+        action: vmate_domain::ui_ir::UiAction {
+            name: name.into(),
+            arg: arg.map(str::to_owned),
+        },
+    };
+    ctx.analytics.insert(
+        "plan.ECE2015.theory".into(),
+        json!({
+            "unposted":0, "upcoming":2, "until":null, "must_attend":1, "can_miss":1,
+            "days":[{"day":20789,"classes":1},{"day":20798,"classes":1}], "best_percent":77.2
+        }),
+    );
+    let patch = host.update_ctx(&ctx)?;
+    let mut insights = advance(&host, &insights, patch)?;
+    for (name, arg) in [
+        ("planner", None),
+        ("pick_day", Some("20789")),
+        ("calendar", None),
+        ("close", None),
+    ] {
+        let (patch, _) = host.dispatch(tap(name, arg), &ctx)?;
+        insights = advance(&host, &insights, patch)?;
+        match name {
+            "planner" => assert!(kinds(&insights).any(|k| matches!(
+                k,
+                UiNodeKind::ChoiceChip {
+                    selected: false,
+                    ..
+                }
+            ))),
+            "pick_day" => assert!(
+                kinds(&insights)
+                    .any(|k| matches!(k, UiNodeKind::ChoiceChip { selected: true, .. }))
+            ),
+            "calendar" => {
+                assert!(kinds(&insights).any(|k| matches!(k, UiNodeKind::DayGrid { .. })))
+            }
+            _ => assert!(!kinds(&insights).any(|k| matches!(k, UiNodeKind::Sheet { .. }))),
+        }
+    }
 
     // Computer Architecture has 42 of 55 classes in the demo.
-    let action = kinds(&insights)
-        .find_map(|kind| match kind {
-            UiNodeKind::SectionCard {
-                on_press: Some(action),
-                ..
-            } if action.arg.as_deref() == Some("ECE2015.theory") => Some(action.clone()),
-            _ => None,
+    let action = nodes(&insights)
+        .find_map(|node| {
+            let action = node.frame.as_ref()?.on_press.as_ref()?;
+            (action.arg.as_deref() == Some("ECE2015.theory")).then(|| action.clone())
         })
         .unwrap();
     let (patch, effects) = host.dispatch(UiEvent::Action { action }, &ctx)?;
-    assert!(effects.is_empty());
+    assert!(
+        matches!(effects.as_slice(), [vmate_domain::ui_ir::HostEffect::WatchPage {page,..}] if page == "attendance_detail")
+    );
     let mut sheet = advance(&host, &insights, patch)?;
-    assert!(kinds(&sheet).any(|kind| matches!(kind, UiNodeKind::Sheet { title: Some(title), .. } if title == "Computer Architecture")));
+    assert!(kinds(&sheet).any(
+        |kind| matches!(kind, UiNodeKind::Text { text, .. } if text == "Computer Architecture")
+    ));
+    // Semester-end plans and a clean history have no cutoff or last absence.
+    ctx.pages.insert("attendance_detail".into(), json!({"status":"ready","data":{
+        "key":"ECE2015.theory","present":42,"absent":0,"on_duty":0,"streak":42,
+        "update_time":100,"last_missed":null,"classes":[],
+        "plans":[{"until":null,"upcoming":8,"unposted":0,"attended":42,"held":55,"days":[],"best_percent":79.4}]
+    }}));
+    let patch = host.update_ctx(&ctx)?;
+    sheet = advance(&host, &sheet, patch)?;
+    assert!(
+        kinds(&sheet).any(|kind| matches!(kind, UiNodeKind::Text { text, .. } if text == "Missed"))
+    );
     for (step, projected) in [("Attend", "43 of 56"), ("Skip", "43 of 57")] {
         let action = kinds(&sheet)
             .find_map(|kind| match kind {

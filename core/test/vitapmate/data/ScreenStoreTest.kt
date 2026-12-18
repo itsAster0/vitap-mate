@@ -20,9 +20,9 @@ import vitapmate.core.UiSlot
 
 @OptIn(ExperimentalUnsignedTypes::class)
 class ScreenStoreTest {
-    private fun column(key: String = "", slot: UiSlot = UiSlot.CONTENT) = UiNode(key, slot, false, UiNodeKind.Column(Gap.NONE, UiAlign.START, null))
+    private fun column(key: String = "", slot: UiSlot = UiSlot.CONTENT) = UiNode(key, slot, false, null, null, null, UiNodeKind.Column(Gap.NONE, null, null, UiAlign.START, null))
 
-    private fun header(title: String, slot: UiSlot = UiSlot.CONTENT) = UiNode(title, slot, false, UiNodeKind.SectionHeader(title, false))
+    private fun header(title: String, slot: UiSlot = UiSlot.CONTENT) = UiNode(title, slot, false, null, null, null, UiNodeKind.SectionHeader(title, false))
 
     private fun put(id: Int, node: UiNode) = UiOp.Put(id.toUInt(), node)
 

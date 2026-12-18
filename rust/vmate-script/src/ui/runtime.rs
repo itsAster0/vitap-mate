@@ -24,6 +24,7 @@ pub struct ScreenCtx {
     pub today: i32,
     pub pages: BTreeMap<String, Json>,
     pub settings: BTreeMap<String, Json>,
+    pub analytics: BTreeMap<String, Json>,
     pub insights: bool,
     pub demo: bool,
 }

@@ -25,6 +25,10 @@ fn pack() -> Result<PackSource> {
             include_str!("../../../scripts/shared/timetable.luau"),
         ),
         (
+            "shared/attendance.luau",
+            include_str!("../../../scripts/shared/attendance.luau"),
+        ),
+        (
             "shared/exams.luau",
             include_str!("../../../scripts/shared/exams.luau"),
         ),
@@ -165,6 +169,13 @@ fn texts(frame: &UiFrame) -> Vec<&str> {
 fn card_action(frame: &UiFrame, name: &str) -> UiAction {
     nodes(frame)
         .find_map(|node| match &node.kind {
+            UiNodeKind::Panel {
+                on_press: Some(press),
+                ..
+            } if press.name == name => Some(press.clone()),
+            UiNodeKind::TimelineRow { block, .. } if block.on_press.name == name => {
+                Some(block.on_press.clone())
+            }
             UiNodeKind::SectionCard {
                 on_press: Some(press),
                 ..
@@ -291,10 +302,9 @@ fn timetable_from_loading_through_a_day_to_a_class_sheet() -> Result<()> {
     let mut screen = Screen::mount(
         "screens/timetable",
         "timetable",
-        &["timetable"],
+        &["timetable", "attendance", "calendar", "exams", "faculty"],
         at(monday, 510, SEM, &[("timetable", loading())]),
     )?;
-    screen.picker_above_page();
     assert!(!screen.has(|kind| matches!(kind, UiNodeKind::WeekStrip { .. })));
     assert!(!screen.page("timetable", failed())?);
 
@@ -323,12 +333,18 @@ fn timetable_from_loading_through_a_day_to_a_class_sheet() -> Result<()> {
         Some((dates::ist_unix_ms(monday.into(), 530), true))
     );
     assert!(screen.has(
-        |kind| matches!(kind, UiNodeKind::Badge { label, tone: Tone::Lab, .. } if label == "305")
+        |kind| matches!(kind, UiNodeKind::TimelineRow { block, .. } if block.value == "305" && block.tone == Tone::Lab)
     ));
     assert!(screen.has(
         |kind| matches!(kind, UiNodeKind::Badge { label, chip: true, .. } if label == "Clash")
     ));
-    assert!(texts(&screen.frame).contains(&"Dr. Lab Faculty"));
+    assert!(nodes(&screen.frame).any(|node| {
+        node.key == "focus"
+            && node
+                .frame
+                .as_ref()
+                .is_some_and(|frame| frame.on_press.is_some())
+    }));
 
     // The class ends: the countdown says so, and the next render, a minute on, counts to the lab's end.
     screen.ctx.now_ms = dates::ist_unix_ms(monday.into(), 535);
@@ -342,9 +358,7 @@ fn timetable_from_loading_through_a_day_to_a_class_sheet() -> Result<()> {
     assert!(screen.send(number("day", monday + 1))?);
     assert_eq!(pager(&screen.frame, "days"), (monday + 1).to_string());
     assert!(
-        texts(&screen.frame)
-            .iter()
-            .any(|text| text.starts_with("Free until"))
+        screen.has(|kind| matches!(kind, UiNodeKind::TimelineGap { icon, label, .. } if icon == "coffee" && label.starts_with("Free until")))
     );
     assert!(screen.send(pick("swipe", &(monday + 2).to_string()))?);
     assert_eq!(pager(&screen.frame, "days"), (monday + 2).to_string());
@@ -354,6 +368,8 @@ fn timetable_from_loading_through_a_day_to_a_class_sheet() -> Result<()> {
     // A card opens its sheet, which the swipe down closes.
     let open = card_action(&screen.frame, "open");
     assert!(screen.send(UiEvent::Action { action: open })?);
+    assert!(screen.has(|kind| matches!(kind, UiNodeKind::FactGrid { .. })));
+    assert!(screen.has(|kind| matches!(kind, UiNodeKind::Medallion { tone: Some(_), .. })));
     let sheet = keyed(&screen.frame, "class").unwrap();
     assert!(
         matches!(&sheet.kind, UiNodeKind::Sheet { half_stop: true, on_dismiss, .. } if on_dismiss.name == "close")
@@ -389,7 +405,12 @@ fn timetable_demo_week_without_insights_and_a_day_off() -> Result<()> {
         &[("timetable", ready(demo("timetable@AP2026272")))],
     );
     ctx.insights = false;
-    let mut screen = Screen::mount("screens/timetable", "timetable", &["timetable"], ctx)?;
+    let mut screen = Screen::mount(
+        "screens/timetable",
+        "timetable",
+        &["timetable", "attendance", "calendar", "exams", "faculty"],
+        ctx,
+    )?;
     assert_eq!(
         countdown(&screen.frame),
         Some((dates::ist_unix_ms(tuesday.into(), 661), false))
@@ -400,15 +421,14 @@ fn timetable_demo_week_without_insights_and_a_day_off() -> Result<()> {
     // Monday has no classes in the demo.
     assert!(screen.send(number("day", tuesday - 1))?);
     assert!(
-        screen.has(|kind| matches!(kind, UiNodeKind::Hero { title, .. } if title == "No classes"))
+        screen.has(|kind| matches!(kind, UiNodeKind::Text { text, .. } if text == "No classes"))
     );
     // After the last class of the day.
     screen.send(tap("today", None))?;
     screen.set(|ctx| ctx.now_ms = dates::ist_unix_ms(tuesday.into(), 1200))?;
     assert!(
-        screen.has(
-            |kind| matches!(kind, UiNodeKind::Hero { title, .. } if title == "Done for today")
-        )
+        screen
+            .has(|kind| matches!(kind, UiNodeKind::Text { text, .. } if text == "Done\nfor today"))
     );
     assert!(countdown(&screen.frame).is_none());
     Ok(())
@@ -431,10 +451,92 @@ fn timetable_keeps_a_crowded_week_inside_the_node_budget() -> Result<()> {
     let mut screen = Screen::mount(
         "screens/timetable",
         "timetable",
-        &["timetable"],
+        &["timetable", "attendance", "calendar", "exams", "faculty"],
         at(monday, 600, SEM, &[("timetable", ready(data))]),
     )?;
     screen.send(number("day", monday + 6))?;
+    assert!(screen.most < MAX_UI_NODES);
+    Ok(())
+}
+
+#[test]
+fn timetable_parity_enrichment_weekly_mode_and_sheets() -> Result<()> {
+    // Tuesday 6 October 2026, 11:15: instructional day with live class & attendance pills.
+    let tuesday = day(6, 10, 2026);
+    let mut ctx = at(
+        tuesday,
+        675,
+        DEMO_SEM,
+        &[
+            ("timetable", ready(demo("timetable@AP2026272"))),
+            ("attendance", ready(demo("attendance@AP2026272"))),
+            ("calendar", ready(demo("academic_calendar@AP2026272"))),
+            ("exams", ready(demo("exam_schedule@AP2026272"))),
+            ("faculty", ready(demo("faculty_directory"))),
+        ],
+    );
+    ctx.settings.insert("show_skip_advice".into(), true.into());
+    let mut screen = Screen::mount(
+        "screens/timetable",
+        "timetable",
+        &["timetable", "attendance", "calendar", "exams", "faculty"],
+        ctx,
+    )?;
+
+    // Attendance pills appear on Tuesday's meeting classes.
+    assert!(screen.has(|kind| matches!(
+        kind,
+        UiNodeKind::RingLabel { label, .. } if label.contains('%')
+    )));
+
+    // Free day (Monday has no classes in demo) shows Week ahead + Attendance watch.
+    assert!(screen.send(number("day", tuesday - 1))?);
+    assert!(keyed(&screen.frame, "week_ahead").is_some());
+    assert!(keyed(&screen.frame, "attendance_watch").is_some());
+
+    // Step to next week, switch to Weekly overview mode, then jump back to Today.
+    assert!(screen.send(tap("next_week", None))?);
+    assert!(screen.send(pick("mode", "week"))?);
+    assert!(
+        screen.has(|kind| matches!(kind, UiNodeKind::TimeGrid {columns} if !columns.is_empty()))
+    );
+    assert!(!screen.has(|kind| matches!(kind, UiNodeKind::WeekStrip { .. })));
+    assert!(screen.send(pick("mode", "agenda"))?);
+    assert!(screen.send(tap("today", None))?);
+    assert_eq!(pager(&screen.frame, "days"), tuesday.to_string());
+
+    // Open a class sheet: shows attendance card, and tapping it emits OpenDetail("attendance").
+    let open = card_action(&screen.frame, "open");
+    assert!(screen.send(UiEvent::Action { action: open })?);
+    assert!(keyed(&screen.frame, "class").is_some());
+    let att_press = match &keyed(&screen.frame, "att_card").expect("att_card").kind {
+        UiNodeKind::Panel {
+            on_press: Some(press),
+            ..
+        } => press.clone(),
+        other => panic!("unexpected att_card: {other:?}"),
+    };
+    let (patch, effects) = screen
+        .host
+        .dispatch(UiEvent::Action { action: att_press }, &screen.ctx)?;
+    assert!(effects.iter().any(|e| matches!(
+        e,
+        vmate_domain::ui_ir::HostEffect::OpenDetail { screen, .. } if screen == "attendance"
+    )));
+    screen.accept(patch)?;
+
+    // Exam day (17 November 2026 = FAT): WeekStrip marks exam days and hero shows the FAT paper.
+    let fat_day = day(17, 11, 2026);
+    screen.set(|c| {
+        c.today = fat_day;
+        c.now_ms = dates::ist_unix_ms(fat_day.into(), 600);
+    })?;
+    assert!(screen.has(|kind| matches!(
+        kind,
+        UiNodeKind::WeekStrip { days, .. } if days.iter().any(|d| d.day == fat_day && d.marked)
+    )));
+    assert!(texts(&screen.frame).contains(&"None meet today"));
+
     assert!(screen.most < MAX_UI_NODES);
     Ok(())
 }

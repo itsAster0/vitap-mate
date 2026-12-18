@@ -327,6 +327,8 @@ pub enum Tone {
     Danger,
     /// Lab sessions, as against theory.
     Lab,
+    /// Grey for what has no state yet, as a class not posted: an outline on a raised fill.
+    Quiet,
 }
 
 /// A step of the `Space` scale.
@@ -636,6 +638,10 @@ pub struct UiFrame {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 #[cfg_attr(feature = "ffi", boltffi::data)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "BoltFFI requires the node inline in the wire operation"
+)]
 pub enum UiOp {
     /// Adds node `id`, or replaces its content and keeps its children.
     Put { id: u32, node: UiNode },
@@ -657,7 +663,30 @@ pub struct UiNode {
     /// Takes the room its siblings leave (`Modifier.weight(1f)`).
     #[serde(default)]
     pub grow: bool,
+    /// Room kept around the node, in place of the inset the shell would give it.
+    #[serde(default)]
+    pub pad: Option<UiPad>,
+    /// Its share of a row's or column's room beside other growing siblings; implies `grow`.
+    pub share: Option<f64>,
+    /// The box it is drawn in, inside `pad`.
+    pub frame: Option<UiBox>,
     pub kind: UiNodeKind,
+}
+
+/// Room around a node, in dp: the exact spacing a native screen uses, where [`Gap`]'s steps don't
+/// reach. On a `lazy_list` it is the room inside the scroll, around its rows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct UiPad {
+    pub start: f64,
+    pub top: f64,
+    pub end: f64,
+    pub bottom: f64,
+}
+
+impl UiPad {
+    /// The most room a script may ask for on a side.
+    pub const MAX: f64 = 64.0;
 }
 
 /// One choice of a [`UiNodeKind::ConnectedChoice`].
@@ -711,6 +740,180 @@ pub struct WeekCell {
     pub marked: bool,
 }
 
+/// A positioned interval. Times are local minutes since midnight.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct TimeBlock {
+    pub start: i32,
+    pub end: i32,
+    pub title: String,
+    pub subtitle: String,
+    pub value: String,
+    pub caption: String,
+    pub tone: Tone,
+    pub prefix: Option<String>,
+    pub icon: Option<String>,
+    /// Read out, in place of "title, start, value".
+    #[serde(default)]
+    pub label: Option<String>,
+    pub on_press: UiAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct TimeColumn {
+    pub day: i32,
+    pub label: String,
+    pub note: Option<String>,
+    pub blocks: Vec<TimeBlock>,
+}
+
+/// A font weight, over a text style's own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum TextWeight {
+    Regular,
+    Medium,
+    SemiBold,
+    Bold,
+    ExtraBold,
+}
+
+/// A rounded shape's corners, from the theme's scale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum Corner {
+    Large,
+    ExtraLarge,
+    ExtraLargeIncreased,
+}
+
+/// A run of a [`UiNodeKind::Text`]: its own weight, tone, size and spacing over the text's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct TextRun {
+    pub text: String,
+    pub weight: Option<TextWeight>,
+    pub tone: Option<Tone>,
+    /// The tone's deep shade, as on its own tint, in place of its base.
+    #[serde(default)]
+    pub deep: bool,
+    /// In sp, 6 to 96.
+    pub size: Option<f64>,
+    /// Letter spacing in sp, -8 to 8.
+    pub tracking: Option<f64>,
+}
+
+/// What fills a [`UiBox`]. The neutral fills are the theme's surfaces; `Veil` is the colour
+/// written around it at 12%; `Ink` is that colour itself, and what is in it is written in the fill
+/// around it, so a chip or medallion turns over on a solid card; `Tonal` and `Faded` are a tonal
+/// control's fill, live and off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum BoxFill {
+    Card,
+    Surface,
+    Low,
+    Container,
+    High,
+    Highest,
+    Veil,
+    Ink,
+    Accent,
+    Tonal,
+    Faded,
+}
+
+/// A box's outline, from the theme's shapes: its corner scale, the cookie, and its badges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum BoxShape {
+    Pill,
+    Small,
+    Medium,
+    Large,
+    LargeIncreased,
+    ExtraLarge,
+    ExtraLargeIncreased,
+    Tile,
+    Card,
+    Dialog,
+    Cookie,
+    HeroBadge,
+    IconBadge,
+}
+
+/// The box any node can be drawn in: a fill (a neutral surface, or a `tone`'s tint, or its base
+/// when `solid`) in a shape, a size, room inside (`inset`), and a press. What is in it is written
+/// in the fill's own ink. In a [`Joined`] row or column, a box without a shape takes its place's.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct UiBox {
+    pub fill: Option<BoxFill>,
+    pub tone: Option<Tone>,
+    #[serde(default)]
+    pub solid: bool,
+    pub shape: Option<BoxShape>,
+    pub inset: Option<UiPad>,
+    /// In dp, up to [`UiBox::MAX`].
+    pub width: Option<f64>,
+    pub height: Option<f64>,
+    pub min_height: Option<f64>,
+    /// Centres what is in it, which then is only as big as itself.
+    #[serde(default)]
+    pub center: bool,
+    pub on_press: Option<UiAction>,
+    /// Read out for the press.
+    pub label: Option<String>,
+    /// An outline in the tone, as an open slot beside filled ones.
+    pub border: Option<Tone>,
+}
+
+impl UiBox {
+    /// The largest side a script may give a box.
+    pub const MAX: f64 = 480.0;
+}
+
+/// A row or column whose children's boxes meet, as a connected button group: its ends round by
+/// `outer` dp, the seams between by `inner`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct Joined {
+    pub outer: f64,
+    pub inner: f64,
+}
+
+/// One day of a [`UiNodeKind::DayGrid`]: toned, with up to four marks or a badge under it, and
+/// a corner text or icon at its top end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct DayCell {
+    pub day: i32,
+    pub tone: Option<Tone>,
+    #[serde(default)]
+    pub marks: Vec<Tone>,
+    pub badge: Option<String>,
+    pub corner: Option<String>,
+    pub icon: Option<String>,
+    /// Read out, and the press's label.
+    pub label: Option<String>,
+    pub on_press: Option<UiAction>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum TimePhase {
+    Done,
+    Now,
+    Next,
+    Later,
+}
+
 /// One value of a [`UiNodeKind::Chart`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ffi", boltffi::data)]
@@ -749,6 +952,9 @@ pub enum UiNodeKind {
     Column {
         #[serde(default)]
         gap: Gap,
+        /// An exact gap in dp, 0 to 64, over `gap`.
+        space: Option<f64>,
+        joined: Option<Joined>,
         #[serde(default)]
         align: UiAlign,
         /// Read out for the whole, in place of its children's own.
@@ -758,10 +964,16 @@ pub enum UiNodeKind {
     Row {
         #[serde(default)]
         gap: Gap,
+        /// An exact gap in dp, 0 to 64, over `gap`.
+        space: Option<f64>,
+        joined: Option<Joined>,
         #[serde(default)]
         align: UiAlign,
         #[serde(default)]
         wrap: bool,
+        /// Scrolls sideways when its children do not fit, in place of wrapping.
+        #[serde(default)]
+        scrolls: bool,
         /// As a column's.
         label: Option<String>,
     },
@@ -792,10 +1004,14 @@ pub enum UiNodeKind {
         on_select: Option<UiAction>,
     },
     /// `AnimatedVisibility`: children that fold away while not `open`.
-    Reveal { open: bool },
+    Reveal {
+        open: bool,
+    },
 
     // Data display
     Text {
+        /// Empty with `runs`.
+        #[serde(default)]
         text: String,
         #[serde(default)]
         style: TextStyle,
@@ -814,6 +1030,24 @@ pub enum UiNodeKind {
         /// Read out as a heading.
         #[serde(default)]
         heading: bool,
+        /// Tabular figures, so digits line up (`nums()`). `None` is on; turn it off for prose,
+        /// where the font's tabular spaces would widen it.
+        nums: Option<bool>,
+        /// The colour's opacity, 0 to 1: a secondary line on a tinted card is 0.82.
+        alpha: Option<f64>,
+        /// The tone's deep shade, as on its own tint, in place of its base.
+        #[serde(default)]
+        deep: bool,
+        /// A weight over the style's own.
+        weight: Option<TextWeight>,
+        /// Size and letter spacing in sp over the style's, 6 to 96 and -8 to 8, and line height as
+        /// a multiple of the size, 0.5 to 3.
+        size: Option<f64>,
+        tracking: Option<f64>,
+        leading: Option<f64>,
+        /// Pieces in their own weight, tone or size, in place of `text`.
+        #[serde(default)]
+        runs: Vec<TextRun>,
     },
     /// An `Icon`, on an `IconCircle` when `circle`.
     Icon {
@@ -823,6 +1057,8 @@ pub enum UiNodeKind {
         circle: bool,
         /// Read out; `None` for decoration.
         label: Option<String>,
+        /// In dp, 8 to 64; 16 when `None`.
+        size: Option<f64>,
     },
     /// `ToneBadge`, or `StatusChip` for a state with `chip`.
     Badge {
@@ -834,9 +1070,19 @@ pub enum UiNodeKind {
         solid: bool,
         #[serde(default)]
         chip: bool,
+        /// Large animated numeric badge. Takes precedence over chip and icon.
+        #[serde(default)]
+        status: bool,
+        /// Turned over: filled with the ink around it and written in the fill around it.
+        #[serde(default)]
+        inverse: bool,
     },
     /// `KindChip`.
-    KindChip { course: CourseKind },
+    KindChip {
+        course: CourseKind,
+        /// Over its tint, as on a tinted card.
+        fill: Option<BoxFill>,
+    },
     /// `StatTile`.
     StatTile {
         value: String,
@@ -943,6 +1189,9 @@ pub enum UiNodeKind {
         style: IconButtonStyle,
         #[serde(default)]
         disabled: bool,
+        /// A 24 dp icon, as a top bar's own; a new icon turns in.
+        #[serde(default)]
+        large: bool,
         on_press: UiAction,
     },
     /// `ChoiceChip`.
@@ -1029,6 +1278,10 @@ pub enum UiNodeKind {
         /// Also stops half way up.
         #[serde(default)]
         half_stop: bool,
+        /// Nine tenths of the screen high on the page's own colour, with a slim handle, as a
+        /// detail sheet whose children lay themselves out.
+        #[serde(default)]
+        tall: bool,
         on_dismiss: UiAction,
     },
     NativeSlot {
@@ -1049,9 +1302,22 @@ pub enum UiNodeKind {
         marker: Option<f64>,
         /// Read out.
         label: Option<String>,
+        /// In dp, 2 to 32; 6 when `None`.
+        height: Option<f64>,
+        /// A track of the ink around it, as on a tinted card.
+        #[serde(default)]
+        veil: bool,
+        /// Written under the threshold.
+        threshold_label: Option<String>,
+        /// A live line in the ink around it, from `from_ms` to `to_ms` (Unix ms) over `value`.
+        from_ms: Option<i64>,
+        to_ms: Option<i64>,
     },
     /// `Pips`.
-    Pips { filled: u32, total: u32 },
+    Pips {
+        filled: u32,
+        total: u32,
+    },
     /// Spans on one track, itself `from` to `to`: a day's classes, a course's weights.
     SpanBar {
         spans: Vec<BarSpan>,
@@ -1074,6 +1340,8 @@ pub enum UiNodeKind {
     /// A week of days with one pill that slides.
     WeekStrip {
         days: Vec<WeekCell>,
+        on_previous: Option<UiAction>,
+        on_next: Option<UiAction>,
         selected: i32,
         /// As [`UiNodeKind::ConnectedChoice`]'s.
         pager: Option<String>,
@@ -1096,6 +1364,105 @@ pub enum UiNodeKind {
         max: Option<f64>,
         /// Read out in place of the values.
         label: Option<String>,
+    },
+    /// Equal cells of a value over its key. A lone cell with no value reads as one sentence; among
+    /// others, a cell with no value shows its key as an alert in `tone`.
+    MetricStrip {
+        metrics: Vec<Kv>,
+    },
+    TimeGrid {
+        columns: Vec<TimeColumn>,
+    },
+    TimelineGap {
+        icon: String,
+        label: String,
+        hint: String,
+        #[serde(default)]
+        active: bool,
+        #[serde(default)]
+        done: bool,
+    },
+    FactGrid {
+        #[serde(default)]
+        split_last: bool,
+    },
+    TimelineRow {
+        block: TimeBlock,
+        phase: TimePhase,
+        minute: Option<i32>,
+        first: bool,
+        last: bool,
+        muted: bool,
+        /// No length or countdown under the times, as once the row says how it went.
+        #[serde(default)]
+        quiet: bool,
+    },
+    Panel {
+        tone: Option<Tone>,
+        #[serde(default)]
+        solid: bool,
+        #[serde(default)]
+        gap: Gap,
+        /// Its corners: a card's own when unset.
+        corner: Option<Corner>,
+        /// Untoned, one step above what it is on, as a box in a sheet.
+        #[serde(default)]
+        raised: bool,
+        on_press: Option<UiAction>,
+    },
+    Medallion {
+        tone: Option<Tone>,
+        value: String,
+        caption: String,
+        #[serde(default)]
+        large: bool,
+        /// Read out, in place of "value, caption".
+        label: Option<String>,
+        /// Over the tone or the surface; `Ink` turns it over on a solid card.
+        fill: Option<BoxFill>,
+    },
+    RingLabel {
+        #[serde(default)]
+        centered: bool,
+        value: f64,
+        label: String,
+        hint: Option<String>,
+        tone: Tone,
+        #[serde(default)]
+        backed: bool,
+        /// Read out as one, in place of the label and hint.
+        said: Option<String>,
+    },
+    /// A circle filled `value` (0 to 1) round in the tone: `size` dp across, `stroke` thick, on the
+    /// tone's tint, or a grey track when `grey`.
+    Ring {
+        value: f64,
+        tone: Tone,
+        size: Option<f64>,
+        stroke: Option<f64>,
+        #[serde(default)]
+        grey: bool,
+    },
+    /// One month of days under weekday initials, sliding when `first` changes. A record (the
+    /// default) dims weekends and rings today; `pick` outlines only the listed days, which can be
+    /// pressed, and fades the rest; `square` gives rounded squares for pills.
+    DayGrid {
+        /// Days since 1970-01-01 of the month's first.
+        first: i32,
+        cells: Vec<DayCell>,
+        #[serde(default)]
+        pick: bool,
+        #[serde(default)]
+        square: bool,
+    },
+    /// A hairline across, `faint` on a card.
+    Divider {
+        #[serde(default)]
+        faint: bool,
+    },
+    /// Empty room, `size` dp high in a column and as wide in a row: a native screen's `Spacer`.
+    Spacer {
+        size: f64,
     },
     /// A canvas as wide as its parent, `aspect` times as wide as it is high.
     Draw {
@@ -1122,10 +1489,18 @@ impl UiNodeKind {
         match self {
             Self::Icon { icon, .. }
             | Self::Tile { icon, .. }
+            | Self::TimelineGap { icon, .. }
             | Self::InfoRow { icon, .. }
             | Self::Callout { icon, .. }
             | Self::EmptyState { icon, .. }
             | Self::IconButton { icon, .. } => vec![icon],
+            Self::DayGrid { cells, .. } => cells.iter().filter_map(|c| c.icon.as_deref()).collect(),
+            Self::TimeGrid { columns } => columns
+                .iter()
+                .flat_map(|c| &c.blocks)
+                .filter_map(|b| b.icon.as_deref())
+                .collect(),
+            Self::TimelineRow { block, .. } => block.icon.as_deref().into_iter().collect(),
             Self::Badge { icon, .. }
             | Self::StatTile { icon, .. }
             | Self::GroupItem { icon, .. }
@@ -1206,6 +1581,11 @@ pub enum HostEffect {
         page: String,
         #[serde(default)]
         args: Vec<Kv>,
+    },
+    /// Toggle local pending OD for a saved absence. The host verifies it against the open history.
+    TogglePending {
+        day: i32,
+        index: Option<u32>,
     },
     SetSetting {
         key: String,
@@ -1890,6 +2270,12 @@ fn check_node(id: u32, node: &UiNode) -> Checked {
         Excess::NotFinite | Excess::Other => UiValidationError::NotFinite { id },
     })?;
     match &node.kind {
+        UiNodeKind::TimeGrid { columns } if columns.len() > 31 => {
+            Err(UiValidationError::TooManyItems {
+                id,
+                count: columns.len(),
+            })
+        }
         // One view a pip.
         UiNodeKind::Pips { total, .. } if *total as usize > MAX_UI_ITEMS => {
             let count = *total as usize;
@@ -2187,6 +2573,8 @@ mod tests {
 
     const COLUMN: UiNodeKind = UiNodeKind::Column {
         gap: Gap::Sm,
+        space: None,
+        joined: None,
         align: UiAlign::Start,
         label: None,
     };
@@ -2196,6 +2584,9 @@ mod tests {
             key: key.into(),
             slot: UiSlot::Content,
             grow: false,
+            pad: None,
+            share: None,
+            frame: None,
             kind,
         };
         UiOp::Put { id, node }
@@ -2296,7 +2687,8 @@ mod tests {
     fn every_kind() -> Vec<UiNodeKind> {
         let go = serde_json::json!({"name": "go"});
         let recipe = recipe(vec![path(3)]);
-        serde_json::from_value(serde_json::json!([
+        let block = serde_json::json!({"start":540,"end":590,"title":"Talk","subtitle":"A","value":"2","caption":"Hall","tone":"accent","on_press":go});
+        let mut kinds: Vec<UiNodeKind> = serde_json::from_value(serde_json::json!([
             {"type": "page"},
             {"type": "page", "page": "marks", "pages": ["marks", "grades"], "semester": true},
             {"type": "lazy_list"},
@@ -2343,7 +2735,22 @@ mod tests {
             {"type": "chart", "chart": "line", "points": [{"label": "Fall", "value": 8.9}]},
             {"type": "draw", "recipe": recipe, "aspect": 2.0},
         ]))
-        .unwrap()
+        .unwrap();
+        kinds.extend(serde_json::from_value::<Vec<UiNodeKind>>(serde_json::json!([
+            {"type": "fact_grid"},
+            {"type": "spacer", "size": 10.0},
+            {"type": "ring", "value": 0.8, "tone": "warning", "size": 32.0},
+            {"type": "day_grid", "first": 20789, "cells": [{"day": 20790, "tone": "danger", "marks": ["success"], "icon": "x"}], "pick": true},
+            {"type": "divider", "faint": true},
+            {"type": "timeline_gap", "icon":"coffee", "label":"Break", "hint":"15m"},
+            {"type": "panel"},
+            {"type": "medallion", "value":"2","caption":"Hall"},
+            {"type": "ring_label", "value":0.8,"label":"80%","tone":"accent"},
+            {"type": "metric_strip", "metrics":[{"key":"Seats","value":"10"}]},
+            {"type": "time_grid", "columns":[{"day":20789,"label":"Tue","blocks":[block]}]},
+            {"type": "timeline_row", "block":block,"phase":"next","first":true,"last":true,"muted":false},
+        ])).unwrap());
+        kinds
     }
 
     #[test]
@@ -2687,6 +3094,11 @@ mod tests {
             threshold: None,
             marker,
             label: None,
+            height: None,
+            veil: false,
+            threshold_label: None,
+            from_ms: None,
+            to_ms: None,
         };
         let many = |count| Err(UiValidationError::TooManyItems { id: 1, count });
         let not_finite = Err(UiValidationError::NotFinite { id: 1 });

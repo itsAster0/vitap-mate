@@ -30,10 +30,10 @@ page_outings = "vtop/outings.luau"
 page_coursepage = "vtop/coursepage.luau"
 vitian_backup = "vitian/backup.luau"
 screen_marks = "screens/marks.luau"
+screen_attendance = "screens/attendance.luau"
+screen_timetable = "screens/timetable.luau"
 # Other scripts/screens/*.luau files remain in the repo ready to enable via OTA packs
 # (dev/preview/stable) without turning on unverified screens in the factory baseline:
-# screen_attendance = "screens/attendance.luau"
-# screen_timetable = "screens/timetable.luau"
 # screen_exams = "screens/exams.luau"
 # screen_grades = "screens/grades.luau"
 # screen_calendar = "screens/calendar.luau"

@@ -113,6 +113,9 @@ const CONTAINERS: &[&str] = &[
     "pager",
     "reveal",
     "hero",
+    "timeline_row",
+    "fact_grid",
+    "panel",
     "sheet",
 ];
 const LEAVES: &[&str] = &[
@@ -144,7 +147,16 @@ const LEAVES: &[&str] = &[
     "month_grid",
     "week_strip",
     "countdown",
+    "spacer",
+    "divider",
+    "ring",
+    "day_grid",
     "chart",
+    "metric_strip",
+    "time_grid",
+    "timeline_gap",
+    "medallion",
+    "ring_label",
     "draw",
 ];
 const SHAPES: &[&str] = &[
@@ -192,7 +204,13 @@ fn check_node(mut props: lower::Object) -> Result<()> {
         .and_then(Json::as_str)
         .unwrap_or_default()
         .to_owned();
-    for name in ["key", "grow"]
+    if let Some(pad) = props.remove("pad") {
+        lower::pad(pad)?;
+    }
+    if let Some(frame) = props.remove("frame") {
+        lower::frame(frame)?;
+    }
+    for name in ["key", "grow", "share"]
         .into_iter()
         .chain(lower::slots(&kind).iter().map(|(name, _)| *name))
     {

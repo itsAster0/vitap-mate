@@ -3,11 +3,34 @@
 
 package vitapmate.ui
 
+import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import vitapmate.ui.system.BadgeRole
+import vitapmate.ui.system.SurfaceRole
+import kotlin.math.roundToInt
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,8 +58,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import vitapmate.core.BoxFill
+import vitapmate.core.BoxShape
 import vitapmate.core.ButtonStyle
+import vitapmate.core.Joined
+import vitapmate.core.TextWeight
+import vitapmate.core.UiBox
 import vitapmate.core.ChartKind
+import vitapmate.core.Corner
 import vitapmate.core.CourseKind
 import vitapmate.core.FacultyMember
 import vitapmate.core.Gap
@@ -55,6 +84,7 @@ import vitapmate.core.UiAction
 import vitapmate.core.UiAlign
 import vitapmate.core.UiEvent
 import vitapmate.core.UiNodeKind
+import vitapmate.core.UiPad
 import vitapmate.core.UiPhase
 import vitapmate.core.UiSlot
 import vitapmate.data.PageState
@@ -69,6 +99,18 @@ import vitapmate.data.orNull
 import vitapmate.ui.system.ActionPhase
 import vitapmate.ui.system.IconActionKind
 import vitapmate.ui.system.isReducedMotion
+
+/** A page may place its script actions in the shell bar. Full-screen pages draw them inline. */
+class ScriptToolbar {
+    internal var actions by mutableStateOf<(@Composable () -> Unit)?>(null)
+
+    @Composable
+    fun Content() {
+        actions?.invoke()
+    }
+}
+
+val LocalScriptToolbar = compositionLocalOf<ScriptToolbar?> { null }
 
 /** What the nodes of one screen share. */
 @Stable
@@ -112,6 +154,12 @@ private data class Place(
 private val LocalScript = staticCompositionLocalOf<ScriptHost> { error("no script screen") }
 
 private val LocalPlace = compositionLocalOf { Place() }
+
+/** The fill behind what is drawn: what an `ink` frame writes in, and a bar's halo. */
+private val LocalFill = compositionLocalOf { Color.Unspecified }
+
+/** The shape a frame takes in its place in a joined row or column, when it names none. */
+private val LocalJoin = compositionLocalOf<Shape?> { null }
 
 /** The pages the screen follows, as of the frame drawn: only a `Page` reads them. */
 private val LocalPageStatuses = compositionLocalOf { emptyMap<String, ScriptPageStatus>() }
@@ -162,14 +210,106 @@ private fun Node(element: UiElement, modifier: Modifier = Modifier) {
     val place = LocalPlace.current
     val tag = "${host.screenId}.${key.ifEmpty { element.id.toString() }}"
     val tagged = if (key.isEmpty()) modifier else modifier.testTag(tag)
-    if (place.inset || kind.placesItsOwn) {
-        Draw(element, kind, tagged, tag, host)
+    val pad = element.node.pad
+    val join = LocalJoin.current
+    val draw: @Composable (Modifier) -> Unit = { m ->
+        CompositionLocalProvider(LocalJoin provides null) {
+            when (val frame = element.node.frame) {
+                null -> Draw(element, kind, m, tag, host)
+                else -> Framed(frame, m, join, host, hug = frame.center || kind.hugsContent || LocalPlace.current.hugs) { Draw(element, kind, it, tag, host) }
+            }
+        }
+    }
+    if (pad != null && kind !is UiNodeKind.LazyList) {
+        // The script's own room replaces the inset, so the node sits where a native screen puts it.
+        At(place.copy(inset = true)) { draw(tagged.padding(pad.values)) }
+    } else if (place.inset || kind.placesItsOwn) {
+        draw(tagged)
     } else {
-        At(place.copy(inset = true)) {
-            Draw(element, kind, tagged.padding(start = Space.sm, top = Space.xs, end = Space.sm), tag, host)
+        At(place.copy(inset = true)) { draw(tagged.padding(start = Space.sm, top = Space.xs, end = Space.sm)) }
+    }
+}
+
+/**
+ * [frame]'s box around what [content] draws: its fill, shape, size, inset and press. What is in
+ * it is written in the fill's ink, and an `ink` fill turns the colours around it over.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Framed(frame: UiBox, modifier: Modifier, join: Shape?, host: ScriptHost, hug: Boolean, content: @Composable (Modifier) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val design = AppTheme.design
+    val around = LocalContentColor.current
+    val behind = LocalFill.current.takeOrElse { scheme.surface }
+    val tone = frame.tone?.tone()
+    val (fill, ink) = when {
+        tone != null && frame.solid -> tone.base to scheme.surface
+        tone != null -> tone.subtle to tone.onSubtle
+        else -> when (frame.fill) {
+            null -> Color.Transparent to around
+            BoxFill.CARD -> AppTheme.colors.card to scheme.onSurface
+            BoxFill.SURFACE -> scheme.surface to scheme.onSurface
+            BoxFill.LOW -> scheme.surfaceContainerLow to scheme.onSurface
+            BoxFill.CONTAINER -> scheme.surfaceContainer to scheme.onSurface
+            BoxFill.HIGH -> scheme.surfaceContainerHigh to scheme.onSurface
+            BoxFill.HIGHEST -> scheme.surfaceContainerHighest to scheme.onSurface
+            BoxFill.VEIL -> around.copy(alpha = 0.12f) to around
+            BoxFill.INK -> around to behind
+            BoxFill.ACCENT -> AppTheme.tones.accent to AppTheme.tones.onAccent
+            BoxFill.TONAL -> scheme.secondaryContainer to scheme.onSecondaryContainer
+            BoxFill.FADED -> scheme.onSurface.copy(alpha = 0.1f) to scheme.onSurface.copy(alpha = 0.38f)
+        }
+    }
+    val shape = frame.shape?.shape() ?: join ?: if (fill.alpha > 0f) design.surface.containerShape(SurfaceRole.Card, AppTheme.shapes.large) else RectangleShape
+    val press = host.press(frame.onPress)
+    val sized = modifier
+        .then(frame.width?.let { Modifier.width(it.dp) } ?: Modifier)
+        .then(frame.height?.let { Modifier.height(it.dp) } ?: Modifier)
+        .then(frame.minHeight?.let { Modifier.heightIn(min = it.dp) } ?: Modifier)
+        .then(if (press == null) Modifier else Modifier.clip(shape).clickable(onClickLabel = frame.label, role = Role.Button, onClick = press))
+    design.surface.Container(
+        if (frame.fill == BoxFill.CARD) SurfaceRole.Card else SurfaceRole.Panel,
+        sized,
+        shape,
+        fill,
+        // An open slot's outline, a little faded so the filled ones lead.
+        frame.border?.tone()?.base?.copy(alpha = 0.55f),
+        null,
+        frame.inset?.values ?: PaddingValues(0.dp),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides ink, LocalFill provides if (fill.alpha >= 1f) fill else behind) {
+            val inner = if (frame.center) Modifier.align(Alignment.Center) else Modifier
+            content(if (hug) inner else inner.fillMaxWidth())
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BoxShape.shape(): Shape = with(AppTheme.shapes) {
+    when (this@shape) {
+        BoxShape.PILL -> pill
+        BoxShape.SMALL -> small
+        BoxShape.MEDIUM -> medium
+        BoxShape.LARGE -> large
+        BoxShape.LARGE_INCREASED -> largeIncreased
+        BoxShape.EXTRA_LARGE -> extraLarge
+        BoxShape.EXTRA_LARGE_INCREASED -> extraLargeIncreased
+        BoxShape.TILE -> tile
+        BoxShape.CARD -> card
+        BoxShape.DIALOG -> dialog
+        BoxShape.COOKIE -> MaterialShapes.Cookie9Sided.toShape()
+        BoxShape.HERO_BADGE -> AppTheme.design.surface.badgeShape(BadgeRole.Hero, 0)
+        BoxShape.ICON_BADGE -> AppTheme.design.surface.badgeShape(BadgeRole.Icon, 3)
+    }
+}
+
+/** The shape of child [i] of [count] in a [joined] group. */
+@Composable
+private fun Joined.at(i: Int, count: Int, vertical: Boolean): Shape =
+    connected(i, count, AppTheme.shapes.cornerRadius(outer.dp), AppTheme.shapes.cornerRadius(inner.dp), vertical)
+
+private val UiPad.values: PaddingValues get() = PaddingValues(start.dp, top.dp, end.dp, bottom.dp)
 
 @Composable
 private fun At(place: Place, content: @Composable () -> Unit) = CompositionLocalProvider(LocalPlace provides place, content = content)
@@ -177,7 +317,7 @@ private fun At(place: Place, content: @Composable () -> Unit) = CompositionLocal
 /** Keeps itself or its children off the screen's edge, or has nothing at the edge. */
 private val UiNodeKind.placesItsOwn: Boolean
     get() = when (this) {
-        is UiNodeKind.Page, is UiNodeKind.Column, is UiNodeKind.LazyList, is UiNodeKind.Pager, is UiNodeKind.Reveal,
+        is UiNodeKind.WeekStrip, is UiNodeKind.TimeGrid, is UiNodeKind.Page, is UiNodeKind.Column, is UiNodeKind.LazyList, is UiNodeKind.Pager, is UiNodeKind.Reveal,
         is UiNodeKind.ListGroup, is UiNodeKind.NativeSlot, is UiNodeKind.Sheet,
         -> true
         else -> false
@@ -186,7 +326,7 @@ private val UiNodeKind.placesItsOwn: Boolean
 /** Looks wrong stretched over a column. */
 private val UiNodeKind.hugsContent: Boolean
     get() = when (this) {
-        is UiNodeKind.Icon, is UiNodeKind.Badge, is UiNodeKind.KindChip, is UiNodeKind.ChoiceChip,
+        is UiNodeKind.Medallion, is UiNodeKind.RingLabel, is UiNodeKind.Icon, is UiNodeKind.Badge, is UiNodeKind.KindChip, is UiNodeKind.ChoiceChip,
         is UiNodeKind.IconButton, is UiNodeKind.Toggle, is UiNodeKind.Pips, is UiNodeKind.Countdown, is UiNodeKind.UpdatedLine,
         -> true
         is UiNodeKind.Button -> small
@@ -208,6 +348,7 @@ private fun UiElement.slotOrNull(slot: UiSlot): (@Composable () -> Unit)? {
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: String, host: ScriptHost) {
     when (kind) {
         is UiNodeKind.Page -> ScriptPage(element, kind, modifier, tag)
@@ -240,14 +381,26 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
         is UiNodeKind.Icon -> if (kind.circle) {
             Box(modifier.described(kind.label)) { IconCircle(scriptIcon(kind.icon), (kind.tone ?: ScriptTone.NEUTRAL).tone()) }
         } else {
-            Icon(scriptIcon(kind.icon), kind.label, modifier.size(16.dp), tint = kind.tone.textColor())
+            Icon(scriptIcon(kind.icon), kind.label, modifier.size((kind.size ?: 16.0).dp), tint = kind.tone.textColor())
         }
-        is UiNodeKind.Badge -> if (kind.chip) {
+        is UiNodeKind.Badge -> if (kind.status) {
+            val shape = when (kind.tone) {
+                ScriptTone.NEUTRAL -> StatusShape.Circle
+                ScriptTone.WARNING -> StatusShape.Sun
+                ScriptTone.DANGER -> StatusShape.Burst
+                else -> StatusShape.Cookie
+            }
+            StatusBadge(shape, kind.label, kind.tone.tone(), kind.solid, modifier)
+        } else if (kind.inverse) {
+            val around = LocalContentColor.current
+            val behind = LocalFill.current.takeOrElse { MaterialTheme.colorScheme.surface }
+            StatusChip(kind.label, Tone(behind, around, behind), modifier, kind.icon?.let(::scriptIcon))
+        } else if (kind.chip) {
             StatusChip(kind.label, kind.tone.tone(), modifier, kind.icon?.let(::scriptIcon), kind.solid)
         } else {
             ToneBadge(kind.label, modifier, kind.tone.tone(), kind.icon?.let(::scriptIcon), kind.solid)
         }
-        is UiNodeKind.KindChip -> KindChip(kind.course == CourseKind.LAB, modifier, project = kind.course == CourseKind.PROJECT)
+        is UiNodeKind.KindChip -> KindChip(kind.course == CourseKind.LAB, modifier, kind.fill?.color(), project = kind.course == CourseKind.PROJECT)
         is UiNodeKind.StatTile -> StatTile(kind.value, kind.label, modifier, kind.tone?.tone(), kind.icon?.let(::scriptIcon))
         is UiNodeKind.Tile -> Tile(
             kind.title, tag, scriptIcon(kind.icon), AppTheme.shapes.tile, kind.text, kind.primary, modifier, host.press(kind.onPress),
@@ -263,18 +416,20 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
         }
 
         is UiNodeKind.Button -> ScriptButton(kind, modifier, host)
-        is UiNodeKind.IconButton -> IconAction(
-            scriptIcon(kind.icon),
-            host.press(kind.onPress).takeUnless { kind.disabled },
-            kind.label,
-            modifier,
-            when (kind.style) {
+        is UiNodeKind.IconButton -> {
+            val style = when (kind.style) {
                 IconButtonStyle.PLAIN -> IconActionKind.Plain
                 IconButtonStyle.TONAL -> IconActionKind.Tonal
                 IconButtonStyle.OUTLINE -> IconActionKind.Outline
                 IconButtonStyle.FILLED -> IconActionKind.Filled
-            },
-        )
+            }
+            val press = host.press(kind.onPress).takeUnless { kind.disabled }
+            if (kind.large) {
+                IconAction(press, kind.label, modifier, style) { TurningIcon(scriptIcon(kind.icon)) }
+            } else {
+                IconAction(scriptIcon(kind.icon), press, kind.label, modifier, style)
+            }
+        }
         is UiNodeKind.ChoiceChip -> ChoiceChip(
             kind.selected, { host.send(UiEvent.Action(kind.onPress)) }, kind.label, modifier, kind.icon?.let(::scriptIcon), !kind.disabled,
         )
@@ -290,14 +445,86 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
         is UiNodeKind.Sheet -> ScriptSheet(element, kind, tag, host)
         is UiNodeKind.NativeSlot -> NativeSlot(kind, modifier, host)
 
-        is UiNodeKind.ProgressBar -> ProgressBar(
-            kind.value.toFloat().coerceIn(0f, 1f), kind.tone.tone().base, modifier.described(kind.label), threshold = kind.threshold?.toFloat(), marker = kind.marker?.toFloat(),
-        )
+        is UiNodeKind.ProgressBar -> ScriptProgress(kind, modifier.described(kind.label))
         is UiNodeKind.Pips -> Pips(kind.filled.toInt(), kind.total.toInt(), modifier)
         is UiNodeKind.SpanBar -> ScriptSpanBar(kind, modifier)
         is UiNodeKind.MonthGrid -> ScriptMonthGrid(kind, modifier, tag, host)
         is UiNodeKind.WeekStrip -> ScriptWeekStrip(kind, modifier, tag, host)
         is UiNodeKind.Countdown -> Countdown(kind.atMs, kind.ends, modifier) { host.press(kind.onReached)?.invoke() }
+        is UiNodeKind.MetricStrip -> Row(modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(2.dp)) {
+            val scheme = MaterialTheme.colorScheme
+            kind.metrics.forEachIndexed { i, metric ->
+                val shape = connected(i, kind.metrics.size, AppTheme.shapes.cornerRadius(16.dp), AppTheme.shapes.cornerRadius(6.dp))
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().background(scheme.surfaceContainer, shape).padding(horizontal = Space.xs, vertical = Space.sm),
+                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (metric.value.isNotEmpty()) Text(metric.value, style = MaterialTheme.typography.titleSmallEmphasized.nums(), color = scheme.onSurface, maxLines = 1)
+                    Text(metric.key, style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        is UiNodeKind.TimelineGap -> TimelineGap(kind, modifier)
+        is UiNodeKind.FactGrid -> FactGrid(element.content, kind.splitLast, modifier, host)
+        is UiNodeKind.TimeGrid -> TimeGrid(kind.columns, modifier) { host.send(UiEvent.Action(it.onPress)) }
+        is UiNodeKind.TimelineRow -> TimelineRow(kind, modifier, { host.send(UiEvent.Action(kind.block.onPress)) }, element.slotOrNull(UiSlot.CONTENT))
+        is UiNodeKind.Ring -> {
+            val tone = kind.tone.tone()
+            CircularProgressIndicator(
+                { kind.value.toFloat().coerceIn(0f, 1f) }, modifier.size((kind.size ?: 32.0).dp), tone.base, (kind.stroke ?: 4.0).dp,
+                if (kind.grey) MaterialTheme.colorScheme.surfaceContainerHighest else tone.subtle,
+            )
+        }
+        is UiNodeKind.DayGrid -> DayGrid(kind.first, kind.cells, kind.pick, kind.square, modifier) { cell -> host.press(cell.onPress) }
+        is UiNodeKind.Divider -> HorizontalDivider(modifier, color = if (kind.faint) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.outlineVariant)
+        is UiNodeKind.Panel -> {
+            val tone = kind.tone?.tone()
+            val fill = if (kind.solid) tone?.base else tone?.subtle
+            val ink = if (kind.solid) MaterialTheme.colorScheme.surface else tone?.onSubtle
+            val press = host.press(kind.onPress)
+            Column(
+                modifier.fillMaxWidth().clip(
+                    when (kind.corner) {
+                        Corner.LARGE -> AppTheme.shapes.large
+                        Corner.EXTRA_LARGE -> AppTheme.shapes.extraLarge
+                        Corner.EXTRA_LARGE_INCREASED, null -> AppTheme.shapes.extraLargeIncreased
+                    },
+                ).background(fill ?: if (kind.raised) MaterialTheme.colorScheme.surfaceContainerHigh else AppTheme.colors.card)
+                    .then(if (press == null) Modifier else Modifier.clickable(onClick = press)).padding(if (tone == null || kind.gap == Gap.SM) Space.lg else 20.dp),
+                Arrangement.spacedBy(kind.gap.dp),
+            ) {
+                CompositionLocalProvider(LocalContentColor provides (ink ?: MaterialTheme.colorScheme.onSurface)) {
+                    At(LocalPlace.current.copy(inset = true, onCard = true, hugs = false)) { this@Column.Stack(element.content) }
+                }
+            }
+        }
+        is UiNodeKind.Medallion -> {
+            val tone = kind.tone?.tone()
+            val around = LocalContentColor.current
+            val fill = tone?.subtle ?: if (kind.fill == BoxFill.INK) around else kind.fill?.color() ?: MaterialTheme.colorScheme.surface
+            val ink = tone?.onSubtle ?: if (kind.fill == BoxFill.INK) LocalFill.current.takeOrElse { MaterialTheme.colorScheme.surface } else around
+            // A caption is the secondary ink: the theme's own on a plain card, else the ink a little faded.
+            val caption = if (tone != null || around == MaterialTheme.colorScheme.onSurface) MaterialTheme.colorScheme.onSurfaceVariant else around.copy(alpha = 0.82f)
+            Medallion(kind.value, kind.caption, fill, ink, if (tone != null) 80.dp else if (kind.large) 92.dp else 84.dp, caption, modifier, kind.label)
+        }
+        is UiNodeKind.RingLabel -> {
+            val tone = kind.tone.tone()
+            if (kind.centered) {
+                Box(modifier, contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator({ kind.value.toFloat().coerceIn(0f, 1f) }, Modifier.size(60.dp), tone.base, 5.dp, MaterialTheme.colorScheme.surfaceContainerHighest)
+                    Text(kind.label, style = MaterialTheme.typography.labelLargeEmphasized.nums(), color = tone.onSubtle)
+                }
+            } else Row(
+                (if (kind.backed) modifier.background(MaterialTheme.colorScheme.surface, AppTheme.shapes.pill).padding(start = 6.dp, end = 9.dp, top = 3.dp, bottom = 3.dp) else modifier)
+                    .then(kind.said?.let { said -> Modifier.clearAndSetSemantics { contentDescription = said } } ?: Modifier),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator({ kind.value.toFloat().coerceIn(0f, 1f) }, Modifier.size(14.dp), tone.base, 2.5.dp, tone.subtle, gapSize = 0.dp)
+                Text(kind.label, style = MaterialTheme.typography.labelMediumEmphasized.nums(), color = tone.onSubtle)
+                kind.hint?.let { Text(it, style = MaterialTheme.typography.labelSmall.nums(), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+        }
+        is UiNodeKind.Spacer -> Spacer(modifier.size(kind.size.dp))
         is UiNodeKind.Chart -> ScriptChart(kind, modifier)
         is UiNodeKind.Draw -> ScriptDrawing(kind, modifier, host)
     }
@@ -307,52 +534,67 @@ private fun Draw(element: UiElement, kind: UiNodeKind, modifier: Modifier, tag: 
 
 /** [children] one under another; each as wide as the column, unless its parent [hugs][Place.hugs] them. */
 @Composable
-private fun ColumnScope.Stack(children: List<UiElement>) {
+private fun ColumnScope.Stack(children: List<UiElement>, joined: Joined? = null) {
     val hugs = LocalPlace.current.hugs
     children.forEachIndexed { i, child ->
         key(child.keyAt(i)) {
-            val modifier = if (child.node.grow) Modifier.weight(1f) else Modifier
-            Node(child, if (hugs || child.node.kind.hugsContent) modifier else modifier.fillMaxWidth())
+            val modifier = if (child.node.grow) Modifier.weight(child.share) else Modifier
+            CompositionLocalProvider(LocalJoin provides joined?.at(i, children.size, vertical = true)) {
+                Node(child, if (hugs || child.node.kind.hugsContent) modifier else modifier.fillMaxWidth())
+            }
         }
     }
 }
+
+/** A growing child's share of the room its siblings leave. */
+private val UiElement.share: Float get() = node.share?.toFloat() ?: 1f
 
 @Composable
 private fun ScriptColumn(element: UiElement, kind: UiNodeKind.Column, modifier: Modifier) {
     val place = LocalPlace.current
     Column(
         modifier,
-        Arrangement.spacedBy(kind.gap.dp),
+        Arrangement.spacedBy(kind.space?.dp ?: kind.gap.dp),
         when (kind.align) {
             UiAlign.START -> Alignment.Start
             UiAlign.CENTER -> Alignment.CenterHorizontally
             UiAlign.END -> Alignment.End
         },
-    ) { At(place.copy(hugs = place.hugs || kind.align != UiAlign.START)) { Stack(element.content) } }
+    ) { At(place.copy(hugs = place.hugs || kind.align != UiAlign.START)) { Stack(element.content, kind.joined) } }
 }
 
 @Composable
 private fun ScriptRow(element: UiElement, kind: UiNodeKind.Row, modifier: Modifier) {
     val place = LocalPlace.current
     val children = element.content
-    val gap = Arrangement.spacedBy(kind.gap.dp)
+    val gap = Arrangement.spacedBy(kind.space?.dp ?: kind.gap.dp)
     val align = when (kind.align) {
         UiAlign.START -> Alignment.Top
         UiAlign.CENTER -> Alignment.CenterVertically
         UiAlign.END -> Alignment.Bottom
     }
     // The room a growing child gets is its own to fill; the others are as wide as what is in them.
+    val joined = kind.joined
     val cell: @Composable (Int, UiElement, Modifier) -> Unit = { i, child, weight ->
-        key(child.keyAt(i)) { At(place.copy(inset = true, hugs = !child.node.grow)) { Node(child, if (child.node.grow) weight else Modifier) } }
+        key(child.keyAt(i)) {
+            CompositionLocalProvider(LocalJoin provides joined?.at(i, children.size, vertical = false)) {
+                At(place.copy(inset = true, hugs = !child.node.grow)) { Node(child, if (child.node.grow) weight else Modifier) }
+            }
+        }
     }
-    if (kind.wrap) {
-        FlowRow(modifier, gap, gap, align) { children.forEachIndexed { i, child -> cell(i, child, Modifier.weight(1f)) } }
+    if (kind.scrolls) {
+        Row(modifier.horizontalScroll(rememberScrollState()), gap, align) { children.forEachIndexed { i, child -> cell(i, child, Modifier) } }
         return
     }
-    // Tiles side by side are as high as the highest.
+    if (kind.wrap) {
+        FlowRow(modifier, gap, gap, align) { children.forEachIndexed { i, child -> cell(i, child, Modifier.weight(child.share)) } }
+        return
+    }
+    // Tiles side by side, and the parts of a joined group, are as high as the highest.
     val tiles = children.isNotEmpty() && children.all { it.node.kind is UiNodeKind.Tile || it.node.kind is UiNodeKind.StatTile }
-    Row(if (tiles) modifier.height(IntrinsicSize.Max) else modifier, gap, align) {
-        children.forEachIndexed { i, child -> cell(i, child, if (tiles) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f)) }
+    val even = tiles || joined != null
+    Row(if (even) modifier.height(IntrinsicSize.Max) else modifier, gap, align) {
+        children.forEachIndexed { i, child -> cell(i, child, if (even) Modifier.weight(child.share).fillMaxHeight() else Modifier.weight(child.share)) }
     }
 }
 
@@ -374,7 +616,9 @@ private fun ScriptList(element: UiElement, kind: UiNodeKind.LazyList, modifier: 
         LazyColumn(
             modifier,
             state,
-            contentPadding = PaddingValues(
+            contentPadding = element.node.pad?.let {
+                PaddingValues(it.start.dp, it.top.dp, it.end.dp, LocalContentPadding.current.calculateBottomPadding() + it.bottom.dp)
+            } ?: PaddingValues(
                 start = Space.sm,
                 top = Space.xs,
                 end = Space.sm,
@@ -472,9 +716,19 @@ private fun ScriptPage(element: UiElement, kind: UiNodeKind.Page, modifier: Modi
         }
     }
     val actions = element.slot(UiSlot.TRAILING)
+    val toolbar = LocalScriptToolbar.current
+    if (toolbar != null && actions.isNotEmpty()) {
+        DisposableEffect(toolbar, host, actions) {
+            toolbar.actions = {
+                CompositionLocalProvider(LocalScript provides host) {
+                    At(Place(inset = true, hugs = true)) { actions.forEach { Node(it) } }
+                }
+            }
+            onDispose { toolbar.actions = null }
+        }
+    }
     Column(modifier) {
-        // shortcut: the top bar is the shell's and takes a feature's actions before its screen is drawn; move these there once a script page needs them.
-        if (actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm).testTag("$tag.actions"), Arrangement.End, Alignment.CenterVertically) {
+        if (toolbar == null && actions.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm).testTag("$tag.actions"), Arrangement.End, Alignment.CenterVertically) {
             At(place.copy(inset = true, hugs = true)) { actions.forEachIndexed { i, action -> key(action.keyAt(i)) { Node(action) } } }
         }
         // Above the scaffold, so it stays while the page loads or fails.
@@ -565,24 +819,119 @@ private fun ScriptReveal(element: UiElement, kind: UiNodeKind.Reveal, modifier: 
 
 @Composable
 private fun ScriptText(kind: UiNodeKind.Text, plain: Modifier) {
-    val style = kind.style.of(kind.emphasized).nums()
-    val color = kind.tone.textColor()
+    val base = kind.style.of(kind.emphasized).let { if (kind.nums == false) it else it.nums() }
+    val style = base.copy(
+        fontWeight = kind.weight?.font ?: base.fontWeight,
+        fontSize = kind.size?.sp ?: base.fontSize,
+        letterSpacing = kind.tracking?.sp ?: base.letterSpacing,
+        lineHeight = kind.leading?.em ?: base.lineHeight,
+    )
+    val ink = kind.tone?.takeIf { kind.deep }?.tone()?.onSubtle ?: kind.tone.textColor()
+    val color = kind.alpha?.let { ink.copy(alpha = ink.alpha * it.toFloat().coerceIn(0f, 1f)) } ?: ink
     val modifier = if (kind.heading) plain.semantics { heading() } else plain
+    if (kind.runs.isNotEmpty()) {
+        val runs = kind.runs.map { run -> run to (run.tone?.let { if (run.deep) it.tone().onSubtle else it.textColor() } ?: Color.Unspecified) }
+        val text = buildAnnotatedString {
+            for ((run, tint) in runs) withStyle(
+                SpanStyle(color = tint, fontWeight = run.weight?.font, fontSize = run.size?.sp ?: TextUnit.Unspecified, letterSpacing = run.tracking?.sp ?: TextUnit.Unspecified),
+            ) { append(run.text) }
+        }
+        Text(text, modifier, color, style = style, textAlign = kind.align.text, maxLines = kind.maxLines?.toInt()?.coerceAtLeast(1) ?: Int.MAX_VALUE, overflow = TextOverflow.Ellipsis)
+        return
+    }
     if (kind.roll) {
         RollingText(kind.text, modifier, style, color)
         return
     }
     val lines = kind.maxLines?.toInt()?.coerceAtLeast(1) ?: Int.MAX_VALUE
-    val align = when (kind.align) {
-        UiAlign.START -> TextAlign.Start
-        UiAlign.CENTER -> TextAlign.Center
-        UiAlign.END -> TextAlign.End
-    }
+    val align = kind.align.text
     val query = kind.highlight
     if (query.isNullOrEmpty()) {
         Text(kind.text, modifier, color, style = style, textAlign = align, maxLines = lines, overflow = TextOverflow.Ellipsis)
     } else {
         HighlightedText(kind.text, query, style.copy(textAlign = align), color, modifier, maxLines = lines)
+    }
+}
+
+private val UiAlign.text: TextAlign
+    get() = when (this) {
+        UiAlign.START -> TextAlign.Start
+        UiAlign.CENTER -> TextAlign.Center
+        UiAlign.END -> TextAlign.End
+    }
+
+private val TextWeight.font: FontWeight
+    get() = when (this) {
+        TextWeight.REGULAR -> FontWeight.Normal
+        TextWeight.MEDIUM -> FontWeight.Medium
+        TextWeight.SEMI_BOLD -> FontWeight.SemiBold
+        TextWeight.BOLD -> FontWeight.Bold
+        TextWeight.EXTRA_BOLD -> FontWeight.ExtraBold
+    }
+
+/** A neutral fill's colour, as one thing on another; tinted fills are a frame's own. */
+@Composable
+private fun BoxFill.color(): Color = with(MaterialTheme.colorScheme) {
+    when (this@color) {
+        BoxFill.CARD -> AppTheme.colors.card
+        BoxFill.SURFACE -> surface
+        BoxFill.LOW -> surfaceContainerLow
+        BoxFill.CONTAINER -> surfaceContainer
+        BoxFill.HIGH -> surfaceContainerHigh
+        BoxFill.HIGHEST -> surfaceContainerHighest
+        BoxFill.VEIL -> LocalContentColor.current.copy(alpha = 0.12f)
+        BoxFill.INK -> LocalContentColor.current
+        BoxFill.ACCENT -> AppTheme.tones.accent
+        BoxFill.TONAL -> secondaryContainer
+        BoxFill.FADED -> onSurface.copy(alpha = 0.1f)
+    }
+}
+
+/**
+ * A bar to a value, its threshold labelled under it; on a tinted card its track is the ink's. A
+ * live one is a wavy line in the ink, moving each second from `from_ms` to `to_ms`.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ScriptProgress(kind: UiNodeKind.ProgressBar, modifier: Modifier) {
+    val ink = LocalContentColor.current
+    val from = kind.fromMs
+    val to = kind.toMs
+    if (from != null && to != null && to > from) {
+        // Read in the draw lambda only: the line moves each second without recomposing.
+        val now = rememberNow(1_000)
+        LinearWavyProgressIndicator(
+            progress = { ((now.value - from).toFloat() / (to - from)).coerceIn(0f, 1f) },
+            modifier = modifier.fillMaxWidth(),
+            color = ink,
+            trackColor = ink.copy(alpha = 0.24f),
+        )
+        return
+    }
+    val threshold = kind.threshold?.toFloat()
+    Column(modifier) {
+        ProgressBar(
+            kind.value.toFloat().coerceIn(0f, 1f),
+            kind.tone.tone().base,
+            height = (kind.height ?: 6.0).dp,
+            threshold = threshold,
+            marker = kind.marker?.toFloat(),
+            track = if (kind.veil) ink.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surfaceContainerHighest,
+            halo = LocalFill.current.takeOrElse { AppTheme.colors.card },
+            animationSpec = if (kind.veil) MaterialTheme.motionScheme.slowSpatialSpec() else tween(Motion.SLOW * 2, easing = EaseOutCubic),
+        )
+        val label = kind.thresholdLabel
+        if (label != null && threshold != null) {
+            Text(
+                label,
+                Modifier.fillMaxWidth().padding(top = 2.dp).layout { m, c ->
+                    val p = m.measure(c.copy(minWidth = 0))
+                    layout(c.maxWidth, p.height) { p.place((c.maxWidth * threshold - p.width / 2f).roundToInt(), 0) }
+                },
+                style = MaterialTheme.typography.labelSmallSemiBold,
+                color = ink.copy(alpha = 0.75f),
+            )
+        }
     }
 }
 
@@ -633,6 +982,47 @@ private fun groupItemEnd(element: UiElement, kind: UiNodeKind.GroupItem, value: 
 
 /** All but the last four, as a card number is shown. */
 private fun masked(value: String) = if (value.length <= 4) "•".repeat(value.length) else "•".repeat(value.length - 4) + value.takeLast(4)
+
+@Composable
+private fun FactGrid(children: List<UiElement>, split: Boolean, modifier: Modifier, host: ScriptHost) {
+    val big = AppTheme.shapes.cornerRadius(20.dp)
+    val small = AppTheme.shapes.cornerRadius(6.dp)
+    val pair = split && children.size >= 2
+    val full = children.size - if (pair) 2 else 0
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (i in 0 until full) {
+            val top = if (i == 0) big else small
+            val bottom = if (i == children.lastIndex) big else small
+            FactCell(children[i], Modifier.fillMaxWidth(), RoundedCornerShape(top, top, bottom, bottom), host)
+        }
+        if (pair) {
+            val top = if (full == 0) big else small
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FactCell(children[full], Modifier.weight(3f).fillMaxHeight(), RoundedCornerShape(top, small, small, big), host)
+                FactCell(children.last(), Modifier.weight(2f).fillMaxHeight(), RoundedCornerShape(small, top, big, small), host)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FactCell(child: UiElement, modifier: Modifier, shape: RoundedCornerShape, host: ScriptHost) {
+    val fact = child.node.kind as? UiNodeKind.InfoRow ?: return Node(child, modifier)
+    val press = host.press(fact.onPress)
+    val colors = MaterialTheme.colorScheme
+    val tile = modifier.clip(shape).background(colors.surfaceContainerHigh).testTag("${host.screenId}.${child.node.key}")
+    Column((if (press != null) tile.tappable(press, fact.label, Role.Button) else tile).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(scriptIcon(fact.icon), null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Text(fact.label.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            if (press != null) Icon(Lucide.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant.copy(alpha = 0.7f))
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(fact.text, style = MaterialTheme.typography.titleSmallEmphasized.nums())
+    }
+}
 
 @Composable
 private fun ScriptInfoRow(kind: UiNodeKind.InfoRow, modifier: Modifier, host: ScriptHost) {
@@ -800,16 +1190,31 @@ private fun ScriptDayPicker(kind: UiNodeKind.DayPicker, modifier: Modifier, tag:
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ScriptSheet(element: UiElement, kind: UiNodeKind.Sheet, tag: String, host: ScriptHost) {
+    if (kind.tall) {
+        val surface = MaterialTheme.colorScheme.surface
+        AppSheet({ host.send(UiEvent.Action(kind.onDismiss)) }, tag, rememberAppSheetState(kind.halfStop), containerColor = surface, slimHandle = true) {
+            // The sheet keeps clear of the gesture bar itself: no nav bar to clear in here.
+            CompositionLocalProvider(LocalFill provides surface, LocalContentPadding provides PaddingValues()) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f)) { At(Place(inset = true)) { Stack(element.content) } }
+            }
+        }
+        return
+    }
     AppSheet({ host.send(UiEvent.Action(kind.onDismiss)) }, tag, rememberAppSheetState(kind.halfStop)) {
         kind.title?.let {
             Text(it, Modifier.padding(start = Space.xl, end = Space.xl, bottom = Space.md).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         }
         if (element.content.any { it.fillsHeight }) {
-            At(Place(inset = true)) { Stack(element.content) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm)) {
+                At(Place(inset = false)) { Stack(element.content) }
+            }
         } else {
             At(Place(inset = true, scrolls = true)) {
                 Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(start = Space.lg, end = Space.lg, bottom = Space.xl),
+                    Modifier.verticalScroll(rememberScrollState()).padding(
+                        start = if (kind.halfStop) 24.dp else Space.lg,
+                        end = if (kind.halfStop) 24.dp else Space.lg, bottom = Space.xl,
+                    ),
                     Arrangement.spacedBy(Space.md),
                 ) { Stack(element.content) }
             }
@@ -886,7 +1291,15 @@ private fun ScriptWeekStrip(kind: UiNodeKind.WeekStrip, modifier: Modifier, tag:
             host.send(UiEvent.Number(kind.onSelect, day.toDouble()))
         },
         tag = tag,
-        modifier = modifier,
+        modifier = if (kind.onPrevious == null && kind.onNext == null) modifier.padding(horizontal = Space.sm) else {
+            var offset by remember { mutableFloatStateOf(0f) }
+            val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 40.dp.toPx() }
+            modifier.padding(horizontal = Space.sm).draggable(rememberDraggableState { offset += it }, Orientation.Horizontal,
+                onDragStarted = { offset = 0f },
+                onDragStopped = {
+                    if (abs(offset) >= threshold) host.press(if (offset > 0) kind.onPrevious else kind.onNext)?.invoke()
+                })
+        },
         position = link?.let { { it.position } },
     )
 }
@@ -946,19 +1359,20 @@ private val Gap.dp: Dp
     }
 
 @Composable
-private fun ScriptTone.tone(): Tone = when (this) {
+internal fun ScriptTone.tone(): Tone = when (this) {
     ScriptTone.NEUTRAL -> neutralTone
     ScriptTone.ACCENT -> AppTheme.tones.accentTone
     ScriptTone.SUCCESS -> AppTheme.tones.success
     ScriptTone.WARNING -> AppTheme.tones.warning
     ScriptTone.DANGER -> AppTheme.tones.danger
     ScriptTone.LAB -> AppTheme.tones.lab
+    ScriptTone.QUIET -> quietTone
 }
 
 @Composable
 private fun ScriptTone?.textColor(): Color = when (this) {
     null -> LocalContentColor.current
-    ScriptTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+    ScriptTone.NEUTRAL, ScriptTone.QUIET -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> tone().base
 }
 

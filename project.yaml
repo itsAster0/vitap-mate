@@ -5,7 +5,6 @@ modules:
   - core
   - design
   - features/account
-  - features/attendance
   - features/biometric
   - features/calendar
   - features/community
@@ -20,7 +19,6 @@ modules:
   - features/outing
   - features/profile
   - features/settings
-  - features/timetable
   - features/vtop
   - features/wrapped
   - iosApp

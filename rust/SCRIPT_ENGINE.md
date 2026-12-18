@@ -56,13 +56,13 @@ Native Rust Engine (vmate-core + rust/vmate-script)
 
 ## 4. UI IR & Semantic Primitives (`rust/vmate-domain/src/ui_ir.rs`, `scripts/engine.d.luau`)
 
-- Semantic-only UI: no raw `dp`, no hex colors, no manual offsets, no per-frame Lua callbacks. Every dynamic sibling requires a unique non-empty `key`.
+- Semantic-only UI: no hex colors, no absolute positions, no per-frame Lua callbacks. Every dynamic sibling requires a unique non-empty `key`. Lengths a script gives are room (`pad`, `spacer`, `space`, a frame's `inset`, each 0 to 64 dp) and a frame's size (`width`, `height`, `min_height`, 0 to 480 dp), so a screen can keep the exact room and sizes a native screen keeps without placing anything absolutely.
 - Hard Rust validation budgets per frame:
   - `MAX_NODES = 1_500`
   - `MAX_DEPTH = 24`
   - `MAX_TEXT_BYTES = 2_000` (UTF-8)
   - Unique dynamic sibling keys
-- ~42 semantic primitives mapped 1:1 to `design/src/vitapmate/ui/` (M3 Expressive), plus `ThemeRecipe` + capped `DrawRecipe` (max 64 layers, 512 path points) executed natively in `drawWithCache` at 120fps.
+- 52 primitives mapped 1:1 to `design/src/vitapmate/ui/` (M3 Expressive), plus `ThemeRecipe` + capped `DrawRecipe` (max 64 layers, 512 path points) executed natively in `drawWithCache` at 120fps.
 
 ## 5. Crash-Proof A/B OTA Architecture (`PackState` & `PackManager`)
 
@@ -115,3 +115,139 @@ leaving native recovery and the persisted slots intact.
 - **Phase 5:** Full parser, analytics, screen, diff, widget & wrapped migration (Waves A–D).
 - **Phase 6:** Scriptable themes & 120fps `DrawRecipe` runner.
 - **Phase 7:** Freeze `api = 1` and unlock Tier 1 community plugins.
+
+## Composing schedules and progress cards
+
+Lua owns the layout, selection, sheets and event handlers. The renderer draws
+the same controls for any screen. See `scripts/engine.d.luau` for the signatures.
+
+```lua
+local block = {
+    start = 540, ["end"] = 590, title = "Workshop", subtitle = "Group A",
+    value = "216", caption = "North", tone = "accent",
+    on_press = { name = "open", arg = "workshop" },
+}
+local grid = ui.time_grid({ columns = {
+    { day = ctx.today, label = "Today", blocks = { block } },
+} })
+local row = ui.timeline_row({
+    block = block, phase = "next", first = true, last = true, muted = false,
+}, {
+    ui.ring_label({ value = 0.8, label = "80%", hint = "filled", tone = "success" }),
+})
+local summary = ui.panel({ gap = "md", on_press = "expand" }, {
+    ui.medallion({ value = "216", caption = "North", large = true }),
+    ui.metric_strip({ metrics = { { key = "Booked", value = "8" }, { key = "Free", value = "2" } } }),
+})
+```
+
+### Room around nodes
+
+By default the shell keeps a node 8 dp off the screen's sides and 4 dp below
+the node above it, and a list keeps `gap` between its items. To lay a screen
+out as a native one is laid out, give `pad` and `spacer` instead:
+
+- `pad` on any node replaces that default room: a number for every side, or
+  `{ x, y, start, top, ["end"], bottom }`, a named side over `x` or `y`. On a
+  `lazy_list` it is the list's content padding (the bottom adds the nav bar).
+- `ui.spacer({ size = 12 })` is empty room, as high in a column as it is wide
+  in a row.
+
+```lua
+ui.lazy_list({ pad = { x = 8, top = 0, bottom = 16 }, gap = "none" }, {
+    ui.column({ key = "heading", pad = { x = 4, bottom = 16 } }, {
+        title, ui.spacer({ size = 12 }), ui.span_bar(bar),
+    }),
+    hero,
+    ui.row({ key = "title", pad = { start = 4, top = 24, ["end"] = 4, bottom = 10 } }, { ... }),
+})
+```
+
+Text uses tabular figures unless `nums = false`; turn them off for prose,
+where the font's tabular spaces read wide. `alpha = 0.82` draws text at 82% of
+its colour, as a second line on a tinted card; `deep = true` draws a toned text
+in the tone's deep shade, as on its own tint. `weight`, `size` (sp), `tracking`
+(sp) and `leading` (a multiple of `size`, 0.5 to 3) set its type over the style;
+the theme scales `sp` but not the multiple, so give heights as `leading`. `runs`
+writes one line in parts, each with its own weight, tone, size or tracking, as
+a big figure with a smaller `%`.
+
+### Frames, shares and joined groups
+
+There are no page widgets: a card is a column or row with a `frame`, so a pack
+update can change any layout. Kotlin keeps only the primitives.
+
+- `frame` on any node draws a box behind it: `fill` (`card`, `low`, `container`,
+  `high`, `highest`, `surface`, `veil` for the ink around it at 14%, `ink`,
+  `accent`, `tonal`, `faded`), or a `tone` tint (`solid` for its full colour);
+  a `shape` (`pill`, `small` … `extra_large_increased`, `tile`, `card`,
+  `dialog`, `cookie`, `hero_badge`, `icon_badge`); an `inset` (room inside);
+  `width`, `height`, `min_height`; `center` for its content; `border` (a tone);
+  and `on_press` with a `label`. Text and icons inside take the frame's ink.
+- `share` sizes a child of a row or column by weight, as `share = 1.35` beside
+  `share = 1`. It implies `grow`.
+- `space` on a row or column is an exact gap in dp, over `gap`. `joined =
+  { outer = 22, inner = 8 }` gives the framed children of a row or column one
+  connected shape: the ends round by `outer`, the seams by `inner`. A joined
+  row also makes its children one height. `scrolls` on a row scrolls sideways.
+- `ui.ring` is a progress ring (`value`, `tone`, `size`, `stroke`, `grey` for an
+  unknown). `ui.day_grid` is a month of days from `first`: each cell has a tone,
+  up to four `marks` or a `badge`, a `corner` text or `icon`, and an `on_press`
+  with an arg; `pick` lays it out for choosing days, `square` with square cells.
+- A `progress_bar` takes a `height`, a `veil` track for a tinted card, a
+  `threshold_label` under its tick, and `from_ms`/`to_ms` for a live wavy line.
+- Tone `quiet` is the grey of things not yet known, as a class not posted.
+
+```lua
+ui.column({ key = "summary", space = 12, frame = { fill = "low", shape = "extra_large", inset = 16 } }, {
+    ui.text({ key = "title", text = "Today", style = "display_small", leading = 1.04 }),
+    ui.row({ key = "marks", joined = { outer = 23, inner = 8 }, space = 2 }, {
+        ui.icon({ key = "1", icon = "check", share = 1, frame = { tone = "success", height = 46, center = true } }),
+        ui.icon({ key = "2", icon = "clock", share = 1, frame = { tone = "quiet", height = 46, center = true } }),
+    }),
+})
+```
+
+A medallion and a time block take `label`, read out in place of their values.
+An icon button with `large = true` draws a 24 dp icon that turns in when it
+changes, as a top bar's view toggle.
+
+Insert `ui.timeline_gap({ icon = "coffee", label = "Break", hint = "15m" })`
+between two rows to keep the icon on the time rail. Set `active` for an
+accent label and `done` for an elapsed rail. Format times using
+`ctx.settings.clock_24h`. A grid holds at most 31 columns.
+
+For a sheet of facts, group labeled rows with a shared left edge. Use
+`on_press` on a row for drill-down. The last two cells can share a line at
+a 3:2 width ratio. Set a tone on a medallion for a smaller tinted background
+and use `centered = true` on a ring label to put its value inside the ring.
+
+```lua
+local facts = ui.fact_grid({ split_last = true }, {
+    ui.info_row({ icon = "clock", label = "When", text = "09:00 – 09:50" }),
+    ui.info_row({ icon = "map-pin", label = "Where", text = "North" }),
+    ui.info_row({ icon = "hash", label = "Room", text = "216" }),
+})
+```
+
+Use epoch days and minute intervals with `0 <= start < end <= 1440`. The grid
+aligns columns by time. The row accepts the current minute for live progress,
+and the first and last flags end the connecting line. Give each row a stable
+key in a lazy list. A panel takes a theme tone and optional solid fill. Set
+`status = true` on a badge for an animated percentage shape. Week strips
+send `on_previous` and `on_next` for swipes. Place the view toggle in the page's
+`trailing` slot and persist the weekly choice with the boolean `weekly` setting.
+
+With insights enabled for the current semester, read optional results from
+`ctx.analytics`. Timetable indexes meetings by `day.start.code` for last-class
+and posting status, and days by `day.<day>` for `last_class_day`, `holds_theory` (false when only
+labs meet, as after a Lab FAT), `class_days_left` and `upcoming_exam`
+(`{ name, day }` or nil). Attendance uses `plan.<course key>` for projections,
+`od.<course key>` for pending counts and adjusted percentages, and `pending`
+for individual marks. Treat missing entries as unavailable.
+
+Watch `attendance_detail` with `args = { { key = "course_key", value = course.key } }`
+when opening a course. Unwatch it on dismissal. A direct detail route already
+watches its course. Send `{ type = "toggle_pending", day = day, index = i }`
+for the one-based index in the watched classes, or omit the index for a day
+selection. The host checks the absence against the current history.
