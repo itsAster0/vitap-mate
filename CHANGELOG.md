@@ -11,6 +11,17 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
+## [26.12.8] - 2026-12-18
+<!-- release: code=26121804 priority=2 -->
+
+> 26.12.8 lets you manually switch between installed Slot A and Slot B script packs in Settings and fixes active Slot A labeling when both slots hold OTA packs.
+
+### New
+- You can now manually switch between installed Slot A and Slot B script packs from Settings → Advanced → Script packs.
+
+### Fixed
+- Fixed an issue in Settings → Advanced → Script packs where active Slot A could be mislabeled as Slot B when both slots held downloaded packs.
+
 ## [26.12.7] - 2026-12-18
 <!-- release: code=26121803 priority=2 -->
 

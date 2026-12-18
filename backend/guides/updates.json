@@ -164,6 +164,25 @@
   ],
   "releases": [
     {
+      "version": "26.12.8",
+      "code": 26121804,
+      "summary": "26.12.8 lets you manually switch between installed Slot A and Slot B script packs in Settings and fixes active Slot A labeling when both slots hold OTA packs.",
+      "sections": [
+        {
+          "title": "New",
+          "items": [
+            "You can now manually switch between installed Slot A and Slot B script packs from Settings → Advanced → Script packs."
+          ]
+        },
+        {
+          "title": "Fixed",
+          "items": [
+            "Fixed an issue in Settings → Advanced → Script packs where active Slot A could be mislabeled as Slot B when both slots held downloaded packs."
+          ]
+        }
+      ]
+    },
+    {
       "version": "26.12.7",
       "code": 26121803,
       "summary": "26.12.7 fixes Marks card spacing and local semester switching, and ensures app upgrades reseed the built-in script pack cleanly without entering Safe Mode.",

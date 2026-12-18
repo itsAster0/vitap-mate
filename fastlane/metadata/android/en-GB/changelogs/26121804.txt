@@ -1,0 +1,2 @@
+• You can now manually switch between installed Slot A and Slot B script packs from Settings → Advanced → Script packs.
+• Fixed an issue in Settings → Advanced → Script packs where active Slot A could be mislabeled as Slot B when both slots held downloaded packs.
