@@ -147,6 +147,12 @@ fn read_header(header: &[u8]) -> Result<(String, usize), PackError> {
 }
 
 pub fn decode_pack_archive(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, PackError> {
+    decode_with_hash(bytes).map(|(files, _)| files)
+}
+
+pub(super) type Files = BTreeMap<String, Vec<u8>>;
+
+pub(crate) fn decode_with_hash(bytes: &[u8]) -> Result<(Files, String), PackError> {
     if bytes.len() as u64 > MAX_ARCHIVE_BYTES {
         return Err(Limit);
     }
@@ -170,7 +176,7 @@ pub fn decode_pack_archive(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Pa
             if body.len() < BLOCK || body.iter().any(|&b| b != 0) {
                 return Err(Archive);
             }
-            return Ok(files);
+            return Ok((files, super::verify::digest(&tar)));
         }
         let (path, size) = read_header(header)?;
         if files.len() >= MAX_ARCHIVE_FILES || size > MAX_ARCHIVE_FILE_BYTES {

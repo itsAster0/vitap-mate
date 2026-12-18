@@ -1350,6 +1350,7 @@ async function handleControlCommand(
     try {
       await ctx.runMutation(internal.config.setKillSwitch, {
         scope,
+        preservePackRules: true,
         expiresAt: expires.value,
         message,
       });

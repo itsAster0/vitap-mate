@@ -2,6 +2,62 @@
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PackChannel {
+    #[default]
+    Stable,
+    Preview,
+    Dev,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PackHealth {
+    Confirmed,
+    Pending { attempts: u8 },
+    RolledBack,
+    SafeMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastRollback {
+    pub from_version: u32,
+    pub from_sha256: String,
+    pub reason: String,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct AccountPackPin {
+    pub channel: PackChannel,
+    pub version: u32,
+    pub sha256: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PackAssignment {
+    pub pack_channel: PackChannel,
+    pub pack_pin: Option<AccountPackPin>,
+}
+
+impl PackAssignment {
+    pub fn channel(&self) -> PackChannel {
+        self.pack_pin
+            .as_ref()
+            .map_or(self.pack_channel, |pin| pin.channel)
+    }
+
+    pub fn accepts(&self, channel: PackChannel, sha256: &str) -> bool {
+        self.channel() == channel
+            && self
+                .pack_pin
+                .as_ref()
+                .is_none_or(|pin| pin.sha256 == sha256)
+    }
+}
+
 pub const PACK_STATE_SCHEMA: u8 = 1;
 pub const MAX_QUARANTINED: usize = 16;
 pub const MAX_PENDING_BOOT_ATTEMPTS: u8 = 2;
@@ -21,6 +77,8 @@ pub enum SlotId {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SlotMeta {
+    #[serde(default)]
+    pub channel: PackChannel,
     pub version: u32,
     pub api: u32,
     pub sha256: String,
@@ -42,6 +100,10 @@ pub struct PackState {
     pub slot_b: Option<SlotMeta>,
     pub quarantined: Vec<String>,
     pub safe_mode: bool,
+    #[serde(default)]
+    pub last_rollback: Option<LastRollback>,
+    #[serde(default)]
+    pub rolled_back: bool,
 }
 
 impl Default for PackState {
@@ -54,6 +116,8 @@ impl Default for PackState {
             slot_b: None,
             quarantined: Vec::new(),
             safe_mode: false,
+            last_rollback: None,
+            rolled_back: false,
         }
     }
 }
@@ -62,12 +126,15 @@ impl Default for PackState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackManifest {
+    pub channel: PackChannel,
     pub schema: u8,
     pub pack_id: String,
     pub version: u32,
     pub api: u32,
     pub min_engine: u32,
     pub max_engine: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_sha256: Option<String>,
     pub archive_sha256: String,
     pub archive_bytes: u64,
     pub key_id: String,
@@ -77,9 +144,13 @@ pub struct PackManifest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PackAdvertisement {
+    #[serde(default)]
+    pub channel: PackChannel,
     pub version: u32,
     pub api: u32,
     pub min_engine: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_sha256: Option<String>,
     pub archive_sha256: String,
     pub archive_bytes: u64,
     pub url: String,
@@ -132,6 +203,20 @@ impl PackState {
         }
     }
 
+    pub fn pack_health(&self) -> PackHealth {
+        if self.safe_mode {
+            PackHealth::SafeMode
+        } else if let SlotHealth::Pending { boot_attempts, .. } = self.health {
+            PackHealth::Pending {
+                attempts: boot_attempts,
+            }
+        } else if self.rolled_back {
+            PackHealth::RolledBack
+        } else {
+            PackHealth::Confirmed
+        }
+    }
+
     pub fn status_view(&self, embedded: &SlotMeta) -> PackStatusView {
         let slot = if self.safe_mode {
             SlotId::Embedded
@@ -154,6 +239,7 @@ impl PackState {
     }
 
     fn rollback(&mut self, failed_sha256: &str, fallback: SlotId, embedded: &SlotMeta) -> SlotId {
+        self.rolled_back = true;
         self.quarantined.retain(|sha| sha != failed_sha256);
         self.quarantined.push(failed_sha256.to_owned());
         let excess = self.quarantined.len().saturating_sub(MAX_QUARANTINED);
@@ -262,7 +348,9 @@ pub enum SkipReason {
     AlreadyActive,
     BelowEmbedded,
     NotNewer,
+    Superseded,
     OutsideRollout,
+    Pending,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,11 +387,15 @@ pub fn plan_ota_stage(
         SkipReason::ArchiveTooLarge
     } else if state.quarantined.contains(&ad.archive_sha256) {
         SkipReason::Quarantined
-    } else if ad.archive_sha256 == active.sha256 {
+    } else if ad.archive_sha256 == active.sha256 && ad.channel == active.channel {
         SkipReason::AlreadyActive
+    } else if matches!(state.health, SlotHealth::Pending { .. }) {
+        SkipReason::Pending
     } else if ad.version < embedded.version {
         SkipReason::BelowEmbedded
-    } else if ad.version <= active.version && ad.pinned_sha256.as_ref() != Some(&ad.archive_sha256)
+    } else if ad.channel == active.channel
+        && ad.version <= active.version
+        && ad.pinned_sha256.as_ref() != Some(&ad.archive_sha256)
     {
         SkipReason::NotNewer
     } else if rollout_bucket(install_id, ad.version) >= ad.rollout_pct {
@@ -322,6 +414,7 @@ pub fn plan_ota_stage(
 pub enum PackTransitionError {
     EmbeddedSlot,
     ActiveSlot,
+    Pending,
 }
 
 pub fn activate_staged(
@@ -338,6 +431,9 @@ pub fn activate_staged(
     match target_slot {
         SlotId::Embedded => return Err(PackTransitionError::EmbeddedSlot),
         slot if slot == state.active => return Err(PackTransitionError::ActiveSlot),
+        _ if matches!(state.health, SlotHealth::Pending { .. }) => {
+            return Err(PackTransitionError::Pending);
+        }
         SlotId::A => state.slot_a = Some(meta),
         SlotId::B => state.slot_b = Some(meta),
     }
@@ -345,6 +441,7 @@ pub fn activate_staged(
         boot_attempts: 0,
         fallback: state.active,
     };
+    state.rolled_back = false;
     state.active = target_slot;
     Ok(state)
 }
@@ -371,6 +468,7 @@ mod tests {
 
     fn meta(version: u32) -> SlotMeta {
         SlotMeta {
+            channel: PackChannel::Stable,
             version,
             api: 0,
             sha256: format!("{version:064x}"),
@@ -380,9 +478,11 @@ mod tests {
 
     fn ad(version: u32) -> PackAdvertisement {
         PackAdvertisement {
+            channel: PackChannel::Stable,
             version,
             api: 0,
             min_engine: 1,
+            content_sha256: None,
             archive_sha256: meta(version).sha256,
             archive_bytes: MAX_ARCHIVE_BYTES,
             url: "https://example.com/pack".into(),
@@ -399,6 +499,21 @@ mod tests {
 
     fn pending() -> PackState {
         activate_staged(PackState::default(), SlotId::A, meta(2)).unwrap()
+    }
+
+    #[test]
+    fn third_pack_cannot_displace_the_confirmed_fallback() {
+        let confirmed = on_healthy_run(pending()).0;
+        let b = activate_staged(confirmed, SlotId::B, meta(3)).unwrap();
+        assert_eq!(plan(&b, &ad(4)), StagePlan::Skip(SkipReason::Pending));
+        assert_eq!(
+            activate_staged(b.clone(), SlotId::A, meta(4)),
+            Err(PackTransitionError::Pending)
+        );
+        let (restored, _) = on_fatal_runtime_error(b, &meta(1));
+        assert_eq!(restored.active, SlotId::A);
+        assert_eq!(restored.slot_a, Some(meta(2)));
+        assert_eq!(restored.pack_health(), PackHealth::RolledBack);
     }
 
     #[test]
@@ -422,12 +537,14 @@ mod tests {
     #[test]
     fn wire_payloads_round_trip() {
         let manifest = PackManifest {
+            channel: PackChannel::Stable,
             schema: 1,
             pack_id: "vitapmate.core".into(),
             version: 2,
             api: 0,
             min_engine: 1,
             max_engine: None,
+            content_sha256: None,
             archive_sha256: meta(2).sha256,
             archive_bytes: MAX_ARCHIVE_BYTES,
             key_id: "test".into(),

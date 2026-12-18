@@ -44,7 +44,6 @@ enum Kept {
     /// `pages/<file>`, whichever semester is picked.
     Once,
     /// `pages/<folder>/<day>.json`, of today.
-    // shortcut: today only, until scripts can watch a page for a picked item.
     PerDay,
 }
 
@@ -173,6 +172,7 @@ struct Mount {
     screen: String,
     path: String,
     item: Option<String>,
+    semester: Option<String>,
     listener: Arc<dyn UiListener>,
     core: Arc<Core>,
     engine: Arc<Engine>,
@@ -180,19 +180,25 @@ struct Mount {
 }
 
 impl Mount {
-    /// Takes the running pack; false when this mount is on it already, or it has no such screen
-    /// (one on screen then stays on its old pack).
-    fn adopt(&mut self) -> bool {
+    fn semester(&self) -> Option<String> {
+        self.semester
+            .clone()
+            .or_else(|| self.core.selected_semester())
+    }
+
+    /// A withdrawn entry retires the mount and all its watches immediately.
+    fn adopt(&mut self) -> Result<bool, ()> {
         let pack = self.engine.active();
         if Arc::ptr_eq(&pack, &self.pack) {
-            return false;
+            return Ok(false);
         }
         let Ok(path) = pack.entry(&format!("screen_{}", self.screen)) else {
-            return false;
+            self.failed("Screen withdrawn from the running pack".into());
+            return Err(());
         };
         self.path = path.to_owned();
         self.pack = pack;
-        true
+        Ok(true)
     }
 
     /// The script failed. A pack on trial is left for the last good one, whose `Swap` draws this
@@ -231,7 +237,11 @@ enum Update {
     Event(String, UiEvent),
     Visible(bool),
     Resync,
-    Page { key: RunKey, status: PageStatus },
+    Page {
+        key: Arc<RunKey>,
+        status: PageStatus,
+    },
+    Fetched(Arc<ItemPage>, bool),
 }
 
 /// A mounted screen: drawing, or what it needs to draw once a pack that can arrives.
@@ -256,7 +266,7 @@ impl Slot {
             Ok(screen) => {
                 screen.kv.save(&mount.core);
                 *self = Self::Up(Box::new(screen));
-                mount.engine.rendered(&mount.pack);
+                mount.engine.rendered(&mount.core, &mount.pack);
             }
             Err(trace) => {
                 // What a failing pack stored must not trip the one that takes over.
@@ -280,13 +290,13 @@ impl Slot {
 
 type Screens = BTreeMap<u64, (Mount, Slot)>;
 
-#[cfg(not(debug_assertions))]
+#[cfg(not(any(test, feature = "dev-override")))]
 fn next_command(commands: &mpsc::Receiver<Command>, _: &Screens) -> Option<Command> {
     commands.recv().ok()
 }
 
 /// With a screen up and nothing to do, looks for another `packs/dev_override` now and then.
-#[cfg(debug_assertions)]
+#[cfg(any(test, feature = "dev-override"))]
 fn next_command(commands: &mpsc::Receiver<Command>, screens: &Screens) -> Option<Command> {
     const LOOK: std::time::Duration = std::time::Duration::from_millis(300);
     loop {
@@ -307,7 +317,9 @@ fn work(commands: mpsc::Receiver<Command>) {
         match command {
             Command::Mount(mut mount, flow) => {
                 // Packs may have switched since the call.
-                mount.adopt();
+                if mount.adopt().is_err() {
+                    continue;
+                }
                 // Two mounts of one screen share its store, or each would undo the other's.
                 let shared = screens.values().find_map(|(other, slot)| {
                     (other.screen == mount.screen).then(|| match slot {
@@ -336,6 +348,9 @@ fn work(commands: mpsc::Receiver<Command>) {
             }
             Command::Semester(flow) => {
                 for (mount, slot) in screens.values_mut() {
+                    if mount.semester.is_some() {
+                        continue;
+                    }
                     slot.run(mount, |screen| {
                         screen.subscribe(mount, &flow);
                         screen.redraw_if_visible(mount)
@@ -344,15 +359,18 @@ fn work(commands: mpsc::Receiver<Command>) {
             }
             Command::Swap => {
                 let flow = mint_flow_id("script.swap");
-                for (mount, slot) in screens.values_mut() {
-                    if !mount.adopt() {
-                        continue;
+                screens.retain(|_, (mount, slot)| {
+                    match mount.adopt() {
+                        Ok(false) => return true,
+                        Err(()) => return false,
+                        Ok(true) => {}
                     }
                     if let Slot::Up(screen) = slot {
                         *slot = Slot::Down(screen.resume());
                     }
                     slot.open(mount, flow.clone());
-                }
+                    true
+                });
             }
             Command::Trim => {
                 for (mount, slot) in screens.values_mut() {
@@ -407,6 +425,11 @@ impl Core {
             id,
             screen: screen_id,
             path,
+            semester: params
+                .iter()
+                .find(|p| p.key == "semester" && !p.value.is_empty())
+                .map(|p| self.semester_of(&p.value))
+                .transpose()?,
             item: params
                 .into_iter()
                 .find(|p| p.key == "item")
@@ -456,13 +479,148 @@ impl Core {
     }
 }
 
+/// Parameterized reads without a dedicated PageId use Core's same typed cache
+/// and coalescing fetch queue. One current item per ctx.pages[name] per mount.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ItemPage {
+    Biometric(i32),
+    Faculty(String),
+    Classes(String),
+    Detail { erp: String, class: String },
+    Semester(PageId, String),
+}
+
+impl ItemPage {
+    fn parse(page: &str, args: &[Param]) -> Option<Self> {
+        let arg = |key: &str| args.iter().find(|p| p.key == key).map(|p| p.value.as_str());
+        let id = |key: &str| {
+            vtop_client::course_pages::plain_id(arg(key)?, key)
+                .ok()
+                .map(str::to_owned)
+        };
+        match (page, args.len()) {
+            ("biometric", 1) => {
+                let date = arg("date")?;
+                let mut parts = date.split('/');
+                let (d, m, y) = (parts.next()?, parts.next()?, parts.next()?);
+                if parts.next().is_some() {
+                    return None;
+                }
+                let day = vtop_client::dates::parse_iso_date(&format!("{y}-{m}-{d}"))?;
+                Some(Self::Biometric(day.try_into().ok()?))
+            }
+            ("faculty_detail", 1) => Some(Self::Faculty(id("emp_id")?)),
+            ("course_page_classes", 1) => Some(Self::Classes(id("course_id")?)),
+            ("course_page_detail", 2) => Some(Self::Detail {
+                erp: id("erp_id")?,
+                class: id("class_id")?,
+            }),
+            _ => None,
+        }
+    }
+
+    fn cached(&self, core: &Core, semester: Option<&str>) -> Option<Value> {
+        use vtop_client::types::{CoursePageClasses, CoursePageDetail, FacultyDetailData};
+        match self {
+            Self::Biometric(day) => serde_json::to_value(core.cached_day(*day)?).ok(),
+            Self::Faculty(id) => read_raw::<FacultyDetailData>(
+                core,
+                &format!("{PAGES}/{}/{id}.json", spec::FACULTY_DETAIL.file),
+            ),
+            Self::Classes(id) => read_raw::<CoursePageClasses>(
+                core,
+                &format!(
+                    "{PAGES}/{}/{}/{id}.json",
+                    semester?,
+                    spec::COURSE_PAGE_CLASSES.file
+                ),
+            ),
+            Self::Detail { class, .. } => read_raw::<CoursePageDetail>(
+                core,
+                &format!(
+                    "{PAGES}/{}/{}/{class}.json",
+                    semester?,
+                    spec::COURSE_PAGE_DETAIL.file
+                ),
+            ),
+            Self::Semester(page, sem) => {
+                let row = SCRIPT_PAGES.iter().find(|row| &row.page == page)?;
+                (row.read)(core, &format!("{PAGES}/{sem}/{}", row.file))
+            }
+        }
+    }
+
+    async fn fetch(
+        &self,
+        core: &Core,
+        flow: &str,
+        semester: Option<&str>,
+    ) -> Result<(), CoreError> {
+        crate::traced("script.page", flow, async {
+            match self {
+                Self::Biometric(day) => core.fetch_day(*day).await.map(drop),
+                Self::Faculty(id) => core
+                    .fetch_faculty_detail(flow.into(), id.clone())
+                    .await
+                    .map(drop),
+                Self::Classes(id) => {
+                    let sem = semester.ok_or(CoreError::SemesterNeeded)?;
+                    let spec = &spec::COURSE_PAGE_CLASSES;
+                    core.saved(
+                        spec,
+                        Some(sem),
+                        &[("course_id", id)],
+                        Some(format!("{PAGES}/{sem}/{}/{id}.json", spec.file)),
+                    )
+                    .await
+                    .map(drop)
+                }
+                Self::Detail { erp, class } => {
+                    let sem = semester.ok_or(CoreError::SemesterNeeded)?;
+                    let spec = &spec::COURSE_PAGE_DETAIL;
+                    core.saved(
+                        spec,
+                        Some(sem),
+                        &[("erp_id", erp), ("class_id", class)],
+                        Some(format!("{PAGES}/{sem}/{}/{class}.json", spec.file)),
+                    )
+                    .await
+                    .map(drop)
+                }
+                Self::Semester(page, sem) => match page {
+                    PageId::Attendance => core
+                        .fetch_in(page.clone(), &spec::ATTENDANCE, sem)
+                        .await
+                        .map(drop),
+                    PageId::Timetable => core
+                        .fetch_in(page.clone(), &spec::TIMETABLE, sem)
+                        .await
+                        .map(drop),
+                    PageId::CoursePage => core
+                        .fetch_in(page.clone(), &spec::COURSE_PAGE_COURSES, sem)
+                        .await
+                        .map(drop),
+                    _ => Err(CoreError::SemesterNeeded),
+                },
+            }
+        })
+        .await
+    }
+}
+
+struct ItemWatch {
+    page: Arc<ItemPage>,
+    // Dropped on unwatch, replacement or unmount. A queued reply also checks Arc identity.
+    _task: Option<async_executor::Task<()>>,
+}
+
 /// A page the screen declares.
 struct Followed {
     /// As the script names it, in `ctx.pages` too.
     name: String,
     page: &'static ScriptPage,
     /// The watch, and the key that tells its snapshots from those of one it replaced.
-    watch: Option<(RunKey, Arc<PageWatch>)>,
+    watch: Option<(Arc<RunKey>, Arc<PageWatch>)>,
 }
 
 impl Followed {
@@ -476,7 +634,7 @@ impl Followed {
 struct Listener {
     tx: mpsc::Sender<Command>,
     id: u64,
-    key: RunKey,
+    key: Arc<RunKey>,
 }
 
 impl PageListener for Listener {
@@ -579,6 +737,7 @@ struct Screen {
     ctx: ScreenCtx,
     visible: bool,
     pages: Vec<Followed>,
+    items: BTreeMap<String, ItemWatch>,
     // A new ScreenHost starts at rev 1. Keep revisions monotonic across evictions.
     offset: u32,
 }
@@ -666,7 +825,7 @@ impl Screen {
     fn open(mount: &Mount, resume: &Resume, flow: String) -> Result<Self, String> {
         let mut ctx = ScreenCtx {
             item: mount.item.clone(),
-            semester: mount.core.selected_semester(),
+            semester: mount.semester(),
             ..ScreenCtx::default()
         };
         context(&mount.core, &mut ctx);
@@ -687,6 +846,7 @@ impl Screen {
             ctx,
             visible: resume.visible,
             pages,
+            items: BTreeMap::new(),
             offset: resume.offset,
         };
         screen.frame(mount, frame)?;
@@ -712,8 +872,7 @@ impl Screen {
     fn refresh_ctx(&mut self, mount: &Mount) {
         context(&mount.core, &mut self.ctx);
         let moved = self.pages.iter().any(|followed| {
-            matches!(&followed.watch, Some((RunKey::Page { item, .. }, _))
-                if *item != followed.page.item(&self.ctx))
+            followed.watch.as_ref().is_some_and(|(key, _)| matches!(&**key, RunKey::Page { item, .. } if followed.page.page == PageId::Biometric && *item != followed.page.item(&self.ctx)))
         });
         if moved {
             self.subscribe(mount, &mint_flow_id("script.day"));
@@ -722,19 +881,39 @@ impl Screen {
 
     /// Follows the pages anew, for the picked semester.
     fn subscribe(&mut self, mount: &Mount, flow: &str) {
-        self.ctx.semester = mount.core.selected_semester();
+        let semester = mount.semester();
+        if self.ctx.semester != semester {
+            self.items.retain(|name, watch| {
+                let keep = matches!(*watch.page, ItemPage::Biometric(_) | ItemPage::Faculty(_));
+                if !keep {
+                    self.ctx.pages.remove(name);
+                }
+                keep
+            });
+        }
+        self.ctx.semester = semester;
+        let mut scoped = Vec::new();
         for followed in &mut self.pages {
             followed.stop();
-            let view = followed.page.view(&mount.core, &self.ctx, None);
-            self.ctx.pages.insert(followed.name.clone(), view);
+            if !self.items.contains_key(&followed.name) {
+                let view = followed.page.view(&mount.core, &self.ctx, None);
+                self.ctx.pages.insert(followed.name.clone(), view);
+            }
             // Without a picked semester the watch answers Failed, not an endless Loading.
             let page = followed.page.page.clone();
-            let item = followed.page.item(&self.ctx);
-            let key = RunKey::Page {
+            let item = match (&mount.semester, &page) {
+                (Some(sem), PageId::Attendance | PageId::Timetable | PageId::CoursePage) => {
+                    scoped.push((followed.name.clone(), ItemPage::Semester(page, sem.clone())));
+                    continue;
+                }
+                (Some(sem), PageId::Calendar | PageId::Marks | PageId::Exams) => sem.clone(),
+                _ => followed.page.item(&self.ctx),
+            };
+            let key = Arc::new(RunKey::Page {
                 page: page.clone(),
                 item: item.clone(),
                 semester: self.ctx.semester.clone(),
-            };
+            });
             let listener = Listener {
                 tx: mount.engine.screens.tx.clone(),
                 id: mount.id,
@@ -748,6 +927,50 @@ impl Screen {
             watch.shown(self.visible);
             followed.watch = Some((key, watch));
         }
+        for (name, page) in scoped {
+            self.watch_item(mount, flow, name, page, false);
+        }
+    }
+
+    fn item_view(&self, mount: &Mount, page: &ItemPage, failed: bool, refreshing: bool) -> Value {
+        match page.cached(&mount.core, self.ctx.semester.as_deref()) {
+            Some(data) => {
+                json!({"status": "ready", "updated_at": data.get("update_time"), "refreshing": refreshing, "data": data})
+            }
+            None if failed => json!({"status": "failed", "message": NOT_SAVED}),
+            None => json!({"status": "loading"}),
+        }
+    }
+
+    fn watch_item(
+        &mut self,
+        mount: &Mount,
+        flow: &str,
+        name: String,
+        page: ItemPage,
+        refresh: bool,
+    ) {
+        let page = Arc::new(page);
+        let view = self.item_view(mount, &page, false, refresh);
+        let task = (refresh || view.get("data").is_none()).then(|| {
+            let (core, tx, id) = (
+                mount.core.clone(),
+                mount.engine.screens.tx.clone(),
+                mount.id,
+            );
+            let (request, sem, flow) = (page.clone(), self.ctx.semester.clone(), flow.to_owned());
+            mount
+                .core
+                .schedule
+                .runtime
+                .spawn(&flow.clone(), async move {
+                    let failed = request.fetch(&core, &flow, sem.as_deref()).await.is_err();
+                    // The worker can be gone when the last mount was released.
+                    drop(tx.send(Command::Update(id, Update::Fetched(request, failed))));
+                })
+        });
+        self.ctx.pages.insert(name.clone(), view);
+        self.items.insert(name, ItemWatch { page, _task: task });
     }
 
     fn frame(&self, mount: &Mount, mut frame: UiFrame) -> Result<(), String> {
@@ -817,11 +1040,26 @@ impl Screen {
 
     fn update(&mut self, mount: &Mount, update: Update) -> Result<(), String> {
         match update {
+            Update::Fetched(page, failed) => {
+                if let Some((name, _)) = self
+                    .items
+                    .iter()
+                    .find(|(_, watch)| Arc::ptr_eq(&watch.page, &page))
+                {
+                    self.ctx
+                        .pages
+                        .insert(name.clone(), self.item_view(mount, &page, failed, false));
+                    self.redraw_if_visible(mount)?;
+                }
+                Ok(())
+            }
             Update::Page { key, status } => {
                 // A watch replaced by a semester pick may still have had a snapshot queued.
                 let mut heard = false;
                 for followed in &self.pages {
-                    if matches!(&followed.watch, Some((current, _)) if *current == key) {
+                    if matches!(&followed.watch, Some((current, _)) if Arc::ptr_eq(current, &key))
+                        && !self.items.contains_key(&followed.name)
+                    {
                         let view = followed
                             .page
                             .view(&mount.core, &self.ctx, Some(status.clone()));
@@ -862,16 +1100,82 @@ impl Screen {
                 .iter()
                 .any(|e| matches!(e, HostEffect::RefreshPage { .. }))
         {
-            effects.extend(self.pages.iter().map(|page| HostEffect::RefreshPage {
-                page: page.name.clone(),
+            effects.extend(self.ctx.pages.keys().map(|page| HostEffect::RefreshPage {
+                page: page.clone(),
                 args: Vec::new(),
             }));
         }
+        let mut changed = false;
         for effect in effects {
             match effect {
-                HostEffect::RefreshPage { page, .. } => self.refresh(mount, flow, &page),
+                HostEffect::WatchPage { page, args } => {
+                    if let Some(item) = ItemPage::parse(&page, &args) {
+                        self.watch_item(mount, flow, page, item, false);
+                        changed = true;
+                    } else if args.is_empty()
+                        && let Some(row) = ScriptPage::named(&page)
+                        && !self.pages.iter().any(|p| p.name == page)
+                    {
+                        self.pages.push(Followed {
+                            name: page,
+                            page: row,
+                            watch: None,
+                        });
+                        self.subscribe(mount, flow);
+                        changed = true;
+                    }
+                }
+                HostEffect::UnwatchPage { page, args } => {
+                    if args.is_empty() {
+                        self.pages.retain_mut(|p| {
+                            if p.name != page {
+                                return true;
+                            }
+                            p.stop();
+                            false
+                        });
+                    } else if !self.items.get(&page).is_some_and(|current| {
+                        ItemPage::parse(&page, &args).as_ref() == Some(current.page.as_ref())
+                    }) {
+                        continue;
+                    }
+                    self.items.remove(&page);
+                    self.ctx.pages.remove(&page);
+                    if let Some(row) = self.pages.iter().find(|p| p.name == page) {
+                        self.ctx
+                            .pages
+                            .insert(page, row.page.view(&mount.core, &self.ctx, None));
+                    }
+                    changed = true;
+                }
+                HostEffect::RefreshPage { page, args } => {
+                    let request = if args.is_empty() {
+                        self.items.get(&page).map(|w| (*w.page).clone())
+                    } else {
+                        ItemPage::parse(&page, &args)
+                    };
+                    if let Some(item) = request {
+                        if matches!(item, ItemPage::Biometric(day) if day == self.ctx.today)
+                            && !self.items.contains_key(&page)
+                            && self.pages.iter().any(|p| p.name == page)
+                        {
+                            self.refresh(mount, flow, &page);
+                            continue;
+                        }
+                        if self.items.get(&page).is_some_and(|w| *w.page != item) {
+                            continue;
+                        }
+                        self.watch_item(mount, flow, page, item, true);
+                        changed = true;
+                    } else if args.is_empty() {
+                        self.refresh(mount, flow, &page);
+                    }
+                }
                 effect => notify(|| mount.listener.on_effect(effect)),
             }
+        }
+        if changed {
+            self.redraw_if_visible(mount)?;
         }
         Ok(())
     }
@@ -880,7 +1184,12 @@ impl Screen {
         let followed = self
             .pages
             .iter()
-            .find(|followed| followed.page.names.contains(&page));
+            .find(|followed| followed.name == page)
+            .or_else(|| {
+                self.pages
+                    .iter()
+                    .find(|followed| followed.page.names.contains(&page))
+            });
         let Some((_, watch)) = followed.and_then(|followed| followed.watch.clone()) else {
             tracing::warn!(page, "script refreshed a page it does not watch");
             return;
@@ -1060,6 +1369,33 @@ pub(crate) mod tests {
 
     pub(crate) fn expanded(frame: &UiFrame) -> bool {
         frame.ops.iter().any(|op| matches!(op, UiOp::Put {node, ..} if matches!(node.kind, UiNodeKind::Reveal {open: true, ..})))
+    }
+
+    #[test]
+    fn screen_semester_is_local_and_validated() {
+        let core = core();
+        seed(&core);
+        let mount = |sem: &str| {
+            let (tx, rx) = mpsc::channel();
+            core.mount_screen(
+                "mount".into(),
+                "marks".into(),
+                vec![Param {
+                    key: "semester".into(),
+                    value: sem.into(),
+                }],
+                Arc::new(Listener(tx)),
+            )
+            .map(|id| (id, rx))
+        };
+        assert!(mount("../B").is_err());
+        let (id, rx) = mount("B").unwrap();
+        assert!(shows(&next(&rx, id), "B.theory"));
+        assert_eq!(core.selected_semester().as_deref(), Some("A"));
+        core.script_semester_changed("pick");
+        core.resync_screen(id);
+        assert!(shows(&next(&rx, id), "B.theory"));
+        core.unmount_screen(id);
     }
 
     #[test]

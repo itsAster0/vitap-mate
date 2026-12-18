@@ -1,8 +1,9 @@
-import type { NoticeSeverity } from "./types";
+import type { NoticeSeverity, PackChannel } from "./types";
 
 export const SECTIONS = [
   "control",
   "releases",
+  "packs",
   "analytics",
   "system",
   "feedback",
@@ -40,6 +41,8 @@ export type ControlPrefill =
       source: string;
       scope: string;
       belowBuild: number | null;
+      belowPack?: number | null;
+      channel?: PackChannel | null;
       title: string;
       message: string;
     };
@@ -48,6 +51,8 @@ class Router {
   section = $state<SectionId>("control");
   param = $state<string | null>(null);
   prefill = $state<ControlPrefill | null>(null);
+  /** Search text another panel hands to the Accounts list, such as a pack hash. */
+  accountSearch = $state<string | null>(null);
 
   constructor() {
     this.sync();
@@ -70,6 +75,18 @@ class Router {
   handoff(prefill: ControlPrefill) {
     this.prefill = prefill;
     this.go("control");
+  }
+
+  /** Opens the Accounts list searching for `text` (a regno or pack SHA prefix). */
+  searchAccounts(text: string) {
+    this.accountSearch = text;
+    this.go("accounts");
+  }
+
+  takeAccountSearch(): string | null {
+    const s = this.accountSearch;
+    this.accountSearch = null;
+    return s;
   }
 
   /** Returns the pending prefill once, so a remount doesn't reopen the editor. */

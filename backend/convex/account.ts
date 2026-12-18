@@ -19,7 +19,7 @@ import { log, now } from "./lib/util";
 
 /** The account view: `registrationNumber, createdAt, settings, semesterId, linked,
  * savedCredentials, vaultSavedAt, vaultGmail, credentialsRejectedAt, forwarding, phoneLinked,
- * phoneCount, thisPhone, phones[], keys[]`. Live. */
+ * phoneCount, thisPhone, phones[], keys[], packChannel, packPin, activePack`. Live. */
 export const view = query({
   args: {},
   handler: async (ctx) => {

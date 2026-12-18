@@ -38,7 +38,13 @@ fn key() -> SigningKey {
 }
 
 pub(super) fn keys() -> KeyRing {
-    KeyRing::from([("release".into(), key().verifying_key())])
+    KeyRing::from([(
+        "release".into(),
+        crate::pack::TrustedKey {
+            key: key().verifying_key(),
+            allowed_channels: vec![PackChannel::Stable, PackChannel::Preview],
+        },
+    )])
 }
 
 /// The embedded pack as `version`, its Marks screen changed by `edit`, signed and advertised.
@@ -52,14 +58,24 @@ fn pack(version: u32, edit: impl Fn(String) -> String) -> (PackAdvertisement, Ve
         text.replace("\nversion = 1\n", &format!("\nversion = {version}\n"))
     });
     change(SCREEN, &edit);
-    let bytes = encode_pack_archive(&files).unwrap();
+    signed(version, PackChannel::Stable, &files)
+}
+
+fn signed(
+    version: u32,
+    channel: PackChannel,
+    files: &BTreeMap<String, Vec<u8>>,
+) -> (PackAdvertisement, Vec<u8>) {
+    let bytes = encode_pack_archive(files).unwrap();
     let manifest = PackManifest {
-        schema: 1,
+        channel,
+        schema: 2,
         pack_id: "vitapmate.core".into(),
         version,
         api: SCRIPT_ENGINE_API,
         min_engine: 1,
         max_engine: None,
+        content_sha256: None,
         archive_sha256: hex::encode(Sha256::digest(&bytes)),
         archive_bytes: bytes.len() as u64,
         key_id: "release".into(),
@@ -68,9 +84,11 @@ fn pack(version: u32, edit: impl Fn(String) -> String) -> (PackAdvertisement, Ve
     let manifest_json = serde_json::to_string(&manifest).unwrap();
     let signature = key().sign(manifest_json.as_bytes()).to_bytes();
     let ad = PackAdvertisement {
+        channel: manifest.channel,
         version,
         api: manifest.api,
         min_engine: 1,
+        content_sha256: None,
         archive_sha256: manifest.archive_sha256,
         archive_bytes: manifest.archive_bytes,
         url: format!("https://packs.example.com/{version}.tar.gz"),
@@ -173,7 +191,6 @@ fn seed_assessed(core: &Core) {
         .unwrap();
 }
 
-#[cfg(debug_assertions)]
 #[test]
 fn dev_override_swaps_a_mounted_screen_and_preserves_state() {
     let fs = Arc::new(InMemoryFs::new());
@@ -783,4 +800,193 @@ fn script_screen_fills_every_page_from_the_demo_account() {
             "{file}"
         );
     }
+}
+
+#[test]
+fn channel_assignment_and_embedded_pin_control_live_activation_and_switches() {
+    let (core, live, archive) = online(&Arc::new(InMemoryFs::new()));
+    let (stable, bytes) = retitled(2);
+    let files = decode_pack_archive(&bytes).unwrap();
+    let (mut preview, bytes) = signed(2, PackChannel::Preview, &files);
+    preview.rollout_pct = 0;
+    *archive.body.lock().unwrap() = bytes;
+    let mut raw = config(
+        json!([{"scope":PAUSED,"channel":"preview","belowPack":2}]),
+        Some(&stable),
+    );
+    raw["scriptPacks"] = json!({"preview":preview});
+    let assign = |value| {
+        core.apply_pack_assignment(serde_json::from_value(value).unwrap());
+        core.schedule.runtime.step_all();
+    };
+    assign(json!({"packChannel":"preview"}));
+    live.push(&raw);
+    core.schedule.runtime.step_all();
+    assert!(paused(&core));
+    assert!(archive.hops.lock().unwrap().is_empty());
+    assign(
+        json!({"packChannel":"stable","packPin":{"channel":"preview","version":2,"sha256":preview.archive_sha256}}),
+    );
+    assert!(!paused(&core));
+    let engine = core.script_engine().unwrap();
+    let telemetry = serde_json::to_value(engine.telemetry(&core)).unwrap();
+    assert_eq!(telemetry["health"], "pending");
+    assert_eq!(telemetry["channel"], "preview");
+    assert_eq!(telemetry["slot"], "slot_a");
+    assert_eq!(telemetry["sha256"], preview.archive_sha256);
+    assert_eq!(telemetry["contentSha256"].as_str().unwrap().len(), 64);
+    assign(
+        json!({"packChannel":"stable","packPin":{"channel":"preview","version":0,"sha256":"embedded"}}),
+    );
+    assert!(paused(&core));
+    assert_eq!(status(&core), is("Embedded", 1, "Confirmed"));
+    assert_eq!(archive.hops.lock().unwrap().len(), 1);
+    core.app_shown("hide".into(), false);
+}
+
+#[test]
+fn account_link_reports_once_per_distinct_pack_status() {
+    use crate::test_edge::{BoundEdge, Edge, keep_token};
+    let edge = Arc::new(Mutex::new(Edge::default()));
+    let bound = BoundEdge::in_memory(edge.clone());
+    let fs = Arc::new(InMemoryFs::new());
+    fs.write_raw(
+        PathBuf::from("data").join(crate::remote::edge::SERVER_FILE),
+        bound.url().as_bytes(),
+    );
+    let core = boot(&fs);
+    core.set_feature_flags_for_test(vmate_domain::shell::FeatureFlags::all_enabled());
+    core.app_shown("show".into(), true);
+    core.script_engine().unwrap();
+    core.schedule.runtime.step_all();
+    crate::remote::consent::tests::signed_in(&core);
+    keep_token(&core, bound.url());
+    core.keep_jwt(Some(crate::remote::backend::Jwt {
+        server: bound.url().into(),
+        regno: "22BCE0001".into(),
+        token: "test".into(),
+        expires_at_ms: NOW_MS + 3_600_000,
+    }));
+    assert!(futures::executor::block_on(
+        core.has_server_identity("check".into())
+    ));
+    let reports = || {
+        edge.lock()
+            .unwrap()
+            .requests
+            .iter()
+            .filter(|r| r.path == "devices:reportPack")
+            .map(|r| {
+                assert!(r.signed && !r.flow.is_empty());
+                r.body["pack"].clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    edge.lock().unwrap().canned.insert(
+        "devices:reportPack".into(),
+        vec![(200, Value::Null); 4].into(),
+    );
+    edge.lock().unwrap().canned.insert(
+        "account:view".into(),
+        vec![(200, json!({"packChannel":"stable","packPin":null})); 2].into(),
+    );
+    core.shared.identity_may_have_changed();
+    core.schedule.runtime.step_all();
+    assert_eq!(reports().len(), 1);
+    core.schedule_pack_report();
+    core.schedule.runtime.step_all();
+    assert_eq!(reports().len(), 1, "{:?}", crate::test_edge::paths(&edge));
+    assert_eq!(reports()[0]["slot"], "embedded");
+    let (ad, bytes) = retitled(2);
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    core.schedule.runtime.step_all();
+    let engine = core.script_engine().unwrap();
+    engine.recover(&core, &engine.active()).unwrap();
+    core.schedule.runtime.step_all();
+    let sent = reports();
+    assert_eq!(sent.len(), 3);
+    assert_eq!(sent[1]["health"], "pending");
+    assert_eq!(sent[2]["health"], "rolled_back");
+    assert_eq!(sent[2]["lastRollback"]["fromSha256"], ad.archive_sha256);
+    assert_eq!(sent[2]["lastRollback"]["at"], NOW_MS / 1000);
+    core.app_shown("hide".into(), false);
+}
+
+#[test]
+fn swap_retires_a_withdrawn_screen() {
+    let core = boot(&Arc::new(InMemoryFs::new()));
+    seed(&core);
+    let (id, rx) = open_marks(&core);
+    next(&rx, id);
+    let (_, bytes) = retitled(2);
+    let mut files = decode_pack_archive(&bytes).unwrap();
+    let toml = String::from_utf8(files.remove("pack.toml").unwrap()).unwrap();
+    files.insert(
+        "pack.toml".into(),
+        toml.replace("screen_marks =", "screen_replacement =")
+            .into_bytes(),
+    );
+    let (ad, bytes) = signed(2, PackChannel::Stable, &files);
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    assert!(rx.recv_timeout(Duration::from_secs(10)).unwrap().is_err());
+    core.resync_screen(id);
+    assert!(matches!(
+        rx.recv_timeout(Duration::from_secs(10)),
+        Err(mpsc::RecvTimeoutError::Disconnected)
+    ));
+}
+
+#[test]
+fn parameterized_watches_deliver_demo_pages_and_ignore_withdrawn_requests() {
+    let core = boot(&Arc::new(InMemoryFs::new()));
+    futures::executor::block_on(core.open_demo_preview("demo", DEMO.as_bytes().to_vec())).unwrap();
+    let screen = r#"
+local entries = {
+    {page="biometric",args={{key="date", value="18/11/2026"}}},
+    {page="faculty_detail",args={{key="emp_id",value="70101"}}},
+    {page="course_page_classes",args={{key="course_id",value="AP2026272000202"}}},
+    {page="course_page_detail",args={{key="erp_id",value="30089"},{key="class_id",value="AP2026272000202"}}},
+}
+return screen({
+    id="marks", title="Marks", icon="chart-column", group="academics",
+    pages={},
+    init=function() return {} end,
+    update=function(state,event)
+        local effects={}
+        for _,entry in entries do
+            table.insert(effects,{type=event.action.arg,page=entry.page,args=entry.args})
+        end
+        return state,effects
+    end,
+    view=function(_,ctx)
+        local rows={}
+        for _,entry in entries do
+            local page=ctx.pages[entry.page]
+            table.insert(rows,ui.text({key=entry.page,text=if page then page.status else "absent"}))
+        end
+        return ui.column({},rows)
+    end,
+})
+"#;
+    let (ad, bytes) = pack(2, |_| screen.into());
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    let (id, rx) = open_marks(&core);
+    next(&rx, id);
+    let check = |want: &str| {
+        let shown = lines_now(&core, &rx, id);
+        assert_eq!(shown.len(), 4);
+        assert!(shown.values().all(|s| s == want), "{shown:?}");
+    };
+    tap(&core, id, "watch_page");
+    check("loading");
+    core.schedule.runtime.step_all();
+    check("ready");
+    tap(&core, id, "refresh_page");
+    tap(&core, id, "unwatch_page");
+    check("absent");
+    core.schedule.runtime.step_all();
+    check("absent");
+    tap(&core, id, "watch_page");
+    check("ready");
+    close(&core, id, &rx);
 }

@@ -11,6 +11,7 @@ name = "vmate_ffi"
 crate-type = ["staticlib"]
 
 [features]
+dev-override = ["vmate-core/dev-override"]
 default = ["proof"]
 # Account proof via Burn-After-Proving TLS 1.2 (disable in fast dev builds).
 proof = ["vmate-core/proof"]

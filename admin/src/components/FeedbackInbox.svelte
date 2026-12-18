@@ -79,8 +79,9 @@
   import { routeToScope } from "../lib/clientConfig";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
+  import { HEALTH_LABEL, HEALTH_TONE, shortSha } from "../lib/packs";
   import { hrefFor, router } from "../lib/route.svelte";
-  import type { AdminFeedbackList, AdminFeedbackThread } from "../lib/types";
+  import type { AdminFeedbackList, AdminFeedbackThread, FeedbackDiagnostics } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
@@ -201,6 +202,19 @@
     });
   }
 
+  /** `stable · v12 · ab12cd34 · Confirmed`, from whichever pack fields the phone sent. */
+  function packSummary(d: FeedbackDiagnostics | null | undefined): string | null {
+    if (!d || (d.packVersion == null && !d.packSha256)) return null;
+    return [
+      d.packChannel,
+      d.packVersion != null ? `v${d.packVersion}` : null,
+      d.packSha256 ? shortSha(d.packSha256) : null,
+      d.packHealth ? HEALTH_LABEL[d.packHealth] : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
   function escalate(kind: string, thread: AdminFeedbackThread) {
     const d = thread.diagnostics;
     const scope = routeToScope(d?.route);
@@ -225,6 +239,9 @@
         source,
         scope: scope ?? (thread.category === "vtop" ? "vtop_all" : ""),
         belowBuild,
+        // Like `belowBuild`, +1 keeps the reporter's pack paused; a fixed pack above it resumes.
+        ...(d?.packVersion != null ? { belowPack: d.packVersion + 1 } : {}),
+        ...(d?.packChannel ? { channel: d.packChannel } : {}),
         title: thread.title,
         message: "",
       });
@@ -301,6 +318,7 @@
     if (!d) return [];
     return [
       d.appVersion ? `v${d.appVersion} (${d.buildCode})` : String(d.buildCode),
+      packSummary(d) ? `pack ${packSummary(d)}` : null,
       [d.platform, d.osVersion].filter(Boolean).join(" ") || null,
       d.route || null,
     ].filter((x): x is string => !!x);
@@ -559,6 +577,23 @@
                   </div>
                 {/each}
               </div>
+              {#if d.packVersion != null || d.packSha256}
+                <div class="diag-pack">
+                  <span class="section-label">Script pack</span>
+                  {#if d.packChannel}<span class="pill square neutral">{d.packChannel}</span>{/if}
+                  {#if d.packSha256}
+                    <CopyChip value={d.packSha256} display="{d.packVersion != null ? `v${d.packVersion} · ` : ''}{shortSha(d.packSha256)}" title="Copy pack SHA-256" />
+                  {:else if d.packVersion != null}
+                    <span class="mono">v{d.packVersion}</span>
+                  {/if}
+                  {#if d.packHealth}<span class="pill {HEALTH_TONE[d.packHealth]}">{HEALTH_LABEL[d.packHealth]}</span>{/if}
+                  {#if d.packSha256}
+                    <button type="button" class="sm ghost" onclick={() => router.searchAccounts(d.packSha256!.slice(0, 12))}>
+                      <Icon name="users" size={12} />Accounts on this pack
+                    </button>
+                  {/if}
+                </div>
+              {/if}
             </CollapsiblePanel>
           {/if}
         </Collapsible>
@@ -1071,6 +1106,16 @@
   .diag-sum {
     color: var(--text-3);
     font-size: 11.5px;
+  }
+  .diag-pack {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: -4px 12px 12px;
+  }
+  .diag-pack .section-label {
+    margin-right: 2px;
   }
   .diag-grid {
     display: grid;

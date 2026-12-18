@@ -14,12 +14,13 @@
   import Icon from "./components/Icon.svelte";
   import InvitesPanel from "./components/InvitesPanel.svelte";
   import ReleasesPanel from "./components/ReleasesPanel.svelte";
+  import ScriptPacksPanel from "./components/ScriptPacksPanel.svelte";
   import Toast from "./components/Toast.svelte";
   import { auth } from "./lib/auth.svelte";
   import { useQuery } from "./lib/convex.svelte";
   import { NAV_GROUPS, NAV_ITEMS, paletteDialog } from "./lib/nav";
   import { router, type SectionId } from "./lib/route.svelte";
-  import type { AdminOverview } from "./lib/types";
+  import type { AdminOverview, AdminScriptPacksOverview } from "./lib/types";
 
 
   const active = $derived(router.section);
@@ -28,6 +29,8 @@
   let showServer = $state(false);
 
   const overviewQ = useQuery<AdminOverview>("overview");
+  // Same subscription the Script Packs panel opens, so the badge costs nothing extra.
+  const packsQ = useQuery<AdminScriptPacksOverview>("scriptPacksOverview");
 
   function go(id: SectionId) {
     navOpen = false;
@@ -43,6 +46,7 @@
       invites: { n: d.counts.pendingInvites, tone: "warn" },
       feedback: { n: d.counts.openFeedback, tone: "accent" },
       releases: { n: d.counts.pendingReleases, tone: "warn" },
+      packs: { n: packsQ.data?.alerts.length ?? 0, tone: "danger" },
     };
     const badge = map[id];
     return badge && badge.n > 0 ? badge : null;
@@ -264,6 +268,8 @@
             <AccountsPanel regno={router.param} />
           {:else if active === "releases"}
             <ReleasesPanel />
+          {:else if active === "packs"}
+            <ScriptPacksPanel overview={overviewQ.data} param={router.param} />
           {:else if active === "analytics"}
             <AnalyticsPanel />
           {:else if active === "system"}

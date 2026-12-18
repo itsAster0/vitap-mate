@@ -22,13 +22,18 @@ export const fiveMinutes = internalMutation({
   args: {},
   handler: async (ctx) => {
     const at = now();
-    for (const table of ["proofTickets", "pairings", "oauthRequests", "oauthCodes", "feedbackLogs", "adminAuthCodes"] as const) {
+    for (const table of ["proofTickets", "pairings", "oauthRequests", "oauthCodes", "feedbackLogs", "adminAuthCodes", "packRollbacks"] as const) {
       const rows = await ctx.db
         .query(table)
         .withIndex("by_expiresAt", (q) => q.lte("expiresAt", at))
         .take(BATCH);
       for (const row of rows) await ctx.db.delete(row._id);
     }
+    // Missing expiry sorts before numbers and belongs to linked installs.
+    const expiredInstalls = await ctx.db.query("packInstalls")
+      .withIndex("by_expiresAt", (q) => q.gte("expiresAt", 0).lte("expiresAt", at))
+      .take(BATCH);
+    for (const row of expiredInstalls) if (!row.accountId) await ctx.db.delete(row._id);
     await sweepLogins(ctx, at, BATCH);
     const requests = await ctx.db
       .query("sessionRequests")

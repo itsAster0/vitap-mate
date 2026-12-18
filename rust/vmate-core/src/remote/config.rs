@@ -30,9 +30,9 @@ use crate::remote::backend::{Backend, Kind, auth};
 use crate::{Core, traced, traced_sync};
 use vmate_domain::client_config::{
     ClientConfigView, ClientRuntimeInfo, ConfigPreviewKind, PausedScope, WireClientConfig,
-    client_config_preview, evaluate_client_config, evaluate_client_config_with_pack,
+    client_config_preview, evaluate_for_channel,
 };
-use vmate_domain::pack_state::PackAdvertisement;
+use vmate_domain::pack_state::{PackAdvertisement, PackAssignment, PackChannel};
 use vmate_domain::policy::problem::CoreError;
 
 pub(crate) const FILE: &str = "client_config.json";
@@ -104,6 +104,10 @@ pub(crate) struct State {
     /// Supplied by the pack manager after boot or a swap, or read from its kept state before that
     /// ([`Core::kept_pack_version`]). Survives config refreshes and expiry.
     active_pack_version: Option<u32>,
+    assignment: PackAssignment,
+    assignment_owner: Option<Weak<crate::Slot>>,
+    dev_override: bool,
+    account_watch: Option<async_executor::Task<()>>,
     /// What is enforced and shown.
     view: ClientConfigView,
     /// The next `expiresAt` in `wire` still ahead (unix seconds): `view` is evaluated again then.
@@ -118,12 +122,18 @@ impl State {
     fn evaluate(&mut self, runtime: &ClientRuntimeInfo, now: u64) {
         self.view = match (self.preview, &self.wire) {
             (Some(kind), _) => client_config_preview(kind, runtime, now),
-            (None, Some(wire)) => match self.active_pack_version {
-                Some(version) => {
-                    evaluate_client_config_with_pack(wire, runtime, version, &self.dismissed, now)
-                }
-                None => evaluate_client_config(wire, runtime, &self.dismissed, now),
-            },
+            (None, Some(wire)) => evaluate_for_channel(
+                wire,
+                runtime,
+                self.active_pack_version.unwrap_or(1),
+                if self.dev_override {
+                    PackChannel::Dev
+                } else {
+                    self.assignment.channel()
+                },
+                &self.dismissed,
+                now,
+            ),
             (None, None) => ClientConfigView {
                 app_build: runtime.app_build,
                 app_version: runtime.app_version.clone(),
@@ -163,7 +173,92 @@ fn paused_error(paused: PausedScope) -> CoreError {
 
 /// Clone only the advertisement so the pack manager can stage it without holding config locks.
 pub(crate) fn advertised_script_pack(core: &Core) -> Option<PackAdvertisement> {
-    core.config_state().wire.as_ref()?.script_pack.clone()
+    let state = core.config_state();
+    let assignment = &state.assignment;
+    let mut ad = state
+        .wire
+        .as_ref()?
+        .script_pack_for(assignment.channel())?
+        .clone();
+    if !assignment.accepts(ad.channel, &ad.archive_sha256) {
+        return None;
+    }
+    if let Some(pin) = &assignment.pack_pin {
+        if pin.version != ad.version || pin.sha256 == "embedded" {
+            return None;
+        }
+        ad.pinned_sha256 = Some(pin.sha256.clone());
+        ad.rollout_pct = 100;
+    }
+    Some(ad)
+}
+
+impl Core {
+    pub(crate) fn pack_assignment(&self) -> PackAssignment {
+        self.config_state().assignment.clone()
+    }
+
+    pub(crate) fn forget_pack_assignment(&self) {
+        let watch = self.config_state().account_watch.take();
+        drop(watch);
+        self.apply_pack_assignment(PackAssignment::default());
+    }
+
+    pub(crate) fn check_pack_owner(&self) {
+        let owner = self.config_state().assignment_owner.clone();
+        if let Some(owner) = owner
+            && !owner.upgrade().is_some_and(|slot| self.is_current(&slot))
+        {
+            self.forget_pack_assignment();
+        }
+    }
+
+    pub(crate) fn apply_pack_assignment(&self, assignment: PackAssignment) {
+        let owner = if assignment == PackAssignment::default() {
+            None
+        } else {
+            self.current().ok().map(|slot| Arc::downgrade(&slot))
+        };
+        let mut changed = false;
+        self.update_config(|state| {
+            changed = state.assignment != assignment;
+            state.assignment_owner = owner;
+            state.assignment = assignment;
+        });
+        if changed && let Some(core) = self.me.get().and_then(Weak::upgrade) {
+            core.spawn_script_sync();
+        }
+        self.schedule_pack_report();
+    }
+
+    #[cfg(any(test, feature = "dev-override"))]
+    pub(crate) fn running_override(&self, enabled: bool, version: u32) {
+        self.update_config(|state| {
+            state.dev_override = enabled;
+            state.active_pack_version = Some(version);
+        });
+    }
+
+    pub(crate) fn follow_pack_account(self: &Arc<Self>) {
+        if !self.events.on_screen() || !self.has_convex_backend() {
+            return;
+        }
+        let mut state = self.config_state();
+        if state
+            .account_watch
+            .as_ref()
+            .is_some_and(|task| !task.is_finished())
+            || (state.wire.is_none() && self.scripts.get().is_none())
+        {
+            return;
+        }
+        let core = self.clone();
+        let flow = mint_flow_id("pack.account");
+        state.account_watch = Some(self.shared.runtime.spawn(&flow.clone(), async move {
+            core.wait_server_identity(flow.clone()).await;
+            core.watch_pack_assignment(flow).await;
+        }));
+    }
 }
 
 /// Apply the running version after activation or rollback, even when the config is unchanged.
@@ -203,6 +298,7 @@ pub(crate) fn start(core: &Arc<Core>) {
     if !core.has_convex_backend() {
         return;
     }
+    core.follow_pack_account();
     core.subscribe_config_watch();
     if core.config_state().watch.is_some() {
         return;
@@ -333,7 +429,8 @@ impl Core {
         let server = auth::normalize_server(server);
         let pack = self.pack_version_for(&wire);
         // Background sync's `GET /v1/config` stays short: it leaves the pack for the next live one.
-        let sync_pack = matches!(source, Source::Convex) && wire.script_pack.is_some();
+        let sync_pack = matches!(source, Source::Convex)
+            && (wire.script_pack.is_some() || !wire.script_packs.is_empty());
         let file = self
             .shared
             .locks
@@ -378,8 +475,11 @@ impl Core {
             info!("client config updated");
         }
         // Also for an unchanged config: an earlier download may have failed.
-        if sync_pack && let Some(core) = self.me.get().and_then(Weak::upgrade) {
-            core.spawn_script_sync();
+        if let Some(core) = self.me.get().and_then(Weak::upgrade) {
+            core.follow_pack_account();
+            if sync_pack {
+                core.spawn_script_sync();
+            }
         }
     }
 
@@ -585,12 +685,15 @@ impl Core {
     /// lift and watches again.
     pub(crate) fn on_config_app_shown(&self, on_screen: bool) {
         if !on_screen {
+            let task = self.config_state().account_watch.take();
+            drop(task);
             let old = self.config_state().watch.take();
             unwatch(old);
             return;
         }
         self.expire_config();
         if let Some(core) = self.me.get().and_then(Weak::upgrade) {
+            core.follow_pack_account();
             core.subscribe_config_watch();
         }
     }
@@ -598,6 +701,7 @@ impl Core {
     /// The Developer server changed: that server's kept rules (none when never synced), then a
     /// fresh fetch and watch.
     pub(crate) fn on_config_server_changed(&self) {
+        self.forget_pack_assignment();
         let want_watch = self.has_convex_backend();
         unwatch(self.reload_config(want_watch));
         if let Some(core) = self.me.get().and_then(Weak::upgrade) {

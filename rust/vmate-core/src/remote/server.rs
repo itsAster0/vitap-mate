@@ -8,7 +8,9 @@
 
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::sync::Arc;
 use tracing::{info, warn};
+use vmate_domain::pack_state::PackAssignment;
 
 use crate::device::EdgeError;
 use crate::remote::backend::Kind;
@@ -32,6 +34,78 @@ use vmate_domain::server::SessionSource;
 use vmate_domain::server::SignInOutcome;
 use vmate_domain::server::VaultOptions;
 
+struct PackListener(async_channel::Sender<()>);
+
+impl crate::LiveListener for PackListener {
+    fn on_change(&self) {
+        // One pending read already covers all later invalidations.
+        self.0.try_send(()).ok();
+    }
+    fn on_error(&self, error: vmate_domain::server::LiveError) {
+        if matches!(error, vmate_domain::server::LiveError::NoIdentity { .. }) {
+            self.0.close();
+        }
+    }
+}
+
+impl Core {
+    /// Reuses the authenticated account subscription. The query is answered locally
+    /// while watched and a device call never asks for proof or consent.
+    pub(crate) async fn watch_pack_assignment(self: Arc<Self>, flow: String) {
+        use vmate_domain::server::LiveTopic;
+        self.schedule_pack_report();
+        let Ok(owner) = self.current().map(|slot| Arc::downgrade(&slot)) else {
+            return;
+        };
+        let (wake, updates) = async_channel::bounded(1);
+        let Ok(_watch) = self
+            .clone()
+            .live_watch(
+                flow.clone(),
+                LiveTopic::Account,
+                Arc::new(PackListener(wake)),
+            )
+            .await
+        else {
+            return;
+        };
+        let weak = Arc::downgrade(&self);
+        drop(self);
+        while updates.recv().await.is_ok() {
+            let Some(core) = weak.upgrade() else { return };
+            if !owner.upgrade().is_some_and(|slot| core.is_current(&slot)) {
+                break;
+            }
+            if let Ok(view) = core
+                .device_call(&flow, Kind::Query, "account:view", json!({}))
+                .await
+                && owner.upgrade().is_some_and(|slot| core.is_current(&slot))
+                && let Ok(assignment) = serde_json::from_value(view)
+            {
+                core.apply_pack_assignment(assignment);
+            }
+        }
+        if let Some(core) = weak.upgrade() {
+            core.apply_pack_assignment(PackAssignment::default());
+        }
+    }
+
+    pub(crate) async fn report_script_pack(
+        &self,
+        flow: &str,
+        pack: &crate::script::PackTelemetry,
+    ) -> bool {
+        self.device_call(
+            flow,
+            Kind::Mutation,
+            "devices:reportPack",
+            json!({"pack": pack}),
+        )
+        .await
+        .is_ok()
+    }
+}
+
 /// This phone's name on the server: its model, or `vitapmate` when the app gave none.
 pub(crate) fn label(shared: &crate::Shared) -> &str {
     shared.label.as_deref().unwrap_or("vitapmate")
@@ -42,6 +116,8 @@ pub(crate) fn label(shared: &crate::Shared) -> &str {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccountWire {
+    #[serde(flatten, default)]
+    pack: PackAssignment,
     #[serde(default)]
     registration_number: String,
     created_at: Option<i64>,
@@ -501,6 +577,9 @@ impl Core {
                 Err(CoreError::ConsentDenied | CoreError::RegnoNotShared) => return Ok(false),
                 account => account?.map_err(refused)?,
             };
+            if let Ok(assignment) = serde_json::from_value(account.clone()) {
+                self.apply_pack_assignment(assignment);
+            }
             if account.get("savedCredentials") != Some(&json!(true)) {
                 return Ok(false);
             }
@@ -577,6 +656,7 @@ impl Core {
                     self.set_aside_sign_out(everywhere);
                 }
             }
+            self.forget_pack_assignment();
             Ok(())
         })
         .await
@@ -600,6 +680,7 @@ impl Core {
             self.forget_identity();
             self.forget_any_forwarding();
             self.stop_sharing_after_delete(&flow).await;
+            self.forget_pack_assignment();
         }
         Ok(())
     }
@@ -680,6 +761,7 @@ impl Core {
             if let Some(id) = mailbox {
                 self.forget_forwarding(&id);
             }
+            self.forget_pack_assignment();
             info!("device deleted on the server");
             Ok(true)
         })
@@ -694,11 +776,16 @@ impl Core {
         flow: &str,
         action: &str,
     ) -> Result<AccountWire, CoreError> {
+        let owner = self.current().ok();
         let view = self
             .account_call(flow, Kind::Query, "account:view", action, true, json!({}))
             .await?
             .map_err(refused)?;
-        serde_json::from_value(view).map_err(unexpected)
+        let view: AccountWire = serde_json::from_value(view).map_err(unexpected)?;
+        if owner.is_some_and(|slot| self.is_current(&slot)) {
+            self.apply_pack_assignment(view.pack.clone());
+        }
+        Ok(view)
     }
 
     /// An `account:*` mutation as the student, proving first only when asked (`action` is

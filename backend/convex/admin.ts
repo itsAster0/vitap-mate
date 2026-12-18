@@ -9,14 +9,18 @@ import { v } from "convex/values";
 import forwardingJson from "../guides/forwarding.json";
 import updatesJson from "../guides/updates.json";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { type ActionCtx, type QueryCtx, action, internalMutation, internalQuery, query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { type ActionCtx, type MutationCtx, type QueryCtx, action, internalMutation, internalQuery, query } from "./_generated/server";
 import { type BackfillRolesResult, change as communityChange, loadPages, voteCounts } from "./community";
 import { INVITE_ONLY_FLAG, readAccessFlagsSnapshot } from "./lib/access";
-import { keyOf, unlinkPhone } from "./lib/accounts";
+import { accountPacks } from "./lib/accountState";
+import { accountByRegno, keyOf, unlinkPhone } from "./lib/accounts";
 import { ADMIN_CODE_TTL_SECS, requireAdmin } from "./lib/adminAuth";
 import { fromBase64 } from "./lib/base64";
-import { KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES, readAdminNotices, readPublicClientConfig } from "./lib/clientConfig";
+import {
+  KNOWN_GLOBAL_SCOPES, KNOWN_PAGE_SCOPES, LIMITS, PACK_CHANNELS, type PackChannel, type ScriptPackConfig,
+  activeHistory, cleanPackHash, cleanScriptPack, cleanText, packInteger, packsOf, readAdminNotices, readPublicClientConfig, versionPolicyRow,
+} from "./lib/clientConfig";
 import { istDay, unpublished } from "./lib/community";
 import { sha256Hex } from "./lib/crypto";
 import { postChannelMessage } from "./lib/discordApi";
@@ -28,10 +32,10 @@ import { fetchCiStatus, triggerReleaseWorkflow } from "./lib/githubApi";
 import { deviceFcmToken } from "./lib/identity";
 import { MAX_ICON_BYTES, iconProblem, readPicture } from "./lib/image";
 import { fetchAllPlayTracks, haltOrResumePlayRollout, promotePlayRelease } from "./lib/playApi";
-import { accountId, now } from "./lib/util";
+import { accountId, now, parseObject } from "./lib/util";
 import { proxyOrigin } from "./proxy";
 import { buildNotificationPush, sendFcm } from "./push";
-import { communityKind, feedbackStatus } from "./schema";
+import { communityKind, feedbackStatus, packChannel, scriptPack } from "./schema";
 
 const nullableNumber = v.optional(v.union(v.number(), v.null()));
 const nullableString = v.optional(v.union(v.string(), v.null()));
@@ -65,7 +69,7 @@ function updatesGuideCodes(): number[] {
 }
 
 async function audit(
-  ctx: ActionCtx,
+  ctx: ActionCtx | MutationCtx,
   admin: { userId: string; username: string },
   entry: { action: string; target?: string; summary: string; details?: string },
 ): Promise<void> {
@@ -793,13 +797,15 @@ export const accounts = query({
   args: {
     search: v.optional(v.string()),
     filter: v.optional(accountFilter),
+    packChannel: v.optional(v.union(packChannel, v.literal("pinned"), v.literal("unhealthy"))),
     limit: v.optional(v.number()),
   },
-  handler: async (ctx, { search, filter, limit }) => {
+  handler: async (ctx, { search, filter, limit, packChannel }) => {
     await requireAdmin(ctx);
     const at = now();
     const cutoff7d = at - 7 * DAY_SECS;
-    const [allAccounts, allDevices, allKeys, allMailboxes, openFeedback, allInvites] = await Promise.all([
+    const q = search?.trim().toLowerCase() ?? "";
+    const [allAccounts, allDevices, allKeys, allMailboxes, openFeedback, allInvites, matchingDevices] = await Promise.all([
       ctx.db.query("accounts").collect(),
       ctx.db.query("devices").collect(),
       ctx.db.query("accessKeys").collect(),
@@ -809,6 +815,11 @@ export const accounts = query({
         .withIndex("by_status_updatedAt", (q) => q.eq("status", "open"))
         .collect(),
       ctx.db.query("invites").collect(),
+      // "g" sorts immediately after the last possible hex digit.
+      /^[0-9a-f]{8,64}$/.test(q)
+        ? ctx.db.query("devices").withIndex("by_installHash", (index) =>
+            index.gte("installHash", q).lt("installHash", q + "g")).collect()
+        : [],
     ]);
 
     const devicesByAcc = new Map<string, { count: number; fcm: number; latestSeenAt: number | null }>();
@@ -859,6 +870,7 @@ export const accounts = query({
       active7d: 0,
     };
 
+    const matchingAccounts = new Set(matchingDevices.map((device) => device.accountId));
     const hydrated = allAccounts.map((acc) => {
       const k = String(acc._id);
       const dev = devicesByAcc.get(k) ?? { count: 0, fcm: 0, latestSeenAt: null };
@@ -876,8 +888,11 @@ export const accounts = query({
       if (acc.credentialsRejectedAt !== null) summary.rejected++;
       if (active7d) summary.active7d++;
 
+      if (q && !matchingAccounts.has(acc._id) && !acc.regno.toLowerCase().includes(q) &&
+          !acc.activePack?.sha256.startsWith(q) && !(acc.semesterId ?? "").toLowerCase().includes(q)) return null;
       return {
         regno: acc.regno,
+        ...accountPacks(acc),
         createdAt: acc.createdAt,
         updatedAt: acc.updatedAt,
         semesterId: acc.semesterId,
@@ -901,18 +916,15 @@ export const accounts = query({
     });
 
     const activeFilter = filter ?? "all";
-    const q = search?.trim().toLowerCase() ?? "";
     const filtered = hydrated
+      .filter((row) => row !== null)
       .filter((row) => {
         if (activeFilter === "vault" && !row.hasVault) return false;
         if (activeFilter === "mailbox" && !row.hasMailbox) return false;
         if (activeFilter === "keys" && row.keyCount === 0) return false;
         if (activeFilter === "rejected" && row.credentialsRejectedAt === null) return false;
         if (activeFilter === "active7d" && !row.active7d) return false;
-        if (q && !row.regno.toLowerCase().includes(q) && !(row.semesterId ?? "").toLowerCase().includes(q)) {
-          return false;
-        }
-        return true;
+        return matchesCohort(row, packChannel);
       })
       .sort((a, b) => (b.latestSeenAt ?? b.createdAt) - (a.latestSeenAt ?? a.createdAt));
 
@@ -974,6 +986,7 @@ export const accountDetail = query({
 
     return {
       regno: account.regno,
+      ...accountPacks(account),
       createdAt: account.createdAt,
       updatedAt: account.updatedAt,
       semesterId: account.semesterId,
@@ -995,6 +1008,8 @@ export const accountDetail = query({
         .sort((a, b) => (b.seenAt ?? b.linkedAt ?? b.createdAt) - (a.seenAt ?? a.linkedAt ?? a.createdAt))
         .map((d) => ({
           deviceId: d.deviceId,
+          installHash: d.installHash ?? null,
+          pack: d.pack ?? null,
           platform: d.platform,
           label: d.label,
           createdAt: d.createdAt,
@@ -1442,6 +1457,8 @@ export const setVersionPolicy = action({
 export const setKillSwitch = action({
   args: {
     scope: v.string(),
+    belowPack: nullableNumber,
+    channel: v.optional(v.union(packChannel, v.null())),
     belowBuild: nullableNumber,
     title: nullableString,
     message: nullableString,
@@ -1450,7 +1467,7 @@ export const setKillSwitch = action({
   },
   handler: async (ctx, args): Promise<unknown> => {
     const admin = await requireAdmin(ctx);
-    const res = await ctx.runMutation(internal.config.setKillSwitch, args);
+    const res = await ctx.runMutation(internal.config.setKillSwitch, { ...args, preservePackRules: true });
     await audit(ctx, admin, {
       action: "config.kill_switch.set",
       target: args.scope,
@@ -2266,6 +2283,8 @@ export const applyPlaybook = action({
   args: {
     name: v.string(),
     scopes: v.array(v.string()),
+    belowPack: nullableNumber,
+    channel: v.optional(v.union(packChannel, v.null())),
     belowBuild: nullableNumber,
     expiresAt: nullableNumber,
     notice: v.object({
@@ -2294,6 +2313,9 @@ export const applyPlaybook = action({
     for (const scope of args.scopes) {
       const ks = await ctx.runMutation(internal.config.setKillSwitch, {
         scope,
+        preservePackRules: true,
+        belowPack: args.belowPack,
+        channel: args.channel,
         belowBuild: args.belowBuild,
         title: args.notice.title,
         message: args.notice.shortMessage,
@@ -2512,5 +2534,355 @@ export const guides = query({
       updates: updatesJson,
       forwarding: forwardingJson,
     };
+  },
+});
+
+// ---- Script packs -------------------------------------------------------------------------
+
+function unhealthy(health: NonNullable<Doc<"devices">["pack"]>["health"]) {
+  return health === "rolled_back" || health === "safe_mode";
+}
+
+function matchesCohort(row: ReturnType<typeof accountPacks>, filter?: PackChannel | "pinned" | "unhealthy") {
+  if (filter === "pinned") return row.packPin !== null;
+  if (filter === "unhealthy") return !!row.activePack && unhealthy(row.activePack.health);
+  return !filter || row.packChannel === filter;
+}
+
+function channelStats(active: ScriptPackConfig | undefined) {
+  return {
+    active: active ?? null, cohortCount: 0, deviceCount: 0, confirmedCount: 0, pendingCount: 0,
+    rolledBackCount: 0, safeModeCount: 0, rollbacks24h: 0,
+    bySha: [] as Array<{ sha256: string; version: number; count: number; confirmed: number; unhealthy: number }>,
+  };
+}
+
+export const scriptPacksOverview = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const at = now();
+    const [config, accounts, linked, anonymous, events] = await Promise.all([
+      versionPolicyRow(ctx),
+      ctx.db.query("accounts").collect(),
+      ctx.db.query("devices").withIndex("by_packSha", (q) => q.gt("pack.sha256", undefined))
+        .filter((q) => q.neq(q.field("accountId"), undefined)).collect(),
+      ctx.db.query("packInstalls").withIndex("by_account", (q) => q.eq("accountId", undefined)).collect(),
+      ctx.db.query("packRollbacks").withIndex("by_at", (q) => q.gte("at", at - DAY_SECS).lte("at", at)).collect(),
+    ]);
+    const packs = packsOf(config);
+    const channels = {
+      stable: channelStats(packs.stable), preview: channelStats(packs.preview), dev: channelStats(packs.dev),
+    };
+    for (const account of accounts) channels[account.packChannel ?? "stable"].cohortCount++;
+    const hashes = new Map<string, ReturnType<typeof channelStats>["bySha"][number]>();
+    let totalUnhealthyDevices = 0;
+    for (const { pack } of [...linked, ...anonymous]) {
+      if (!pack) continue;
+      const { channel, sha256, version, health } = pack;
+      const stats = channels[channel];
+      stats.deviceCount++;
+      const key = `${channel}:${sha256}`;
+      let hash = hashes.get(key);
+      if (!hash) {
+        hash = { sha256, version, count: 0, confirmed: 0, unhealthy: 0 };
+        hashes.set(key, hash);
+        stats.bySha.push(hash);
+      }
+      hash.count++;
+      if (health === "confirmed") {
+        stats.confirmedCount++;
+        hash.confirmed++;
+      } else if (health === "pending") stats.pendingCount++;
+      else {
+        if (health === "rolled_back") stats.rolledBackCount++;
+        else stats.safeModeCount++;
+        hash.unhealthy++;
+        totalUnhealthyDevices++;
+      }
+    }
+    const alerts = [];
+    for (const channel of PACK_CHANNELS) {
+      const stats = channels[channel];
+      stats.bySha.sort((a, b) => b.count - a.count);
+      const recent = events.filter((event) => event.channel === channel);
+      stats.rollbacks24h = recent.length;
+      const active = stats.active;
+      if (!active) continue;
+      // An incident with a superseded archive must not flag its replacement.
+      const sha256 = active.archiveSha256;
+      const failures = recent.filter((event) => event.fromSha256 === sha256);
+      const rollbacks = failures.length;
+      const devices = hashes.get(`${channel}:${sha256}`)?.count ?? 0;
+      const ratePct = devices ? (rollbacks / devices) * 100 : 0;
+      if (rollbacks >= 3 || (devices >= 5 && ratePct > 3)) {
+        const reasons = new Map<string, number>();
+        for (const { reason } of failures) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+        const topReason = [...reasons].sort((a, b) => b[1] - a[1])[0][0];
+        alerts.push({ channel, version: active.version, sha256, rollbacks, devices, ratePct, topReason });
+      }
+    }
+    return {
+      channels, totalReportedDevices: linked.length + anonymous.length,
+      anonymousReportedDevices: anonymous.length, totalUnhealthyDevices, alerts,
+    };
+  },
+});
+
+const packListArgs = { channel: v.optional(packChannel), limit: v.optional(v.number()) };
+
+export const scriptPackHistory = query({
+  args: packListArgs,
+  handler: async (ctx, { channel, limit }) => {
+    await requireAdmin(ctx);
+    const rows = ctx.db.query("scriptPackHistory").withIndex("by_publishedAt").order("desc");
+    const items = await (channel ? rows.filter((q) => q.eq(q.field("channel"), channel)) : rows)
+      .take(Math.max(1, Math.min(200, Math.trunc(limit ?? 50))));
+    return {
+      items: items.map(({ _id, _creationTime, ...pack }) => ({
+        id: _id, ...pack, notes: pack.notes ?? null, contentSha256: pack.contentSha256 ?? null, pinnedSha256: pack.pinnedSha256 ?? null,
+      })),
+    };
+  },
+});
+
+export const scriptPackRollbacks = query({
+  args: packListArgs,
+  handler: async (ctx, { channel, limit }) => {
+    await requireAdmin(ctx);
+    const rows = ctx.db.query("packRollbacks");
+    const recent = channel ? rows.withIndex("by_channel_at", (q) => q.eq("channel", channel)) : rows.withIndex("by_at");
+    const entries = await recent.order("desc").take(Math.max(1, Math.min(500, Math.trunc(limit ?? 100))));
+    const groups = new Map<string, {
+      channel: PackChannel; fromVersion: number; fromSha256: string; reason: string; count: number; lastAt: number;
+    }>();
+    const events = entries.map(({ _id, _creationTime, accountId, expiresAt, ...event }) => {
+      const { channel, fromVersion, fromSha256, reason, at } = event;
+      const key = JSON.stringify([channel, fromVersion, fromSha256, reason]);
+      const group = groups.get(key);
+      if (group) group.count++;
+      else groups.set(key, { channel, fromVersion, fromSha256, reason, count: 1, lastAt: at });
+      return { id: _id, ...event, regno: event.regno ?? null, installHash: event.installHash ?? null };
+    });
+    return { groups: [...groups.values()].sort((a, b) => b.count - a.count), events };
+  },
+});
+
+export const scriptPackCohorts = query({
+  args: {
+    channel: v.optional(v.union(packChannel, v.literal("pinned"))),
+    search: v.optional(v.string()),
+    limit: v.optional(v.number()),
+  },
+  handler: async (ctx, { channel, search, limit }) => {
+    await requireAdmin(ctx);
+    const prefix = search?.trim().toLowerCase() ?? "";
+    const rows = ctx.db.query("accounts");
+    const accounts = channel === "preview" || channel === "dev"
+      ? rows.withIndex("by_packChannel", (q) => q.eq("packChannel", channel))
+      : rows.withIndex("by_regno");
+    const take = Math.max(1, Math.min(500, Math.trunc(limit ?? 100)));
+    const matched = [];
+    for await (const row of accounts) {
+      if (!matchesCohort(accountPacks(row), channel)) continue;
+      if (!row.regno.toLowerCase().startsWith(prefix) && !row.activePack?.sha256.startsWith(prefix)) continue;
+      matched.push(row);
+      if (matched.length >= take) break;
+    }
+    const items = await Promise.all(matched.map(async (account) => {
+      const devices = await ctx.db.query("devices").withIndex("by_account", (q) => q.eq("accountId", account._id)).collect();
+      return { regno: account.regno, ...accountPacks(account), deviceCount: devices.length };
+    }));
+    return { items };
+  },
+});
+
+async function verifyPackSignature(pack: ScriptPackConfig, keyId: string) {
+  const raw = process.env.PACK_PUBLIC_KEYS;
+  if (!raw) return;
+  const entry = parseObject(raw)?.[keyId];
+  if (!entry || typeof entry !== "object" || !("channels" in entry) || !Array.isArray(entry.channels) ||
+      !entry.channels.includes(pack.channel) || !("pubkeyB64" in entry) || typeof entry.pubkeyB64 !== "string") {
+    return badRequest("No pack signing key allowed for this channel.");
+  }
+  const bytes = fromBase64(entry.pubkeyB64);
+  const signature = fromBase64(pack.signatureB64);
+  if (!bytes || bytes.length !== 32 || !signature) return badRequest("Invalid pack key or signature.");
+  const key = await crypto.subtle.importKey("raw", new Uint8Array(bytes), "Ed25519", false, ["verify"]);
+  if (!await crypto.subtle.verify("Ed25519", key, new Uint8Array(signature), new TextEncoder().encode(pack.manifestJson))) {
+    badRequest("Invalid pack signature.");
+  }
+}
+
+const publishArgs = { ...scriptPack.fields, notes: nullableString };
+const rolloutArgs = { channel: packChannel, rolloutPct: v.number() };
+const rollbackArgs = {
+  channel: packChannel, targetHistoryId: nullableString, clear: v.optional(v.boolean()), note: v.optional(v.string()),
+};
+
+export const publishScriptPack = action({
+  args: publishArgs,
+  handler: async (ctx, { notes, ...args }): Promise<{ ok: true; channel: PackChannel; version: number; archiveSha256: string }> => {
+    await requireAdmin(ctx);
+    const pack = cleanScriptPack(args);
+    const { keyId } = JSON.parse(pack.manifestJson) as { keyId: string };
+    await verifyPackSignature(pack, keyId);
+    await ctx.runMutation(internal.admin.publishPack, { ...pack, notes, keyId });
+    return { ok: true, channel: pack.channel, version: pack.version, archiveSha256: pack.archiveSha256 };
+  },
+});
+
+// Nested config and audit writes share the history mutation's transaction.
+export const publishPack = internalMutation({
+  args: { ...publishArgs, keyId: v.string() },
+  handler: async (ctx, { notes, keyId, ...pack }): Promise<void> => {
+    const admin = await requireAdmin(ctx);
+    const { channel, version, archiveSha256 } = pack;
+    const previous = await activeHistory(ctx, channel);
+    if (previous) await ctx.db.patch(previous._id, { status: "superseded" });
+    await ctx.runMutation(internal.config.setScriptPack, pack);
+    await ctx.db.insert("scriptPackHistory", {
+      ...pack, keyId, status: "active",
+      notes: cleanText(notes, LIMITS.note, "notes"), publishedAt: now(), publishedBy: admin.userId,
+    });
+    await audit(ctx, admin, {
+      action: "script_pack.publish", target: channel, summary: `Published ${channel} v${version} at ${pack.rolloutPct}%`, details: archiveSha256,
+    });
+  },
+});
+
+export const setScriptPackRollout = action({
+  args: rolloutArgs,
+  handler: async (ctx, args): Promise<{ ok: true; channel: PackChannel; rolloutPct: number }> => {
+    await requireAdmin(ctx);
+    await ctx.runMutation(internal.admin.changeRollout, args);
+    return { ok: true, ...args };
+  },
+});
+
+export const changeRollout = internalMutation({
+  args: rolloutArgs,
+  handler: async (ctx, { channel, rolloutPct }): Promise<void> => {
+    const admin = await requireAdmin(ctx);
+    packInteger(rolloutPct, "rolloutPct", 0, 100);
+    const pack = packsOf(await versionPolicyRow(ctx))[channel];
+    if (!pack) return badRequest("No active pack on this channel.");
+    await ctx.runMutation(internal.config.setScriptPack, { ...pack, rolloutPct });
+    await audit(ctx, admin, {
+      action: "script_pack.rollout", target: channel, summary: `Changed ${channel} v${pack.version} rollout to ${rolloutPct}%`,
+    });
+  },
+});
+
+type RollbackResult = { ok: true; channel: PackChannel; action: "reverted" | "cleared"; version: number | null };
+
+export const rollbackScriptPack = action({
+  args: rollbackArgs,
+  handler: async (ctx, args): Promise<RollbackResult> => {
+    await requireAdmin(ctx);
+    return ctx.runMutation(internal.admin.revertPack, args);
+  },
+});
+
+export const revertPack = internalMutation({
+  args: rollbackArgs,
+  handler: async (ctx, { channel, targetHistoryId, clear, note }): Promise<RollbackResult> => {
+    const admin = await requireAdmin(ctx);
+    if (clear && targetHistoryId != null) return badRequest("Choose either a target or clear.");
+    const current = await activeHistory(ctx, channel);
+    if (current) await ctx.db.patch(current._id, { status: "rolled_back" });
+    let version = null;
+    if (targetHistoryId != null) {
+      const id = ctx.db.normalizeId("scriptPackHistory", targetHistoryId);
+      const target = id && await ctx.db.get(id);
+      if (!target || target.channel !== channel || id === current?._id) return badRequest("Invalid rollback target for this channel.");
+      const { _id, _creationTime, status, notes, publishedBy, publishedAt, keyId, ...pack } = target;
+      await ctx.runMutation(internal.config.setScriptPack, pack);
+      await ctx.db.patch(_id, { status: "active" });
+      version = pack.version;
+    } else {
+      await ctx.runMutation(internal.config.clearScriptPack, { channel });
+    }
+    await audit(ctx, admin, {
+      action: "script_pack.rollback", target: channel,
+      summary: version === null ? `Cleared ${channel}` : `Reverted ${channel} to v${version}`,
+      details: cleanText(note, LIMITS.note, "note") ?? undefined,
+    });
+    return { ok: true, channel, action: version === null ? "cleared" : "reverted", version };
+  },
+});
+
+const cohortArgs = { regnos: v.array(v.string()), channel: packChannel };
+type CohortResult = { ok: true; updated: number; missing: string[]; channel: PackChannel };
+
+export const setAccountPackChannel = action({
+  args: cohortArgs,
+  handler: async (ctx, args): Promise<CohortResult> => {
+    await requireAdmin(ctx);
+    return ctx.runMutation(internal.admin.changeCohort, args);
+  },
+});
+
+export const changeCohort = internalMutation({
+  args: cohortArgs,
+  handler: async (ctx, { regnos, channel }): Promise<CohortResult> => {
+    const admin = await requireAdmin(ctx);
+    const normalized = [...new Set(regnos.map(accountId).filter(Boolean))];
+    const missing = [];
+    let updated = 0;
+    for (const regno of normalized) {
+      const account = await accountByRegno(ctx, regno);
+      if (!account) missing.push(regno);
+      else {
+        await ctx.db.patch(account._id, { packChannel: channel, updatedAt: now() });
+        updated++;
+      }
+    }
+    await audit(ctx, admin, {
+      action: "account.pack_channel", target: channel, summary: `Assigned ${updated} accounts to ${channel}`, details: normalized.join(", "),
+    });
+    return { ok: true, updated, missing, channel };
+  },
+});
+
+const pinArgs = { channel: packChannel, version: v.number(), sha256: v.string(), note: v.optional(v.string()) };
+type PinResult = { ok: true; regno: string };
+
+export const setAccountPackPin = action({
+  args: { regno: v.string(), ...pinArgs },
+  handler: async (ctx, { regno, ...pin }): Promise<PinResult> => {
+    await requireAdmin(ctx);
+    return ctx.runMutation(internal.admin.changePin, { regno, pin });
+  },
+});
+
+export const clearAccountPackPin = action({
+  args: { regno: v.string() },
+  handler: async (ctx, { regno }): Promise<PinResult> => {
+    await requireAdmin(ctx);
+    return ctx.runMutation(internal.admin.changePin, { regno, pin: null });
+  },
+});
+
+export const changePin = internalMutation({
+  args: { regno: v.string(), pin: v.union(v.object(pinArgs), v.null()) },
+  handler: async (ctx, args): Promise<PinResult> => {
+    const admin = await requireAdmin(ctx);
+    const regno = accountId(args.regno);
+    const account = await accountByRegno(ctx, regno);
+    if (!account) return badRequest("Account not found.");
+    const pin = args.pin;
+    const at = now();
+    const packPin = pin && {
+      channel: pin.channel, version: packInteger(pin.version, "version"), sha256: cleanPackHash(pin.sha256),
+      note: cleanText(pin.note, LIMITS.note, "note"), setAt: at, setBy: admin.userId,
+    };
+    await ctx.db.patch(account._id, { packPin, updatedAt: at });
+    await audit(ctx, admin, {
+      action: pin ? "account.pack_pin.set" : "account.pack_pin.clear", target: regno,
+      summary: pin ? `Pinned ${regno} to ${pin.channel} v${pin.version}` : `Cleared pack pin for ${regno}`,
+      details: packPin?.sha256,
+    });
+    return { ok: true, regno };
   },
 });

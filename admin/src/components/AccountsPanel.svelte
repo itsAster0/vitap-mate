@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { AccountFilter } from "../lib/types";
+  import type { AccountFilter, AccountPackFilter } from "../lib/types";
 
   const FILTER_LABEL: Record<AccountFilter, string> = {
     all: "All",
@@ -9,6 +9,15 @@
     keys: "Keys",
     rejected: "Rejected",
   };
+
+  const PACK_FILTER_LABEL: Record<AccountPackFilter, string> = {
+    all: "All",
+    stable: "Stable",
+    preview: "Preview",
+    dev: "Dev",
+    pinned: "Pinned",
+    unhealthy: "Unhealthy",
+  };
 </script>
 
 <script lang="ts">
@@ -17,8 +26,9 @@
   import { useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
   import { nearEnd, PAGE_STEP } from "../lib/infinite";
+  import { CHANNEL_TONE, HEALTH_LABEL, HEALTH_TONE, packLabel } from "../lib/packs";
   import { router } from "../lib/route.svelte";
-  import { ACCOUNT_FILTERS, type AdminAccountsList } from "../lib/types";
+  import { ACCOUNT_FILTERS, ACCOUNT_PACK_FILTERS, type AdminAccountsList } from "../lib/types";
   import AccountDetail from "./AccountDetail.svelte";
   import Icon from "./Icon.svelte";
   import PageHeader from "./PageHeader.svelte";
@@ -31,8 +41,18 @@
   let { regno = null }: Props = $props();
 
   let filter = $state<AccountFilter>("all");
+  let packFilter = $state<AccountPackFilter>("all");
   let searchInput = $state("");
   let search = $state("");
+
+  // A hand-off from Script Packs or the palette (a pack hash) sets the search without a debounce.
+  $effect(() => {
+    if (router.accountSearch === null) return;
+    const handed = router.takeAccountSearch() ?? "";
+    resetPaging();
+    searchInput = handed;
+    search = handed;
+  });
 
   // Debounce so each keystroke doesn't open a new live subscription.
   $effect(() => {
@@ -58,6 +78,7 @@
     filter,
     limit,
     ...(search ? { search } : {}),
+    ...(packFilter !== "all" ? { packChannel: packFilter } : {}),
   }));
 
   function loadMore() {
@@ -71,6 +92,12 @@
 
   function open(next: string | null) {
     router.go("accounts", next);
+  }
+
+  function setPackFilter(v: AccountPackFilter) {
+    if (v === packFilter) return;
+    resetPaging();
+    packFilter = v;
   }
 
   function setFilter(v: string | null) {
@@ -93,7 +120,7 @@
     <div class="list-tools">
       <InputGroup class="ui-input-group">
         <Icon name="search" size={14} />
-        <Input type="search" placeholder="Search regno or semester" aria-label="Search accounts" bind:value={searchInput} />
+        <Input type="search" placeholder="Search regno, semester, pack SHA or install hash" aria-label="Search accounts by regno, semester, pack SHA or install hash prefix" bind:value={searchInput} />
         <InputClear class="ui-input-clear" aria-label="Clear search"><Icon name="x" size={12} /></InputClear>
       </InputGroup>
       <ToggleGroup class="chips compact" aria-label="Filter accounts" deselectable={false} bind:value={() => [filter], (next) => setFilter(next[0] ?? null)}>
@@ -104,6 +131,14 @@
           </Toggle>
         {/each}
       </ToggleGroup>
+      <div class="chips compact pack-chips" role="group" aria-label="Filter by script pack">
+        <span class="pack-chips-label"><Icon name="package" size={11} />Pack</span>
+        {#each ACCOUNT_PACK_FILTERS as f (f)}
+          <button type="button" class="chip" class:unhealthy={f === "unhealthy"} aria-pressed={packFilter === f} onclick={() => setPackFilter(f)}>
+            {PACK_FILTER_LABEL[f]}
+          </button>
+        {/each}
+      </div>
     </div>
 
     <div class="rows" bind:this={rowsEl}>
@@ -115,7 +150,7 @@
         <div class="empty">
           <span class="empty-icon"><Icon name="users" size={18} /></span>
           <strong>No accounts</strong>
-          <p>{search ? "Try a different regno or semester." : "Nothing matches this filter."}</p>
+          <p>{search ? "Try a different regno, semester or pack SHA." : "Nothing matches these filters."}</p>
         </div>
       {:else}
         {#each q.data.accounts as a (a.regno)}
@@ -141,6 +176,14 @@
                 {#if a.keyCount > 0}<span class="tag info"><Icon name="key" size={10} />{a.keyCount}</span>{/if}
                 {#if a.credentialsRejectedAt !== null}<span class="tag danger">rejected</span>{/if}
                 {#if a.openFeedbackCount > 0}<span class="tag warn"><Icon name="message" size={10} />{a.openFeedbackCount}</span>{/if}
+                {#if a.activePack}
+                  <span class="tag mono {HEALTH_TONE[a.activePack.health] === 'ok' ? CHANNEL_TONE[a.activePack.channel] : HEALTH_TONE[a.activePack.health]}" title="{a.activePack.channel} pack · {HEALTH_LABEL[a.activePack.health]}{a.packPin ? ' · pinned' : ''}">
+                    {#if a.packPin}<Icon name="pin" size={9} />{/if}{packLabel(a.activePack.version, a.activePack.sha256)}
+                  </span>
+                {:else if a.packPin}
+                  <span class="tag mono warn" title="Pinned, not reported yet"><Icon name="pin" size={9} />{packLabel(a.packPin.version, a.packPin.sha256)}</span>
+                {/if}
+                {#if a.packChannel && a.packChannel !== "stable"}<span class="tag {CHANNEL_TONE[a.packChannel]}">{a.packChannel}</span>{/if}
                 {#if a.semesterId}<span class="faint mono sem truncate">{a.semesterId}</span>{/if}
               </span>
             </span>
@@ -308,6 +351,25 @@
   .tag.accent {
     background: var(--accent-soft);
     color: var(--accent-fg);
+  }
+  .tag.mono {
+    font-size: 10.5px;
+  }
+  .pack-chips {
+    align-items: center;
+  }
+  .pack-chips-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 2px;
+    font-size: 11px;
+    color: var(--text-3);
+  }
+  .chip.unhealthy[aria-pressed="true"] {
+    border-color: var(--danger-line);
+    background: var(--danger-soft);
+    color: var(--danger-fg);
   }
   .sem {
     font-size: 10.5px;

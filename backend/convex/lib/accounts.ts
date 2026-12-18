@@ -40,7 +40,7 @@ export async function phoneRows(ctx: QueryCtx, accountId: Id<"accounts">): Promi
 
 export function phoneOf(row: Doc<"devices">): PhoneRecord {
   const addedAt = row.linkedAt ?? row.createdAt;
-  return { deviceId: row.deviceId, label: row.label, addedAt, seenAt: row.seenAt ?? addedAt };
+  return { deviceId: row.deviceId, installHash: row.installHash ?? null, pack: row.pack, label: row.label, addedAt, seenAt: row.seenAt ?? addedAt };
 }
 
 /** The account's phones, oldest link first. */
@@ -57,11 +57,24 @@ export async function revokeDevice(ctx: MutationCtx, deviceId: string): Promise<
   for (const row of tickets) await ctx.db.delete(row._id);
 }
 
+export function activePackOf(deviceId: string, pack: NonNullable<Doc<"devices">["pack"]>) {
+  const { channel, version, sha256, contentSha256, slot, health, reportedAt } = pack;
+  return { channel, version, sha256, contentSha256, slot, health, deviceId, updatedAt: reportedAt };
+}
+
 /** Takes the install off its account: ends its proof tickets and takes it off the account's
  * forwarding address, so a removed or lost phone stops getting the student's OTPs and cannot
  * re-link via an old proved ticket. */
 export async function unlinkPhone(ctx: MutationCtx, device: Doc<"devices">, opts?: { keepTickets?: boolean }): Promise<void> {
-  await ctx.db.patch(device._id, { accountId: undefined, linkedAt: undefined, seenAt: undefined });
+  await ctx.db.patch(device._id, {
+    accountId: undefined, linkedAt: undefined, seenAt: undefined,
+    // A different student using this phone must not inherit the previous student's telemetry.
+    installHash: undefined, pack: undefined,
+  });
+  if (device.accountId && (await ctx.db.get(device.accountId))?.activePack?.deviceId === device.deviceId) {
+    const [latest] = (await phoneRows(ctx, device.accountId)).sort((a, b) => (b.pack?.reportedAt ?? -1) - (a.pack?.reportedAt ?? -1));
+    await ctx.db.patch(device.accountId, { activePack: latest?.pack && activePackOf(latest.deviceId, latest.pack) });
+  }
   if (!opts?.keepTickets) await revokeDevice(ctx, device.deviceId);
   await dropMail(ctx, device.deviceId);
 }
@@ -99,6 +112,7 @@ export async function linkPhone(ctx: MutationCtx, account: Doc<"accounts">, devi
     linkedAt: again ? (device.linkedAt ?? device.createdAt) : at,
     seenAt: at,
     demoExpiresAt: undefined,
+    ...(!again && device.accountId === undefined && { installHash: undefined, pack: undefined }),
   });
   await dropMail(ctx, device.deviceId, account._id);
   const others = (await phoneRows(ctx, account._id)).filter((row) => row.deviceId !== device.deviceId);
@@ -168,6 +182,8 @@ export const ACCOUNT_OWNED_TABLES = [
   "feedbackThreads",
   "feedbackMessages",
   "feedbackLogs",
+  "packInstalls",
+  "packRollbacks",
 ] as const;
 
 export type AccountOwnedTable = (typeof ACCOUNT_OWNED_TABLES)[number];

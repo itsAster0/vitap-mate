@@ -21,10 +21,13 @@
   import { confirmAction } from "../lib/confirm.svelte";
   import { callAdmin, toasts, useQuery } from "../lib/convex.svelte";
   import { formatDateTime, formatRelative } from "../lib/format";
+  import { CHANNEL_LABEL, HEALTH_LABEL, HEALTH_TONE, isSha256, packLabel, shortSha, SLOT_LABEL } from "../lib/packs";
   import { hrefFor } from "../lib/route.svelte";
-  import type { AccountActionResult, AdminAccountDetail } from "../lib/types";
+  import { PACK_CHANNELS, type AccountActionResult, type AdminAccountDetail, type AdminScriptPackHistory, type PackChannel } from "../lib/types";
   import CopyChip from "./CopyChip.svelte";
   import Icon from "./Icon.svelte";
+  import Overlay from "./Overlay.svelte";
+  import Picker from "./Picker.svelte";
   import PushDialog, { type PushTarget } from "./PushDialog.svelte";
 
   interface Props {
@@ -88,6 +91,95 @@
   function openPush(a: AdminAccountDetail, deviceId: string | null) {
     pushTarget = { regno: a.regno, deviceId, devices: a.devices };
   }
+
+  // ---------- Script pack ----------
+  async function setChannel(a: AdminAccountDetail, ch: PackChannel) {
+    const current = a.packChannel ?? "stable";
+    if (ch === current) return;
+    const ok = await confirmAction({
+      title: `Move ${a.regno} to ${CHANNEL_LABEL[ch]}?`,
+      body:
+        ch === "stable"
+          ? "Their phones follow the stable pack again on the next config sync."
+          : `Their phones take ${ch} packs on the next config sync${a.packPin ? ", but the pin on this account still wins" : ""}.`,
+      details: [`From ${CHANNEL_LABEL[current]}`, `To ${CHANNEL_LABEL[ch]}`],
+      confirmLabel: `Move to ${CHANNEL_LABEL[ch]}`,
+      tone: ch === "dev" ? "warn" : "accent",
+    });
+    if (!ok) return;
+    busy = "channel";
+    await callAdmin("setAccountPackChannel", { regnos: [a.regno], channel: ch }, `${a.regno} on ${ch}`);
+    busy = null;
+  }
+
+  let pinOpen = $state(false);
+  let pinChannel = $state<string>("stable");
+  let pinPick = $state("");
+  let pinVersion = $state("");
+  let pinSha = $state("");
+  let pinNote = $state("");
+
+  const pinHistoryQ = useQuery<AdminScriptPackHistory>("scriptPackHistory", () =>
+    pinOpen ? { channel: pinChannel, limit: 30 } : null,
+  );
+  const pinItems = $derived([
+    { value: "", label: "Enter by hand" },
+    ...(pinHistoryQ.data?.items ?? []).map((it) => ({
+      value: it.id,
+      label: `v${it.version} · ${shortSha(it.archiveSha256)} · ${it.status}`,
+    })),
+  ]);
+  const pinVersionNum = $derived(/^\d+$/.test(pinVersion.trim()) ? Number(pinVersion.trim()) : null);
+  const pinShaClean = $derived(pinSha.trim().toLowerCase());
+  const pinValid = $derived(pinVersionNum !== null && pinVersionNum >= 1 && isSha256(pinShaClean));
+
+  function openPin(a: AdminAccountDetail) {
+    const pin = a.packPin;
+    pinChannel = pin?.channel ?? a.packChannel ?? "stable";
+    pinPick = "";
+    pinVersion = pin ? String(pin.version) : "";
+    pinSha = pin?.sha256 ?? "";
+    pinNote = pin?.note ?? "";
+    pinOpen = true;
+  }
+
+  function pickPinned(id: string) {
+    const it = pinHistoryQ.data?.items.find((x) => x.id === id);
+    if (!it) return;
+    pinVersion = String(it.version);
+    pinSha = it.archiveSha256;
+  }
+
+  async function savePin(a: AdminAccountDetail) {
+    if (!pinValid || pinVersionNum === null) {
+      toasts.err("Enter a pack version and its 64-character SHA-256.");
+      return;
+    }
+    const ch = PACK_CHANNELS.find((c) => c === pinChannel) ?? "stable";
+    busy = "pin";
+    const res = await callAdmin(
+      "setAccountPackPin",
+      { regno: a.regno, channel: ch, version: pinVersionNum, sha256: pinShaClean, ...(pinNote.trim() ? { note: pinNote.trim() } : {}) },
+      `Pinned ${a.regno} to v${pinVersionNum}`,
+    );
+    busy = null;
+    if (res !== null) pinOpen = false;
+  }
+
+  async function clearPin(a: AdminAccountDetail) {
+    const ok = await confirmAction({
+      title: `Remove the pack pin on ${a.regno}?`,
+      body: `Their phones follow the ${a.packChannel ?? "stable"} channel's live pack again on the next config sync.`,
+      details: a.packPin ? [`Pinned to v${a.packPin.version} · ${shortSha(a.packPin.sha256)}`, `Set by ${a.packPin.setBy} ${formatRelative(a.packPin.setAt)}`] : [],
+      confirmLabel: "Remove pin",
+      tone: "warn",
+    });
+    if (!ok) return;
+    busy = "unpin";
+    const res = await callAdmin("clearAccountPackPin", { regno: a.regno }, `Removed the pin on ${a.regno}`);
+    busy = null;
+    if (res !== null) pinOpen = false;
+  }
 </script>
 
 {#snippet spin(key: string, icon: "bell" | "unlink" | "trash" | "x-circle")}
@@ -127,6 +219,30 @@
       <div class="head-act">
         <button type="button" class="sm danger" disabled={busy !== null} onclick={() => clearSession(a)}>
           {@render spin("clear", "x-circle")}Clear session &amp; evict MCP cache
+        </button>
+      </div>
+      <div class="pack-strip">
+        <span class="section-label"><Icon name="package" size={11} />Script pack</span>
+        <div class="chips" role="group" aria-label="Pack channel">
+          {#each PACK_CHANNELS as c (c)}
+            <button type="button" class="chip" aria-pressed={(a.packChannel ?? "stable") === c} disabled={busy !== null} onclick={() => setChannel(a, c)}>
+              {CHANNEL_LABEL[c]}
+            </button>
+          {/each}
+        </div>
+        {#if a.activePack}
+          <CopyChip value={a.activePack.sha256} display={packLabel(a.activePack.version, a.activePack.sha256)} title="Copy active pack SHA-256" />
+          <span class="pill {HEALTH_TONE[a.activePack.health]}"><span class="dot {HEALTH_TONE[a.activePack.health]}"></span>{HEALTH_LABEL[a.activePack.health]}</span>
+          <span class="faint small">{SLOT_LABEL[a.activePack.slot]} · {formatRelative(a.activePack.updatedAt)}</span>
+        {:else}
+          <span class="faint small">No phone has reported a pack</span>
+        {/if}
+        <span class="spacer"></span>
+        {#if a.packPin}
+          <span class="pill warn" title={a.packPin.note ?? `Set by ${a.packPin.setBy}`}><Icon name="pin" size={10} />Pinned {packLabel(a.packPin.version, a.packPin.sha256)}</span>
+        {/if}
+        <button type="button" class="sm" disabled={busy !== null} onclick={() => openPin(a)}>
+          <Icon name="pin" size={12} />{a.packPin ? "Edit pin…" : "Pin pack…"}
         </button>
       </div>
     </header>
@@ -234,7 +350,27 @@
                   Seen <span title={formatDateTime(d.seenAt)}>{formatRelative(d.seenAt)}</span>
                   · linked <span title={formatDateTime(d.linkedAt)}>{formatRelative(d.linkedAt)}</span>
                   · <span class="mono">{d.deviceId.slice(0, 8)}</span>
+                  {#if d.installHash}
+                    · <CopyChip value={d.installHash} display={`hash:${d.installHash.slice(0, 8)}`} title="Copy user+device install hash" />
+                  {/if}
                 </div>
+                {#if d.pack}
+                  {@const p = d.pack}
+                  <div class="row dev-pack">
+                    <CopyChip value={p.sha256} display={packLabel(p.version, p.sha256)} title="Copy pack SHA-256" />
+                    <span class="pill square neutral">{SLOT_LABEL[p.slot]}</span>
+                    <span class="pill {HEALTH_TONE[p.health]}">{HEALTH_LABEL[p.health]}{#if p.health === "pending" && p.pendingAttempts > 0}&nbsp;· {p.pendingAttempts} boot{p.pendingAttempts === 1 ? "" : "s"}{/if}</span>
+                    <span class="faint small">{p.channel} · engine {p.engineVersion} · api {p.api} · <span title={formatDateTime(p.reportedAt)}>{formatRelative(p.reportedAt)}</span></span>
+                  </div>
+                  {#if p.lastRollback}
+                    <div class="rollback-note small">
+                      <Icon name="rotate-ccw" size={11} />
+                      Rolled back from <span class="mono">{packLabel(p.lastRollback.fromVersion, p.lastRollback.fromSha256)}</span>
+                      <span class="faint" title={formatDateTime(p.lastRollback.at)}>{formatRelative(p.lastRollback.at)}</span>:
+                      <span class="mono">{p.lastRollback.reason}</span>
+                    </div>
+                  {/if}
+                {/if}
               </div>
               <div class="item-acts">
                 <button type="button" class="sm" disabled={busy !== null || !d.hasFcmToken} onclick={() => openPush(a, d.deviceId)}>
@@ -352,6 +488,60 @@
 
 <PushDialog target={pushTarget} onclose={() => (pushTarget = null)} />
 
+{#if q.data}
+  {@const a = q.data}
+  <Overlay
+    open={pinOpen}
+    variant="modal"
+    width={480}
+    title="Pin {a.regno} to a pack"
+    subtitle="A pin wins over the account's channel until you remove it."
+    icon="pin"
+    tone="warn"
+    onclose={() => (pinOpen = false)}
+    onsubmit={() => savePin(a)}
+  >
+    <div class="form-grid">
+      <div class="field">
+        <span class="label">Channel</span>
+        <Picker bind:value={pinChannel} items={PACK_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] }))} onchange={() => (pinPick = "")} />
+      </div>
+      <div class="field">
+        <span class="label">From history <span class="opt">Optional</span></span>
+        <Picker bind:value={pinPick} mono items={pinItems} onchange={pickPinned} />
+      </div>
+      <div class="field">
+        <label for="pin-ver">Version</label>
+        <input id="pin-ver" class="mono" inputmode="numeric" bind:value={pinVersion} />
+      </div>
+      <div class="field span-2">
+        <label for="pin-sha">Archive SHA-256</label>
+        <input id="pin-sha" class="mono" spellcheck="false" aria-invalid={pinSha.trim() !== "" && !isSha256(pinShaClean)} bind:value={pinSha} />
+        {#if pinSha.trim() !== "" && !isSha256(pinShaClean)}<span class="hint err">64 hex characters.</span>{/if}
+      </div>
+      <div class="field span-2">
+        <label for="pin-note">Note <span class="opt">Optional</span></label>
+        <input id="pin-note" maxlength="200" placeholder="Why this account is pinned" bind:value={pinNote} />
+      </div>
+    </div>
+    {#if a.packPin}
+      <span class="hint">Pinned now to <span class="mono">{packLabel(a.packPin.version, a.packPin.sha256)}</span> by {a.packPin.setBy} {formatRelative(a.packPin.setAt)}.</span>
+    {/if}
+    {#snippet footer()}
+      {#if a.packPin}
+        <button type="button" class="danger" disabled={busy !== null} onclick={() => clearPin(a)}>
+          {@render spin("unpin", "x-circle")}Remove pin
+        </button>
+      {/if}
+      <span class="spacer"></span>
+      <button type="button" onclick={() => (pinOpen = false)}>Cancel</button>
+      <button type="submit" class="primary" disabled={busy !== null || !pinValid}>
+        <Icon name={busy === "pin" ? "refresh" : "pin"} size={12} class={busy === "pin" ? "spin" : ""} />Pin pack
+      </button>
+    {/snippet}
+  </Overlay>
+{/if}
+
 <style>
   .head {
     display: grid;
@@ -376,6 +566,47 @@
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: center;
+  }
+  .pack-strip {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--hairline);
+  }
+  .pack-strip .section-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .pack-strip .chips {
+    gap: 4px;
+  }
+  .pack-strip .chip {
+    height: 24px;
+    padding: 0 8px;
+  }
+  .dev-pack {
+    gap: 6px;
+    margin-top: 3px;
+  }
+  .rollback-note {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 5px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--danger-line);
+    background: var(--danger-soft);
+    color: var(--danger-fg);
+  }
+  .err {
+    color: var(--danger-fg);
   }
   .grid2 {
     display: grid;

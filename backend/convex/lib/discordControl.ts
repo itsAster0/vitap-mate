@@ -86,6 +86,8 @@ function clip(text: string, max: number): string {
 
 function pausedDetail(ks: KillSwitch): string {
   const parts = [ks.belowBuild !== null ? `< ${ks.belowBuild}` : "all builds"];
+  if (ks.channel) parts.push(ks.channel);
+  if (ks.belowPack !== undefined) parts.push(`pack < ${ks.belowPack}`);
   if (ks.expiresAt !== null) parts.push(`lifts <t:${ks.expiresAt}:R>`);
   return parts.join(" · ");
 }

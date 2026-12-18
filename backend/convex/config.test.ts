@@ -61,7 +61,7 @@ describe("config:status and the admin mutations", () => {
   const metadata = { version: 2, api: 0, minEngine: 1, archiveSha256: "a".repeat(64), archiveBytes: 4 * 1024 * 1024 };
   const pack = {
     ...metadata,
-    channel: "stable",
+    channel: "stable" as const,
     url: "https://packs.example.com/2.tar.gz",
     manifestJson: JSON.stringify({ schema: 1, packId: "main", keyId: "test", publishedAt: T0, ...metadata }, null, 2) + "\n",
     signatureB64: "A".repeat(86) + "==",
@@ -71,7 +71,7 @@ describe("config:status and the admin mutations", () => {
   it("publishes, replaces and clears one pack without changing policy or signed bytes", async () => {
     const t = await setup();
     expect(await t.mutation(internal.config.setScriptPack, pack)).toEqual(pack);
-    expect(await status(t)).toEqual({ ...EMPTY, updatedAt: T0, scriptPack: pack });
+    expect(await status(t)).toEqual({ ...EMPTY, updatedAt: T0, scriptPack: pack, scriptPacks: { stable: pack } });
     const policy = await t.mutation(internal.config.setVersionPolicy, { minBuild: 10 });
     expect((await status(t)).scriptPack).toEqual(pack);
     advance(2);
@@ -80,7 +80,7 @@ describe("config:status and the admin mutations", () => {
     const signatureB64 = btoa(String.fromCharCode(...new Uint8Array(signed)));
     const next = { ...pack, signatureB64, rolloutPct: 100, pinnedSha256: pack.archiveSha256 };
     await t.mutation(internal.config.setScriptPack, next);
-    const published = { ...EMPTY, updatedAt: T0 + 2, versionPolicy: policy, scriptPack: next };
+    const published = { ...EMPTY, updatedAt: T0 + 2, versionPolicy: policy, scriptPack: next, scriptPacks: { stable: next } };
     expect(await status(t)).toEqual(published);
     expect(await (await t.fetch("/v1/config")).json()).toEqual(published);
     advance(2);
@@ -94,7 +94,7 @@ describe("config:status and the admin mutations", () => {
     await t.mutation(internal.config.setScriptPack, pack);
     for (const [field, values] of Object.entries({
       url: ["http://packs.example.com", "https://user:pass@packs.example.com"],
-      channel: [""],
+      contentSha256: ["invalid"],
       rolloutPct: [-1, 101, 1.5],
       archiveBytes: [0, 4 * 1024 * 1024 + 1, 1.5],
       archiveSha256: ["invalid"],
@@ -397,6 +397,8 @@ describe("Minimal Discord /control", () => {
   it("answers /control status and toggles kill-switches with /control switch", async () => {
     const { t, send } = await setupDiscord();
 
+    const targeting = { belowPack: 7, channel: "preview" as const };
+    await t.mutation(internal.config.setKillSwitch, { scope: "vtop_login", ...targeting });
     const paused = await send(
       control("switch", ADMIN_ID, [
         { name: "scope", type: 3, value: "vtop_login" },
@@ -409,12 +411,13 @@ describe("Minimal Discord /control", () => {
     expect(paused.data.flags).toBe(64);
     expect(paused.data.content).toContain("Paused `vtop_login`");
     expect((await status(t)).killSwitches).toEqual([
-      { scope: "vtop_login", belowBuild: null, title: null, message: "Fix coming.", noticeId: null, expiresAt: T0 + 7200 },
+      { scope: "vtop_login", ...targeting, belowBuild: null, title: null, message: "Fix coming.", noticeId: null, expiresAt: T0 + 7200 },
     ]);
 
     const s = await send(control("status"));
     expect(s.data.flags).toBe(64);
     expect(s.data.content).toContain("🔴 `vtop_login` paused");
+    expect(s.data.content).toContain("preview · pack < 7");
     expect(s.data.content).toContain("**Access & invite flags**");
     expect(s.data.content).toContain("🟢 `server_features` ON");
 

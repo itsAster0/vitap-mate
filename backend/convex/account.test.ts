@@ -261,6 +261,7 @@ describe("the install", () => {
     await as.mutation(api.devices.update, { flow: "f", fcmToken: "fcm", label: " Pixel 9 " });
     expect(await as.query(api.devices.info, {})).toEqual({
       deviceId: p.deviceId,
+      installHash: null,
       label: "Pixel 9",
       platform: "android",
       pushToken: true,

@@ -49,7 +49,8 @@ use std::time::Duration;
 use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 use vmate_domain::pack_state::{
-    self, MAX_ARCHIVE_BYTES, PackAdvertisement, PackState, PackStatusView, SlotMeta, StagePlan,
+    self, MAX_ARCHIVE_BYTES, PackAdvertisement, PackChannel, PackHealth, PackState, PackStatusView,
+    SlotId, SlotMeta, StagePlan,
 };
 use vmate_domain::ui_ir::{ScreenMeta, ThemeMeta, ThemeParamVal, ThemeRecipe};
 use vmate_script::{ScriptClock, TracingSink, ui};
@@ -85,15 +86,32 @@ pub(crate) struct ScriptEngine {
     /// One download at a time, and the last advertisement whose archive was refused: downloading
     /// the same one again cannot help.
     ota: futures::lock::Mutex<Option<PackAdvertisement>>,
+    reported: futures::lock::Mutex<Option<(String, Option<String>, PackTelemetry)>>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PackTelemetry {
+    channel: PackChannel,
+    version: u32,
+    api: u32,
+    engine_version: u32,
+    sha256: String,
+    content_sha256: String,
+    slot: &'static str,
+    health: &'static str,
+    pending_attempts: u8,
+    last_rollback: Option<pack_state::LastRollback>,
 }
 
 pub(crate) struct Engine {
     packs: PackManager,
     pub(crate) screens: ScreenRuntime,
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, feature = "dev-override"))]
     dev: dev_override::DevOverride,
     /// Keeps a change of pack, the kill-switches it lifts and the order to swap in one order.
-    switching: Mutex<()>,
+    switching: Mutex<u64>,
+    assignment: Mutex<pack_state::PackAssignment>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -103,11 +121,62 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Engine {
     /// The pack everything runs from.
     pub(crate) fn active(&self) -> Arc<LoadedPack> {
-        #[cfg(debug_assertions)]
+        #[cfg(any(test, feature = "dev-override"))]
         if let Some(pack) = self.dev_pack() {
             return pack;
         }
-        self.packs.active()
+        let pack = self.packs.active();
+        if pack.slot == SlotId::Embedded
+            || lock(&self.assignment).accepts(pack.meta.channel, &pack.meta.sha256)
+        {
+            pack
+        } else {
+            self.packs.embedded()
+        }
+    }
+
+    fn is_override(&self) -> bool {
+        #[cfg(any(test, feature = "dev-override"))]
+        return self.dev_pack().is_some();
+        #[cfg(not(any(test, feature = "dev-override")))]
+        false
+    }
+
+    fn telemetry(&self, core: &Core) -> PackTelemetry {
+        let _turn = lock(&self.switching);
+        let pack = self.active();
+        let dev = self.is_override();
+        let (health, pending_attempts) = match if dev || !Arc::ptr_eq(&pack, &self.packs.active()) {
+            PackHealth::Confirmed
+        } else {
+            self.packs.health()
+        } {
+            PackHealth::Confirmed => ("confirmed", 0),
+            PackHealth::Pending { attempts } => ("pending", attempts),
+            PackHealth::RolledBack => ("rolled_back", 0),
+            PackHealth::SafeMode => ("safe_mode", 0),
+        };
+        PackTelemetry {
+            channel: if pack.slot == SlotId::Embedded && !dev {
+                core.pack_assignment().channel()
+            } else {
+                pack.meta.channel
+            },
+            version: pack.meta.version,
+            api: pack.meta.api,
+            engine_version: SCRIPT_ENGINE_VERSION,
+            sha256: pack.meta.sha256.clone(),
+            content_sha256: pack.content_sha256.clone(),
+            slot: match pack.slot {
+                SlotId::Embedded if dev => "dev_override",
+                SlotId::Embedded => "embedded",
+                SlotId::A => "slot_a",
+                SlotId::B => "slot_b",
+            },
+            health,
+            pending_attempts,
+            last_rollback: self.packs.last_rollback(),
+        }
     }
 
     /// Runs `change`; when it left another pack running, applies that version's `belowPack`
@@ -115,44 +184,80 @@ impl Engine {
     pub(crate) fn switch<T>(
         &self,
         core: &Core,
-        change: impl FnOnce(&PackManager) -> Result<T, PackError>,
+        change: impl FnOnce(&PackManager, u64) -> Result<T, PackError>,
     ) -> Result<T, PackError> {
-        let _turn = lock(&self.switching);
-        let (before, ran) = (self.packs.active(), self.active());
-        let result = change(&self.packs);
+        let mut generation = lock(&self.switching);
+        let (before, ran, health) = (self.packs.active(), self.active(), self.packs.health());
+        let result = change(&self.packs, *generation);
         let after = self.packs.active();
         if !Arc::ptr_eq(&before, &after) {
             info!(version = after.meta.version, slot = ?after.slot, "script pack switched");
-            reevaluate_for_pack(core, after.meta.version);
         }
-        if !Arc::ptr_eq(&ran, &self.active()) {
+        let switched = !Arc::ptr_eq(&ran, &self.active());
+        if switched {
+            reevaluate_for_pack(core, self.active().meta.version);
+            #[cfg(any(test, feature = "dev-override"))]
+            core.running_override(self.is_override(), self.active().meta.version);
             self.screens.swap();
+        }
+        if switched || health != self.packs.health() || !Arc::ptr_eq(&before, &after) {
+            *generation = generation.wrapping_add(1);
+            core.schedule_pack_report();
         }
         result
     }
 
-    #[cfg(not(debug_assertions))]
     fn status(&self) -> PackStatusView {
-        self.packs.status()
+        let mut status = self.packs.status();
+        let pack = self.active();
+        if !Arc::ptr_eq(&pack, &self.packs.active()) {
+            let dev = self.is_override();
+            status.active_slot = if dev { "Dev override" } else { "Embedded" }.into();
+            status.version = pack.meta.version;
+            status.sha256_short = pack.meta.sha256.chars().take(12).collect();
+            status.health_label = if dev { "Unsigned" } else { "Confirmed" }.into();
+        }
+        status
+    }
+
+    fn follow_assignment(&self, core: &Core) -> Result<(), PackError> {
+        self.switch(core, |packs, _| {
+            let assignment = core.pack_assignment();
+            let pack = packs.active();
+            let withdraw = pack.slot != SlotId::Embedded
+                && !assignment.accepts(pack.meta.channel, &pack.meta.sha256);
+            *lock(&self.assignment) = assignment;
+            if withdraw {
+                packs.withdraw_trial()?;
+            }
+            Ok(())
+        })
     }
 
     /// `pack` drew a screen. A full disk must not take that screen down: the next one tries again.
-    pub(crate) fn rendered(&self, pack: &Arc<LoadedPack>) {
+    pub(crate) fn rendered(&self, core: &Arc<Core>, pack: &Arc<LoadedPack>) {
         let _turn = lock(&self.switching);
-        if Arc::ptr_eq(&self.packs.active(), pack)
-            && let Err(error) = self.packs.mark_healthy()
+        if Arc::ptr_eq(&self.active(), pack)
+            && Arc::ptr_eq(&self.packs.active(), pack)
+            && matches!(self.packs.health(), PackHealth::Pending { .. })
         {
-            warn!(%error, "script pack health not saved");
+            match self.packs.mark_healthy() {
+                Ok(true) => {
+                    core.schedule_pack_report();
+                    core.clone().spawn_script_sync();
+                }
+                Ok(false) => {}
+                Err(error) => warn!(%error, "script pack health not saved"),
+            }
         }
     }
 
     /// `failed` could not run: leaves it when it is still on trial. Returns the pack running now
     /// when that is another one. A confirmed pack stays, as one bad screen is not a bad pack.
     pub(crate) fn recover(&self, core: &Core, failed: &Arc<LoadedPack>) -> Option<Arc<LoadedPack>> {
-        let rolled_back = self.switch(core, |packs| {
-            // The status view is the manager's only word on health; embedded is never pending.
+        let rolled_back = self.switch(core, |packs, _| {
             if Arc::ptr_eq(&packs.active(), failed)
-                && packs.status().health_label.starts_with("Pending")
+                && matches!(packs.health(), PackHealth::Pending { .. })
             {
                 packs.report_fatal_error()?;
             }
@@ -182,6 +287,7 @@ fn embedded_meta() -> Option<&'static SlotMeta> {
         let files = decode_pack_archive(EMBEDDED_PACK).ok()?;
         let toml = parse_pack_toml(std::str::from_utf8(files.get("pack.toml")?).ok()?).ok()?;
         Some(SlotMeta {
+            channel: Default::default(),
             version: toml.version,
             api: toml.api,
             sha256: hex::encode(Sha256::digest(EMBEDDED_PACK)),
@@ -238,8 +344,12 @@ impl Core {
     // Like the other synchronous cache APIs, call these queries off the UI thread.
     // Even opening the pack consumes a pending OTA boot attempt, so defer it until first use.
     pub(crate) fn script_engine(&self) -> Result<Arc<Engine>, CoreError> {
+        self.check_pack_owner();
         let engine = self.open_scripts().map_err(error)?;
-        #[cfg(debug_assertions)]
+        if *lock(&engine.assignment) != self.pack_assignment() {
+            engine.follow_assignment(self).map_err(error)?;
+        }
+        #[cfg(any(test, feature = "dev-override"))]
         engine.follow_dev_override(self);
         Ok(engine)
     }
@@ -261,18 +371,24 @@ impl Core {
             &self.cache,
             EMBEDDED_PACK,
             ota_keys(),
-            SCRIPT_ENGINE_API,
-            SCRIPT_ENGINE_VERSION,
+            (SCRIPT_ENGINE_API, SCRIPT_ENGINE_VERSION),
+            self.shared.runtime.clock().clone(),
         )?;
-        reevaluate_for_pack(self, packs.active().meta.version);
         let engine = Arc::new(Engine {
             packs,
             screens,
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, feature = "dev-override"))]
             dev: dev_override::DevOverride::default(),
             switching: Mutex::default(),
+            assignment: Mutex::new(self.pack_assignment()),
         });
+        engine.follow_assignment(self)?;
+        reevaluate_for_pack(self, engine.active().meta.version);
         *lock(&cell.ready) = Some(engine.clone());
+        if let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) {
+            core.follow_pack_account();
+        }
+        self.schedule_pack_report();
         Ok(engine)
     }
 
@@ -317,14 +433,56 @@ impl Core {
         matches!(plan, StagePlan::Stage { .. })
     }
 
+    /// Never hold a UI or config lock across a server call. Serialize reports and
+    /// only advance the deduplication key when the server acknowledged the write.
+    pub(crate) fn schedule_pack_report(&self) {
+        let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) else {
+            return;
+        };
+        let flow = mint_flow_id("pack.report");
+        self.shared
+            .runtime
+            .spawn(&flow.clone(), async move {
+                let Ok(cell) = core.script_cell() else { return };
+                let mut reported = cell.reported.lock().await;
+                if !core.has_server_identity(flow.clone()).await {
+                    *reported = None;
+                    return;
+                }
+                let Some(server) = core.configured_server() else {
+                    return;
+                };
+                let Ok(engine) = core.script_engine() else {
+                    return;
+                };
+                let next = (
+                    server,
+                    core.signed_in_regno().await,
+                    engine.telemetry(&core),
+                );
+                if reported.as_ref() != Some(&next) && core.report_script_pack(&flow, &next.2).await
+                {
+                    *reported = Some(next);
+                }
+            })
+            .detach();
+    }
+
     /// Downloads, checks and switches to the advertised script pack, unless this phone has or
     /// refused it already. Callers queue, so the last one sees the newest advertisement.
     pub async fn sync_script_pack(&self, flow: String) -> Result<(), CoreError> {
         traced("sync_script_pack", &flow, async {
+            self.check_pack_owner();
+            let mut refused = self.script_cell().map_err(error)?.ota.lock().await;
+            if let Some(engine) = self.opened_scripts() {
+                engine.follow_assignment(self).map_err(error)?;
+                if engine.is_override() {
+                    return Ok(());
+                }
+            }
             if ota_keys().is_empty() {
                 return Ok(());
             }
-            let mut refused = self.script_cell().map_err(error)?.ota.lock().await;
             let Some(ad) = advertised_script_pack(self)
                 .filter(|ad| refused.as_ref() != Some(ad) && self.wants_pack(ad))
             else {
@@ -337,7 +495,7 @@ impl Core {
             if advertised_script_pack(self).as_ref() != Some(&ad) {
                 return Ok(());
             }
-            match self.apply_staged_pack_bytes(&ad, &bytes) {
+            match self.apply_pack(&ad, &bytes, true) {
                 Ok(outcome) => info!(version = ad.version, ?outcome, "script pack staged"),
                 Err(failed) => {
                     if !matches!(failed, PackError::Io(_)) {
@@ -391,16 +549,40 @@ impl Core {
     }
 
     /// Checks `bytes` against `ad` and switches to them: kill-switches and mounted screens follow.
+    #[cfg(test)]
     pub(crate) fn apply_staged_pack_bytes(
         &self,
         ad: &PackAdvertisement,
         bytes: &[u8],
     ) -> Result<StageOutcome, PackError> {
+        self.apply_pack(ad, bytes, false)
+    }
+
+    fn apply_pack(
+        &self,
+        ad: &PackAdvertisement,
+        bytes: &[u8],
+        from_config: bool,
+    ) -> Result<StageOutcome, PackError> {
         let install_id = self.registration().0;
-        let now_ms = self.shared.runtime.now_ms();
-        self.open_scripts()?.switch(self, |packs| {
-            packs.stage_and_activate(ad, bytes, &install_id, now_ms)
-        })
+        let engine = self.open_scripts()?;
+        let generation = *lock(&engine.switching);
+        // Reserve and write the inactive slot outside the engine lock.
+        let staged = match engine.packs.stage(ad, bytes, &install_id)? {
+            Ok(staged) => staged,
+            Err(reason) => return Ok(StageOutcome::Skipped(reason)),
+        };
+        let outcome = engine.switch(self, |packs, current| {
+            if current != generation
+                || (from_config
+                    && (engine.is_override() || advertised_script_pack(self).as_ref() != Some(ad)))
+            {
+                return Ok(StageOutcome::Skipped(pack_state::SkipReason::Superseded));
+            }
+            packs.activate(&staged, self.shared.runtime.now_ms())
+        })?;
+        engine.packs.cache_staged(&staged, outcome);
+        Ok(outcome)
     }
 
     fn catalog_vm(&self, pack: &LoadedPack) -> Result<Vm, CoreError> {
@@ -466,18 +648,18 @@ impl Core {
     }
 
     pub fn set_script_safe_mode(&self, enabled: bool) -> Result<PackStatusView, CoreError> {
-        self.script_engine()?
-            .switch(self, |packs| packs.set_safe_mode(enabled))
-            .map_err(error)
+        let engine = self.script_engine()?;
+        engine
+            .switch(self, |packs, _| packs.set_safe_mode(enabled))
+            .map_err(error)?;
+        Ok(engine.status())
     }
 }
 
 /// `packs/dev_override/pack.tar.gz` of `mise run script-watch`: an unsigned pack that runs in place
-/// of the signed ones, replaced while screens are open. Debug builds only: a release build has no
-/// path to unsigned scripts.
-#[cfg(debug_assertions)]
+/// of the signed ones, replaced while screens are open. Only the dev tasks enable this feature.
+#[cfg(any(test, feature = "dev-override"))]
 mod dev_override {
-    use vmate_domain::pack_state::SlotId;
 
     use super::*;
     use crate::pack::to_pack_source;
@@ -497,7 +679,7 @@ mod dev_override {
 
     /// `bytes` as a pack, with every check of a signed one but the signature. Nothing of it runs.
     fn load(core: &Core, bytes: &[u8], id: &str, sha256: String) -> Result<LoadedPack, PackError> {
-        let files = decode_pack_archive(bytes)?;
+        let (files, content_sha256) = crate::pack::decode_with_hash(bytes)?;
         let raw = files.get("pack.toml").ok_or(PackError::Toml)?;
         let toml = parse_pack_toml(std::str::from_utf8(raw).map_err(|_| PackError::Toml)?)?;
         if toml.id != id || toml.api != SCRIPT_ENGINE_API || toml.min_engine > SCRIPT_ENGINE_VERSION
@@ -510,8 +692,8 @@ mod dev_override {
         }
         let mut room = VmProfile::SmokeTest.memory_limit();
         for path in source.paths() {
-            let module = source.get(path).ok_or(PackError::Archive)?;
-            let compiled = Vm::compile_to_bytecode(module)
+            let compiled = source
+                .bytecode(path)
                 .map_err(|error| PackError::Module(format!("{path}: {error}")))?;
             room = room
                 .checked_sub(compiled.as_bytes().len())
@@ -522,7 +704,9 @@ mod dev_override {
             // rolled back.
             slot: SlotId::Embedded,
             bytecode_dir: core.cache.join("bytecode/dev_override"),
+            content_sha256,
             meta: SlotMeta {
+                channel: PackChannel::Dev,
                 version: toml.version,
                 api: toml.api,
                 sha256,
@@ -540,20 +724,6 @@ mod dev_override {
             (!self.packs.status().safe_mode).then_some(pack)
         }
 
-        pub(super) fn status(&self) -> PackStatusView {
-            let status = self.packs.status();
-            match self.dev_pack() {
-                Some(pack) => PackStatusView {
-                    active_slot: "Dev override".into(),
-                    version: pack.meta.version,
-                    sha256_short: pack.meta.sha256.chars().take(12).collect(),
-                    health_label: "Unsigned".into(),
-                    ..status
-                },
-                None => status,
-            }
-        }
-
         /// Takes a new override and moves the mounted screens to it, or back once it is gone. One
         /// that does not load changes nothing. An unchanged file costs a `stat`.
         pub(crate) fn follow_dev_override(&self, core: &Core) {
@@ -566,12 +736,7 @@ mod dev_override {
             if stamp == lock(&self.dev.0).seen {
                 return;
             }
-            let _turn = lock(&self.switching);
-            // Another caller may have loaded this file while we waited.
-            if stamp == lock(&self.dev.0).seen {
-                return;
-            }
-            let before = self.active();
+            let generation = *lock(&self.switching);
             let pack = match fs.read_capped_with_stamp(&file, MAX_ARCHIVE_BYTES as usize) {
                 Ok((bytes, stamp)) => {
                     let sha256 = hex::encode(Sha256::digest(&bytes));
@@ -604,11 +769,28 @@ mod dev_override {
                     return;
                 }
             };
+            let mut current = lock(&self.switching);
+            if stamp != lock(&self.dev.0).seen {
+                return;
+            }
+            if generation != *current {
+                lock(&self.dev.0).seen = None;
+                return;
+            }
+            let before = self.active();
             lock(&self.dev.0).pack = pack;
+            *current = current.wrapping_add(1);
             let after = self.active();
             if !Arc::ptr_eq(&before, &after) {
                 info!(sha256 = after.meta.sha256, "dev script pack switched");
+                core.running_override(self.is_override(), after.meta.version);
+                core.schedule_pack_report();
                 self.screens.swap();
+                if !self.is_override()
+                    && let Some(core) = core.me.get().and_then(std::sync::Weak::upgrade)
+                {
+                    core.spawn_script_sync();
+                }
             }
         }
     }

@@ -15,6 +15,10 @@ export interface VersionPolicy {
 export interface KillSwitch {
   scope: string;
   belowBuild: number | null;
+  /** Pauses only phones whose active script pack is older than this version. */
+  belowPack?: number | null;
+  /** Limits the switch to phones on one script-pack channel; absent means every channel. */
+  channel?: PackChannel | null;
   title: string | null;
   message: string | null;
   noticeId: string | null;
@@ -48,6 +52,8 @@ export interface AdminOverview {
     versionPolicy: VersionPolicy;
     killSwitches: KillSwitch[];
     notices: ClientNotice[];
+    scriptPack?: ScriptPackConfig | null;
+    scriptPacks?: Partial<Record<PackChannel, ScriptPackConfig | null>>;
   };
   allNotices?: AdminClientNotice[];
   flags: {
@@ -256,6 +262,10 @@ export interface FeedbackDiagnostics {
   route: string;
   platform: string;
   osVersion: string;
+  packVersion?: number;
+  packSha256?: string;
+  packChannel?: PackChannel;
+  packHealth?: PackHealth;
 }
 
 // ---- Discord wiring & deployed guides -----------------------------------------------------------
@@ -503,7 +513,14 @@ export interface AdminAccountRow {
   openFeedbackCount: number;
   invited: boolean;
   active7d: boolean;
+  packChannel?: PackChannel;
+  packPin?: AccountPackPin | null;
+  activePack?: AccountActivePack | null;
 }
+
+/** Narrows the accounts list by script-pack channel, pin or fleet health. */
+export const ACCOUNT_PACK_FILTERS = ["all", "stable", "preview", "dev", "pinned", "unhealthy"] as const;
+export type AccountPackFilter = (typeof ACCOUNT_PACK_FILTERS)[number];
 
 export interface AdminAccountsList {
   summary: Record<AccountFilter, number>;
@@ -531,6 +548,9 @@ export interface AdminAccountDetail {
   sessionSource: string | null;
   credentialsRejectedAt: number | null;
   invite: { note: string | null; createdAt: number } | null;
+  packChannel?: PackChannel;
+  packPin?: AccountPackPin | null;
+  activePack?: AccountActivePack | null;
   devices: Array<{
     deviceId: string;
     platform: string;
@@ -539,6 +559,8 @@ export interface AdminAccountDetail {
     linkedAt: number | null;
     seenAt: number | null;
     hasFcmToken: boolean;
+    installHash?: string | null;
+    pack?: DevicePackStatus | null;
   }>;
   keys: Array<{
     id: string;
@@ -728,4 +750,166 @@ export interface AdminAnalytics {
     total: number;
     bugs: number;
   }>;
+}
+
+// ---- Script packs ----------------------------------------------------------------------------
+
+export const PACK_CHANNELS = ["dev", "preview", "stable"] as const;
+export type PackChannel = (typeof PACK_CHANNELS)[number];
+export type PackSlot = "embedded" | "slot_a" | "slot_b" | "dev_override";
+export type PackHealth = "confirmed" | "pending" | "rolled_back" | "safe_mode";
+
+export interface ScriptPackConfig {
+  channel: PackChannel;
+  version: number;
+  api: number;
+  minEngine: number;
+  archiveSha256: string;
+  contentSha256?: string | null;
+  archiveBytes: number;
+  url: string;
+  manifestJson: string;
+  signatureB64: string;
+  /** 0–100. */
+  rolloutPct: number;
+  pinnedSha256?: string | null;
+}
+
+export interface DevicePackStatus {
+  channel: PackChannel;
+  version: number;
+  api: number;
+  engineVersion: number;
+  sha256: string;
+  contentSha256?: string | null;
+  slot: PackSlot;
+  health: PackHealth;
+  pendingAttempts: number;
+  lastRollback?: { fromVersion: number; fromSha256: string; reason: string; at: number } | null;
+  reportedAt: number;
+}
+
+export interface AccountPackPin {
+  channel: PackChannel;
+  version: number;
+  sha256: string;
+  note?: string | null;
+  setAt: number;
+  setBy: string;
+}
+
+export interface AccountActivePack {
+  channel: PackChannel;
+  version: number;
+  sha256: string;
+  contentSha256?: string | null;
+  slot: PackSlot;
+  health: PackHealth;
+  deviceId: string;
+  updatedAt: number;
+}
+
+export interface ScriptPackChannelStats {
+  active: ScriptPackConfig | null;
+  cohortCount: number;
+  deviceCount: number;
+  confirmedCount: number;
+  pendingCount: number;
+  rolledBackCount: number;
+  safeModeCount: number;
+  rollbacks24h: number;
+  bySha: Array<{ sha256: string; version: number; count: number; confirmed: number; unhealthy: number }>;
+}
+
+export interface ScriptPackAlert {
+  channel: PackChannel;
+  version: number;
+  sha256: string;
+  rollbacks: number;
+  devices: number;
+  ratePct: number;
+  topReason: string;
+}
+
+export interface AdminScriptPacksOverview {
+  channels: Record<PackChannel, ScriptPackChannelStats>;
+  totalReportedDevices: number;
+  anonymousReportedDevices?: number;
+  totalUnhealthyDevices: number;
+  alerts: ScriptPackAlert[];
+}
+
+export type ScriptPackHistoryStatus = "active" | "superseded" | "rolled_back" | "cleared";
+
+export interface ScriptPackHistoryItem {
+  id: string;
+  channel: PackChannel;
+  version: number;
+  api: number;
+  minEngine: number;
+  archiveSha256: string;
+  contentSha256: string | null;
+  archiveBytes: number;
+  url: string;
+  manifestJson: string;
+  signatureB64: string;
+  keyId: string;
+  rolloutPct: number;
+  pinnedSha256: string | null;
+  status: ScriptPackHistoryStatus;
+  notes: string | null;
+  publishedAt: number;
+  publishedBy: string;
+}
+
+export interface AdminScriptPackHistory {
+  items: ScriptPackHistoryItem[];
+}
+
+export interface AdminScriptPackRollbacks {
+  groups: Array<{ channel: PackChannel; fromVersion: number; fromSha256: string; reason: string; count: number; lastAt: number }>;
+  events: Array<{
+    id: string;
+    regno: string | null;
+    installHash?: string | null;
+    deviceId: string;
+    channel: PackChannel;
+    fromVersion: number;
+    fromSha256: string;
+    toVersion: number;
+    toSha256: string;
+    reason: string;
+    engineVersion: number;
+    platform: string;
+    at: number;
+  }>;
+}
+
+export type CohortFilter = PackChannel | "pinned";
+
+export interface AdminScriptPackCohorts {
+  items: Array<{
+    regno: string;
+    packChannel: PackChannel;
+    packPin: AccountPackPin | null;
+    activePack: AccountActivePack | null;
+    deviceCount: number;
+  }>;
+}
+
+/** Arguments of `admin:publishScriptPack`. */
+export interface PublishScriptPackArgs {
+  channel: PackChannel;
+  version: number;
+  api: number;
+  minEngine: number;
+  archiveSha256: string;
+  contentSha256?: string;
+  archiveBytes: number;
+  url: string;
+  manifestJson: string;
+  signatureB64: string;
+  rolloutPct: number;
+  pinnedSha256?: string;
+  notes?: string;
 }

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use vtop_proto::dates;
 
-use crate::pack_state::{PackAdvertisement, kill_switch_blocked};
+use crate::pack_state::{PackAdvertisement, PackChannel, kill_switch_blocked};
 
 /// Supported wire schema version for `config:status` and `GET /v1/config`.
 pub const CLIENT_CONFIG_SCHEMA: i64 = 1;
@@ -334,6 +334,12 @@ pub struct WireClientConfig {
         skip_serializing_if = "Option::is_none"
     )]
     pub script_pack: Option<PackAdvertisement>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_script_packs",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub script_packs: BTreeMap<PackChannel, PackAdvertisement>,
     pub kill_switches: Vec<WireKillSwitch>,
     pub notices: Vec<WireClientNotice>,
 }
@@ -352,7 +358,33 @@ fn deserialize_script_pack<'de, D: serde::Deserializer<'de>>(
         }))
 }
 
+fn deserialize_script_packs<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<PackChannel, PackAdvertisement>, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    let mut packs = BTreeMap::new();
+    if let Some(entries) = value.as_object() {
+        for (name, ad) in entries {
+            if let Ok(channel) = PackChannel::deserialize(serde_json::Value::String(name.clone()))
+                && let Ok(Some(pack)) = deserialize_script_pack(ad.clone())
+                && pack.channel == channel
+            {
+                packs.insert(pack.channel, pack);
+            }
+        }
+    }
+    Ok(packs)
+}
+
 impl WireClientConfig {
+    pub fn script_pack_for(&self, channel: PackChannel) -> Option<&PackAdvertisement> {
+        self.script_packs.get(&channel).or_else(|| {
+            self.script_pack
+                .as_ref()
+                .filter(|pack| channel == PackChannel::Stable && pack.channel == channel)
+        })
+    }
+
     /// Parses a raw JSON value into [`WireClientConfig`]. Returns `None` on malformed JSON or any
     /// schema other than [`CLIENT_CONFIG_SCHEMA`] so older builds fail open safely.
     pub fn parse_value(value: serde_json::Value) -> Option<Self> {
@@ -401,6 +433,8 @@ pub struct WireKillSwitch {
     pub below_build: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub below_pack: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<PackChannel>,
     pub title: Option<String>,
     pub message: Option<String>,
     pub notice_id: Option<String>,
@@ -478,6 +512,24 @@ pub fn evaluate_client_config_with_pack(
     dismissed: &BTreeMap<String, u32>,
     now_secs: u64,
 ) -> ClientConfigView {
+    evaluate_for_channel(
+        wire,
+        runtime,
+        active_pack_version,
+        PackChannel::Stable,
+        dismissed,
+        now_secs,
+    )
+}
+
+pub fn evaluate_for_channel(
+    wire: &WireClientConfig,
+    runtime: &ClientRuntimeInfo,
+    active_pack_version: u32,
+    channel: PackChannel,
+    dismissed: &BTreeMap<String, u32>,
+    now_secs: u64,
+) -> ClientConfigView {
     let resolved_update_url =
         resolve_update_url(wire.version_policy.as_ref(), runtime.install_channel);
     let latest_version = wire
@@ -515,7 +567,8 @@ pub fn evaluate_client_config_with_pack(
         if scope.is_empty() || is_expired(ks.expires_at, now_secs) {
             continue;
         }
-        if !matches_below_build(ks.below_build, runtime.app_build)
+        if ks.channel.is_some_and(|ch| ch != channel)
+            || !matches_below_build(ks.below_build, runtime.app_build)
             || !kill_switch_blocked(ks.below_pack, active_pack_version)
         {
             continue;
@@ -731,6 +784,7 @@ pub fn client_config_preview(
         ConfigPreviewKind::LoginPaused => WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: now_secs,
             version_policy: Some(WireVersionPolicy {
                 min_build: None,
@@ -746,6 +800,7 @@ pub fn client_config_preview(
                 scope: SCOPE_VTOP_LOGIN.into(),
                 below_build: Some(next_build),
                 below_pack: None,
+                channel: None,
                 title: Some("Sign-in paused on this version".into()),
                 message: Some(
                     "VTOP changed its login flow. Update Vitap Mate to sign in safely.".into(),
@@ -776,6 +831,7 @@ pub fn client_config_preview(
         ConfigPreviewKind::VtopNotice => WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: now_secs,
             version_policy: None,
             kill_switches: Vec::new(),
@@ -802,12 +858,14 @@ pub fn client_config_preview(
         ConfigPreviewKind::AttendancePaused => WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: now_secs,
             version_policy: None,
             kill_switches: vec![WireKillSwitch {
                 scope: page_scope("attendance"),
                 below_build: Some(next_build),
                 below_pack: None,
+                channel: None,
                 title: Some("Attendance refresh paused".into()),
                 message: Some(
                     "VTOP updated its attendance layout. Update Vitap Mate to refresh attendance; your saved records remain visible."
@@ -839,6 +897,7 @@ pub fn client_config_preview(
         ConfigPreviewKind::UpdatePill => WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: now_secs,
             version_policy: Some(WireVersionPolicy {
                 min_build: None,
@@ -856,6 +915,7 @@ pub fn client_config_preview(
         ConfigPreviewKind::ForceUpdate => WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: now_secs,
             version_policy: Some(WireVersionPolicy {
                 min_build: Some(next_build),
@@ -871,6 +931,7 @@ pub fn client_config_preview(
                 scope: SCOPE_VTOP_ALL.into(),
                 below_build: Some(next_build),
                 below_pack: None,
+                channel: None,
                 title: Some("Update required to sync with VTOP".into()),
                 message: Some(
                     "VTOP changed its session format. Update Vitap Mate to resume syncing.".into(),
@@ -1222,6 +1283,49 @@ mod tests {
     }
 
     #[test]
+    fn channel_packs_fall_back_only_for_stable_and_switches_filter_before_dedup() {
+        let ad = |channel: &str, version| {
+            json!({
+                "channel": channel, "version": version, "api": 0, "minEngine": 1,
+                "archiveSha256": "a".repeat(64), "archiveBytes": 1234,
+                "url": "https://packs.example.com/5.tar.gz",
+                "manifestJson": "{}", "signatureB64": "signed", "rolloutPct": 100
+            })
+        };
+        let mut raw = json!({"schema":1,"scriptPack":ad("stable", 1),
+            "scriptPacks":{"dev":ad("preview", 10),"preview":ad("preview", 4)},
+            "killSwitches":[{"channel":"dev","scope":"vtop_login"},{"scope":"page:marks"}]});
+        let wire = WireClientConfig::parse_value(raw.clone()).unwrap();
+        assert_eq!(
+            wire.script_pack_for(PackChannel::Stable).unwrap().version,
+            1
+        );
+        assert_eq!(
+            wire.script_pack_for(PackChannel::Preview).unwrap().version,
+            4
+        );
+        assert!(wire.script_pack_for(PackChannel::Dev).is_none());
+        raw["scriptPacks"]["stable"] = ad("stable", 2);
+        let wire = WireClientConfig::parse_value(raw).unwrap();
+        assert_eq!(
+            wire.script_pack_for(PackChannel::Stable).unwrap().version,
+            2
+        );
+        for channel in [PackChannel::Stable, PackChannel::Preview, PackChannel::Dev] {
+            let view = evaluate_for_channel(
+                &wire,
+                &runtime(10, InstallChannel::Play),
+                1,
+                channel,
+                &BTreeMap::new(),
+                NOW,
+            );
+            assert_eq!(view.is_login_paused(), channel == PackChannel::Dev);
+            assert!(view.paused_for("page:marks").is_some());
+        }
+    }
+
+    #[test]
     fn pack_and_build_thresholds_must_both_match() {
         let wire = WireClientConfig::parse_value(json!({
             "schema": 1,
@@ -1292,6 +1396,7 @@ mod tests {
             scope: page_scope("exams"),
             below_build: None,
             below_pack: None,
+            channel: None,
             title: None,
             message: None,
             notice_id: None,
@@ -1379,6 +1484,7 @@ mod tests {
         let wire = WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: NOW,
             version_policy: None,
             kill_switches: vec![
@@ -1386,6 +1492,7 @@ mod tests {
                     scope: SCOPE_VTOP_ALL.into(),
                     below_build: None,
                     below_pack: None,
+                    channel: None,
                     title: Some("VTOP maintenance".into()),
                     message: Some("VTOP is down for maintenance.".into()),
                     notice_id: Some("vtop-down".into()),
@@ -1395,6 +1502,7 @@ mod tests {
                     scope: page_scope("attendance"),
                     below_build: None,
                     below_pack: None,
+                    channel: None,
                     title: Some("Attendance specific".into()),
                     message: Some("Attendance parser paused.".into()),
                     notice_id: Some("att-note".into()),
@@ -1438,6 +1546,7 @@ mod tests {
             scope: SCOPE_VITIAN_BACKUP.into(),
             below_build: None,
             below_pack: None,
+            channel: None,
             title: None,
             message: None,
             notice_id: None,
@@ -1457,6 +1566,7 @@ mod tests {
         let make_wire = |rev: u32| WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: NOW,
             version_policy: None,
             kill_switches: Vec::new(),
@@ -1525,6 +1635,7 @@ mod tests {
         let wire = WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: NOW,
             version_policy: Some(WireVersionPolicy {
                 min_build: None,
@@ -1633,6 +1744,7 @@ mod tests {
         let wire = WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: NOW,
             version_policy: None,
             kill_switches: vec![
@@ -1707,6 +1819,7 @@ mod tests {
         let mut wire = WireClientConfig {
             schema: CLIENT_CONFIG_SCHEMA,
             script_pack: None,
+            script_packs: BTreeMap::new(),
             updated_at: NOW,
             version_policy: Some(WireVersionPolicy {
                 latest_build: Some(3_002_700),
@@ -1719,6 +1832,7 @@ mod tests {
                     scope: page_scope("attendance"),
                     below_build: None,
                     below_pack: None,
+                    channel: None,
                     title: None,
                     message: None,
                     notice_id: None,
@@ -1729,6 +1843,7 @@ mod tests {
                     scope: page_scope("marks"),
                     below_build: Some(3_002_700),
                     below_pack: None,
+                    channel: None,
                     title: None,
                     message: None,
                     notice_id: Some("marks-note".into()),

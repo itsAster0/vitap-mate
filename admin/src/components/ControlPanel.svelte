@@ -7,7 +7,8 @@
   import { confirmAction } from "../lib/confirm.svelte";
   import { formatDateTime, formatRelative, parseDurationToUnix } from "../lib/format";
   import { router } from "../lib/route.svelte";
-  import type { AdminClientNotice, AdminOverview, KillSwitch, NoticeChannel, NoticeSeverity } from "../lib/types";
+  import { CHANNEL_LABEL } from "../lib/packs";
+  import { PACK_CHANNELS, type AdminClientNotice, type AdminOverview, type KillSwitch, type NoticeChannel, type NoticeSeverity } from "../lib/types";
   import ConfigSimulator from "./ConfigSimulator.svelte";
   import DurationPicker from "./DurationPicker.svelte";
   import Icon, { type IconName } from "./Icon.svelte";
@@ -161,6 +162,9 @@
   let ksOpen = $state(false);
   let ksScope = $state("");
   let ksBelowBuild = $state("");
+  let ksBelowPack = $state("");
+  // "" means every pack channel.
+  let ksChannel = $state("");
   let ksDuration = $state("");
   let ksTitle = $state("");
   let ksMessage = $state("");
@@ -171,6 +175,8 @@
     const existing = activeSwitches.get(target);
     ksScope = target;
     ksBelowBuild = existing?.belowBuild?.toString() ?? "";
+    ksBelowPack = existing?.belowPack?.toString() ?? "";
+    ksChannel = existing?.channel ?? "";
     ksDuration = "";
     ksTitle = existing?.title ?? "";
     ksMessage = existing?.message ?? "";
@@ -185,6 +191,12 @@
       toasts.err("Below build must be an integer.");
       return;
     }
+    const belowPack = parseIntOrNull(ksBelowPack);
+    if (Number.isNaN(belowPack) || (belowPack !== null && belowPack < 1)) {
+      toasts.err("Below pack must be a whole number from 1.");
+      return;
+    }
+    const channel = PACK_CHANNELS.find((c) => c === ksChannel) ?? null;
     let expiresAt: number | null = null;
     if (ksDuration.trim()) {
       expiresAt = parseDurationToUnix(ksDuration);
@@ -199,6 +211,8 @@
       {
         scope: ksScope,
         belowBuild,
+        belowPack,
+        channel,
         title: ksTitle.trim() || null,
         message: ksMessage.trim() || null,
         noticeId: ksNoticeId.trim() || null,
@@ -368,6 +382,8 @@
     } else {
       openKillSwitch(p.scope || undefined);
       ksBelowBuild = p.belowBuild?.toString() ?? ksBelowBuild;
+      if (p.belowPack !== undefined) ksBelowPack = p.belowPack?.toString() ?? "";
+      if (p.channel !== undefined) ksChannel = p.channel ?? "";
       ksTitle = p.title;
       ksMessage = p.message;
     }
@@ -556,7 +572,7 @@
                     </div>
                     <div class="ks-meta truncate" title={ks?.message ?? undefined}>
                       {#if ks}
-                        Paused{#if ks.belowBuild} · &lt;{ks.belowBuild}{/if}{#if ks.expiresAt} · ends {formatRelative(ks.expiresAt)}{/if}{#if ks.title || ks.message} · {ks.title ?? ks.message}{/if}
+                        Paused{#if ks.belowBuild} · &lt;{ks.belowBuild}{/if}{#if ks.belowPack} · pack &lt;v{ks.belowPack}{/if}{#if ks.channel} · {ks.channel} only{/if}{#if ks.expiresAt} · ends {formatRelative(ks.expiresAt)}{/if}{#if ks.title || ks.message} · {ks.title ?? ks.message}{/if}
                       {:else}
                         Running
                       {/if}
@@ -749,9 +765,20 @@
         <FieldDescription class="hint">Already paused. Saving replaces its settings.</FieldDescription>
       {/if}
     </Field>
-    <div class="field">
-      <label for="ks-below">Only builds below <span class="opt">Blank = all builds</span></label>
-      <input id="ks-below" class="mono" inputmode="numeric" placeholder="All builds" bind:value={ksBelowBuild} />
+    <div class="form-grid">
+      <div class="field">
+        <label for="ks-below">Only builds below <span class="opt">Blank = all</span></label>
+        <input id="ks-below" class="mono" inputmode="numeric" placeholder="All builds" bind:value={ksBelowBuild} />
+      </div>
+      <div class="field">
+        <label for="ks-below-pack">Only packs below <span class="opt">Blank = all</span></label>
+        <input id="ks-below-pack" class="mono" inputmode="numeric" placeholder="All packs" bind:value={ksBelowPack} />
+      </div>
+      <Field class="field span-2">
+        <FieldLabel>Pack channel</FieldLabel>
+        <Picker bind:value={ksChannel} items={[{ value: "", label: "All channels" }, ...PACK_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] }))]} />
+        <FieldDescription class="hint">With a pack threshold, publishing a fixed pack resumes the scope without a new app build.</FieldDescription>
+      </Field>
     </div>
     <div class="field">
       <span class="label">Auto-resume after</span>

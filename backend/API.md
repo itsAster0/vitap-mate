@@ -62,6 +62,22 @@ Public, no auth. The HTTP route and the zero-arg Convex query `config:status`
 (`convex/lib/clientConfig.ts`), with fixed key order:
 
 ```ts
+type PackChannel = "stable" | "preview" | "dev";
+type ScriptPackConfig = {
+  channel: PackChannel;
+  version: number;
+  api: number;
+  minEngine: number;
+  archiveSha256: string;
+  contentSha256?: string | null;
+  archiveBytes: number;
+  url: string;
+  manifestJson: string; // preserve the exact signed UTF-8 bytes
+  signatureB64: string;
+  rolloutPct: number; // integer from 0 to 100
+  pinnedSha256?: string | null;
+};
+
 type ClientConfigPayload = {
   schema: 1;
   updatedAt: number; // newest change across the policy, switches and notices; 0 if none
@@ -75,9 +91,13 @@ type ClientConfigPayload = {
     noticeId: string | null;
     note: string | null;
   };
+  scriptPacks?: Partial<Record<PackChannel, ScriptPackConfig>>; // omitted when empty
+  scriptPack?: ScriptPackConfig; // mirrors scriptPacks.stable for older clients
   killSwitches: Array<{ // enabled and unexpired only, by scope asc
     scope: string; // vtop_all, vtop_login, vtop_writes, background_sync, vitian_backup, page:<name>, ...
     belowBuild: number | null; // null = every build, else builds < belowBuild
+    belowPack?: number; // versions strictly below this pack
+    channel?: PackChannel; // only this channel
     title: string | null;
     message: string | null;
     noticeId: string | null;
@@ -111,9 +131,56 @@ Clients should also honour `expiresAt` themselves, as a cached copy can
 outlive it. Scopes and notice ids are `[a-z0-9_:.-]{1,64}`; builds are
 positive integers.
 
-Admins change it with internal mutations (`config:setKillSwitch`,
+A kill-switch applies when all specified conditions match. Admin and Discord
+edits retain omitted pack conditions. Explicit null removes a condition in
+the dashboard API. Direct `config:setKillSwitch` replaces the entire rule by default.
+
+The signed manifest must name the advertised channel for schema 2. Schema 1
+may omit the channel. Any supplied channel must match exactly. The dashboard
+publishes through `admin:publishScriptPack`. If `PACK_PUBLIC_KEYS` is configured,
+the server checks the Ed25519 signature and channel against the entry for the
+manifest's `keyId`. Each entry has a base64 raw public key in `pubkeyB64` and
+an array of allowed `channels`. Phones still verify the signed manifest.
+
+Admins can also change config with internal mutations (`config:setScriptPack`,
+`clearScriptPack` (defaults to stable), `setKillSwitch`,
 `clearKillSwitch`, `upsertNotice`, `removeNotice`, `setVersionPolicy`), from
 `bunx convex run` or the Discord Control Panel.
+
+## Phone pack telemetry
+
+Compute `installHash` locally as the 64 lowercase hexadecimal digits of
+`SHA-256("vmate:install:v1\n" + REGNO_UPPER + "\n" + deviceId)`. Hash the UTF-8
+bytes with two LF separators and no trailing newline. Use the trimmed uppercase
+registration number and the device ID from the phone's signing key.
+
+Before sharing a registration number, call the public Convex mutation
+`devices:reportAnonymousPack({ flow, installHash, platform, pack })`. Send no
+registration number, device ID or identifying text in the flow or rollback reason.
+The hash is a stable pseudonym for this student on this device. Reports are
+rate-limited per hash and refresh the unlinked install's 90-day lifetime.
+The response is `{ assignedChannel, packPin }`, with null for each absent
+assignment. Linked installs receive the account's assignments.
+
+Authenticated phones call `devices:reportPack({ flow, pack, installHash? })`.
+The server verifies the hash against the authenticated student and device,
+links the install and prior anonymous rollbacks, removes the install expiry,
+and copies any channel or pin the account lacks. Older clients may omit the
+hash. The mutation returns null.
+
+Both mutations accept the same pack fields. The pack contains
+`channel`, `version`, `api`, `engineVersion`, `sha256`, optional `contentSha256`,
+`slot`, `health`, `pendingAttempts`, and optional `lastRollback` with
+`fromVersion`, `fromSha256`, `reason` (up to 160 characters) and `at` (Unix seconds).
+The server supplies `reportedAt`. Pack hashes are 64 hexadecimal digits or `embedded`.
+Only newer rollback timestamps create events, retained for 30 days from receipt.
+
+`account:view` includes `packChannel` (defaults to stable), `packPin` and
+`activePack` (both default to null), and each linked phone's `pack` or null.
+Each phone in `account:view` and the result of `devices:info` include
+`installHash` or null.
+Feedback diagnostics can include `packVersion`, `packSha256`, `packChannel`
+and `packHealth`.
 
 ## Access keys & pairing (extension, MCP)
 

@@ -50,10 +50,14 @@ export type VersionPolicy = {
 
 export type ScriptPackConfig = NonNullable<Doc<"clientConfig">["scriptPack"]>;
 
+export type PackChannel = ScriptPackConfig["channel"];
+export const PACK_CHANNELS = ["stable", "preview", "dev"] as const;
+
 export type KillSwitch = {
+  channel?: PackChannel;
   scope: string;
   belowBuild: number | null;
-  belowPack?: number | null;
+  belowPack?: number;
   title: string | null;
   message: string | null;
   noticeId: string | null;
@@ -82,7 +86,8 @@ export type ClientConfigPayload = {
   schema: 1;
   updatedAt: number;
   versionPolicy: VersionPolicy;
-  scriptPack?: ScriptPackConfig | null;
+  scriptPack?: ScriptPackConfig;
+  scriptPacks?: Partial<Record<PackChannel, ScriptPackConfig>>;
   killSwitches: KillSwitch[];
   notices: ClientNotice[];
 };
@@ -146,8 +151,19 @@ export function packInteger(value: number, field: string, min = 0, max = 0xffff_
   return value;
 }
 
+export function cleanInstallHash(value: string): string {
+  if (!/^[0-9a-f]{64}$/.test(value)) badRequest("installHash must be 64 lowercase hex digits.");
+  return value;
+}
+
+export function cleanPackHash(value: string, field = "sha256"): string {
+  if (value !== "embedded" && !/^[0-9a-f]{64}$/i.test(value)) badRequest(`${field} must be 64 hex digits or embedded.`);
+  return value.toLowerCase();
+}
+
 /** Keep signed bytes intact. The phone verifies the signature against its embedded key ring. */
 export function cleanScriptPack(pack: ScriptPackConfig): ScriptPackConfig {
+  if (!PACK_CHANNELS.includes(pack.channel)) badRequest("Invalid channel.");
   packInteger(pack.version, "version", 1);
   packInteger(pack.api, "api");
   packInteger(pack.minEngine, "minEngine");
@@ -155,6 +171,7 @@ export function cleanScriptPack(pack: ScriptPackConfig): ScriptPackConfig {
   packInteger(pack.rolloutPct, "rolloutPct", 0, 100);
   const sha = /^[0-9a-f]{64}$/;
   if (!sha.test(pack.archiveSha256)) badRequest("Invalid archiveSha256.");
+  if (pack.contentSha256 != null && !sha.test(pack.contentSha256)) badRequest("Invalid contentSha256.");
   if (pack.pinnedSha256 != null && !sha.test(pack.pinnedSha256)) badRequest("Invalid pinnedSha256.");
   // A 64-byte Ed25519 signature has two padding characters and four zero trailing bits.
   if (!/^[A-Za-z0-9+/]{85}[AQgw]==$/.test(pack.signatureB64)) badRequest("Invalid Ed25519 signatureB64.");
@@ -165,9 +182,16 @@ export function cleanScriptPack(pack: ScriptPackConfig): ScriptPackConfig {
   } catch {
     return badRequest("Invalid manifestJson.");
   }
-  if (manifest?.schema !== 1 || typeof manifest.packId !== "string" || typeof manifest.keyId !== "string" ||
+  if ((manifest?.schema !== 1 && manifest?.schema !== 2) || typeof manifest.packId !== "string" || typeof manifest.keyId !== "string" ||
       !Number.isSafeInteger(manifest.publishedAt)) {
     badRequest("Invalid manifestJson metadata.");
+  }
+  if ((manifest.schema === 2 || "channel" in manifest) && manifest.channel !== pack.channel) {
+    badRequest("manifestJson does not match channel.");
+  }
+  if (manifest.contentSha256 != null && (typeof manifest.contentSha256 !== "string" ||
+      !sha.test(manifest.contentSha256) || (pack.contentSha256 != null && manifest.contentSha256 !== pack.contentSha256))) {
+    badRequest("manifestJson does not match contentSha256.");
   }
   if (manifest.maxEngine != null) {
     if (typeof manifest.maxEngine !== "number") return badRequest("Invalid manifestJson maxEngine.");
@@ -176,7 +200,7 @@ export function cleanScriptPack(pack: ScriptPackConfig): ScriptPackConfig {
   for (const field of ["version", "api", "minEngine", "archiveBytes", "archiveSha256"] as const) {
     if (manifest[field] !== pack[field]) badRequest(`manifestJson does not match ${field}.`);
   }
-  return { ...pack, channel: cleanScope(pack.channel, "channel"), url: cleanHttpsUrl(pack.url) };
+  return { ...pack, url: cleanHttpsUrl(pack.url) };
 }
 
 /** A future unix time in seconds. */
@@ -211,6 +235,7 @@ export type AdminClientNotice = ClientNotice & {
 function killSwitchView(row: Doc<"killSwitches">): KillSwitch {
   return {
     scope: row.scope,
+    ...(row.channel && { channel: row.channel }),
     belowBuild: row.belowBuild ?? null,
     ...(row.belowPack == null ? {} : { belowPack: row.belowPack }),
     title: row.title ?? null,
@@ -262,11 +287,25 @@ export function versionPolicyRow(ctx: Pick<QueryCtx, "db">) {
     .unique();
 }
 
+export function activeHistory(ctx: Pick<QueryCtx, "db">, channel: PackChannel) {
+  return ctx.db.query("scriptPackHistory")
+    .withIndex("by_channel_status", (q) => q.eq("channel", channel).eq("status", "active"))
+    .unique();
+}
+
+/** Include a pre-channel advertisement until its first replacement. */
+export function packsOf(row: Doc<"clientConfig"> | null): Partial<Record<PackChannel, ScriptPackConfig>> {
+  const packs = { ...row?.scriptPacks };
+  if (row?.scriptPack) packs[row.scriptPack.channel] ??= row.scriptPack;
+  return packs;
+}
+
 /** The public payload. `updatedAt` is the newest change across all three tables (disabled
  * switches and removed notices included, so clearing one still moves it). Expired switches and
  * notices are left out; clients also honour `expiresAt` because a cached copy outlives it. */
 export async function readPublicClientConfig(ctx: Pick<QueryCtx, "db">, nowSecs = Math.floor(Date.now() / 1000)): Promise<ClientConfigPayload> {
   const policyRow = await versionPolicyRow(ctx);
+  const scriptPacks = packsOf(policyRow);
   const switchRows = await ctx.db.query("killSwitches").collect();
   const noticeRows = await ctx.db.query("clientNotices").collect();
   let updatedAt = policyRow?.updatedAt ?? 0;
@@ -283,7 +322,8 @@ export async function readPublicClientConfig(ctx: Pick<QueryCtx, "db">, nowSecs 
     schema: 1,
     updatedAt,
     versionPolicy: versionPolicyView(policyRow?.versionPolicy),
-    ...(policyRow?.scriptPack && { scriptPack: policyRow.scriptPack }),
+    ...(Object.keys(scriptPacks).length > 0 && { scriptPacks }),
+    ...(scriptPacks.stable && { scriptPack: scriptPacks.stable }),
     killSwitches,
     notices,
   };

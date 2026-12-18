@@ -6,8 +6,8 @@ use std::sync::Arc;
 use ed25519_dalek::SigningKey;
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use vmate_domain::pack_state::{
-    MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILE_BYTES, MAX_ARCHIVE_FILES, PackAdvertisement, PackManifest,
-    PackState, RollbackOutcome, SkipReason, SlotHealth, SlotId,
+    MAX_ARCHIVE_BYTES, MAX_ARCHIVE_FILE_BYTES, MAX_ARCHIVE_FILES, PackAdvertisement, PackChannel,
+    PackHealth, PackManifest, PackState, RollbackOutcome, SkipReason, SlotHealth, SlotId,
 };
 use vmate_script::Vm;
 
@@ -48,12 +48,14 @@ main = "screens/main.luau"
 
 fn ad(version: u32, bytes: &[u8]) -> PackAdvertisement {
     let manifest = PackManifest {
+        channel: Default::default(),
         schema: 1,
         pack_id: "vitapmate.core".into(),
         version,
         api: 0,
         min_engine: 1,
         max_engine: Some(9),
+        content_sha256: None,
         archive_sha256: digest(bytes),
         archive_bytes: bytes.len() as u64,
         key_id: "release".into(),
@@ -61,9 +63,11 @@ fn ad(version: u32, bytes: &[u8]) -> PackAdvertisement {
     };
     let json = serde_json::to_string_pretty(&manifest).unwrap();
     PackAdvertisement {
+        channel: manifest.channel,
         version,
         api: 0,
         min_engine: 1,
+        content_sha256: None,
         archive_sha256: manifest.archive_sha256,
         archive_bytes: manifest.archive_bytes,
         url: "https://example.org/pack".into(),
@@ -80,9 +84,15 @@ fn open(fs: &Arc<InMemoryFs>, version: u32) -> Result<PackManager, PackError> {
         Path::new("/data"),
         Path::new("/cache"),
         &archive(version, b"return true"),
-        KeyRing::from([("release".into(), key().verifying_key())]),
-        0,
-        4,
+        KeyRing::from([(
+            "release".into(),
+            TrustedKey {
+                key: key().verifying_key(),
+                allowed_channels: vec![PackChannel::Stable],
+            },
+        )]),
+        (0, 4),
+        Arc::new(crate::runtime::ManualClock::at(1234)),
     )
 }
 
@@ -248,12 +258,13 @@ fn failed_writes_preserve_activation_and_boot_sweeps_orphans() {
     let fs = Arc::new(InMemoryFs::new());
     let manager = open(&fs, 1).unwrap();
     let a = stage(&manager, 2, SlotId::A);
+    manager.mark_healthy().unwrap();
     let before = fs.read_raw(STATE);
     let b = archive(3, b"return true");
     for full in [true, false] {
         fs.fail_writes_enospc(full);
         if full {
-            assert!(manager.mark_healthy().is_err());
+            assert!(!manager.mark_healthy().unwrap());
             assert!(open(&fs, 1).is_err());
         } else {
             fs.crash_next_write();
@@ -305,6 +316,7 @@ fn rejected_updates_never_touch_slots_or_state() {
     let fs = Arc::new(InMemoryFs::new());
     let manager = open(&fs, 1).unwrap();
     let a = stage(&manager, 2, SlotId::A);
+    manager.mark_healthy().unwrap();
     let before = fs.read_raw(STATE);
     let bytes = archive(3, b"return 1");
     let reject = |ad: PackAdvertisement, archive: &[u8]| {
@@ -427,7 +439,13 @@ fn metadata_parser_handles_repository_format_and_rejects_ambiguous_metadata() {
 fn verification_checks_key_engine_range_and_signed_size() {
     let bytes = archive(2, b"return true");
     let ad = ad(2, &bytes);
-    let keys = KeyRing::from([("release".into(), key().verifying_key())]);
+    let keys = KeyRing::from([(
+        "release".into(),
+        TrustedKey {
+            key: key().verifying_key(),
+            allowed_channels: vec![PackChannel::Stable],
+        },
+    )]);
     let check = |keys: &KeyRing, api, version| {
         verify_staged_pack(
             &ad.manifest_json,
@@ -483,4 +501,82 @@ fn partial_staging_cannot_commit_and_a_bad_fallback_enters_safe_mode() {
     );
     assert_eq!(manager.active().slot, SlotId::Embedded);
     assert!(state(&fs).safe_mode);
+}
+
+#[test]
+fn pending_blocks_slot_reuse_until_confirmed_or_rolled_back() {
+    let fs = Arc::new(InMemoryFs::new());
+    let manager = pending_b(&fs);
+    let confirmed = fs.read_raw(A).unwrap();
+    let before = fs.read_raw(STATE);
+    let c = archive(4, b"return true");
+    assert_eq!(
+        manager
+            .stage_and_activate(&ad(4, &c), &c, "id", 42)
+            .unwrap(),
+        StageOutcome::Skipped(SkipReason::Pending)
+    );
+    assert_eq!(fs.read_raw(A).unwrap(), confirmed);
+    assert_eq!(fs.read_raw(STATE), before);
+    manager.report_fatal_error().unwrap();
+    assert_eq!(manager.health(), PackHealth::RolledBack);
+    assert_eq!(manager.last_rollback().unwrap().at, 1);
+    assert_eq!(manager.active().slot, SlotId::A);
+    assert_eq!(manager.active().meta.sha256, digest(&confirmed));
+    assert_eq!(
+        manager.pack_status().content_sha256,
+        digest(&tar(&confirmed))
+    );
+    assert_eq!(open(&fs, 1).unwrap().active().slot, SlotId::A);
+    stage(&manager, 4, SlotId::B);
+}
+
+#[test]
+fn channel_must_match_signed_manifest_and_compiled_key_scope() {
+    let bytes = archive(2, b"return true");
+    let mut advertised = ad(2, &bytes);
+    let keys = KeyRing::from([(
+        "release".into(),
+        TrustedKey {
+            key: key().verifying_key(),
+            allowed_channels: vec![PackChannel::Dev],
+        },
+    )]);
+    assert!(matches!(
+        verify_staged_pack(
+            &advertised.manifest_json,
+            &advertised.signature_b64,
+            &bytes,
+            &keys,
+            0,
+            4
+        ),
+        Err(PackError::UnknownKey)
+    ));
+    let manager = open(&Arc::new(InMemoryFs::new()), 1).unwrap();
+    advertised.channel = PackChannel::Preview;
+    assert!(matches!(
+        manager.stage_and_activate(&advertised, &bytes, "id", 0),
+        Err(PackError::Manifest)
+    ));
+}
+
+#[test]
+fn staging_rechecks_the_generation_and_rejects_a_forged_content_hash() {
+    let manager = open(&Arc::new(InMemoryFs::new()), 1).unwrap();
+    let bytes = archive(2, b"return true");
+    let mut ad = ad(2, &bytes);
+    ad.content_sha256 = Some("0".repeat(64));
+    assert!(matches!(
+        manager.stage_and_activate(&ad, &bytes, "id", 1),
+        Err(PackError::Digest)
+    ));
+    ad.content_sha256 = Some(digest(&tar(&bytes)));
+    let staged = manager.stage(&ad, &bytes, "id").unwrap().unwrap();
+    manager.set_safe_mode(true).unwrap();
+    assert_eq!(
+        manager.activate(&staged, 1).unwrap(),
+        StageOutcome::Skipped(SkipReason::Superseded)
+    );
+    assert_eq!(manager.pack_status().health, PackHealth::SafeMode);
 }

@@ -67,7 +67,8 @@
   import { confirmAction } from "../lib/confirm.svelte";
   import { allNoticesOf } from "../lib/clientConfig";
   import { formatDateTime, formatRelative, parseDurationToUnix } from "../lib/format";
-  import type { AdminOverview } from "../lib/types";
+  import { CHANNEL_LABEL } from "../lib/packs";
+  import { PACK_CHANNELS, type AdminOverview, type KillSwitch } from "../lib/types";
   import DurationPicker from "./DurationPicker.svelte";
   import Icon from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
@@ -78,6 +79,9 @@
   let active = $state<Preset | null>(null);
   let pageScope = $state("");
   let belowBuild = $state("");
+  let belowPack = $state("");
+  // "" means every pack channel.
+  let packChannel = $state("");
   let duration = $state("2h");
   let title = $state("");
   let message = $state("");
@@ -90,18 +94,26 @@
   // A running playbook is a notice that kill-switches link to.
   const running = $derived.by(() => {
     const notices = new Map(allNoticesOf(data).map((n) => [n.id, n]));
-    const groups = new Map<string, string[]>();
+    const groups = new Map<string, KillSwitch[]>();
     for (const ks of data.config.killSwitches) {
       if (!ks.noticeId) continue;
-      groups.set(ks.noticeId, [...(groups.get(ks.noticeId) ?? []), ks.scope]);
+      groups.set(ks.noticeId, [...(groups.get(ks.noticeId) ?? []), ks]);
     }
-    return [...groups].map(([noticeId, scopes]) => ({ noticeId, scopes, notice: notices.get(noticeId) ?? null }));
+    return [...groups].map(([noticeId, switches]) => ({
+      noticeId,
+      scopes: switches.map((k) => k.scope),
+      belowPack: switches.find((k) => k.belowPack)?.belowPack ?? null,
+      channel: switches.find((k) => k.channel)?.channel ?? null,
+      notice: notices.get(noticeId) ?? null,
+    }));
   });
 
   function start(p: Preset) {
     active = p;
     pageScope = data.knownScopes.pages[0] ?? "";
     belowBuild = "";
+    belowPack = "";
+    packChannel = "";
     duration = "2h";
     title = p.title(pageLabel(pageScope));
     message = p.message(pageLabel(pageScope));
@@ -132,6 +144,15 @@
         return;
       }
     }
+    let bp: number | null = null;
+    if (belowPack.trim()) {
+      bp = Number(belowPack.trim());
+      if (!Number.isInteger(bp) || bp <= 0) {
+        toasts.err("Below pack must be a positive whole number.");
+        return;
+      }
+    }
+    const channel = PACK_CHANNELS.find((c) => c === packChannel) ?? null;
     let expiresAt: number | null = null;
     if (duration.trim()) {
       expiresAt = parseDurationToUnix(duration);
@@ -147,6 +168,9 @@
         name: p.name,
         scopes: p.scopes(scope),
         belowBuild: below,
+        // Sent only when set, so playbooks that ignore packs keep their old shape.
+        ...(bp !== null ? { belowPack: bp } : {}),
+        ...(channel ? { channel } : {}),
         expiresAt,
         notice: {
           noticeId: p.noticeId(scope),
@@ -213,6 +237,8 @@
             </div>
             <div class="faint small run-meta">
               <span class="mono">{r.scopes.join(", ")}</span>
+              {#if r.belowPack}<span class="mono"> · pack &lt;v{r.belowPack}</span>{/if}
+              {#if r.channel}<span> · {r.channel} only</span>{/if}
               {#if r.notice?.expiresAt}<span title={formatDateTime(r.notice.expiresAt)}> · ends {formatRelative(r.notice.expiresAt)}</span>{/if}
               {#if !r.notice}<span> · notice already gone</span>{/if}
             </div>
@@ -249,7 +275,16 @@
           <label for="pb-below">Only builds below <span class="opt">Optional</span></label>
           <input id="pb-below" class="mono" inputmode="numeric" placeholder="All builds" bind:value={belowBuild} />
         </div>
+        <div class="field">
+          <label for="pb-below-pack">Only packs below <span class="opt">Optional</span></label>
+          <input id="pb-below-pack" class="mono" inputmode="numeric" placeholder="All packs" bind:value={belowPack} />
+        </div>
+        <div class="field">
+          <span class="label">Pack channel</span>
+          <Picker bind:value={packChannel} items={[{ value: "", label: "All channels" }, ...PACK_CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] }))]} />
+        </div>
       </div>
+      <span class="hint">Set “Only packs below” to the fixed pack's version: publishing it resumes the page without a new build.</span>
     {/if}
     <div class="pb-summary">
       <span class="faint small">Pauses</span>

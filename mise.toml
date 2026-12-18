@@ -90,7 +90,7 @@ run = [
   export CXXSTDLIB_aarch64_linux_android="${CXXSTDLIB_aarch64_linux_android:-c++_static}"
   CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
   CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-Zfmt-debug=shallow" \
-    boltffi --overlay boltffi.dev.toml pack android --release --deny-skipped
+    boltffi --overlay boltffi.dev.toml pack android --release --deny-skipped --cargo-arg=--features=vmate-ffi/dev-override
   ''',
   "python3 ../scripts/gen-kmp-ffi.py",
   "rm -rf ../build/tasks/_app_buildAndroidDebug ../build/tasks/_app_buildAndroidRelease ../build/tasks/_app_bundleAndroid",
@@ -108,7 +108,14 @@ run = [
 description = "Build rust/apple/VmateFfi.xcframework for the Apple-silicon iOS simulator without full LTO (--device: also iPhones), and generate the Kotlin bindings (set VMATE_SERVER_URL to bake in a default server URL; unset = local-only)"
 usage = 'flag "--device" help="Also build the aarch64-apple-ios slice"'
 run = [
-  'CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 scripts/build-rust-ios.sh ${usage_device:+--device}',
+  '''
+  # Scope the extra Cargo argument to this dev invocation of the shared iOS builder.
+  bash -c '
+    cargo() { command cargo "$@" --features vmate-ffi/dev-override; }
+    export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+    source "$0" "$@"
+  ' scripts/build-rust-ios.sh ${usage_device:+--device}
+  ''',
   "python3 scripts/gen-kmp-ffi.py",
 ]
 

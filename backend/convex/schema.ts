@@ -1,7 +1,7 @@
 // Every table. Times are unix seconds. Secrets (access keys, pairing and OAuth
 // codes) are stored as SHA-256 hex only.
 //
-// One fact, one place: `regno` lives only on `accounts`. Every row a student
+// `regno` lives on `accounts` and linked pack telemetry. Every row a student
 // owns links to it by `accountId` with a `by_account` index, so one query per
 // table shows a student's whole footprint. A phone is a `devices` row linked
 // to the account, a key an `accessKeys` row, a sign-in a `signIns` row.
@@ -11,8 +11,44 @@ import { v } from "convex/values";
 
 const nullable = <T extends ReturnType<typeof v.string> | ReturnType<typeof v.number>>(t: T) => v.union(t, v.null());
 
+export const packChannel = v.union(v.literal("stable"), v.literal("preview"), v.literal("dev"));
+export const packSlot = v.union(v.literal("embedded"), v.literal("slot_a"), v.literal("slot_b"), v.literal("dev_override"));
+export const packHealth = v.union(v.literal("confirmed"), v.literal("pending"), v.literal("rolled_back"), v.literal("safe_mode"));
+
+const activePackFields = {
+  channel: packChannel,
+  version: v.number(),
+  sha256: v.string(),
+  contentSha256: v.optional(nullable(v.string())),
+  slot: packSlot,
+  health: packHealth,
+};
+export const packReport = v.object({
+  ...activePackFields,
+  api: v.number(),
+  engineVersion: v.number(),
+  pendingAttempts: v.number(),
+  lastRollback: v.optional(v.union(v.object({
+    fromVersion: v.number(),
+    fromSha256: v.string(),
+    reason: v.string(),
+    at: v.number(),
+  }), v.null())),
+});
+export const devicePackStatus = v.object({ ...packReport.fields, reportedAt: v.number() });
+export const accountActivePack = v.object({ ...activePackFields, deviceId: v.string(), updatedAt: v.number() });
+export const accountPackPin = v.object({
+  channel: packChannel,
+  version: v.number(),
+  sha256: v.string(),
+  note: v.optional(nullable(v.string())),
+  setAt: v.number(),
+  setBy: v.string(),
+});
+
 export const scriptPack = v.object({
-  channel: v.string(),
+  channel: packChannel,
+  contentSha256: v.optional(nullable(v.string())),
   version: v.number(),
   api: v.number(),
   minEngine: v.number(),
@@ -141,6 +177,10 @@ export const feedbackStatus = v.union(v.literal("open"), v.literal("replied"), v
 const feedbackSender = v.union(v.literal("student"), v.literal("dev"));
 /** What the app attaches to a report when the student leaves diagnostics on. */
 export const feedbackDiagnostics = v.object({
+  packVersion: v.optional(v.number()),
+  packSha256: v.optional(v.string()),
+  packChannel: v.optional(packChannel),
+  packHealth: v.optional(packHealth),
   appVersion: v.string(),
   buildCode: v.number(),
   route: v.string(),
@@ -151,6 +191,9 @@ export const feedbackDiagnostics = v.object({
 export default defineSchema({
   /** One student, by registration number (one row per `regno`). */
   accounts: defineTable({
+    packChannel: v.optional(packChannel),
+    packPin: v.optional(v.union(accountPackPin, v.null())),
+    activePack: v.optional(accountActivePack),
     regno: v.string(),
     settings,
     semesterId: nullable(v.string()),
@@ -168,11 +211,15 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_regno", ["regno"])
+    .index("by_packChannel", ["packChannel"])
+    .index("by_activePackSha", ["activePack.sha256"])
     .index("by_sweepAt", ["sweepAt"]),
 
   /** An app install, by the id its Ed25519 key gives. With `accountId` it is one of that
    * account's phones (`linkedAt`, `seenAt`); without, it is unlinked or the demo's. */
   devices: defineTable({
+    installHash: v.optional(v.string()),
+    pack: v.optional(devicePackStatus),
     deviceId: v.string(),
     signKey: v.string(),
     sealKey: v.string(),
@@ -188,7 +235,10 @@ export default defineSchema({
     demoExpiresAt: v.optional(v.number()),
   })
     .index("by_deviceId", ["deviceId"])
+    .index("by_installHash", ["installHash"])
     .index("by_account", ["accountId"])
+    .index("by_packSha", ["pack.sha256"])
+    .index("by_packChannelHealth", ["pack.channel", "pack.health"])
     .index("by_demoExpiresAt", ["demoExpiresAt"]),
 
   /** Account proof tickets: `open` from `auth:proveStart`, `taken` once the verifier starts the proof,
@@ -423,6 +473,11 @@ export default defineSchema({
   clientConfig: defineTable({
     key: v.string(),
     scriptPack: v.optional(scriptPack),
+    scriptPacks: v.optional(v.object({
+      stable: v.optional(scriptPack),
+      preview: v.optional(scriptPack),
+      dev: v.optional(scriptPack),
+    })),
     versionPolicy: v.object({
       minBuild: nullable(v.number()),
       latestBuild: nullable(v.number()),
@@ -436,6 +491,60 @@ export default defineSchema({
     updatedAt: v.number(),
   }).index("by_key", ["key"]),
 
+  scriptPackHistory: defineTable({
+    ...scriptPack.fields,
+    keyId: v.string(),
+    status: v.union(v.literal("active"), v.literal("superseded"), v.literal("rolled_back"), v.literal("cleared")),
+    notes: v.optional(nullable(v.string())),
+    publishedAt: v.number(),
+    publishedBy: v.string(),
+  })
+    .index("by_channel_status", ["channel", "status"])
+    .index("by_channel_version", ["channel", "version"])
+    .index("by_sha256", ["archiveSha256"])
+    .index("by_publishedAt", ["publishedAt"]),
+
+  packInstalls: defineTable({
+    installHash: v.string(),
+    accountId: v.optional(v.id("accounts")),
+    regno: v.optional(nullable(v.string())),
+    deviceId: v.optional(nullable(v.string())),
+    platform: v.string(),
+    pack: devicePackStatus,
+    assignedChannel: v.optional(packChannel),
+    packPin: v.optional(v.union(accountPackPin, v.null())),
+    firstSeenAt: v.number(),
+    updatedAt: v.number(),
+    /** Only unlinked installs expire, 90 days after their last report. */
+    expiresAt: v.optional(v.number()),
+  })
+    .index("by_installHash", ["installHash"])
+    .index("by_account", ["accountId"])
+    .index("by_packChannelHealth", ["pack.channel", "pack.health"])
+    .index("by_expiresAt", ["expiresAt"]),
+
+  packRollbacks: defineTable({
+    installHash: v.optional(v.string()),
+    accountId: v.optional(v.id("accounts")),
+    regno: v.optional(nullable(v.string())),
+    deviceId: v.string(),
+    channel: packChannel,
+    fromVersion: v.number(),
+    fromSha256: v.string(),
+    toVersion: v.number(),
+    toSha256: v.string(),
+    reason: v.string(),
+    engineVersion: v.number(),
+    platform: v.string(),
+    at: v.number(),
+    expiresAt: v.number(),
+  })
+    .index("by_at", ["at"])
+    .index("by_channel_at", ["channel", "at"])
+    .index("by_installHash", ["installHash"])
+    .index("by_account", ["accountId"])
+    .index("by_expiresAt", ["expiresAt"]),
+
   /** Remote kill-switches for VTOP features and parsers (`vtop_login`, `page:attendance`, …).
    * Cleared switches stay as `enabled: false` rows so the config's `updatedAt` keeps moving. */
   killSwitches: defineTable({
@@ -443,7 +552,8 @@ export default defineSchema({
     enabled: v.boolean(),
     /** Applies only to builds below this one; unset = every build. */
     belowBuild: v.optional(v.number()),
-    belowPack: v.optional(nullable(v.number())),
+    belowPack: v.optional(v.number()),
+    channel: v.optional(packChannel),
     title: v.optional(v.string()),
     message: v.optional(v.string()),
     noticeId: v.optional(v.string()),

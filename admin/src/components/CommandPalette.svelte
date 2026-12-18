@@ -6,6 +6,9 @@
   const OPS: Op[] = [
     { value: "op:refresh-tracks", label: "Refresh Google Play tracks", icon: "layers", keywords: ["play", "matrix", "release"] },
     { value: "op:poll-play", label: "Poll Google Play", icon: "refresh", keywords: ["release", "watcher", "announce"] },
+    { value: "op:publish-pack", label: "Publish script pack", icon: "package", keywords: ["luau", "ota", "script", "channel", "upload"] },
+    { value: "op:pack-rollbacks", label: "Script pack rollbacks", icon: "rotate-ccw", keywords: ["luau", "ota", "safe mode", "crash"] },
+    { value: "op:pack-cohorts", label: "Script pack cohorts", icon: "users", keywords: ["preview", "dev", "pin", "channel"] },
     { value: "op:probes", label: "Run service probes", icon: "server", keywords: ["health", "engine", "verifier", "proxy", "ping"] },
     { value: "op:discord", label: "Jump to Discord wiring", icon: "discord", keywords: ["channel", "role", "bot", "panel"] },
     { value: "op:audit", label: "Jump to audit log", icon: "history", keywords: ["history", "actions", "log"] },
@@ -30,6 +33,7 @@
   } from "@ui-sdk/svelte/command";
   import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/svelte/dialog";
   import { callAdmin, toasts } from "../lib/convex.svelte";
+  import { isShaPrefix } from "../lib/packs";
   import { NAV_ITEMS, paletteDialog } from "../lib/nav";
   import { router, type SectionId } from "../lib/route.svelte";
   import type { AdminProbeResult, RefreshPlayTracksResult } from "../lib/types";
@@ -41,6 +45,7 @@
   const needle = $derived(query.trim().toUpperCase());
   const regno = $derived(REGNO.test(needle) ? needle : null);
   const shortId = $derived(SHORT_ID.test(needle) ? needle : null);
+  const shaPrefix = $derived(!regno && !shortId && isShaPrefix(query) ? query.trim().toLowerCase() : null);
 
   $effect(() => {
     if (!open) query = "";
@@ -54,6 +59,14 @@
       router.go("accounts", value.slice(5));
     } else if (value.startsWith("fb:")) {
       router.go("feedback", value.slice(3));
+    } else if (value.startsWith("sha:")) {
+      router.searchAccounts(value.slice(4));
+    } else if (value === "op:publish-pack") {
+      router.go("packs", "publish");
+    } else if (value === "op:pack-rollbacks") {
+      router.go("packs", "rollbacks");
+    } else if (value === "op:pack-cohorts") {
+      router.go("packs", "cohorts");
     } else if (value === "op:discord") {
       router.go("system", "discord");
     } else if (value === "op:audit") {
@@ -87,18 +100,25 @@
     <Command bind:query onAction={(value) => void run(value)} loop>
       <div class="pal-search">
         <Icon name="search" size={15} />
-        <CommandInput class="pal-input" aria-label="Search sections and commands" placeholder="Jump to a section, regno or FB thread…" />
+        <CommandInput class="pal-input" aria-label="Search sections and commands" placeholder="Jump to a section, regno, pack SHA or FB thread…" />
         <span class="kbd">esc</span>
       </div>
       <CommandEmpty class="pal-empty">No matches. Try a section name, a regno like 22BCE7001, or FBXXXX.</CommandEmpty>
       <CommandList class="pal-list">
-        {#if regno || shortId}
+        {#if regno || shortId || shaPrefix}
           <CommandGroup>
             <CommandGroupLabel class="pal-group">Open</CommandGroupLabel>
             {#if regno}
               <CommandItem class="pal-item" value="acct:{regno}" label={query}>
                 <CommandItemIcon class="pal-icon"><Icon name="user" size={14} /></CommandItemIcon>
                 <span class="grow">Inspect account <span class="mono">{regno}</span></span>
+                <Icon name="arrow-right" size={13} class="pal-go" />
+              </CommandItem>
+            {/if}
+            {#if shaPrefix}
+              <CommandItem class="pal-item" value="sha:{shaPrefix}" label={query}>
+                <CommandItemIcon class="pal-icon"><Icon name="package" size={14} /></CommandItemIcon>
+                <span class="grow">Accounts on pack <span class="mono">{shaPrefix.slice(0, 12)}</span></span>
                 <Icon name="arrow-right" size={13} class="pal-go" />
               </CommandItem>
             {/if}

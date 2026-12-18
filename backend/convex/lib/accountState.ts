@@ -5,6 +5,7 @@
 // Convex APIs here, so it is tested on its own.
 
 import { KEY_PREFIX, VTOP_DOMAIN } from "@vmate/edge-kit/vtop";
+import type { Doc } from "../_generated/dataModel";
 import { MAX_LABEL_LEN } from "./checks";
 import { sha256Hex } from "./crypto";
 
@@ -255,7 +256,7 @@ export type SignInRecord = { at: number; by: SignInBy; ok: boolean; reason: stri
 export const MAX_SIGN_INS = 10;
 
 /** One linked phone, by its device id. */
-export type PhoneRecord = { deviceId: string; label: string | null; addedAt: number; seenAt: number };
+export type PhoneRecord = { installHash?: string | null; pack?: Doc<"devices">["pack"]; deviceId: string; label: string | null; addedAt: number; seenAt: number };
 
 /** The short id a phone is shown and removed by; the device id itself stays private. */
 export async function phoneId(deviceId: string): Promise<string> {
@@ -340,6 +341,9 @@ export type StorageState =
  * sealed by the engine with `VAULT_KEY`: storage alone does not open them, but whoever controls
  * the engine can. */
 export class AccountRecord {
+  packChannel?: Doc<"accounts">["packChannel"];
+  packPin?: Doc<"accounts">["packPin"];
+  activePack?: Doc<"accounts">["activePack"];
   settings: AccountSettings = defaultSettings();
   semesterId: string | null = null;
   /** The student's forwarding address, read from `mailboxes` (not stored here). */
@@ -479,6 +483,8 @@ export class AccountRecord {
             addedAt: phone.addedAt,
             seenAt: Math.max(phone.seenAt, phone.addedAt),
             thisPhone: phone.deviceId === me,
+            installHash: phone.installHash ?? null,
+            pack: phone.pack ?? null,
           })),
         )
       : [];
@@ -499,6 +505,7 @@ export class AccountRecord {
       : [];
     return {
       registrationNumber: this.id,
+      ...accountPacks(this),
       createdAt: this.createdAt,
       settings: this.settings,
       semesterId: this.semesterId,
@@ -764,8 +771,18 @@ export function rfc3339(secs: number): string {
 
 // ---- the `accounts` row -------------------------------------------------------------
 
-/** What the `accounts` row stores of a record, beside `regno`. */
-export type StoredAccountFields = {
+type PackFields = Pick<Doc<"accounts">, "packChannel" | "packPin" | "activePack">;
+
+export function accountPacks(account: PackFields) {
+  return {
+    packChannel: account.packChannel ?? "stable",
+    packPin: account.packPin ?? null,
+    activePack: account.activePack ?? null,
+  };
+}
+
+/** Pack writes belong to telemetry and admin mutations, so toFields leaves them untouched. */
+export type StoredAccountFields = PackFields & {
   settings: StoredSettings;
   semesterId: string | null;
   sealedVault: string | null;

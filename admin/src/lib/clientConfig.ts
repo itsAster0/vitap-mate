@@ -1,4 +1,4 @@
-import type { AdminClientNotice, AdminOverview, ClientNotice, KillSwitch, NoticeChannel, NoticeSeverity } from "./types";
+import type { AdminClientNotice, AdminOverview, ClientNotice, KillSwitch, NoticeChannel, NoticeSeverity, PackChannel } from "./types";
 
 // Mirrors ROUTE_SCOPES in rust/vmate-domain/src/client_config.rs.
 const ROUTE_SCOPES: Record<string, string> = {
@@ -35,6 +35,14 @@ export interface SimulatedConfig {
   notices: AdminClientNotice[];
   skipped: Array<{ notice: AdminClientNotice; reason: NoticeSkip }>;
   paused: KillSwitch[];
+  /** Switches this phone escapes only because of its script pack (version or channel). */
+  spared: Array<{ ks: KillSwitch; reason: "pack-version" | "pack-channel" }>;
+}
+
+/** The script pack one simulated phone runs. */
+export interface SimulatedPack {
+  version: number;
+  channel: PackChannel;
 }
 
 const asAdmin = (n: ClientNotice | AdminClientNotice): AdminClientNotice =>
@@ -55,8 +63,18 @@ function skipReason(n: AdminClientNotice, build: number, channel: NoticeChannel,
   return null;
 }
 
+// Mirrors `kill_switch_blocked` in rust/vmate-domain/src/pack_state.rs: no threshold pauses every pack.
+const matchesPack = (below: number | null | undefined, version: number) => below == null || version < below;
+const matchesPackChannel = (only: PackChannel | null | undefined, channel: PackChannel) => !only || only === channel;
+
 /** What one phone sees, following `evaluate_client_config` (the server also hides notices before `startsAt`). */
-export function simulateConfig(data: AdminOverview, build: number, channel: NoticeChannel, now: number): SimulatedConfig {
+export function simulateConfig(
+  data: AdminOverview,
+  build: number,
+  channel: NoticeChannel,
+  now: number,
+  pack: SimulatedPack = { version: 0, channel: "stable" },
+): SimulatedConfig {
   const vp = data.config.versionPolicy;
   const required = vp.minBuild !== null && build > 0 && build < vp.minBuild;
   const optional = vp.latestBuild !== null && build > 0 && build < vp.latestBuild;
@@ -75,14 +93,23 @@ export function simulateConfig(data: AdminOverview, build: number, channel: Noti
   );
 
   const seen = new Set<string>();
+  const spared: SimulatedConfig["spared"] = [];
   const paused = data.config.killSwitches.filter((ks) => {
     const scope = ks.scope.trim();
     if (!scope || expired(ks.expiresAt, now) || !matchesBelow(ks.belowBuild, build) || seen.has(scope)) return false;
+    if (!matchesPackChannel(ks.channel, pack.channel)) {
+      spared.push({ ks, reason: "pack-channel" });
+      return false;
+    }
+    if (!matchesPack(ks.belowPack, pack.version)) {
+      spared.push({ ks, reason: "pack-version" });
+      return false;
+    }
     seen.add(scope);
     return true;
   });
 
-  return { update: required ? "required" : optional ? "optional" : "current", notices, skipped, paused };
+  return { update: required ? "required" : optional ? "optional" : "current", notices, skipped, paused, spared };
 }
 
 /** Unix seconds → value for `<input type="datetime-local">`, in local time. */

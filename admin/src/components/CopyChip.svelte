@@ -2,7 +2,8 @@
   import { toasts } from "../lib/convex.svelte";
   import Icon from "./Icon.svelte";
 
-  let { value, label, title }: { value: string; label?: string; title?: string } = $props();
+  /** `display` shows a shorter text (like an 8-character hash) while the full `value` is copied. */
+  let { value, label, title, display }: { value: string; label?: string; title?: string; display?: string } = $props();
   let copied = $state(false);
   let timer: number | undefined;
 
@@ -20,7 +21,7 @@
 
 <button type="button" class="copy-chip" class:copied title={title ?? `Copy ${value}`} onclick={copy}>
   {#if label}<span class="cc-label">{label}</span>{/if}
-  <span class="mono cc-value">{value}</span>
+  <span class="mono cc-value">{display ?? value}</span>
   <Icon name={copied ? "check" : "copy"} size={12} />
 </button>
 

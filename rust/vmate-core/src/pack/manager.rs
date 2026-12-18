@@ -4,16 +4,30 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 
 use vmate_domain::pack_state::{
-    self, MAX_ARCHIVE_BYTES, PackAdvertisement, PackState, PackStatusView, RollbackOutcome,
-    SkipReason, SlotId, SlotMeta, StagePlan,
+    self, LastRollback, MAX_ARCHIVE_BYTES, PackAdvertisement, PackHealth, PackState,
+    PackStatusView, RollbackOutcome, SkipReason, SlotId, SlotMeta, StagePlan,
 };
 use vmate_script::{LocalBytecode, PackSource};
 
 use super::verify::{MAX_MANIFEST_BYTES, SIGNATURE_BYTES_B64, digest, unpack, verify_archive};
-use super::{KeyRing, PackError, PackToml, verify_staged_pack};
+use super::{KeyRing, PackError, PackToml, VerifiedPack, verify_staged_pack};
 use crate::store::fs::Fs;
 
+/// Full local status for telemetry and diagnostics. The FFI view remains compact.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackStatus {
+    pub slot: SlotId,
+    pub channel: pack_state::PackChannel,
+    pub version: u32,
+    pub api: u32,
+    pub archive_sha256: String,
+    pub content_sha256: String,
+    pub health: PackHealth,
+    pub last_rollback: Option<LastRollback>,
+}
+
 pub struct LoadedPack {
+    pub content_sha256: String,
     pub slot: SlotId,
     pub meta: SlotMeta,
     pub toml: PackToml,
@@ -32,8 +46,17 @@ struct Live {
     pack: Arc<LoadedPack>,
 }
 
+pub(crate) struct Staged<'a> {
+    // Prevent another writer from reusing this slot until commit or cancellation.
+    _staging: std::sync::MutexGuard<'a, ()>,
+    before: PackState,
+    slot: SlotId,
+    verified: VerifiedPack,
+}
+
 pub struct PackManager {
     fs: Fs,
+    clock: Arc<dyn crate::runtime::Clock>,
     packs: PathBuf,
     bytecode: PathBuf,
     embedded: Arc<LoadedPack>,
@@ -41,6 +64,7 @@ pub struct PackManager {
     engine_api: u32,
     engine_version: u32,
     // Serialize read-modify-write operations without blocking active() or status() on disk.
+    staging: Mutex<()>,
     writer: Mutex<()>,
     live: RwLock<Live>,
 }
@@ -60,8 +84,8 @@ impl PackManager {
             cache_dir,
             embedded_archive,
             keys,
-            engine_api,
-            engine_version,
+            (engine_api, engine_version),
+            Arc::new(crate::runtime::SystemClock(0)),
         )
     }
 
@@ -71,22 +95,24 @@ impl PackManager {
         cache_dir: &Path,
         embedded_archive: &[u8],
         keys: KeyRing,
-        engine_api: u32,
-        engine_version: u32,
+        (engine_api, engine_version): (u32, u32),
+        clock: Arc<dyn crate::runtime::Clock>,
     ) -> Result<Self, PackError> {
         let packs = data_dir.join("packs");
         fs.create_dir_all(&packs)?;
         fs.sweep_orphans(&packs);
         let bytecode = cache_dir.join("bytecode");
-        let (toml, source) = unpack(embedded_archive)?;
+        let (toml, source, content_sha256) = unpack(embedded_archive)?;
         if toml.api != engine_api || toml.min_engine > engine_version {
             return Err(PackError::Incompatible);
         }
         let sha256 = digest(embedded_archive);
         let embedded = Arc::new(LoadedPack {
+            content_sha256,
             slot: SlotId::Embedded,
             bytecode_dir: bytecode.join(format!("{sha256}_e{engine_version}")),
             meta: SlotMeta {
+                channel: Default::default(),
                 version: toml.version,
                 api: toml.api,
                 sha256,
@@ -110,12 +136,14 @@ impl PackManager {
             Err(e) => return Err(e.into()),
         };
         let manager = Self {
+            clock,
             fs,
             packs,
             bytecode,
             keys,
             engine_api,
             engine_version,
+            staging: Mutex::new(()),
             writer: Mutex::new(()),
             live: RwLock::new(Live {
                 state: PackState::default(),
@@ -128,7 +156,11 @@ impl PackManager {
     }
 
     fn boot(&self, state: PackState) -> Result<(), PackError> {
-        let (state, outcome) = pack_state::on_boot(state, &self.embedded.meta);
+        let previous = state.active;
+        let (mut state, outcome) = pack_state::on_boot(state, &self.embedded.meta);
+        if matches!(outcome, pack_state::BootOutcome::RolledBack { .. }) {
+            self.record_rollback(&mut state, previous, "boot_attempts");
+        }
         // A crash anywhere in OTA loading must consume the armed boot attempt.
         self.persist(&state)?;
         if let pack_state::BootOutcome::RolledBack { to, .. } = outcome {
@@ -152,6 +184,65 @@ impl PackManager {
 
     pub fn status(&self) -> PackStatusView {
         self.live().state.status_view(&self.embedded.meta)
+    }
+
+    pub fn pack_status(&self) -> PackStatus {
+        let live = self.live();
+        let pack = &live.pack;
+        PackStatus {
+            slot: pack.slot,
+            channel: pack.meta.channel,
+            version: pack.meta.version,
+            api: pack.meta.api,
+            archive_sha256: pack.meta.sha256.clone(),
+            content_sha256: pack.content_sha256.clone(),
+            health: live.state.pack_health(),
+            last_rollback: live.state.last_rollback.clone(),
+        }
+    }
+
+    pub fn health(&self) -> PackHealth {
+        self.live().state.pack_health()
+    }
+
+    pub(crate) fn embedded(&self) -> Arc<LoadedPack> {
+        self.embedded.clone()
+    }
+
+    /// A trial withdrawn by account policy returns to its confirmed fallback
+    /// without quarantining the pack. Never make the trial the next fallback.
+    pub(crate) fn withdraw_trial(&self) -> Result<(), PackError> {
+        let _writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.live().state.clone();
+        if let pack_state::SlotHealth::Pending { fallback, .. } = state.health {
+            state.active = fallback;
+            state.health = pack_state::SlotHealth::Confirmed;
+            let (state, _) = pack_state::on_boot(state, &self.embedded.meta);
+            let (live, _) = self.load_or_recover(state);
+            self.persist(&live.state)?;
+            self.publish(live.state, live.pack);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn last_rollback(&self) -> Option<LastRollback> {
+        self.live().state.last_rollback.clone()
+    }
+
+    fn record_rollback(&self, state: &mut PackState, from: SlotId, reason: &str) {
+        let meta = match from {
+            SlotId::A => &state.slot_a,
+            SlotId::B => &state.slot_b,
+            SlotId::Embedded => return,
+        };
+        if let Some(meta) = meta {
+            state.last_rollback = Some(LastRollback {
+                from_version: meta.version,
+                from_sha256: meta.sha256.clone(),
+                reason: reason.into(),
+                at: self.clock.now_ms().div_euclid(1000),
+            });
+        }
     }
 
     fn persist(&self, state: &PackState) -> Result<(), PackError> {
@@ -194,7 +285,7 @@ impl PackManager {
         let json = read("manifest.json", MAX_MANIFEST_BYTES)?;
         let signature = read("signature.b64", SIGNATURE_BYTES_B64)?;
         let archive = read("pack.tar.gz", MAX_ARCHIVE_BYTES as usize)?;
-        let (manifest, toml, source) = verify_archive(
+        let (manifest, toml, source, content_sha256) = verify_archive(
             std::str::from_utf8(&json).map_err(|_| PackError::Manifest)?,
             std::str::from_utf8(&signature).map_err(|_| PackError::Signature)?,
             &archive,
@@ -202,7 +293,8 @@ impl PackManager {
             self.engine_api,
             self.engine_version,
         )?;
-        if manifest.archive_sha256 != meta.sha256
+        if manifest.channel != meta.channel
+            || manifest.archive_sha256 != meta.sha256
             || manifest.version != meta.version
             || manifest.api != meta.api
             || toml.id != self.embedded.toml.id
@@ -211,6 +303,7 @@ impl PackManager {
         }
         Ok(Arc::new(LoadedPack {
             slot: state.active,
+            content_sha256,
             meta: meta.clone(),
             toml,
             source,
@@ -226,6 +319,8 @@ impl PackManager {
                 Ok(pack) => return (Live { state, pack }, recovered),
                 Err(error) => {
                     tracing::warn!(%error, slot = ?state.active, "pack_rollback");
+                    let from = state.active;
+                    self.record_rollback(&mut state, from, "verification");
                     (state, _) = pack_state::on_fatal_runtime_error(state, &self.embedded.meta);
                     recovered = true;
                 }
@@ -245,8 +340,10 @@ impl PackManager {
 
     pub fn report_fatal_error(&self) -> Result<RollbackOutcome, PackError> {
         let _writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
-        let (state, outcome) =
-            pack_state::on_fatal_runtime_error(self.live().state.clone(), &self.embedded.meta);
+        let mut state = self.live().state.clone();
+        let from = state.active;
+        self.record_rollback(&mut state, from, "runtime");
+        let (state, outcome) = pack_state::on_fatal_runtime_error(state, &self.embedded.meta);
         let (live, recovered) = self.load_or_recover(state);
         let slot = live.pack.slot;
         // Even a full disk must not leave the failing pack available to new callers.
@@ -282,7 +379,22 @@ impl PackManager {
         install_id: &str,
         now_ms: i64,
     ) -> Result<StageOutcome, PackError> {
-        let _writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let staged = match self.stage(ad, archive_bytes, install_id)? {
+            Ok(staged) => staged,
+            Err(reason) => return Ok(StageOutcome::Skipped(reason)),
+        };
+        let outcome = self.activate(&staged, now_ms)?;
+        self.cache_staged(&staged, outcome);
+        Ok(outcome)
+    }
+
+    pub(crate) fn stage(
+        &self,
+        ad: &PackAdvertisement,
+        archive_bytes: &[u8],
+        install_id: &str,
+    ) -> Result<Result<Staged<'_>, SkipReason>, PackError> {
+        let staging = self.staging.lock().unwrap_or_else(PoisonError::into_inner);
         let state = self.live().state.clone();
         let slot = match pack_state::plan_ota_stage(
             &state,
@@ -292,7 +404,7 @@ impl PackManager {
             self.engine_version,
             install_id,
         ) {
-            StagePlan::Skip(reason) => return Ok(StageOutcome::Skipped(reason)),
+            StagePlan::Skip(reason) => return Ok(Err(reason)),
             StagePlan::Stage { target_slot } => target_slot,
         };
         let verified = verify_staged_pack(
@@ -303,9 +415,17 @@ impl PackManager {
             self.engine_api,
             self.engine_version,
         )?;
-        let manifest = verified.manifest;
+        let manifest = &verified.manifest;
         // The unsigned advertisement must not bypass version, rollout or quarantine policy.
-        if manifest.pack_id != self.embedded.toml.id
+        if ad
+            .content_sha256
+            .as_ref()
+            .is_some_and(|hash| hash != &verified.content_sha256)
+        {
+            return Err(PackError::Digest);
+        }
+        if manifest.channel != ad.channel
+            || manifest.pack_id != self.embedded.toml.id
             || manifest.version != ad.version
             || manifest.api != ad.api
             || manifest.min_engine != ad.min_engine
@@ -314,14 +434,6 @@ impl PackManager {
         {
             return Err(PackError::Manifest);
         }
-        let meta = SlotMeta {
-            version: manifest.version,
-            api: manifest.api,
-            sha256: manifest.archive_sha256,
-            installed_at_ms: now_ms,
-        };
-        let state = pack_state::activate_staged(state, slot, meta.clone())
-            .map_err(|_| PackError::InvalidSlot)?;
         let dir = self.slot_dir(slot)?;
         self.fs.create_dir_all(&dir)?;
         for (file, bytes) in [
@@ -331,6 +443,47 @@ impl PackManager {
         ] {
             self.fs.write_atomic(&dir.join(file), bytes)?;
         }
+        Ok(Ok(Staged {
+            _staging: staging,
+            before: state,
+            slot,
+            verified,
+        }))
+    }
+
+    pub(crate) fn cache_staged(&self, staged: &Staged<'_>, outcome: StageOutcome) {
+        // Disposable bytecode must never consume space needed for the activation commit.
+        if matches!(outcome, StageOutcome::Activated { .. }) {
+            let verified = &staged.verified;
+            let dir = self.cache_dir(&verified.manifest.archive_sha256);
+            if let Err(error) = self.write_cache(&dir, &verified.bytecode) {
+                tracing::debug!(%error, "script bytecode cache unavailable");
+            }
+        }
+    }
+
+    pub(crate) fn activate(
+        &self,
+        staged: &Staged<'_>,
+        now_ms: i64,
+    ) -> Result<StageOutcome, PackError> {
+        let _writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let state = self.live().state.clone();
+        if state != staged.before {
+            return Ok(StageOutcome::Skipped(SkipReason::Superseded));
+        }
+        let slot = staged.slot;
+        let verified = &staged.verified;
+        let manifest = &verified.manifest;
+        let meta = SlotMeta {
+            channel: manifest.channel,
+            version: manifest.version,
+            api: manifest.api,
+            sha256: manifest.archive_sha256.clone(),
+            installed_at_ms: now_ms,
+        };
+        let state = pack_state::activate_staged(state, slot, meta.clone())
+            .map_err(|_| PackError::InvalidSlot)?;
         let bytecode_dir = self.cache_dir(&meta.sha256);
         let pack = if state.safe_mode {
             self.embedded.clone()
@@ -338,17 +491,14 @@ impl PackManager {
             Arc::new(LoadedPack {
                 slot,
                 meta,
-                toml: verified.toml,
-                source: verified.source,
-                bytecode_dir: bytecode_dir.clone(),
+                content_sha256: verified.content_sha256.clone(),
+                toml: verified.toml.clone(),
+                source: verified.source.clone(),
+                bytecode_dir,
             })
         };
         self.persist(&state)?;
         self.publish(state, pack);
-        // Don't let disposable bytecode consume space needed by the activation commit.
-        if let Err(error) = self.write_cache(&bytecode_dir, &verified.bytecode) {
-            tracing::debug!(%error, "script bytecode cache unavailable");
-        }
         Ok(StageOutcome::Activated { slot })
     }
 
@@ -357,7 +507,11 @@ impl PackManager {
             .join(format!("{sha256}_e{}", self.engine_version))
     }
 
-    fn write_cache(&self, dir: &Path, modules: &BTreeMap<String, LocalBytecode>) -> io::Result<()> {
+    fn write_cache(
+        &self,
+        dir: &Path,
+        modules: &BTreeMap<String, Arc<LocalBytecode>>,
+    ) -> io::Result<()> {
         self.fs.create_dir_all(dir)?;
         let mut index = BTreeMap::new();
         for (path, compiled) in modules {

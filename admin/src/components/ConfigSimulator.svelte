@@ -21,7 +21,8 @@
   import { Toggle, ToggleGroup } from "@ui-sdk/svelte/toggle";
   import { allNoticesOf, fromLocalInput, simulateConfig, toLocalInput } from "../lib/clientConfig";
   import { formatDateTime, formatRelative } from "../lib/format";
-  import type { AdminOverview, NoticeChannel } from "../lib/types";
+  import { CHANNEL_LABEL, configuredPacks } from "../lib/packs";
+  import { PACK_CHANNELS, type AdminOverview, type NoticeChannel, type PackChannel } from "../lib/types";
   import Icon from "./Icon.svelte";
 
   let { data }: { data: AdminOverview } = $props();
@@ -32,6 +33,8 @@
   let open = $state(false);
   let buildInput = $state("");
   let channel = $state<NoticeChannel>("play");
+  let packChannel = $state<PackChannel>("stable");
+  let packInput = $state("");
   // "now", "custom", or the id of a scheduled notice whose start time to jump to.
   let timeMode = $state("now");
   let customTime = $state("");
@@ -64,7 +67,19 @@
     if (timeMode !== "now" && timeMode !== "custom" && !scheduled.some((n) => n.id === timeMode)) timeMode = "now";
   });
 
-  const result = $derived(build === null ? null : simulateConfig(data, build, channel, simTime));
+  // Blank pack version = whatever the chosen channel serves now (0 when nothing is published).
+  const defaultPack = $derived(configuredPacks(data.config)[packChannel]?.version ?? 0);
+  const packVersion = $derived.by(() => {
+    const t = packInput.trim();
+    if (!t) return defaultPack;
+    const n = Number(t);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  });
+  const hasPackRules = $derived(data.config.killSwitches.some((k) => k.belowPack != null || k.channel));
+
+  const result = $derived(
+    build === null || packVersion === null ? null : simulateConfig(data, build, channel, simTime, { version: packVersion, channel: packChannel }),
+  );
   const vp = $derived(data.config.versionPolicy);
 
   function setTimeMode(next: string | undefined) {
@@ -103,6 +118,23 @@
             {/each}
           </ToggleGroup>
         </div>
+        <div class="field">
+          <label for="sim-pack">Script pack <span class="opt">Blank = v{defaultPack}</span></label>
+          <input id="sim-pack" class="mono" inputmode="numeric" placeholder={String(defaultPack)} aria-invalid={packVersion === null} bind:value={packInput} />
+        </div>
+        <div class="field">
+          <span class="label">Pack channel {#if hasPackRules}<span class="opt">Used by a switch</span>{/if}</span>
+          <ToggleGroup
+            class="seg"
+            aria-label="Pack channel"
+            deselectable={false}
+            bind:value={() => [packChannel], (next) => (packChannel = PACK_CHANNELS.find((c) => c === next[0]) ?? packChannel)}
+          >
+            {#each PACK_CHANNELS as c (c)}
+              <Toggle type="button" value={c}>{CHANNEL_LABEL[c]}</Toggle>
+            {/each}
+          </ToggleGroup>
+        </div>
         <div class="field sim-time">
           <span class="label">Simulate time <span class="opt" title={formatDateTime(simTime)}>{simTime === clock ? "now" : formatRelative(simTime)}</span></span>
           <ToggleGroup class="chips" aria-label="Simulate time" deselectable={false} bind:value={() => [timeMode], (next) => setTimeMode(next[0])}>
@@ -121,7 +153,10 @@
       </div>
 
       {#if !result}
-        <div class="banner warn"><Icon name="alert-circle" size={14} /><span>Build code must be a positive whole number.</span></div>
+        <div class="banner warn">
+          <Icon name="alert-circle" size={14} />
+          <span>{build === null ? "Build code must be a positive whole number." : "Pack version must be a whole number."}</span>
+        </div>
       {:else}
         {@const up = UPDATE[result.update]}
         <div class="sim-out">
@@ -178,10 +213,27 @@
                   <li>
                     <span class="dot danger"></span>
                     <span class="mono small grow truncate">{ks.scope}</span>
+                    {#if ks.belowPack}<span class="faint small mono">pack &lt;v{ks.belowPack}</span>{/if}
+                    {#if ks.channel}<span class="faint small">{ks.channel}</span>{/if}
                     {#if ks.expiresAt}<span class="faint small">ends {formatRelative(ks.expiresAt)}</span>{/if}
                   </li>
                 {/each}
               </ul>
+            {/if}
+            {#if result.spared.length > 0}
+              <details class="skipped">
+                <summary class="faint small">{result.spared.length} spared by the pack</summary>
+                <ul class="out-list">
+                  {#each result.spared as sp (sp.ks.scope + sp.reason)}
+                    <li class="faint">
+                      <span class="mono small grow truncate">{sp.ks.scope}</span>
+                      <span class="small">
+                        {sp.reason === "pack-version" ? `pack v${packVersion} ≥ v${sp.ks.belowPack}` : `${sp.ks.channel} only`}
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+              </details>
             {/if}
           </div>
         </div>
@@ -248,9 +300,12 @@
   }
   .sim-inputs {
     display: grid;
-    grid-template-columns: minmax(140px, 180px) auto minmax(0, 1fr);
+    grid-template-columns: minmax(140px, 180px) auto minmax(110px, 150px) auto;
     gap: 14px;
     align-items: start;
+  }
+  .sim-time {
+    grid-column: 1 / -1;
   }
   .sim-dt {
     max-width: 240px;

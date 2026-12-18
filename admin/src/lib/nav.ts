@@ -10,17 +10,18 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { id: "control", label: "Control Panel", icon: "sliders", key: "1" },
       { id: "releases", label: "Releases", icon: "rocket", key: "2" },
-      { id: "analytics", label: "Analytics", icon: "bar-chart", key: "3" },
-      { id: "system", label: "System", icon: "activity", key: "4" },
+      { id: "packs", label: "Script Packs", icon: "package", key: "3" },
+      { id: "analytics", label: "Analytics", icon: "bar-chart", key: "4" },
+      { id: "system", label: "System", icon: "activity", key: "5" },
     ],
   },
   {
     label: "People",
     items: [
-      { id: "feedback", label: "Feedback", icon: "inbox", key: "5" },
-      { id: "accounts", label: "Accounts", icon: "users", key: "6" },
-      { id: "invites", label: "Invites & Access", icon: "ticket", key: "7" },
-      { id: "community", label: "Community", icon: "grid", key: "8" },
+      { id: "feedback", label: "Feedback", icon: "inbox", key: "6" },
+      { id: "accounts", label: "Accounts", icon: "users", key: "7" },
+      { id: "invites", label: "Invites & Access", icon: "ticket", key: "8" },
+      { id: "community", label: "Community", icon: "grid", key: "9" },
     ],
   },
 ];

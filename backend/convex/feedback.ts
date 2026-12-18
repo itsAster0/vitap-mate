@@ -7,6 +7,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type MutationCtx, type QueryCtx, internalAction, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { phoneRows } from "./lib/accounts";
+import { cleanPackHash, packInteger } from "./lib/clientConfig";
 import { randomBytes } from "./lib/crypto";
 import { editChannelMessage, postChannelMessage } from "./lib/discordApi";
 import {
@@ -200,6 +201,10 @@ function cleanDiagnostics(d: Infer<typeof feedbackDiagnostics>): Infer<typeof fe
     route: line(d.route, 120),
     platform: line(d.platform, 40),
     osVersion: line(d.osVersion, 40),
+    packVersion: d.packVersion === undefined ? undefined : packInteger(d.packVersion, "packVersion"),
+    packSha256: d.packSha256 === undefined ? undefined : cleanPackHash(d.packSha256, "packSha256"),
+    packChannel: d.packChannel,
+    packHealth: d.packHealth,
   };
 }
 
