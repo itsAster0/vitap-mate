@@ -216,6 +216,8 @@ impl PackManager {
         let mut state = self.live().state.clone();
         if let pack_state::SlotHealth::Pending { fallback, .. } = state.health {
             state.active = fallback;
+            state.quarantined_entries.clear();
+            state.confirmed_fallback = None;
             state.health = pack_state::SlotHealth::Confirmed;
             let (state, _) = pack_state::on_boot(state, &self.embedded.meta);
             let (live, _) = self.load_or_recover(state);
@@ -265,7 +267,77 @@ impl PackManager {
         }
     }
 
+    pub(crate) fn snapshot(&self) -> PackState {
+        self.live().state.clone()
+    }
+
+    pub(crate) fn set_entries(&self, entry: Option<&str>) -> Result<(), PackError> {
+        let _writer = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.snapshot();
+        match entry {
+            Some(path) if !state.quarantined_entries.iter().any(|p| p == path) => {
+                state.quarantined_entries.push(path.to_owned())
+            }
+            Some(_) => return Ok(()),
+            None => {
+                state.quarantined_entries.clear();
+                state.quarantined.clear();
+            }
+        }
+        let pack = self.load(&state)?;
+        self.persist(&state)?;
+        self.publish(state, pack);
+        Ok(())
+    }
+
     fn load(&self, state: &PackState) -> Result<Arc<LoadedPack>, PackError> {
+        let mut pack = self.load_archive(state)?;
+        if pack.slot == SlotId::Embedded || state.quarantined_entries.is_empty() {
+            return Ok(pack);
+        }
+        let fallback = state
+            .confirmed_fallback
+            .filter(|slot| *slot != state.active)
+            .and_then(|active| {
+                self.load_archive(&PackState {
+                    active,
+                    ..state.clone()
+                })
+                .ok()
+            })
+            .unwrap_or_else(|| self.embedded());
+        let replacements = state
+            .quarantined_entries
+            .iter()
+            .filter_map(|path| {
+                let key = pack.toml.entries.iter().find(|(_, v)| *v == path)?.0;
+                let replacement = |from: &LoadedPack| {
+                    from.toml
+                        .entries
+                        .get(key)
+                        .and_then(|p| from.source.get(p))
+                        .map(str::to_owned)
+                };
+                replacement(&fallback)
+                    .or_else(|| replacement(&self.embedded))
+                    .map(|text| (path.as_str(), text))
+            })
+            .collect::<Vec<_>>();
+        let source = pack
+            .source
+            .with_overrides(
+                replacements
+                    .iter()
+                    .map(|(path, text)| (*path, text.as_str())),
+            )
+            .map_err(|e| PackError::Module(e.to_string()))?;
+        Arc::get_mut(&mut pack)
+            .ok_or(PackError::InvalidSlot)?
+            .source = source;
+        Ok(pack)
+    }
+
+    fn load_archive(&self, state: &PackState) -> Result<Arc<LoadedPack>, PackError> {
         if state.safe_mode {
             return Ok(self.embedded.clone());
         }

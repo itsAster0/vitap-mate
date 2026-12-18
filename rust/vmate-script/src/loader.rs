@@ -52,6 +52,21 @@ impl PackSource {
         Ok(())
     }
 
+    /// Replace only the requested modules, discarding their compiled bytecode.
+    pub fn with_overrides<'a>(
+        &self,
+        overrides: impl IntoIterator<Item = (&'a str, &'a str)>,
+    ) -> Result<Self> {
+        let mut source = self.clone();
+        for (path, text) in overrides {
+            if let Some(old) = Arc::make_mut(&mut source.modules).remove(path) {
+                source.bytes -= old.text.len();
+            }
+            source.insert(path, text)?;
+        }
+        Ok(source)
+    }
+
     pub fn get(&self, path: &str) -> Option<&str> {
         self.modules.get(path).map(|module| module.text.as_str())
     }

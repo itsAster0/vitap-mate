@@ -884,7 +884,7 @@ impl Core {
 
     /// One VTOP read on the session as it is, noting the outcome and the session's `logins`
     /// counter so the caller can relogin directly if needed.
-    async fn vtop_live<T>(
+    async fn vtop_live<T: DeserializeOwned>(
         &self,
         slot: &Arc<Slot>,
         spec: &PageSpec<T>,
@@ -896,7 +896,7 @@ impl Core {
             // Asking VTOP now would end the sign-in the code is for (see `signed_in!`).
             Err(VtopError::SessionExpired)
         } else {
-            session.client.fetch(spec, query).await
+            self.fetch_live(&session.client, spec, query).await
         };
         // Noted before the session is let go, so a sign-in waiting for it is noted after.
         let now = self.shared.unix_now();

@@ -38,13 +38,18 @@ fn key() -> SigningKey {
 }
 
 pub(super) fn keys() -> KeyRing {
-    KeyRing::from([(
-        "release".into(),
-        crate::pack::TrustedKey {
-            key: key().verifying_key(),
-            allowed_channels: vec![PackChannel::Stable, PackChannel::Preview],
-        },
-    )])
+    trusted_keys(&json!({"release":{"publicKey":hex::encode(key().verifying_key().as_bytes()),"channels":["stable","preview"]}}).to_string()).unwrap()
+}
+
+#[test]
+fn a_build_without_valid_public_keys_cannot_stage_any_download() {
+    assert!(trusted_keys("{}").unwrap().is_empty());
+    assert!(trusted_keys(r#"{"release":{"publicKey":"bad","channels":["stable"]}}"#).is_none());
+    assert!(
+        !keys()["release"]
+            .allowed_channels
+            .contains(&PackChannel::Dev)
+    );
 }
 
 /// The embedded pack as `version`, its Marks screen changed by `edit`, signed and advertised.
@@ -236,7 +241,7 @@ fn dev_override_swaps_a_mounted_screen_and_preserves_state() {
 }
 
 #[test]
-fn ota_lifecycle_activates_swaps_confirms_and_rolls_back_to_the_last_good_slot() {
+fn ota_lifecycle_swaps_and_recovers_one_failed_entry_from_the_last_good_slot() {
     let fs = Arc::new(InMemoryFs::new());
     let core = boot(&fs);
     seed_assessed(&core);
@@ -267,7 +272,7 @@ fn ota_lifecycle_activates_swaps_confirms_and_rolls_back_to_the_last_good_slot()
             .any(|screen| screen.id == "marks" && screen.title == "Marks v2")
     );
 
-    // v3 can't draw: straight back to A, not the embedded pack, with nothing lost and no error.
+    // Only the broken screen comes from the confirmed slot after two failed draws.
     set_config(&core, below(3), None);
     assert!(paused(&core));
     let (ad, bytes) = crashing(3);
@@ -275,13 +280,25 @@ fn ota_lifecycle_activates_swaps_confirms_and_rolls_back_to_the_last_good_slot()
     assert_eq!(staged, StageOutcome::Activated { slot: SlotId::B });
     let back = next(&rx, id);
     assert!(back.base_rev == 0 && back.rev > swapped.rev && expanded(&back));
-    assert_eq!(status(&core), is("A", 2, "Confirmed"));
+    assert_eq!(settled(&core, &rx, id), back);
+    let engine = core.script_engine().unwrap();
+    assert!(
+        engine
+            .active()
+            .source
+            .get(SCREEN)
+            .unwrap()
+            .contains("Marks v2")
+    );
+    assert_eq!(engine.active().meta.sha256, ad.archive_sha256);
+    assert_eq!(engine.telemetry(&core).quarantined, [SCREEN]);
+    assert_eq!(status(&core), is("B", 3, "Confirmed"));
     assert_eq!(core.script_pack_status().quarantined_count, 1);
-    assert!(paused(&core));
+    assert!(!paused(&core));
     assert_eq!(fs.read_raw(KV).unwrap(), stored);
-    // The quarantined archive is not taken again.
-    assert!(!core.wants_pack(&ad));
-    // Still live on A.
+    // The active archive is not taken again.
+    assert!(!core.wants_pack(&ad, "seed"));
+    // The confirmed overlay stays live.
     core.semester_pick("switch".into(), "B".into()).unwrap();
     let patch = next(&rx, id);
     assert!(patch.base_rev == back.rev && shows(&patch, "B.theory"));
@@ -310,8 +327,11 @@ fn ota_pack_that_kills_the_app_twice_is_left_on_the_third_boot() {
     close(&core, id, &rx);
     core.apply_staged_pack_bytes(&bad, &bytes).unwrap();
     drop(core);
-    for attempt in 1..=2 {
+    for attempt in 1u32..=2 {
         let core = boot(&fs);
+        let details =
+            futures_lite::future::block_on(core.script_pack_details("inspect".into())).unwrap();
+        assert_eq!(details.pending_attempts, attempt - 1);
         // Opened, then killed before a screen drew. What only reads the state is no attempt.
         for _ in 0..3 {
             assert_eq!(core.kept_pack_version(), Some(3));
@@ -878,6 +898,10 @@ fn account_link_reports_once_per_distinct_pack_status() {
             .filter(|r| r.path == "devices:reportPack")
             .map(|r| {
                 assert!(r.signed && !r.flow.is_empty());
+                assert_eq!(
+                    r.body["installHash"],
+                    install_hash("22BCE0001", &core.registration().0)
+                );
                 r.body["pack"].clone()
             })
             .collect::<Vec<_>>()
@@ -909,6 +933,30 @@ fn account_link_reports_once_per_distinct_pack_status() {
     assert_eq!(sent[2]["health"], "rolled_back");
     assert_eq!(sent[2]["lastRollback"]["fromSha256"], ad.archive_sha256);
     assert_eq!(sent[2]["lastRollback"]["at"], NOW_MS / 1000);
+    edge.lock().unwrap().canned.insert(
+        "devices:reportPackErrors".into(),
+        vec![(200, Value::Null)].into(),
+    );
+    engine.entry_failed(
+        &core,
+        &engine.active(),
+        SCREEN,
+        pack_state::PackErrorPhase::Update,
+        "update failed",
+    );
+    core.schedule.runtime.step_all();
+    let guard = edge.lock().unwrap();
+    let request = guard
+        .requests
+        .iter()
+        .find(|r| r.path == "devices:reportPackErrors")
+        .unwrap();
+    assert!(request.signed);
+    assert_eq!(
+        request.body["installHash"],
+        install_hash("22BCE0001", &core.registration().0)
+    );
+    drop(guard);
     core.app_shown("hide".into(), false);
 }
 
@@ -989,4 +1037,187 @@ return screen({
     tap(&core, id, "watch_page");
     check("ready");
     close(&core, id, &rx);
+}
+
+#[test]
+fn details_are_cold_and_selection_is_persisted_but_cannot_grant_access() {
+    use futures_lite::future::block_on;
+    let fs = Arc::new(InMemoryFs::new());
+    let core = boot(&fs);
+    let preview = pack_state::PackAssignment {
+        pack_channel: PackChannel::Preview,
+        pack_pin: None,
+    };
+    core.apply_pack_assignment(preview.clone());
+    let details = block_on(core.script_pack_details("inspect".into())).unwrap();
+    assert_eq!(details.active_slot, pack_state::PackSlotKind::Embedded);
+    assert_eq!(details.slots.len(), 3);
+    assert_eq!(details.active_content_sha256.len(), 64);
+    assert_eq!(details.selected_channel, PackChannel::Preview);
+    assert!(core.opened_scripts().is_none());
+    let select = |channel| block_on(core.set_script_pack_channel("switch".into(), channel));
+    if !cfg!(feature = "dev-override") {
+        assert_eq!(
+            details.allowed_channels,
+            [PackChannel::Stable, PackChannel::Preview]
+        );
+        assert!(select(PackChannel::Dev).is_err());
+    }
+    for channel in [
+        PackChannel::Stable,
+        PackChannel::Preview,
+        PackChannel::Stable,
+    ] {
+        assert_eq!(select(channel).unwrap().selected_channel, channel);
+    }
+    let reopened = boot(&fs);
+    reopened.apply_pack_assignment(preview);
+    assert_eq!(reopened.pack_assignment().channel(), PackChannel::Stable);
+}
+
+#[test]
+fn foreground_threshold_stages_before_enforcing_the_gate() {
+    let (core, _, archive) = online(&Arc::new(InMemoryFs::new()));
+    let (ad, bytes) = retitled(5);
+    *archive.body.lock().unwrap() = bytes;
+    set_config(&core, below(6), Some(&ad));
+    assert!(futures_lite::future::block_on(core.page_mode(PAUSED)).is_some());
+    assert!(archive.hops.lock().unwrap().is_empty());
+    set_config(&core, below(5), Some(&ad));
+    assert!(paused(&core));
+    assert!(futures_lite::future::block_on(core.page_mode(PAUSED)).is_none());
+    assert_eq!(archive.hops.lock().unwrap().len(), 1);
+    assert_eq!(core.kept_pack_version(), Some(5));
+}
+
+#[test]
+fn anonymous_reports_use_only_install_hash_and_apply_assignment() {
+    use crate::test_edge::{BoundEdge, Edge};
+    let edge = Arc::new(Mutex::new(Edge::default()));
+    let bound = BoundEdge::in_memory(edge.clone());
+    let fs = Arc::new(InMemoryFs::new());
+    fs.write_raw(
+        PathBuf::from("data").join(crate::remote::edge::SERVER_FILE),
+        bound.url().as_bytes(),
+    );
+    let core = boot(&fs);
+    core.install(
+        crate::Session::new(
+            crate::Account {
+                username: "22BCE0001".into(),
+                registration_number: Some("22BCE0001".into()),
+                password: "pw".into(),
+            },
+            &core.shared,
+        )
+        .unwrap(),
+    );
+    let hash = install_hash("22BCE0001", &core.registration().0);
+    let response = json!({"assignedChannel":"preview","packPin":{"channel":"preview","sha256":"embedded","version":0}});
+    edge.lock().unwrap().canned.insert(
+        "devices:reportAnonymousPack".into(),
+        vec![(200, response); 2].into(),
+    );
+    edge.lock().unwrap().canned.insert(
+        "devices:reportAnonymousPackErrors".into(),
+        vec![(200, Value::Null); 2].into(),
+    );
+    let engine = core.script_engine().unwrap();
+    core.schedule.runtime.step_all();
+    assert_eq!(core.pack_assignment().pack_channel, PackChannel::Preview);
+    assert_eq!(core.pack_assignment().pack_pin.unwrap().sha256, "embedded");
+    for _ in 0..2 {
+        engine.entry_failed(
+            &core,
+            &engine.active(),
+            SCREEN,
+            pack_state::PackErrorPhase::View,
+            "screen.luau:42: bad token=secret",
+        );
+    }
+    core.schedule.runtime.step_all();
+    let guard = edge.lock().unwrap();
+    let calls = guard
+        .requests
+        .iter()
+        .filter(|r| r.path.starts_with("devices:report"))
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 3);
+    for r in &calls {
+        assert!(!r.signed && !r.flow.is_empty());
+        assert_eq!(r.body["installHash"], hash);
+        assert!(r.body.get("regno").is_none());
+        assert!(!r.body.to_string().contains("22BCE0001"));
+    }
+    let batch = calls
+        .iter()
+        .find(|r| r.path == "devices:reportAnonymousPackErrors")
+        .unwrap();
+    assert_eq!(batch.body["errors"][0]["count"], 2);
+    assert_eq!(batch.body["errors"][0]["message"], "screen.luau:42: bad");
+    drop(guard);
+    for n in 0..21 {
+        engine.entry_failed(
+            &core,
+            &engine.active(),
+            SCREEN,
+            pack_state::PackErrorPhase::View,
+            &format!("failure {n}"),
+        );
+    }
+    core.schedule.runtime.advance_and_step(59999);
+    let batches = || {
+        edge.lock()
+            .unwrap()
+            .requests
+            .iter()
+            .filter(|r| r.path == "devices:reportAnonymousPackErrors")
+            .map(|r| r.body.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(batches().len(), 1);
+    core.schedule.runtime.advance_and_step(1);
+    let sent = batches();
+    assert_eq!(sent.len(), 2);
+    assert_eq!(sent[1]["errors"].as_array().unwrap().len(), 20);
+    assert_eq!(sent[1]["errors"][0]["message"], "failure 1");
+}
+
+#[test]
+fn entry_failures_reset_on_success_and_only_the_bad_module_is_replaced() {
+    use pack_state::PackErrorPhase::Parse;
+    let fs = Arc::new(InMemoryFs::new());
+    let core = boot(&fs);
+    let (_, bytes) = retitled(2);
+    let mut files = decode_pack_archive(&bytes).unwrap();
+    let path = "vtop/marks.luau";
+    files
+        .get_mut(path)
+        .unwrap()
+        .extend_from_slice(b"\n-- OTA parser");
+    let (ad, bytes) = signed(2, PackChannel::Stable, &files);
+    core.apply_staged_pack_bytes(&ad, &bytes).unwrap();
+    let engine = core.script_engine().unwrap();
+    let first = engine.active();
+    let fail = || engine.entry_failed(&core, &first, path, Parse, "parser failed");
+    assert!(!fail());
+    engine.entry_ok(&first, path);
+    assert!(!fail());
+    assert!(fail());
+    assert_eq!(
+        engine.active().source.get(path),
+        engine.packs.embedded().source.get(path)
+    );
+    assert_eq!(engine.active().source.get(SCREEN), first.source.get(SCREEN));
+    assert_ne!(first.source.get(path), engine.active().source.get(path));
+    let reopened = boot(&fs);
+    let again = reopened.script_engine().unwrap();
+    assert_eq!(
+        again.active().source.get(path),
+        engine.active().source.get(path)
+    );
+    let details =
+        futures_lite::future::block_on(reopened.clear_script_quarantine("clear".into())).unwrap();
+    assert!(details.quarantined_entries.is_empty());
+    assert_eq!(again.active().source.get(path), first.source.get(path));
 }

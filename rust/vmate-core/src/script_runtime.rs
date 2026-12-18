@@ -201,15 +201,9 @@ impl Mount {
         Ok(true)
     }
 
-    /// The script failed. A pack on trial is left for the last good one, whose `Swap` draws this
-    /// screen again; otherwise the student hears it.
-    fn fault(&self, trace: String) {
-        let next = self.engine.recover(&self.core, &self.pack);
-        let redrawn =
-            next.is_some_and(|pack| pack.entry(&format!("screen_{}", self.screen)).is_ok());
-        if !redrawn {
-            self.failed(trace);
-        }
+    fn fault(&self, phase: vmate_domain::pack_state::PackErrorPhase, trace: String) -> bool {
+        self.engine
+            .entry_failed(&self.core, &self.pack, &self.path, phase, &trace)
     }
 
     fn failed(&self, trace: String) {
@@ -262,16 +256,31 @@ impl Slot {
     /// Draws a screen that is down with its mount's pack.
     fn open(&mut self, mount: &Mount, flow: String) {
         let Self::Down(resume) = self else { return };
-        match Screen::open(mount, resume, flow) {
-            Ok(screen) => {
-                screen.kv.save(&mount.core);
-                *self = Self::Up(Box::new(screen));
-                mount.engine.rendered(&mount.core, &mount.pack);
-            }
-            Err(trace) => {
-                // What a failing pack stored must not trip the one that takes over.
-                resume.kv.revert();
-                mount.fault(trace);
+        // Retry a failed mount once with a clean VM before replacing its entry.
+        for attempt in 0..2 {
+            match Screen::open(mount, resume, flow.clone()) {
+                Ok(screen) => {
+                    screen.kv.save(&mount.core);
+                    *self = Self::Up(Box::new(screen));
+                    mount.engine.entry_ok(&mount.pack, &mount.path);
+                    mount.engine.confirm_run(&mount.core, &mount.pack);
+                    return;
+                }
+                Err(trace) => {
+                    // What a failing pack stored must not trip the one that takes over.
+                    resume.kv.revert();
+                    if mount.fault(
+                        vmate_domain::pack_state::PackErrorPhase::Init,
+                        trace.clone(),
+                    ) {
+                        return;
+                    }
+                    if attempt == 1 || mount.pack.slot == vmate_domain::pack_state::SlotId::Embedded
+                    {
+                        mount.failed(trace);
+                        return;
+                    }
+                }
             }
         }
     }
@@ -282,7 +291,14 @@ impl Slot {
             let done = work(screen);
             screen.kv.save(&mount.core);
             if let Err(trace) = done {
-                mount.fault(trace);
+                if !mount.fault(
+                    vmate_domain::pack_state::PackErrorPhase::Update,
+                    trace.clone(),
+                ) {
+                    mount.failed(trace);
+                }
+            } else {
+                mount.engine.entry_ok(&mount.pack, &mount.path);
             }
         }
     }

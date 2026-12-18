@@ -251,7 +251,7 @@ impl Core {
         let device = self.device();
         let mut info = json!({
             "sealKey": device.seal_key,
-            "platform": "android",
+            "platform": std::env::consts::OS,
             "label": crate::remote::server::label(&self.shared),
         });
         if let Some(token) = &device.push_token {

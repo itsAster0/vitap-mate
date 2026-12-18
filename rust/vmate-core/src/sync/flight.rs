@@ -100,6 +100,13 @@ thread_local! {
     static CTX: RefCell<Option<Ctx>> = const { RefCell::new(None) };
 }
 
+pub(crate) fn background() -> bool {
+    CTX.with_borrow(|ctx| {
+        ctx.as_ref()
+            .is_some_and(|c| !c.opts.user && c.opts.source != RunSource::Screen)
+    })
+}
+
 /// Runs `work` with requests made in it queued with `opts` (a background job's own fetches).
 pub(crate) async fn asking<F: Future>(opts: RunOpts, work: F) -> F::Output {
     let held = CTX.with_borrow(|ctx| ctx.as_ref().and_then(|ctx| ctx.held.clone()));

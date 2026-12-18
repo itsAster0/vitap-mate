@@ -978,6 +978,9 @@ impl Core {
         // The last session's prompt (and the calls waiting on it) end with it.
         self.shared.otp.close_all();
         self.shared.identity_may_have_changed();
+        if self.opened_scripts().is_some() {
+            self.schedule_pack_report();
+        }
         self.account_changed();
     }
 
@@ -1311,7 +1314,21 @@ impl Core {
         let clock = self.schedule.runtime.clock().clone();
         let start = clock.now_ms();
         let prompts = self.shared.otp.mark();
-        let data = Box::pin(self.page_here(policy, spec, semester, args, save)).await?;
+        use vmate_domain::client_config::ScopeMode;
+        let mode = self.page_mode(&page_scope(spec.name)).await;
+        if mode == Some(ScopeMode::CacheOnly)
+            || (mode == Some(ScopeMode::BackgroundOff) && sync::flight::background())
+        {
+            return save
+                .or_else(|| (spec.name == spec::SEMESTERS.name).then_some(SEMESTERS))
+                .and_then(|path| self.read_kept(path))
+                .ok_or(CoreError::Offline);
+        }
+        let data = Box::pin(remote::route::with_mode(
+            mode,
+            self.page_here(policy, spec, semester, args, save),
+        ))
+        .await?;
         // A fetch that waited for the student's code says nothing about the link.
         if !self.shared.otp.opened_since(prompts) {
             let flow = transport::flow();
@@ -1356,7 +1373,15 @@ impl Core {
         if let Some(page) = self.demo_page(spec.name, semester, args).await {
             return page;
         }
-        if policy == SecondaryPolicy::Allow {
+        let backup_first = self.scope_mode(&page_scope(spec.name))
+            == Some(vmate_domain::client_config::ScopeMode::BackupFirst);
+        if policy == SecondaryPolicy::Allow
+            && backup_first
+            && let Some(data) = Box::pin(self.vitian_only(spec, &query, save)).await?
+        {
+            return Ok(data);
+        }
+        if policy == SecondaryPolicy::Allow && !backup_first {
             match Box::pin(self.page_without_relogin(spec, &query, save)).await? {
                 remote::vitian::SecondaryOutcome::Served(data) => return Ok(data),
                 remote::vitian::SecondaryOutcome::VtopFailed(error) => return Err(error),
@@ -1365,7 +1390,7 @@ impl Core {
                     Box::pin(self.relogin(&slot, seen_logins)).await?;
                     let fetched = {
                         let session = slot.read().await;
-                        session.client.fetch(spec, &query).await
+                        self.fetch_live(&session.client, spec, &query).await
                     };
                     let data = match fetched {
                         Ok(data) => data,
@@ -1388,7 +1413,7 @@ impl Core {
             }
         }
         self.ensure_proxy(&transport::flow()).await;
-        let data = signed_in!(self, |client| client.fetch(spec, &query))?;
+        let data = signed_in!(self, |client| self.fetch_live(client, spec, &query))?;
         self.vtop_answered();
         self.record_demo(spec.name, semester, args, &data);
         Ok(data)

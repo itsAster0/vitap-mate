@@ -287,3 +287,31 @@ export function validateDraft(d: PackDraft): { args: PublishScriptPackArgs | nul
     errors,
   };
 }
+
+/** Phones refuse bigger archives, so the bucket upload does too. */
+export const MAX_ARCHIVE_BYTES = 4 * 1024 * 1024;
+
+/** Reads a picked archive once: its size, gzip magic and SHA-256 (hex), all in the browser. */
+export async function hashArchive(file: File): Promise<{ archiveSha256: string; archiveBytes: number }> {
+  if (file.size < 1 || file.size > MAX_ARCHIVE_BYTES) throw new Error(`Archives must be 1 byte to ${formatBytes(MAX_ARCHIVE_BYTES)}; this one is ${formatBytes(file.size)}.`);
+  const buf = await file.arrayBuffer();
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (head[0] !== 0x1f || head[1] !== 0x8b) throw new Error("That isn't a gzip file. Pick the .tar.gz that pack_build wrote.");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", buf));
+  return { archiveSha256: Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join(""), archiveBytes: buf.byteLength };
+}
+
+/** Which of the archive's hash and size a pasted manifest disagrees with, if any. */
+export function archiveMismatch(manifestJson: string, archiveSha256: string, archiveBytes: number): string[] {
+  let m: unknown;
+  try {
+    m = JSON.parse(manifestJson);
+  } catch {
+    return [];
+  }
+  if (!isObj(m)) return [];
+  const out: string[] = [];
+  if ("archiveSha256" in m && String(m.archiveSha256).toLowerCase() !== archiveSha256) out.push("SHA-256");
+  if ("archiveBytes" in m && String(m.archiveBytes) !== String(archiveBytes)) out.push("size");
+  return out;
+}

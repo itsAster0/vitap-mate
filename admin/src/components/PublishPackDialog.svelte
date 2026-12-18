@@ -4,9 +4,12 @@
   import { callAdmin, toasts } from "../lib/convex.svelte";
   import {
     applyBundle,
+    archiveMismatch,
     CHANNEL_LABEL,
     emptyDraft,
     formatBytes,
+    hashArchive,
+    MAX_ARCHIVE_BYTES,
     ROLLOUT_PRESETS,
     shortSha,
     validateDraft,
@@ -14,7 +17,7 @@
     type PackDraft,
   } from "../lib/packs";
   import { errorMessage } from "../lib/format";
-  import { PACK_CHANNELS, type PackChannel, type ScriptPackConfig } from "../lib/types";
+  import { PACK_CHANNELS, type PackChannel, type PresignScriptPackUploadResult, type ScriptPackConfig } from "../lib/types";
   import Icon from "./Icon.svelte";
   import Overlay from "./Overlay.svelte";
 
@@ -35,6 +38,17 @@
   let busy = $state(false);
   let wasOpen = false;
 
+  type Upload =
+    | { phase: "idle" }
+    | { phase: "hashing" | "presigning" | "uploading"; name: string }
+    | { phase: "done"; name: string }
+    | { phase: "info" | "danger"; name: string; text: string };
+  let upload = $state<Upload>({ phase: "idle" });
+  let dragOver = $state(false);
+  // Bumped on every pick and on open, so a slow upload never writes into a newer one or a reopened dialog.
+  let uploadSeq = 0;
+  const uploading = $derived(upload.phase === "hashing" || upload.phase === "presigning" || upload.phase === "uploading");
+
   $effect(() => {
     if (open && !wasOpen) {
       draft = emptyDraft(channel);
@@ -42,6 +56,9 @@
       bundleNote = null;
       showErrors = false;
       busy = false;
+      upload = { phase: "idle" };
+      dragOver = false;
+      uploadSeq++;
     }
     wasOpen = open;
   });
@@ -77,7 +94,76 @@
     }
   }
 
+  async function uploadArchive(file: File | undefined) {
+    if (!file || uploading) return;
+    const seq = ++uploadSeq;
+    const stale = () => seq !== uploadSeq;
+    const name = file.name;
+    upload = { phase: "hashing", name };
+    let archiveSha256: string;
+    let archiveBytes: number;
+    try {
+      ({ archiveSha256, archiveBytes } = await hashArchive(file));
+    } catch (e) {
+      if (!stale()) upload = { phase: "danger", name, text: errorMessage(e) };
+      return;
+    }
+    if (stale()) return;
+    draft = { ...draft, archiveSha256, archiveBytes: String(archiveBytes) };
+
+    // The signature covers the manifest, so a disagreeing archive would be refused by every phone.
+    const off = archiveMismatch(draft.manifestJson, archiveSha256, archiveBytes);
+    if (off.length > 0) {
+      upload = { phase: "danger", name, text: `This archive's ${off.join(" and ")} doesn't match the pasted manifest. Not uploaded: pick the archive that was signed, or rebuild.` };
+      return;
+    }
+
+    upload = { phase: "presigning", name };
+    const res = await callAdmin<PresignScriptPackUploadResult>("presignScriptPackUpload", { archiveSha256, archiveBytes });
+    if (stale()) return;
+    if (res === null) {
+      upload = { phase: "danger", name, text: "Couldn't get an upload URL. SHA-256 and size are filled in; paste your CDN URL by hand." };
+      return;
+    }
+    if (!res.configured) {
+      upload = { phase: "info", name, text: "Bucket upload not configured on server yet — SHA-256 & size filled in; paste your CDN URL manually." };
+      return;
+    }
+
+    upload = { phase: "uploading", name };
+    try {
+      const put = await fetch(res.uploadUrl, { method: "PUT", headers: res.headers, body: file });
+      if (!put.ok) throw new Error(`The bucket answered HTTP ${put.status}.`);
+    } catch (e) {
+      if (stale()) return;
+      const why = e instanceof TypeError ? "Network or CORS error reaching the bucket." : errorMessage(e);
+      upload = { phase: "danger", name, text: `${why} SHA-256 and size are filled in; retry or paste your CDN URL by hand.` };
+      return;
+    }
+    if (stale()) return;
+    draft = { ...draft, url: res.publicUrl };
+    upload = { phase: "done", name };
+    toasts.ok("Uploaded to bucket (60s CDN cache)");
+  }
+
+  function onArchivePick(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    void uploadArchive(file);
+  }
+
+  function onArchiveDrop(e: DragEvent) {
+    e.preventDefault();
+    dragOver = false;
+    void uploadArchive(e.dataTransfer?.files?.[0]);
+  }
+
   async function submit() {
+    if (uploading) {
+      toasts.err("Wait for the archive upload to finish.");
+      return;
+    }
     const { args } = checked;
     if (!args) {
       showErrors = true;
@@ -153,6 +239,44 @@
       <button type="button" class="sm" onclick={fillFromBundle}><Icon name="download" size={12} />Fill from JSON</button>
       {#if bundleNote}<span class="small note {bundleNote.tone}">{bundleNote.text}</span>{/if}
     </div>
+  </div>
+
+  <div class="form-section">
+    <span class="section-label">Archive</span>
+    <label
+      class="drop"
+      class:over={dragOver}
+      class:busy={uploading}
+      ondragover={(e) => {
+        e.preventDefault();
+        dragOver = true;
+      }}
+      ondragleave={() => (dragOver = false)}
+      ondrop={onArchiveDrop}
+    >
+      <Icon name={uploading ? "refresh" : "upload"} size={16} class={uploading ? "spin" : ""} />
+      <span class="drop-text">
+        {#if upload.phase === "hashing"}
+          Hashing <span class="mono">{upload.name}</span>…
+        {:else if upload.phase === "presigning"}
+          Asking the server for an upload URL…
+        {:else if upload.phase === "uploading"}
+          Uploading <span class="mono">{upload.name}</span> to the bucket…
+        {:else}
+          <strong>Upload <span class="mono">.tar.gz</span> archive to Railway Bucket</strong>
+          <span class="hint">Drop it here or click to pick · up to {formatBytes(MAX_ARCHIVE_BYTES)} · fills SHA-256, size and URL</span>
+        {/if}
+      </span>
+      <input type="file" accept=".tar.gz,.tgz,application/gzip" aria-label="Upload .tar.gz archive to Railway Bucket" disabled={uploading} onchange={onArchivePick} />
+    </label>
+    {#if upload.phase === "done"}
+      <div class="row">
+        <span class="pill ok square"><Icon name="check-circle" size={11} />Uploaded to bucket (60s CDN cache)</span>
+        <span class="small mono truncate">{upload.name}</span>
+      </div>
+    {:else if upload.phase === "info" || upload.phase === "danger"}
+      <span class="small note {upload.phase}">{upload.text}</span>
+    {/if}
   </div>
 
   <div class="form-section">
@@ -250,7 +374,7 @@
   {#snippet footer()}
     <span class="hint grow"><kbd>⌘</kbd> <kbd>↵</kbd> to publish</span>
     <button type="button" onclick={onclose}>Cancel</button>
-    <button type="submit" class={isStable ? "danger-solid" : "primary"} disabled={busy}>
+    <button type="submit" class={isStable ? "danger-solid" : "primary"} disabled={busy || uploading}>
       <Icon name={busy ? "refresh" : "upload"} size={13} class={busy ? "spin" : ""} />
       {busy ? "Publishing…" : `Publish to ${CHANNEL_LABEL[draft.channel]}`}
     </button>
@@ -269,6 +393,55 @@
   }
   .note.danger {
     color: var(--danger-fg);
+  }
+  .note.info {
+    color: var(--info-fg);
+  }
+  .drop {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    color: var(--text-2);
+    cursor: pointer;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s,
+      background 0.15s;
+  }
+  .drop:hover,
+  .drop:focus-within {
+    border-color: var(--accent-line);
+  }
+  .drop.over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .drop.busy {
+    cursor: progress;
+  }
+  .drop-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 12.5px;
+  }
+  .drop-text strong {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .drop input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
   }
   textarea.mono {
     font-size: 11.5px;

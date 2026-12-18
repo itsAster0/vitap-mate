@@ -168,6 +168,9 @@ pub(crate) trait PageFetcher: Send + Sync {
         Some(0)
     }
 
+    fn skip_background(&self, _page: Option<&PageId>) -> bool {
+        false
+    }
     /// A remote kill-switch pauses automatic background fetching.
     fn background_sync_paused(&self) -> bool {
         false
@@ -297,9 +300,22 @@ impl PageFetcher for Core {
         self.shared.otp.mark()
     }
 
+    fn skip_background(&self, page: Option<&PageId>) -> bool {
+        let name = page.map_or(vtop_client::spec::SEMESTERS.name, watch::spec_name);
+        matches!(
+            self.scope_mode(&vmate_domain::client_config::page_scope(name)),
+            Some(
+                vmate_domain::client_config::ScopeMode::BackgroundOff
+                    | vmate_domain::client_config::ScopeMode::CacheOnly
+            )
+        )
+    }
     fn background_sync_paused(&self) -> bool {
-        self.paused_for(vmate_domain::client_config::SCOPE_BACKGROUND_SYNC)
-            .is_some()
+        use vmate_domain::client_config::{SCOPE_BACKGROUND_SYNC, ScopeMode};
+        matches!(
+            self.scope_mode(SCOPE_BACKGROUND_SYNC),
+            Some(ScopeMode::Paused | ScopeMode::BackgroundOff | ScopeMode::CacheOnly)
+        )
     }
 
     fn otp_opened_since(&self, mark: Option<u64>) -> bool {
@@ -702,6 +718,14 @@ impl Run {
 
     /// `page` through the queue; one OTP round at most, after which it is fetched again.
     async fn page(&self, page: SyncPage) -> Result<(), Stop> {
+        if self.kind == SyncKind::Background
+            && self.core.skip_background(match &page {
+                SyncPage::Semesters => None,
+                SyncPage::Page(id, _) => Some(id),
+            })
+        {
+            return Ok(());
+        }
         for attempt in 0..2 {
             let round = self.rounds.lock().await.rounds;
             match self.queued(&page).await {

@@ -107,6 +107,7 @@ struct EndpointStats {
 #[derive(Default, Debug)]
 struct TrafficLog {
     by_path: BTreeMap<String, EndpointStats>,
+    origins: Vec<String>,
     total_requests: usize,
     total_304: usize,
     total_up_bytes: u64,
@@ -283,6 +284,7 @@ impl Transport for MockVtopTransport {
 
         {
             let mut g = self.log.lock().unwrap();
+            g.origins.push(hop.url.clone());
             g.total_requests += 1;
             if is_304 {
                 g.total_304 += 1;
@@ -687,4 +689,87 @@ fn bandwidth_7day_measurement() {
         "expected 304 Not Modified hits on Proxy"
     );
     assert!(w5_fg_proxy_opt.0 > 0);
+}
+
+#[test]
+fn live_luau_marks_respect_scope_and_keep_identical_cache_on_both_routes() {
+    use crate::sync::PageFetcher;
+    use serde_json::{Value, json};
+    use vmate_domain::client_config::WireClientConfig;
+    let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+    let fs = Arc::new(InMemoryFs::new());
+    let transport = MockVtopTransport::new(ProxySimMode::Direct);
+    let core = boot_core(&fs, &clock, &transport, Route::Proxy, false);
+    seed_initial_cache(&core, clock.now_ms() as u64 / 1000);
+    let set = |mode: &str| {
+        core.set_client_config_for_test(
+            WireClientConfig::parse_value(
+                json!({"schema":1,"killSwitches":[{"scope":"page:marks","mode":mode}]}),
+            )
+            .unwrap(),
+        );
+        assert_eq!(core.is_scope_paused("page:marks"), mode == "paused");
+    };
+    let fetch = || block_on(core.fetch_marks("pull".into(), String::new()));
+    let kept = || core.read::<Value>("pages/AP2026271/marks.json").unwrap();
+    set("paused");
+    assert!(fetch().is_err());
+    set("cache_only");
+    assert!(fetch().is_err());
+    assert_eq!(transport.snapshot().0, 0);
+    set("route_direct");
+    fetch().unwrap();
+    let direct = kept();
+    assert!(!direct["records"].as_array().unwrap().is_empty());
+    assert!(
+        transport
+            .log
+            .lock()
+            .unwrap()
+            .origins
+            .last()
+            .unwrap()
+            .starts_with("https://vtop.")
+    );
+    core.set_route("choose".into(), Route::Direct).unwrap();
+    set("route_proxy");
+    fetch().unwrap();
+    assert!(
+        transport
+            .log
+            .lock()
+            .unwrap()
+            .origins
+            .last()
+            .unwrap()
+            .starts_with("https://proxy.sim/")
+    );
+    assert_eq!(direct, kept());
+    set("cache_only");
+    fetch().unwrap();
+    assert_eq!(transport.snapshot().0, 2);
+    set("background_off");
+    assert!(core.skip_background(Some(&PageId::Marks)));
+    assert!(!core.skip_background(Some(&PageId::Attendance)));
+    fetch().unwrap();
+    assert_eq!(transport.snapshot().0, 3);
+
+    let mut files = crate::pack::decode_pack_archive(crate::script::EMBEDDED_PACK).unwrap();
+    let entry = files.get_mut("vtop/marks.luau").unwrap();
+    *entry = String::from_utf8(entry.clone())
+        .unwrap()
+        .replace(
+            "parse = parse,",
+            "parse = function() error('broken parser') end,",
+        )
+        .into_bytes();
+    fs.write_raw(
+        "/sim/packs/dev_override/pack.tar.gz",
+        &crate::pack::encode_pack_archive(&files).unwrap(),
+    );
+    assert!(fetch().is_err());
+    assert_eq!(direct, kept());
+    let details = block_on(core.script_pack_details("inspect".into())).unwrap();
+    assert_eq!(details.recent_errors[0].entry, "vtop/marks.luau");
+    assert_eq!(details.recent_errors[0].error_kind, "parse_error");
 }

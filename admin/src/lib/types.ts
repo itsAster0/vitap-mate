@@ -987,3 +987,16 @@ export interface PublishScriptPackArgs {
   pinnedSha256?: string;
   notes?: string;
 }
+
+/** Result of `admin:presignScriptPackUpload`: a one-shot PUT URL into the Railway Bucket, if the server has one. */
+export type PresignScriptPackUploadResult =
+  | { configured: false }
+  | {
+      configured: true;
+      uploadUrl: string;
+      publicUrl: string;
+      objectKey: string;
+      expiresAt: number;
+      /** Send these exactly: they include `Content-Type: application/gzip` and `Cache-Control: public, max-age=60`. */
+      headers: Record<string, string>;
+    };

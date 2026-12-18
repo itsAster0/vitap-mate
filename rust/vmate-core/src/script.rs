@@ -3,6 +3,11 @@
 use vmate_domain::policy::problem::CoreError;
 use vmate_script::{Capabilities, FixedClock, PackSource, Vm, VmProfile};
 
+mod details;
+mod page;
+mod telemetry;
+pub use telemetry::install_hash;
+
 pub const SCRIPT_ENGINE_API: u32 = 0;
 pub const SCRIPT_ENGINE_VERSION: u32 = 1;
 
@@ -86,7 +91,8 @@ pub(crate) struct ScriptEngine {
     /// One download at a time, and the last advertisement whose archive was refused: downloading
     /// the same one again cannot help.
     ota: futures::lock::Mutex<Option<PackAdvertisement>>,
-    reported: futures::lock::Mutex<Option<(String, Option<String>, PackTelemetry)>>,
+    reported: futures::lock::Mutex<Option<(String, String, bool, PackTelemetry)>>,
+    errors: Mutex<telemetry::Errors>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
@@ -101,6 +107,7 @@ pub(crate) struct PackTelemetry {
     slot: &'static str,
     health: &'static str,
     pending_attempts: u8,
+    quarantined: Vec<String>,
     last_rollback: Option<pack_state::LastRollback>,
 }
 
@@ -111,6 +118,7 @@ pub(crate) struct Engine {
     dev: dev_override::DevOverride,
     /// Keeps a change of pack, the kill-switches it lifts and the order to swap in one order.
     switching: Mutex<u64>,
+    failures: Mutex<std::collections::HashSet<String>>,
     assignment: Mutex<pack_state::PackAssignment>,
 }
 
@@ -175,6 +183,17 @@ impl Engine {
             },
             health,
             pending_attempts,
+            quarantined: if pack.slot == SlotId::Embedded {
+                vec![]
+            } else {
+                self.packs
+                    .snapshot()
+                    .quarantined_entries
+                    .into_iter()
+                    .take(32)
+                    .map(|p| p.chars().take(80).collect())
+                    .collect()
+            },
             last_rollback: self.packs.last_rollback(),
         }
     }
@@ -195,6 +214,9 @@ impl Engine {
         }
         let switched = !Arc::ptr_eq(&ran, &self.active());
         if switched {
+            if ran.meta.sha256 != self.active().meta.sha256 {
+                lock(&self.failures).clear();
+            }
             reevaluate_for_pack(core, self.active().meta.version);
             #[cfg(any(test, feature = "dev-override"))]
             core.running_override(self.is_override(), self.active().meta.version);
@@ -234,8 +256,8 @@ impl Engine {
         })
     }
 
-    /// `pack` drew a screen. A full disk must not take that screen down: the next one tries again.
-    pub(crate) fn rendered(&self, core: &Arc<Core>, pack: &Arc<LoadedPack>) {
+    /// A successful render or page parse confirms the trial. Retry persistence on the next success.
+    pub(crate) fn confirm_run(&self, core: &Arc<Core>, pack: &Arc<LoadedPack>) {
         let _turn = lock(&self.switching);
         if Arc::ptr_eq(&self.active(), pack)
             && Arc::ptr_eq(&self.packs.active(), pack)
@@ -270,13 +292,42 @@ impl Engine {
     }
 }
 
-/// The keys an OTA pack may be signed with. None is provisioned in the baseline build, so it never
-/// downloads one.
+/// Only the app build can grant signing authority. Each key is limited to the
+/// channels listed alongside its 32-byte hex Ed25519 public key.
+/// VMATE_PACK_KEYS_JSON: {"release":{"publicKey":"…","channels":["stable"]}}
+fn trusted_keys(json: &str) -> Option<KeyRing> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    struct Key {
+        public_key: String,
+        channels: Vec<PackChannel>,
+    }
+    let keys: std::collections::BTreeMap<String, Key> = serde_json::from_str(json).ok()?;
+    keys.into_iter()
+        .map(|(id, wire)| {
+            let bytes: [u8; 32] = hex::decode(wire.public_key).ok()?.try_into().ok()?;
+            let key = ed25519_dalek::VerifyingKey::from_bytes(&bytes).ok()?;
+            if id.trim().is_empty() || key.is_weak() || wire.channels.is_empty() {
+                return None;
+            }
+            Some((
+                id,
+                crate::pack::TrustedKey {
+                    key,
+                    allowed_channels: wire.channels,
+                },
+            ))
+        })
+        .collect()
+}
+
 fn ota_keys() -> KeyRing {
     #[cfg(test)]
     let keys = script_ota_tests::keys();
     #[cfg(not(test))]
-    let keys = KeyRing::new();
+    let keys = option_env!("VMATE_PACK_KEYS_JSON")
+        .and_then(trusted_keys)
+        .unwrap_or_default();
     keys
 }
 
@@ -365,6 +416,7 @@ impl Core {
         }
         // First, as a failure after the packs opened would spend a boot attempt on each retry.
         let screens = ScreenRuntime::start()?;
+        let previous = self.read_pack_state();
         let packs = PackManager::open(
             self.shared.fs.clone(),
             &self.dir,
@@ -380,11 +432,29 @@ impl Core {
             #[cfg(any(test, feature = "dev-override"))]
             dev: dev_override::DevOverride::default(),
             switching: Mutex::default(),
+            failures: Mutex::default(),
             assignment: Mutex::new(self.pack_assignment()),
         });
         engine.follow_assignment(self)?;
         reevaluate_for_pack(self, engine.active().meta.version);
         *lock(&cell.ready) = Some(engine.clone());
+        if let Some(rollback) = engine.packs.last_rollback()
+            && previous.last_rollback.as_ref() != Some(&rollback)
+            && let Some(failed) = previous.ota_meta(previous.active)
+        {
+            self.record_pack_error(
+                failed,
+                pack_state::PackErrorRecord {
+                    entry: "pack.toml".into(),
+                    phase: pack_state::PackErrorPhase::Init,
+                    error_kind: pack_state::PackErrorKind::LuaError,
+                    message: rollback.reason,
+                    count: 1,
+                    quarantined: true,
+                    at: rollback.at.try_into().unwrap_or_default(),
+                },
+            );
+        }
         if let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) {
             core.follow_pack_account();
         }
@@ -395,20 +465,23 @@ impl Core {
     /// The kept pack state; before the engine opened, as opening it would leave it. Reading it
     /// spends no boot attempt, so an app that never shows a script screen can't fail a good pack.
     fn kept_packs(&self, embedded: &SlotMeta) -> PackState {
-        let state = self
-            .shared
+        let state = self.read_pack_state();
+        if self.opened_scripts().is_some() {
+            state
+        } else {
+            pack_state::on_boot(state, embedded).0
+        }
+    }
+
+    fn read_pack_state(&self) -> PackState {
+        self.shared
             .fs
             .read_capped_with_stamp(&self.dir.join(PACK_STATE), MAX_STATE_BYTES)
             .ok()
             .and_then(|(bytes, _)| String::from_utf8(bytes).ok())
             .map_or_else(PackState::default, |json| {
                 PackState::from_json_or_default(&json)
-            });
-        if self.opened_scripts().is_some() {
-            state
-        } else {
-            pack_state::on_boot(state, embedded).0
-        }
+            })
     }
 
     /// The version the engine would open with, for `belowPack` switches before anything opens it.
@@ -417,7 +490,7 @@ impl Core {
         Some(self.kept_packs(embedded).status_view(embedded).version)
     }
 
-    fn wants_pack(&self, ad: &PackAdvertisement) -> bool {
+    fn wants_pack(&self, ad: &PackAdvertisement, seed: &str) -> bool {
         let Some(embedded) = embedded_meta() else {
             return false;
         };
@@ -427,7 +500,7 @@ impl Core {
             embedded,
             SCRIPT_ENGINE_API,
             SCRIPT_ENGINE_VERSION,
-            &self.registration().0,
+            seed,
         );
         info!(version = ad.version, ?plan, "script pack advertised");
         matches!(plan, StagePlan::Stage { .. })
@@ -436,36 +509,7 @@ impl Core {
     /// Never hold a UI or config lock across a server call. Serialize reports and
     /// only advance the deduplication key when the server acknowledged the write.
     pub(crate) fn schedule_pack_report(&self) {
-        let Some(core) = self.me.get().and_then(std::sync::Weak::upgrade) else {
-            return;
-        };
-        let flow = mint_flow_id("pack.report");
-        self.shared
-            .runtime
-            .spawn(&flow.clone(), async move {
-                let Ok(cell) = core.script_cell() else { return };
-                let mut reported = cell.reported.lock().await;
-                if !core.has_server_identity(flow.clone()).await {
-                    *reported = None;
-                    return;
-                }
-                let Some(server) = core.configured_server() else {
-                    return;
-                };
-                let Ok(engine) = core.script_engine() else {
-                    return;
-                };
-                let next = (
-                    server,
-                    core.signed_in_regno().await,
-                    engine.telemetry(&core),
-                );
-                if reported.as_ref() != Some(&next) && core.report_script_pack(&flow, &next.2).await
-                {
-                    *reported = Some(next);
-                }
-            })
-            .detach();
+        self.queue_report(0);
     }
 
     /// Downloads, checks and switches to the advertised script pack, unless this phone has or
@@ -483,8 +527,12 @@ impl Core {
             if ota_keys().is_empty() {
                 return Ok(());
             }
+            let seed = self
+                .pack_hash()
+                .await
+                .unwrap_or_else(|| self.registration().0);
             let Some(ad) = advertised_script_pack(self)
-                .filter(|ad| refused.as_ref() != Some(ad) && self.wants_pack(ad))
+                .filter(|ad| refused.as_ref() != Some(ad) && self.wants_pack(ad, &seed))
             else {
                 return Ok(());
             };
@@ -495,9 +543,29 @@ impl Core {
             if advertised_script_pack(self).as_ref() != Some(&ad) {
                 return Ok(());
             }
-            match self.apply_pack(&ad, &bytes, true) {
+            match self.apply_pack(&ad, &bytes, true, &seed) {
                 Ok(outcome) => info!(version = ad.version, ?outcome, "script pack staged"),
                 Err(failed) => {
+                    if let PackError::Module(path) = &failed {
+                        self.record_pack_error(
+                            &SlotMeta {
+                                channel: ad.channel,
+                                version: ad.version,
+                                api: ad.api,
+                                sha256: ad.archive_sha256.clone(),
+                                installed_at_ms: 0,
+                            },
+                            pack_state::PackErrorRecord {
+                                entry: path.chars().take(80).collect(),
+                                phase: pack_state::PackErrorPhase::Compile,
+                                error_kind: pack_state::PackErrorKind::LuaError,
+                                message: "Module compilation failed".into(),
+                                count: 1,
+                                quarantined: false,
+                                at: self.shared.unix_now().try_into().unwrap_or_default(),
+                            },
+                        );
+                    }
                     if !matches!(failed, PackError::Io(_)) {
                         *refused = Some(ad);
                     }
@@ -555,7 +623,7 @@ impl Core {
         ad: &PackAdvertisement,
         bytes: &[u8],
     ) -> Result<StageOutcome, PackError> {
-        self.apply_pack(ad, bytes, false)
+        self.apply_pack(ad, bytes, false, &self.registration().0)
     }
 
     fn apply_pack(
@@ -563,12 +631,12 @@ impl Core {
         ad: &PackAdvertisement,
         bytes: &[u8],
         from_config: bool,
+        install_id: &str,
     ) -> Result<StageOutcome, PackError> {
-        let install_id = self.registration().0;
         let engine = self.open_scripts()?;
         let generation = *lock(&engine.switching);
         // Reserve and write the inactive slot outside the engine lock.
-        let staged = match engine.packs.stage(ad, bytes, &install_id)? {
+        let staged = match engine.packs.stage(ad, bytes, install_id)? {
             Ok(staged) => staged,
             Err(reason) => return Ok(StageOutcome::Skipped(reason)),
         };
@@ -608,7 +676,33 @@ impl Core {
         loop {
             match self.catalog_vm(&pack).and_then(|vm| list(&vm, &pack)) {
                 Ok(found) => return Ok(found),
-                Err(error) => pack = engine.recover(self, &pack).ok_or(error)?,
+                Err(error) => {
+                    let trace = error.to_string();
+                    self.record_pack_error(
+                        &pack.meta,
+                        pack_state::PackErrorRecord {
+                            entry: pack
+                                .toml
+                                .entries
+                                .values()
+                                .find(|path| trace.contains(path.as_str()))
+                                .map_or_else(
+                                    || "pack.toml".into(),
+                                    |p| p.chars().take(80).collect(),
+                                ),
+                            phase: pack_state::PackErrorPhase::Init,
+                            error_kind: pack_state::PackErrorKind::LuaError,
+                            message: telemetry::scrub(&trace),
+                            count: 1,
+                            quarantined: matches!(
+                                engine.packs.health(),
+                                PackHealth::Pending { .. }
+                            ),
+                            at: self.shared.unix_now().try_into().unwrap_or_default(),
+                        },
+                    );
+                    pack = engine.recover(self, &pack).ok_or(error)?;
+                }
             }
         }
     }
@@ -629,9 +723,28 @@ impl Core {
         params: Vec<ThemeParamVal>,
         env: ThemeEnv,
     ) -> Result<ThemeRecipe, CoreError> {
-        let pack = self.script_engine()?.active();
-        let path = pack.entry(&format!("theme_{theme_id}"))?;
-        ui::build_theme(&self.catalog_vm(&pack)?, path, &params, env).map_err(error)
+        let engine = self.script_engine()?;
+        loop {
+            let pack = engine.active();
+            let path = pack.entry(&format!("theme_{theme_id}"))?;
+            match ui::build_theme(&self.catalog_vm(&pack)?, path, &params, env) {
+                Ok(recipe) => {
+                    engine.entry_ok(&pack, path);
+                    return Ok(recipe);
+                }
+                Err(e) => {
+                    if !engine.entry_failed(
+                        self,
+                        &pack,
+                        path,
+                        pack_state::PackErrorPhase::Theme,
+                        &e.to_string(),
+                    ) {
+                        return Err(error(e));
+                    }
+                }
+            }
+        }
     }
 
     pub fn script_pack_status(&self) -> PackStatusView {

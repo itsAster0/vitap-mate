@@ -312,7 +312,7 @@ async fn no_identity_proves_burns_session_lazily_and_trades_ticket_for_jwt() {
         let edge = edge.lock().unwrap();
         let token = &edge.requests[1].body;
         assert_eq!(token["ticket"], CHALLENGE);
-        assert_eq!(token["device"]["platform"], "android");
+        assert_eq!(token["device"]["platform"], std::env::consts::OS);
         assert!(edge.requests.iter().all(|r| r.signed));
         assert!(
             edge.requests

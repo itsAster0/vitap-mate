@@ -159,6 +159,61 @@ Admins can also change config with internal mutations (`config:setScriptPack`,
 `clearKillSwitch`, `upsertNotice`, `removeNotice`, `setVersionPolicy`), from
 `bunx convex run` or the Discord Control Panel.
 
+### Script pack uploads
+
+The admin-only Convex action `admin:presignScriptPackUpload({ archiveSha256, archiveBytes })`
+accepts a lowercase 64-digit hexadecimal SHA-256 and an integer size from 1
+through 4,194,304 bytes. If any required setting below is blank or missing,
+the action returns `{ configured: false }`. Otherwise it returns
+`{ configured: true, uploadUrl, publicUrl, objectKey, expiresAt, headers }`.
+Each issued URL records `script_pack.presign_upload` against the object key
+in the admin audit log.
+
+1. PUT the raw archive to `uploadUrl` within 300 seconds. `expiresAt` is in
+   Unix seconds. Send both returned headers exactly as signed,
+   `Content-Type: application/gzip` and `Cache-Control: public, max-age=60`.
+   The URL grants write access until expiry. Keep it out of logs.
+2. After a successful PUT, use `publicUrl` as the pack's `url` when publishing.
+   This is the CDN base followed by `/packs/<archiveSha256>.tar.gz`. The action
+   validates the declared size and hash format. The signed PUT uses
+   `UNSIGNED-PAYLOAD`, so it does not enforce either on the uploaded bytes.
+
+Set these variables in the Convex deployment or the uploader's shell. Keep
+bucket credentials out of the dashboard.
+
+| Variable | Value |
+| --- | --- |
+| `PACK_BUCKET_ENDPOINT` | S3 API origin from the provider, without the bucket name or a path |
+| `PACK_BUCKET_NAME` | Actual S3 bucket name, including any provider suffix |
+| `PACK_BUCKET_ACCESS_KEY_ID` | Access key ID with permission to PUT under `packs/` |
+| `PACK_BUCKET_SECRET_ACCESS_KEY` | Corresponding secret access key |
+| `PACK_CDN_URL` | Public HTTPS base, e.g. `https://packs.vmate.aster0.dev` |
+| `PACK_BUCKET_REGION` | Optional signing region, defaults to `auto`. Use the bucket region for AWS S3 |
+| `PACK_BUCKET_FORCE_PATH_STYLE` | Optional, defaults to `true` for `endpoint/bucket/key`. Set `false` for `bucket.endpoint/key` |
+
+For [Railway buckets](https://docs.railway.com/storage-buckets), follow the URL
+style in the bucket's Credentials tab. Configure the CDN origin to authenticate
+reads from the private bucket and serve the original gzip bytes with the
+stored cache policy. For dashboard uploads, allow the dashboard origin to PUT
+with both signed headers in the [bucket CORS rules](https://docs.railway.com/storage-buckets/uploading-serving).
+
+From the repository root, preview a build offline or upload a signed pair
+with Python 3.10 or later.
+
+```sh
+python3 scripts/tools/pack_upload.py --dry-run
+python3 scripts/tools/pack_upload.py --archive build/pack.tar.gz \
+  --manifest build/manifest.json --signature-b64 "$SIGNATURE_B64" \
+  --channel preview --rollout-pct 5
+```
+
+Omit both file flags to rebuild in memory with the same `--key-id`,
+`--published-at` and `--max-engine` options used for signing. Supply the
+Ed25519 signature over the exact manifest bytes for a real upload. The CLI
+defaults to the manifest channel (otherwise `stable`) and 0% rollout.
+Paste its JSON output into **Publish pack**. Dry runs allow a blank signature
+and use a placeholder CDN URL when none is configured.
+
 ## Phone pack telemetry
 
 Compute `installHash` locally as the 64 lowercase hexadecimal digits of

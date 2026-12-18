@@ -104,6 +104,7 @@ pub(crate) struct State {
     /// Supplied by the pack manager after boot or a swap, or read from its kept state before that
     /// ([`Core::kept_pack_version`]). Survives config refreshes and expiry.
     active_pack_version: Option<u32>,
+    selection: Option<PackChannel>,
     assignment: PackAssignment,
     assignment_owner: Option<Weak<crate::Slot>>,
     dev_override: bool,
@@ -118,7 +119,28 @@ pub(crate) struct State {
     watch: Option<ActiveWatch>,
 }
 
+const CHANNEL_FILE: &str = "packs/channel.json";
+
 impl State {
+    fn allowed(&self) -> Vec<PackChannel> {
+        use PackChannel::*;
+        let max = if cfg!(feature = "dev-override") {
+            Dev
+        } else {
+            self.assignment.pack_channel
+        };
+        [Stable, Preview, Dev]
+            .into_iter()
+            .filter(|ch| *ch <= max)
+            .collect()
+    }
+    fn effective(&self) -> PackAssignment {
+        let mut assigned = self.assignment.clone();
+        if let Some(selected) = self.selection.filter(|ch| self.allowed().contains(ch)) {
+            assigned.pack_channel = selected;
+        }
+        assigned
+    }
     fn evaluate(&mut self, runtime: &ClientRuntimeInfo, now: u64) {
         self.view = match (self.preview, &self.wire) {
             (Some(kind), _) => client_config_preview(kind, runtime, now),
@@ -129,7 +151,7 @@ impl State {
                 if self.dev_override {
                     PackChannel::Dev
                 } else {
-                    self.assignment.channel()
+                    self.effective().channel()
                 },
                 &self.dismissed,
                 now,
@@ -174,7 +196,7 @@ fn paused_error(paused: PausedScope) -> CoreError {
 /// Clone only the advertisement so the pack manager can stage it without holding config locks.
 pub(crate) fn advertised_script_pack(core: &Core) -> Option<PackAdvertisement> {
     let state = core.config_state();
-    let assignment = &state.assignment;
+    let assignment = state.effective();
     let mut ad = state
         .wire
         .as_ref()?
@@ -195,7 +217,24 @@ pub(crate) fn advertised_script_pack(core: &Core) -> Option<PackAdvertisement> {
 
 impl Core {
     pub(crate) fn pack_assignment(&self) -> PackAssignment {
-        self.config_state().assignment.clone()
+        self.config_state().effective()
+    }
+
+    pub(crate) fn allowed_channels(&self) -> Vec<PackChannel> {
+        self.config_state().allowed()
+    }
+
+    pub(crate) fn select_channel(&self, channel: PackChannel) -> Result<(), CoreError> {
+        self.check_pack_owner();
+        if !self.allowed_channels().contains(&channel) {
+            return Err(crate::script::error(
+                "Channel unavailable for this installation",
+            ));
+        }
+        self.make_folder_of(CHANNEL_FILE);
+        self.try_write_plain(CHANNEL_FILE, &channel)?;
+        self.update_config(|state| state.selection = Some(channel));
+        Ok(())
     }
 
     pub(crate) fn forget_pack_assignment(&self) {
@@ -289,6 +328,8 @@ pub(crate) async fn read_capped(response: &mut HopResponse, max: usize) -> Resul
 /// shell before the first frame, signed in or not.
 pub(crate) fn init(core: &Core) {
     let want_watch = core.has_convex_backend();
+    let selection = core.read(CHANNEL_FILE);
+    core.config_state().selection = selection;
     core.reload_config(want_watch);
 }
 
@@ -389,6 +430,35 @@ impl Core {
             old = state.watch.take();
         });
         old
+    }
+
+    pub fn scope_mode(&self, scope: &str) -> Option<vmate_domain::client_config::ScopeMode> {
+        self.expire_config();
+        self.config_state().view.scope_mode(scope)
+    }
+
+    pub fn is_scope_paused(&self, scope: &str) -> bool {
+        self.scope_mode(scope) == Some(vmate_domain::client_config::ScopeMode::Paused)
+    }
+
+    pub(crate) async fn page_mode(
+        &self,
+        scope: &str,
+    ) -> Option<vmate_domain::client_config::ScopeMode> {
+        if self.is_demo() || self.is_demo_preview() {
+            return None;
+        }
+        self.expire_config();
+        let rule = self.config_state().view.scope_rule(scope).cloned()?;
+        if let Some(min) = rule.below_pack
+            && !crate::sync::flight::background()
+            && advertised_script_pack(self).is_some_and(|ad| ad.version >= min)
+        {
+            // If staging failed, continue enforcing the original rule.
+            drop(self.sync_script_pack(crate::transport::flow()).await);
+            return self.scope_mode(scope);
+        }
+        Some(rule.mode)
     }
 
     /// The active pause on `scope` (with `vtop_all` standing in where it applies), after letting

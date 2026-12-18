@@ -170,6 +170,27 @@ pub struct RoutePause {
     pub paused: PausedScope,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+#[serde(rename_all = "snake_case")]
+pub enum ScopeMode {
+    #[default]
+    Paused,
+    CacheOnly,
+    BackgroundOff,
+    RouteDirect,
+    RouteProxy,
+    BackupFirst,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct ScopeRule {
+    pub scope: String,
+    pub mode: ScopeMode,
+    pub below_pack: Option<u32>,
+}
+
 /// Evaluated client config snapshot exposed on [`crate::shell::ShellView`].
 /// Defaults to empty/open: zero paused scopes, zero notices, no update banner.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -188,6 +209,7 @@ pub struct ClientConfigView {
     /// kill-switch's "Read note" can always resolve its `notice_id`.
     pub all_matching_notices: Vec<ClientNotice>,
     /// Evaluated active kill-switches for this build and clock reading.
+    pub scope_rules: Vec<ScopeRule>,
     pub paused_scopes: Vec<PausedScope>,
     /// Pre-evaluated sign-in pause (`vtop_login` or `vtop_all`).
     pub login_paused: Option<PausedScope>,
@@ -200,12 +222,34 @@ pub struct ClientConfigView {
 }
 
 impl ClientConfigView {
+    pub fn scope_rule(&self, scope: &str) -> Option<&ScopeRule> {
+        self.scope_rules
+            .iter()
+            .find(|r| r.scope == scope)
+            .or_else(|| {
+                self.scope_rules
+                    .iter()
+                    .find(|r| falls_back_to_vtop_all(scope) && r.scope == SCOPE_VTOP_ALL)
+            })
+    }
+    pub fn scope_mode(&self, scope: &str) -> Option<ScopeMode> {
+        self.scope_rule(scope).map(|rule| rule.mode)
+    }
+    pub fn is_scope_paused(&self, scope: &str) -> bool {
+        self.scope_mode(scope) == Some(ScopeMode::Paused)
+    }
     /// Returns the active [`PausedScope`] for `scope`, applying hierarchical fallback:
     /// - `vtop_login`, `vtop_writes`, `background_sync`, and any `page:...` check an exact match
     ///   first, then fall back to `vtop_all`.
     /// - `vitian_backup` checks ONLY `vitian_backup` (never `vtop_all`).
     /// - Any other scope checks an exact match only.
     pub fn paused_for(&self, scope: &str) -> Option<&PausedScope> {
+        if self
+            .scope_mode(scope)
+            .is_some_and(|mode| mode != ScopeMode::Paused)
+        {
+            return None;
+        }
         if let Some(exact) = self.paused_scopes.iter().find(|entry| entry.scope == scope) {
             return Some(exact);
         }
@@ -429,6 +473,7 @@ impl Default for WireVersionPolicy {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WireKillSwitch {
+    pub mode: ScopeMode,
     pub scope: String,
     pub below_build: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -561,6 +606,7 @@ pub fn evaluate_for_channel(
     });
 
     let mut seen_scopes = BTreeSet::new();
+    let mut scope_rules = Vec::new();
     let mut paused_scopes = Vec::new();
     for ks in &wire.kill_switches {
         let scope = ks.scope.trim();
@@ -574,6 +620,14 @@ pub fn evaluate_for_channel(
             continue;
         }
         if !seen_scopes.insert(scope.to_owned()) {
+            continue;
+        }
+        scope_rules.push(ScopeRule {
+            scope: scope.to_owned(),
+            mode: ks.mode,
+            below_pack: ks.below_pack,
+        });
+        if ks.mode != ScopeMode::Paused {
             continue;
         }
         let title = non_empty_trimmed(ks.title.as_deref())
@@ -727,6 +781,7 @@ pub fn evaluate_for_channel(
         update,
         notices,
         all_matching_notices,
+        scope_rules,
         paused_scopes,
         login_paused: None,
         writes_paused: None,
@@ -797,6 +852,7 @@ pub fn client_config_preview(
                 note: Some("Update Vitap Mate to sign in with the latest VTOP flow.".into()),
             }),
             kill_switches: vec![WireKillSwitch {
+                mode:ScopeMode::Paused,
                 scope: SCOPE_VTOP_LOGIN.into(),
                 below_build: Some(next_build),
                 below_pack: None,
@@ -862,6 +918,7 @@ pub fn client_config_preview(
             updated_at: now_secs,
             version_policy: None,
             kill_switches: vec![WireKillSwitch {
+                mode:ScopeMode::Paused,
                 scope: page_scope("attendance"),
                 below_build: Some(next_build),
                 below_pack: None,
@@ -928,6 +985,7 @@ pub fn client_config_preview(
                 note: Some("VTOP changed its session format. Update to keep syncing.".into()),
             }),
             kill_switches: vec![WireKillSwitch {
+                mode:ScopeMode::Paused,
                 scope: SCOPE_VTOP_ALL.into(),
                 below_build: Some(next_build),
                 below_pack: None,
@@ -1393,6 +1451,7 @@ mod tests {
         // Unset build (0) fails open on build-range rules, while matching global rules.
         let mut with_global = wire.clone();
         with_global.kill_switches.push(WireKillSwitch {
+            mode: ScopeMode::Paused,
             scope: page_scope("exams"),
             below_build: None,
             below_pack: None,
@@ -1489,6 +1548,7 @@ mod tests {
             version_policy: None,
             kill_switches: vec![
                 WireKillSwitch {
+                    mode: ScopeMode::Paused,
                     scope: SCOPE_VTOP_ALL.into(),
                     below_build: None,
                     below_pack: None,
@@ -1499,6 +1559,7 @@ mod tests {
                     expires_at: None,
                 },
                 WireKillSwitch {
+                    mode: ScopeMode::Paused,
                     scope: page_scope("attendance"),
                     below_build: None,
                     below_pack: None,
@@ -1543,6 +1604,7 @@ mod tests {
         // Explicitly pausing vitian_backup pauses it.
         let mut wire_vitian = wire;
         wire_vitian.kill_switches.push(WireKillSwitch {
+            mode: ScopeMode::Paused,
             scope: SCOPE_VITIAN_BACKUP.into(),
             below_build: None,
             below_pack: None,
@@ -1749,11 +1811,13 @@ mod tests {
             version_policy: None,
             kill_switches: vec![
                 WireKillSwitch {
+                    mode: ScopeMode::Paused,
                     scope: SCOPE_VTOP_LOGIN.into(),
                     below_build: Some(3_002_700),
                     ..WireKillSwitch::default()
                 },
                 WireKillSwitch {
+                    mode: ScopeMode::Paused,
                     scope: page_scope("marks"),
                     below_build: None,
                     ..WireKillSwitch::default()
@@ -1829,6 +1893,7 @@ mod tests {
             kill_switches: vec![
                 // Maintenance pause (no below_build): MUST get Wait even though update_available is true!
                 WireKillSwitch {
+                    mode: ScopeMode::Paused,
                     scope: page_scope("attendance"),
                     below_build: None,
                     below_pack: None,
@@ -1840,6 +1905,7 @@ mod tests {
                 },
                 // Build-gated pause: MUST get Update.
                 WireKillSwitch {
+                    mode: ScopeMode::Paused,
                     scope: page_scope("marks"),
                     below_build: Some(3_002_700),
                     below_pack: None,

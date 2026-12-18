@@ -1,7 +1,8 @@
 //! Typed entry points for script screens, themes and pack recovery.
 use std::sync::Arc;
 
-use vmate_domain::pack_state::PackStatusView;
+use crate::catch_async_result;
+use vmate_domain::pack_state::{PackChannel, PackStatusView, ScriptPackDetails};
 use vmate_domain::policy::problem::CoreError;
 use vmate_domain::ui_ir::{
     Kv, ScreenMeta, ThemeEnv, ThemeMeta, ThemeParamVal, ThemeRecipe, UiEvent,
@@ -11,6 +12,36 @@ use crate::{Core, UiListener, host};
 
 #[boltffi::export]
 impl Core {
+    pub async fn script_pack_details(&self, flow: String) -> Result<ScriptPackDetails, CoreError> {
+        catch_async_result(self.0.script_pack_details(flow)).await
+    }
+
+    pub async fn set_script_pack_channel(
+        &self,
+        flow: String,
+        channel: PackChannel,
+    ) -> Result<ScriptPackDetails, CoreError> {
+        catch_async_result(self.0.set_script_pack_channel(flow, channel)).await
+    }
+
+    pub async fn sync_script_pack_now(&self, flow: String) -> Result<ScriptPackDetails, CoreError> {
+        catch_async_result(self.0.sync_script_pack_now(flow)).await
+    }
+
+    pub async fn clear_script_quarantine(
+        &self,
+        flow: String,
+    ) -> Result<ScriptPackDetails, CoreError> {
+        catch_async_result(self.0.clear_script_quarantine(flow)).await
+    }
+
+    pub async fn exit_script_safe_mode(
+        &self,
+        flow: String,
+    ) -> Result<ScriptPackDetails, CoreError> {
+        catch_async_result(self.0.exit_script_safe_mode(flow)).await
+    }
+
     pub fn list_script_screens(&self) -> Vec<ScreenMeta> {
         self.0.list_script_screens()
     }

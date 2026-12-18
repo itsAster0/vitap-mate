@@ -54,7 +54,11 @@ impl Core {
                 true
             }
         };
-        if !use_incremental {
+        if !use_incremental
+            || self
+                .scope_mode(&page_scope(spec::ACADEMIC_CALENDAR.name))
+                .is_some()
+        {
             return self
                 .fetch_in(PageId::Calendar, &spec::ACADEMIC_CALENDAR, semester_id)
                 .await;

@@ -32,6 +32,7 @@ import { fetchCiStatus, triggerReleaseWorkflow } from "./lib/githubApi";
 import { deviceFcmToken } from "./lib/identity";
 import { MAX_ICON_BYTES, iconProblem, readPicture } from "./lib/image";
 import { fetchAllPlayTracks, haltOrResumePlayRollout, promotePlayRelease } from "./lib/playApi";
+import { presignPackUpload } from "./lib/s3Presign";
 import { accountId, now, parseObject } from "./lib/util";
 import { proxyOrigin } from "./proxy";
 import { buildNotificationPush, sendFcm } from "./push";
@@ -2803,6 +2804,21 @@ const rolloutArgs = { channel: packChannel, rolloutPct: v.number() };
 const rollbackArgs = {
   channel: packChannel, targetHistoryId: nullableString, clear: v.optional(v.boolean()), note: v.optional(v.string()),
 };
+
+export const presignScriptPackUpload = action({
+  args: { archiveSha256: v.string(), archiveBytes: v.number() },
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const upload = await presignPackUpload(args, new Date());
+    if (!upload) return { configured: false as const };
+    await audit(ctx, admin, {
+      action: "script_pack.presign_upload",
+      target: upload.objectKey,
+      summary: `Issued a script pack upload URL for ${args.archiveBytes} bytes`,
+    });
+    return { configured: true as const, ...upload };
+  },
+});
 
 export const publishScriptPack = action({
   args: publishArgs,

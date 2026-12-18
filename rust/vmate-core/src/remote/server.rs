@@ -93,15 +93,71 @@ impl Core {
     pub(crate) async fn report_script_pack(
         &self,
         flow: &str,
+        hash: &str,
+        linked: bool,
         pack: &crate::script::PackTelemetry,
+        owner: &Arc<crate::Slot>,
     ) -> bool {
-        self.device_call(
-            flow,
-            Kind::Mutation,
-            "devices:reportPack",
-            json!({"pack": pack}),
-        )
-        .await
+        if linked {
+            return self
+                .device_call(
+                    flow,
+                    Kind::Mutation,
+                    "devices:reportPack",
+                    json!({"installHash":hash,"pack":pack}),
+                )
+                .await
+                .is_ok();
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct AnonymousReply {
+            assigned_channel: Option<vmate_domain::pack_state::PackChannel>,
+            pack_pin: Option<vmate_domain::pack_state::AccountPackPin>,
+        }
+        let args = json!({
+            "flow":flow, "installHash":hash, "platform":std::env::consts::OS, "pack":pack
+        });
+        let Ok(reply) = self
+            .public_call(flow, Kind::Mutation, "devices:reportAnonymousPack", args)
+            .await
+        else {
+            return false;
+        };
+        if let Ok(reply) = serde_json::from_value::<AnonymousReply>(reply)
+            && !self.has_server_identity(flow.to_owned()).await
+            && self.is_current(owner)
+        {
+            self.apply_pack_assignment(PackAssignment {
+                pack_channel: reply.assigned_channel.unwrap_or_default(),
+                pack_pin: reply.pack_pin,
+            });
+        }
+        true
+    }
+
+    pub(crate) async fn report_pack_errors(
+        &self,
+        flow: &str,
+        hash: &str,
+        linked: bool,
+        pack: &vmate_domain::pack_state::SlotMeta,
+        errors: &[vmate_domain::pack_state::PackErrorRecord],
+    ) -> bool {
+        let args = json!({"flow":flow,"installHash":hash,"platform":std::env::consts::OS,
+            "channel":pack.channel,"version":pack.version,"sha256":pack.sha256,"engineVersion":crate::SCRIPT_ENGINE_VERSION,"errors":errors});
+        if linked {
+            self.device_call(flow, Kind::Mutation, "devices:reportPackErrors", args)
+                .await
+        } else {
+            self.public_call(
+                flow,
+                Kind::Mutation,
+                "devices:reportAnonymousPackErrors",
+                args,
+            )
+            .await
+        }
         .is_ok()
     }
 }

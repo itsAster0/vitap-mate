@@ -78,7 +78,9 @@ const SIGNED: [&str; 5] = [
     "vtop:loginResend",
 ];
 /// Functions anyone may call.
-const PUBLIC: [&str; 6] = [
+const PUBLIC: [&str; 8] = [
+    "devices:reportAnonymousPack",
+    "devices:reportAnonymousPackErrors",
     "access:check",
     "community:page",
     "community:preview",

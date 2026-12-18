@@ -309,6 +309,9 @@ async fn run_step(
 async fn sweep_pages(fetcher: &Arc<dyn PageFetcher>, flow: &str, fetched: &mut usize) -> Step {
     let semester = fetcher.selected_semester();
     for candidate in SWEEP_CANDIDATES {
+        if fetcher.skip_background(candidate.0.as_ref()) {
+            continue;
+        }
         let cached_at = match &candidate.0 {
             Some(page) => fetcher.cached_at(page, "", flow),
             None => fetcher.cached_semesters_at(flow),
@@ -339,17 +342,20 @@ async fn sweep_pages(fetcher: &Arc<dyn PageFetcher>, flow: &str, fetched: &mut u
             return Step::Stop(reason);
         }
     }
-    if let Some(semester) = semester {
+    if let Some(semester) = semester
+        && !fetcher.skip_background(Some(&PageId::Calendar))
+    {
         fetcher
             .schedule()
             .freshness
             .calendar_if_old(fetcher, &semester, "sync", true)
             .await;
     }
-    if !fetcher
-        .schedule()
-        .flight
-        .is_shown(PageId::Attendance.name())
+    if !fetcher.skip_background(Some(&PageId::AttendanceDetail))
+        && !fetcher
+            .schedule()
+            .flight
+            .is_shown(PageId::Attendance.name())
     {
         for key in fetcher.mismatched_attendance_details(flow) {
             let id = format!("history.{key}");

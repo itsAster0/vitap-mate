@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "ffi", boltffi::data)]
 pub enum PackChannel {
     #[default]
     Stable,
@@ -58,6 +59,122 @@ impl PackAssignment {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PackErrorPhase {
+    Compile,
+    Init,
+    View,
+    Update,
+    Parse,
+    Diff,
+    Theme,
+    Lower,
+    Budget,
+    Oom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PackErrorKind {
+    LuaError,
+    PropError,
+    BudgetExceeded,
+    Oom,
+    ParseError,
+    IrLimit,
+    Timeout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum PackSlotKind {
+    Embedded,
+    SlotA,
+    SlotB,
+    DevOverride,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub enum PackHealthKind {
+    Confirmed,
+    Pending,
+    RolledBack,
+    SafeMode,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackErrorRecord {
+    pub entry: String,
+    pub phase: PackErrorPhase,
+    pub error_kind: PackErrorKind,
+    pub message: String,
+    pub count: u32,
+    pub quarantined: bool,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct PackErrorSummary {
+    pub entry: String,
+    pub phase: String,
+    pub error_kind: String,
+    pub message: String,
+    pub count: u32,
+    pub quarantined: bool,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct PackSlotSummary {
+    pub slot: PackSlotKind,
+    pub occupied: bool,
+    pub active: bool,
+    pub confirmed_fallback: bool,
+    pub channel: PackChannel,
+    pub version: u32,
+    pub sha256: String,
+    pub content_sha256: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct PackRollbackSummary {
+    pub from_version: u32,
+    pub from_sha256: String,
+    pub reason: String,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "ffi", boltffi::data)]
+pub struct ScriptPackDetails {
+    pub active_channel: PackChannel,
+    pub selected_channel: PackChannel,
+    pub allowed_channels: Vec<PackChannel>,
+    pub pinned_sha256: Option<String>,
+    pub install_hash: Option<String>,
+    pub install_hash_linked: bool,
+    pub active_slot: PackSlotKind,
+    pub confirmed_fallback_slot: Option<PackSlotKind>,
+    pub health: PackHealthKind,
+    pub pending_attempts: u32,
+    pub safe_mode: bool,
+    pub active_version: u32,
+    pub active_api: u32,
+    pub engine_version: u32,
+    pub active_sha256: String,
+    pub active_content_sha256: String,
+    pub slots: Vec<PackSlotSummary>,
+    pub quarantined_entries: Vec<String>,
+    pub last_rollback: Option<PackRollbackSummary>,
+    pub recent_errors: Vec<PackErrorSummary>,
+}
+
 pub const PACK_STATE_SCHEMA: u8 = 1;
 pub const MAX_QUARANTINED: usize = 16;
 pub const MAX_PENDING_BOOT_ATTEMPTS: u8 = 2;
@@ -98,7 +215,13 @@ pub struct PackState {
     pub health: SlotHealth,
     pub slot_a: Option<SlotMeta>,
     pub slot_b: Option<SlotMeta>,
+    /// Whole archives rejected by boot recovery.
     pub quarantined: Vec<String>,
+    /// Paths in the current OTA archive only.
+    #[serde(default)]
+    pub quarantined_entries: Vec<String>,
+    #[serde(default)]
+    pub confirmed_fallback: Option<SlotId>,
     pub safe_mode: bool,
     #[serde(default)]
     pub last_rollback: Option<LastRollback>,
@@ -115,6 +238,8 @@ impl Default for PackState {
             slot_a: None,
             slot_b: None,
             quarantined: Vec::new(),
+            quarantined_entries: Vec::new(),
+            confirmed_fallback: None,
             safe_mode: false,
             last_rollback: None,
             rolled_back: false,
@@ -184,7 +309,7 @@ impl PackState {
         }
     }
 
-    fn ota_meta(&self, slot: SlotId) -> Option<&SlotMeta> {
+    pub fn ota_meta(&self, slot: SlotId) -> Option<&SlotMeta> {
         match slot {
             SlotId::Embedded => None,
             SlotId::A => self.slot_a.as_ref(),
@@ -233,13 +358,15 @@ impl PackState {
             version: meta.version,
             sha256_short: meta.sha256.chars().take(12).collect(),
             health_label,
-            quarantined_count: self.quarantined.len() as u32,
+            quarantined_count: (self.quarantined.len() + self.quarantined_entries.len()) as u32,
             safe_mode: self.safe_mode,
         }
     }
 
     fn rollback(&mut self, failed_sha256: &str, fallback: SlotId, embedded: &SlotMeta) -> SlotId {
         self.rolled_back = true;
+        self.quarantined_entries.clear();
+        self.confirmed_fallback = None;
         self.quarantined.retain(|sha| sha != failed_sha256);
         self.quarantined.push(failed_sha256.to_owned());
         let excess = self.quarantined.len().saturating_sub(MAX_QUARANTINED);
@@ -275,6 +402,8 @@ pub fn on_boot(mut state: PackState, embedded: &SlotMeta) -> (PackState, BootOut
             SlotId::Embedded => {}
         }
         state.active = slot;
+        state.quarantined_entries.clear();
+        state.confirmed_fallback = None;
         state.health = SlotHealth::Confirmed;
     }
     let outcome = match state.health {
@@ -442,6 +571,8 @@ pub fn activate_staged(
         fallback: state.active,
     };
     state.rolled_back = false;
+    state.quarantined_entries.clear();
+    state.confirmed_fallback = Some(state.active);
     state.active = target_slot;
     Ok(state)
 }

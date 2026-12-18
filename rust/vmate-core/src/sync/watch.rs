@@ -165,6 +165,18 @@ fn row(page: &PageId) -> Option<&'static PageRow> {
     })
 }
 
+pub(super) fn spec_name(page: &PageId) -> &'static str {
+    match page {
+        PageId::AttendanceDetail => spec::FULL_ATTENDANCE.name,
+        PageId::Biometric => spec::BIOMETRIC.name,
+        PageId::Grades => spec::GRADES.name,
+        PageId::CoursePageCourse { .. } => spec::COURSE_PAGE_CLASSES.name,
+        _ => row(page)
+            .and_then(|r| r.spec)
+            .map_or_else(|| page.name(), |(name, _)| name),
+    }
+}
+
 /// The page (and its item) that is one request of spec `name` with no arguments.
 pub(crate) fn of_spec(name: &str) -> Option<(PageId, &'static str)> {
     STATIC_PAGES.into_iter().find_map(|page| {

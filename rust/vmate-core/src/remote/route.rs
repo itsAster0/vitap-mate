@@ -25,6 +25,26 @@ use vmate_domain::policy::problem::CoreError;
 use vmate_domain::policy::route_plan::{Outcome, Route, RoutePlan, RouteStatus};
 use vmate_domain::policy::server_code::ServerCode;
 
+thread_local! {
+    static FORCED: std::cell::RefCell<Option<Route>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) async fn with_mode<F: Future>(
+    mode: Option<vmate_domain::client_config::ScopeMode>,
+    work: F,
+) -> F::Output {
+    use vmate_domain::client_config::ScopeMode;
+    match mode {
+        Some(ScopeMode::RouteDirect) => crate::runtime::scoped(&FORCED, Route::Direct, work).await,
+        Some(ScopeMode::RouteProxy) => crate::runtime::scoped(&FORCED, Route::Proxy, work).await,
+        _ => work.await,
+    }
+}
+
+fn forced() -> Option<Route> {
+    FORCED.with_borrow(|route| *route)
+}
+
 pub(crate) const FILE: &str = "route.json";
 /// The proxy's URL as the server last gave it ([`ProxyUrl`]).
 const PROXY_FILE: &str = "proxy.json";
@@ -330,7 +350,7 @@ impl Core {
         let now = self.shared.unix_now();
         {
             let state = self.shared.routes();
-            if state.plan.chosen() != Route::Proxy
+            if forced().unwrap_or_else(|| state.plan.chosen()) != Route::Proxy
                 || state
                     .proxy
                     .as_ref()
@@ -539,7 +559,14 @@ impl Transport for Routed {
             // a lost one, so that is no proof it wasn't sent.)
             let send_once = !hop.retry && hop.method != "GET";
             let mut proxy_outage = None;
-            if !download && self.1.features.load().proxy && self.1.active(Route::Proxy) {
+            let proxy_only = forced() == Some(Route::Proxy);
+            if !download
+                && self.1.features.load().proxy
+                && forced().map_or_else(
+                    || self.1.active(Route::Proxy),
+                    |route| route == Route::Proxy,
+                )
+            {
                 let proxy = self
                     .1
                     .routes()
@@ -549,12 +576,19 @@ impl Transport for Routed {
                 if let Some(proxy) = proxy {
                     match self.proxied(&hop, &proxy).await {
                         ProxyTry::Answered(response) => return Ok(response),
-                        ProxyTry::ProxyOutage(response) if send_once => return Ok(response),
+                        ProxyTry::ProxyOutage(response) if send_once || proxy_only => {
+                            return Ok(response);
+                        }
                         ProxyTry::ProxyOutage(response) => proxy_outage = Some(response),
-                        ProxyTry::Unanswered(error) if send_once => return Err(error),
+                        ProxyTry::Unanswered(error) if send_once || proxy_only => {
+                            return Err(error);
+                        }
                         ProxyTry::Unanswered(_) => {}
                     }
                 }
+            }
+            if proxy_only {
+                return Err(TransportError::Other("Required proxy unavailable".into()));
             }
             match self.0.send(hop).await {
                 Ok(response) => {

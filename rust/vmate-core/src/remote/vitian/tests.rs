@@ -950,3 +950,18 @@ fn a_paused_vtop_page_comes_from_vitian_until_the_backup_is_paused() {
     assert!(phone.net.vitian().is_empty());
     assert!(phone.net.0.lock().unwrap().vtop_asked.is_empty());
 }
+
+#[test]
+fn backup_first_uses_a_link_even_with_a_healthy_vtop_session() {
+    let phone = Phone::linked();
+    phone.net.set(|net| net.vtop_asked.clear());
+    phone.core.set_client_config_for_test(
+        vmate_domain::client_config::WireClientConfig::parse_value(
+            json!({"schema":1,"killSwitches":[{"scope":"page:attendance","mode":"backup_first"}]}),
+        )
+        .unwrap(),
+    );
+    phone.attendance();
+    assert!(!phone.net.vitian().is_empty());
+    assert!(phone.net.0.lock().unwrap().vtop_asked.is_empty());
+}
