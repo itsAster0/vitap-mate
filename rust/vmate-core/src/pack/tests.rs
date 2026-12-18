@@ -583,3 +583,46 @@ fn staging_rechecks_the_generation_and_rejects_a_forged_content_hash() {
     );
     assert_eq!(manager.pack_status().health, PackHealth::SafeMode);
 }
+
+#[test]
+fn apk_upgrade_with_same_version_new_factory_hash_reseeds_slot_a_without_safe_mode() {
+    let mem = Arc::new(InMemoryFs::new());
+    let first = archive(1, b"return 1");
+    let first_sha = digest(&first);
+    let m1 = PackManager::open(
+        Fs::new(mem.clone()),
+        Path::new("/data"),
+        Path::new("/cache"),
+        &first,
+        KeyRing::default(),
+        (0, 4),
+        Arc::new(crate::runtime::ManualClock::at(1234)),
+    )
+    .unwrap();
+    assert_eq!(m1.active().slot, SlotId::A);
+    assert_eq!(m1.active().meta.sha256, first_sha);
+    assert!(!m1.status().safe_mode);
+    drop(m1);
+
+    // Upgrade to a new APK whose factory pack is still version 1 but has a new digest.
+    let second = archive(1, b"return 2");
+    let second_sha = digest(&second);
+    assert_ne!(first_sha, second_sha);
+    let m2 = PackManager::open(
+        Fs::new(mem),
+        Path::new("/data"),
+        Path::new("/cache"),
+        &second,
+        KeyRing::default(),
+        (0, 4),
+        Arc::new(crate::runtime::ManualClock::at(1234)),
+    )
+    .unwrap();
+    assert!(!m2.status().safe_mode);
+    assert_eq!(m2.pack_status().health, PackHealth::Confirmed);
+    assert_eq!(m2.active().slot, SlotId::A);
+    assert!(m2.active().is_factory);
+    assert_eq!(m2.active().meta.sha256, second_sha);
+    assert!(m2.snapshot().slot_b.is_none());
+    assert!(m2.last_rollback().is_none());
+}

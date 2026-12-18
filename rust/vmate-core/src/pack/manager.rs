@@ -120,6 +120,7 @@ impl PackManager {
                 api: toml.api,
                 sha256,
                 installed_at_ms: 0,
+                factory: true,
             },
             toml,
             source,
@@ -659,6 +660,7 @@ impl PackManager {
             api: manifest.api,
             sha256: manifest.archive_sha256.clone(),
             installed_at_ms: now_ms,
+            factory: false,
         };
         let state = pack_state::activate_staged(state, slot, meta.clone())
             .map_err(|_| PackError::InvalidSlot)?;

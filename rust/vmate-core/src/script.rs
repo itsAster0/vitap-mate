@@ -350,6 +350,7 @@ fn embedded_meta() -> Option<&'static SlotMeta> {
             api: toml.api,
             sha256: hex::encode(Sha256::digest(EMBEDDED_PACK)),
             installed_at_ms: 0,
+            factory: true,
         })
     })
     .as_ref()
@@ -561,6 +562,7 @@ impl Core {
                                 api: ad.api,
                                 sha256: ad.archive_sha256.clone(),
                                 installed_at_ms: 0,
+                                factory: false,
                             },
                             pack_state::PackErrorRecord {
                                 entry: path.chars().take(80).collect(),
@@ -833,6 +835,7 @@ mod dev_override {
                 api: toml.api,
                 sha256,
                 installed_at_ms: 0,
+                factory: false,
             },
             toml,
             source,

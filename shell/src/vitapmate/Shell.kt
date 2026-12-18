@@ -36,7 +36,7 @@ import vitapmate.core.SettingsPage
 import vitapmate.data.AppCore
 import vitapmate.data.Foreground
 import vitapmate.data.LocalPageVisible
-import vitapmate.data.orNull
+import vitapmate.data.attempt
 import vitapmate.features.account.AccountScreen
 import vitapmate.features.account.ConnectedAppsScreen
 import vitapmate.features.account.ConnectionScreen
@@ -533,10 +533,18 @@ private fun rememberScriptScreens(): Map<String, ScreenMeta> {
         val current = status ?: return@produceState
         if (current.safeMode) {
             value = emptyMap()
+            Log.info("ui.shell", "script screens disabled (safe mode)")
+            StateRegistry.report("scriptScreens", mapOf("safeMode" to true, "ids" to emptyList<String>()))
             return@produceState
         }
-        val list = orNull { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }.orEmpty()
-        value = list.filterNot { it.detail }.associateBy { it.id }
+        val list = attempt { withContext(Dispatchers.IO) { AppCore.await().listScriptScreens() } }
+            .onFailure { Log.warn("ui.shell", "listScriptScreens failed: ${it::class.simpleName}: ${it.message}") }
+            .getOrNull()
+            .orEmpty()
+        val mapped = list.filterNot { it.detail }.associateBy { it.id }
+        Log.info("ui.shell", "script screens loaded", fields = mapOf("count" to mapped.size.toString(), "ids" to mapped.keys.sorted().joinToString(",")))
+        StateRegistry.report("scriptScreens", mapOf("safeMode" to false, "ids" to mapped.keys.sorted()))
+        value = mapped
     }.value
 }
 

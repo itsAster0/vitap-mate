@@ -201,6 +201,16 @@ pub struct SlotMeta {
     pub api: u32,
     pub sha256: String,
     pub installed_at_ms: i64,
+    #[serde(default)]
+    pub factory: bool,
+}
+
+impl SlotMeta {
+    /// True when this slot holds a factory-seeded pack from an older APK build.
+    pub fn is_stale_factory(&self, embedded: &SlotMeta) -> bool {
+        (self.factory || (self.installed_at_ms == 0 && self.version == embedded.version))
+            && self.sha256 != embedded.sha256
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,7 +331,9 @@ impl PackState {
     fn usable_slot(&self, slot: SlotId, embedded: &SlotMeta) -> SlotId {
         match self.ota_meta(slot) {
             Some(meta)
-                if meta.version >= embedded.version && !self.quarantined.contains(&meta.sha256) =>
+                if meta.version >= embedded.version
+                    && !meta.is_stale_factory(embedded)
+                    && !self.quarantined.contains(&meta.sha256) =>
             {
                 slot
             }
@@ -394,6 +406,22 @@ pub fn on_boot(mut state: PackState, embedded: &SlotMeta) -> (PackState, BootOut
                 slot: SlotId::Embedded,
             },
         );
+    }
+    if state.active != SlotId::A
+        && state
+            .slot_a
+            .as_ref()
+            .is_some_and(|m| m.is_stale_factory(embedded))
+    {
+        state.slot_a = None;
+    }
+    if state.active != SlotId::B
+        && state
+            .slot_b
+            .as_ref()
+            .is_some_and(|m| m.is_stale_factory(embedded))
+    {
+        state.slot_b = None;
     }
     let slot = state.usable_slot(state.active, embedded);
     if slot == SlotId::Embedded {
@@ -610,6 +638,7 @@ mod tests {
             api: 0,
             sha256: format!("{version:064x}"),
             installed_at_ms: 100,
+            factory: false,
         }
     }
 

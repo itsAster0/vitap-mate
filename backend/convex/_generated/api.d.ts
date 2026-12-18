@@ -53,6 +53,7 @@ import type * as lib_mailSeal from "../lib/mailSeal.js";
 import type * as lib_mailboxes from "../lib/mailboxes.js";
 import type * as lib_notify from "../lib/notify.js";
 import type * as lib_oauthPage from "../lib/oauthPage.js";
+import type * as lib_packSign from "../lib/packSign.js";
 import type * as lib_pairing from "../lib/pairing.js";
 import type * as lib_playApi from "../lib/playApi.js";
 import type * as lib_qr from "../lib/qr.js";
@@ -125,6 +126,7 @@ declare const fullApi: ApiFromModules<{
   "lib/mailboxes": typeof lib_mailboxes;
   "lib/notify": typeof lib_notify;
   "lib/oauthPage": typeof lib_oauthPage;
+  "lib/packSign": typeof lib_packSign;
   "lib/pairing": typeof lib_pairing;
   "lib/playApi": typeof lib_playApi;
   "lib/qr": typeof lib_qr;

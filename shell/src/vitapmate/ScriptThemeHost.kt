@@ -43,6 +43,7 @@ internal fun rememberScriptPackStatus(): PackStatusView? = produceState<PackStat
     do {
         attempt { withContext(Dispatchers.IO) { core.scriptPackStatus() } }
             .onSuccess { value = it }
+            .onFailure { Log.warn("ui.shell", "scriptPackStatus failed: ${it::class.simpleName}: ${it.message}") }
         delay(PACK_CHECK_MS)
     } while (Foreground.shown)
 }.value
