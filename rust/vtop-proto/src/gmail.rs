@@ -149,42 +149,26 @@ pub fn address(from: &str) -> &str {
         .trim()
 }
 
-fn is_quoted_printable(part: &Part) -> bool {
-    part.headers
-        .as_deref()
-        .unwrap_or_default()
-        .iter()
-        .any(|header| {
-            header
-                .name
-                .as_deref()
-                .is_some_and(|name| name.eq_ignore_ascii_case("content-transfer-encoding"))
-                && header
-                    .value
-                    .as_deref()
-                    .is_some_and(|value| value.trim().eq_ignore_ascii_case("quoted-printable"))
-        })
-}
-
-/// Every decoded body part (quoted-printable decoded only when declared by
-/// `Content-Transfer-Encoding: quoted-printable`); HTML parts as their text.
+/// Every body part; HTML parts as their text. Gmail has already undone the
+/// transfer encoding in `body.data` but still lists the part's original
+/// `Content-Transfer-Encoding`, so decoding again would turn a literal `=7E`
+/// in a code into `~`.
 fn payload_text(message: &Message) -> String {
     fn append(part: &Part, out: &mut String) {
         let data = part.body.as_ref().and_then(|body| body.data.as_deref());
         if let Some(data) = data.filter(|data| !data.is_empty())
             && let Some(bytes) = base64_url(data.trim_end_matches('=').as_bytes())
         {
-            let raw = String::from_utf8_lossy(&bytes);
-            let text = if is_quoted_printable(part) {
-                decode_quoted_printable(&raw)
-            } else {
-                raw.into_owned()
-            };
+            let text = String::from_utf8_lossy(&bytes);
             let html = part
                 .mime_type
                 .as_deref()
                 .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/html"));
-            out.push_str(&if html { html_text(&text) } else { text });
+            if html {
+                out.push_str(&html_text(&text));
+            } else {
+                out.push_str(&text);
+            }
             out.push('\n');
         }
         for child in part.parts.as_deref().unwrap_or_default() {
@@ -252,33 +236,6 @@ fn after_closing<'a>(html: &'a str, name: &str) -> Option<&'a str> {
         }
         rest = after;
     }
-}
-
-/// Joins soft line breaks and turns each `=XX` (two hex digits) into its
-/// byte; any other `=` stays as it is.
-fn decode_quoted_printable(input: &str) -> String {
-    let joined = input.replace("=\r\n", "").replace("=\n", "");
-    let mut rest = joined.as_bytes();
-    let mut out = Vec::with_capacity(rest.len());
-    while let Some((&byte, tail)) = rest.split_first() {
-        if byte == b'='
-            && let Some((&[high, low], after)) = tail.split_first_chunk::<2>()
-            && let (Some(high), Some(low)) = (hex(high), hex(low))
-        {
-            out.push(high << 4 | low);
-            rest = after;
-            continue;
-        }
-        out.push(byte);
-        rest = tail;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex(byte: u8) -> Option<u8> {
-    char::from(byte)
-        .to_digit(16)
-        .and_then(|digit| u8::try_from(digit).ok())
 }
 
 /// The first run of exactly six ASCII digits.
@@ -504,6 +461,34 @@ mod tests {
         assert_eq!(otp(&message, SINCE).as_deref(), Some("738201"));
     }
 
+    /// What Gmail does to a quoted-printable part before serving `body.data`.
+    /// Joins soft line breaks and turns each `=XX` (two hex digits) into its
+    /// byte; any other `=` stays as it is.
+    fn decode_quoted_printable(input: &str) -> String {
+        let joined = input.replace("=\r\n", "").replace("=\n", "");
+        let mut rest = joined.as_bytes();
+        let mut out = Vec::with_capacity(rest.len());
+        while let Some((&byte, tail)) = rest.split_first() {
+            if byte == b'='
+                && let Some((&[high, low], after)) = tail.split_first_chunk::<2>()
+                && let (Some(high), Some(low)) = (hex(high), hex(low))
+            {
+                out.push(high << 4 | low);
+                rest = after;
+                continue;
+            }
+            out.push(byte);
+            rest = tail;
+        }
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    fn hex(byte: u8) -> Option<u8> {
+        char::from(byte)
+            .to_digit(16)
+            .and_then(|digit| u8::try_from(digit).ok())
+    }
+
     #[test]
     fn quoted_printable_mail() {
         let body = "<td style=3D\"font-size:20px\">OTP: 11=\r\n2233</td>";
@@ -513,7 +498,7 @@ mod tests {
             serde_json::json!([{
                 "mimeType": "text/html",
                 "headers": [{"name": "Content-Transfer-Encoding", "value": "quoted-printable"}],
-                "body": {"data": encode(body)}
+                "body": {"data": encode(&decode_quoted_printable(body))}
             }]),
         );
         assert_eq!(otp(&message, SINCE).as_deref(), Some("112233"));
@@ -731,6 +716,11 @@ mod tests {
                              quoted_printable: bool,
                              body: &str|
          -> Message {
+            let body = if quoted_printable {
+                decode_quoted_printable(body)
+            } else {
+                body.to_owned()
+            };
             let part_headers = if quoted_printable {
                 serde_json::json!([{"name": "Content-Transfer-Encoding", "value": "quoted-printable"}])
             } else {
@@ -750,14 +740,14 @@ mod tests {
                     "parts": [{
                         "mimeType": content_type,
                         "headers": part_headers,
-                        "body": {"data": encode(body)}
+                        "body": {"data": encode(&body)}
                     }]
                 }
             }))
             .unwrap()
         };
 
-        assert_eq!(vectors.otp.len(), 22);
+        assert_eq!(vectors.otp.len(), 23);
         for case in &vectors.otp {
             let msg = build_message(
                 &case.from,

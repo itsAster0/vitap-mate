@@ -199,6 +199,15 @@
       "expected": "jut94h+J*N"
     },
     {
+      "name": "new VTOP quoted-printable HTML with a literal =7E inside OTP is decoded once",
+      "from": "noreply.sdc@vitap.ac.in",
+      "subject": "VTOP Login Verification",
+      "contentType": "text/html",
+      "quotedPrintable": true,
+      "body": "<p>Your One-Time Password</p><span style=3D'font-size:36px'>a=3D7E=3DH%r</span><p>Expires in 3 minutes</p>",
+      "expected": "a=7E=H%r"
+    },
+    {
       "name": "new VTOP template with mixed letters and symbols and no digits",
       "from": "noreply.sdc@vitap.ac.in",
       "subject": "VTOP Login Verification",
