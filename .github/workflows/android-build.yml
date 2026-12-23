@@ -79,7 +79,7 @@ jobs:
             --excludes '**/VmateFfi*.kt' --config detekt.yml --build-upon-default-config
   build-apk:
     name: Build APK
-    runs-on: ubuntu-latest
+    runs-on: boat-large
     outputs:
       signed: ${{ steps.signing.outputs.signed }}
     steps:

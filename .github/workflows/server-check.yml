@@ -34,7 +34,7 @@ concurrency:
 jobs:
   edge-kit:
     name: Check edge-kit
-    runs-on: ubuntu-latest
+    runs-on: boat-large
     defaults:
       run:
         working-directory: packages/edge-kit
@@ -56,7 +56,7 @@ jobs:
 
   backend:
     name: Check backend
-    runs-on: ubuntu-latest
+    runs-on: boat-large
     defaults:
       run:
         working-directory: backend
@@ -84,7 +84,7 @@ jobs:
 
   mail:
     name: Check mail
-    runs-on: ubuntu-latest
+    runs-on: boat-large
     defaults:
       run:
         working-directory: mail
@@ -112,7 +112,7 @@ jobs:
 
   proxy:
     name: Check proxy
-    runs-on: ubuntu-latest
+    runs-on: boat-large
     defaults:
       run:
         working-directory: proxy
