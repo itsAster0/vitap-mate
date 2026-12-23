@@ -164,6 +164,20 @@
   ],
   "releases": [
     {
+      "version": "26.12.5",
+      "code": 26122301,
+      "summary": "Fixes Gmail OTP auto-fill misreading some codes, and clears resolved alerts from Needs a look.",
+      "sections": [
+        {
+          "title": "Fixed",
+          "items": [
+            "Fixed Gmail OTP auto-fill misreading some codes, which made VTOP reject them.",
+            "Fixed Needs a look still showing urgent alerts after they were resolved, such as attendance going back above 75% or a rejected outing being approved."
+          ]
+        }
+      ]
+    },
+    {
       "version": "26.12.4",
       "code": 26121702,
       "summary": "26.12.4 adds zoom to outing passes, upgrades Faculty search with fuzzy matching and highlights, fixes general and vacation outings after VTOP's UI update, fixes the CGPA Planner, and stops false room/venue change alerts.",

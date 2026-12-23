@@ -11,6 +11,15 @@ Append user-facing bullets under `[Unreleased]`; run `mise run release-prep` (au
 
 ### Fixed
 
+## [26.12.5] - 2026-12-23
+<!-- release: code=26122301 priority=2 -->
+
+> Fixes Gmail OTP auto-fill misreading some codes, and clears resolved alerts from Needs a look.
+
+### Fixed
+- Fixed Gmail OTP auto-fill misreading some codes, which made VTOP reject them.
+- Fixed Needs a look still showing urgent alerts after they were resolved, such as attendance going back above 75% or a rejected outing being approved.
+
 ## [26.12.4] - 2026-12-17
 <!-- release: code=26121702 priority=2 -->
 

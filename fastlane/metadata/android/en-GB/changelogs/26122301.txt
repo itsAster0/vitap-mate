@@ -1,0 +1,2 @@
+• Fixed Gmail OTP auto-fill misreading some codes, which made VTOP reject them.
+• Fixed Needs a look still showing urgent alerts after they were resolved, such as attendance going back above 75% or a rejected outing being approved.

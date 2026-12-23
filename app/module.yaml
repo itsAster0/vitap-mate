@@ -16,8 +16,8 @@ settings:
   android:
     signing: enabled
     applicationId: com.vitap_pal.app
-    versionCode: 26121702
-    versionName: "26.12.4"
+    versionCode: 26122301
+    versionName: "26.12.5"
     namespace: vitapmate
     minSdk: 28
     # Compose 1.13 needs Android 37.1 to compile against.
